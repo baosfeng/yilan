@@ -12,6 +12,8 @@ use crate::error::{BillingError, ErrorKind};
 use crate::http::{self, Client};
 use crate::kinds;
 use crate::providers;
+use crate::providers::deepseek;
+use crate::providers::deepseek_platform;
 use crate::proxy::ProxySpec;
 
 /// 一次拉取的入参（不含任何日志写入）。
@@ -56,6 +58,12 @@ impl Fetcher {
         match request.kind {
             "open-design" => self.fetch_open_design(request).await,
             "ollama" => self.fetch_ollama(request).await,
+            // DeepSeek 两条数据线：sk- 走官方余额，其它走平台用量（会话 Bearer + Cookie）。
+            "deepseek"
+                if deepseek::detect_mode(request.credential) == deepseek::AuthMode::Platform =>
+            {
+                self.fetch_deepseek_platform(request).await
+            }
             _ => {
                 let http_request = http::request_for(
                     request.kind,
@@ -88,6 +96,34 @@ impl Fetcher {
             Err(_) => None,
         };
         Ok(balance.with_usage(usage).resolve_relative_resets(now_ms()))
+    }
+
+    /// DeepSeek 平台用量：amount（token 四桶）+ cost（花费金额）。
+    ///
+    /// 窗口固定「前 7 天 00:00 → 今天 00:00 CST」（今天的账还没结算，接口查不到）。
+    /// cost 失败不影响 token 用量（契约第 9 条：失败保留可用数据）。
+    async fn fetch_deepseek_platform(
+        &self,
+        request: &FetchRequest<'_>,
+    ) -> Result<Decoded, BillingError> {
+        let (start, end) = deepseek_platform::window_bounds(now_ms());
+        let amount_request = http::deepseek_platform_request(
+            http::PlatformEndpoint::Amount,
+            start,
+            end,
+            request.credential,
+        )?;
+        let amount_body = self.client.get(&amount_request).await?;
+        let cost_request = http::deepseek_platform_request(
+            http::PlatformEndpoint::Cost,
+            start,
+            end,
+            request.credential,
+        )?;
+        let cost_body = self.client.get(&cost_request).await.ok();
+        deepseek_platform::decode(&amount_body, cost_body.as_deref())
+            .map_err(BillingError::from)
+            .map(|decoded| decoded.resolve_relative_resets(now_ms()))
     }
 
     async fn fetch_open_design(&self, request: &FetchRequest<'_>) -> Result<Decoded, BillingError> {

@@ -16,9 +16,10 @@ use std::time::Duration;
 
 use tauri::{AppHandle, Emitter, Manager};
 use yilan_billing::error::{BillingError, ErrorKind};
+use yilan_billing::providers::deepseek::{self as deepseek_provider, AuthMode};
 use yilan_billing::{kinds, Decoded, FetchRequest, Fetcher};
 use yilan_core::billing::refresh::{GlobalBackoff, ScreenActivity as PauseState};
-use yilan_core::billing::{is_due, suggested_interval_secs, Balance};
+use yilan_core::billing::{is_due, Balance};
 use yilan_store::billing::{CacheRecord, InstanceRecord};
 use yilan_store::secret::SecretCipher;
 use yilan_store::Store;
@@ -116,6 +117,17 @@ impl BillingState {
             inner: Mutex::new(Inner::empty()),
         });
         state.seed_instances();
+        // 开发/截图逃生口：YILAN_SEED_CREDENTIAL="deepseek=token=…; cookie=…" 启动即写入凭据并解锁实例，
+        // 免去在 UI 上点凭据弹层（凭据只进加密库，不进日志）。
+        if let Ok(seed) = std::env::var("YILAN_SEED_CREDENTIAL") {
+            if let Some((instance, credential)) = seed.split_once('=') {
+                let instance = instance.trim();
+                if !instance.is_empty() && !credential.trim().is_empty() && state.cipher.is_some() {
+                    state.save_credential(instance, credential.trim());
+                    state.set_enabled(instance, true);
+                }
+            }
+        }
         app.manage(Arc::clone(&state));
         spawn_ticker(Arc::clone(&state));
         state
@@ -140,11 +152,23 @@ impl BillingState {
         let store = self.store.as_deref();
         snapshot_of(
             store,
-            |record| credential_source(store, record).is_some(),
+            |record| self.auth_mode(record),
             paused,
             retry_after_ms,
             now,
         )
+    }
+
+    /// 凭据形态 → 认证类型（`None` = 未配置）。密文解不开仍按已配置、API Key 处理。
+    fn auth_mode(&self, record: &InstanceRecord) -> Option<AuthMode> {
+        match credential_source(self.store.as_deref(), record)? {
+            CredentialSource::Env(value) => Some(deepseek_provider::detect_mode(&value)),
+            CredentialSource::Stored => Some(
+                self.credential_value(record)
+                    .map(|value| deepseek_provider::detect_mode(&value))
+                    .unwrap_or(AuthMode::ApiKey),
+            ),
+        }
     }
 }
 
@@ -152,11 +176,12 @@ impl BillingState {
 pub fn view_of(
     record: &InstanceRecord,
     cache: Option<&CacheRecord>,
-    configured: bool,
+    auth: Option<AuthMode>,
     range: &str,
 ) -> InstanceView {
     {
         let spec = kinds::spec(&record.kind_id);
+        let configured = auth.is_some();
         let balance = cache
             .and_then(|cache| cache.balance_json.as_deref())
             .and_then(|json| serde_json::from_str::<Balance>(json).ok());
@@ -182,7 +207,7 @@ pub fn view_of(
             (view::STATE_LOADING, None)
         };
 
-        let supports_usage = spec.is_some_and(|spec| spec.supports_usage);
+        let supports_usage = kinds::supports_usage(&record.kind_id, auth);
         let supports_series = spec.is_some_and(|spec| spec.supports_series);
         InstanceView {
             id: record.instance_id.clone(),
@@ -205,7 +230,7 @@ pub fn view_of(
                 Vec::new()
             },
             balance: balance.as_ref().map(view::BalanceView::from),
-            usage: if supports_series { usage } else { None },
+            usage: if supports_usage { usage } else { None },
         }
     }
 }
@@ -213,7 +238,7 @@ pub fn view_of(
 /// 无 AppHandle 的快照构建：命令层与单测共用同一条路径。
 pub fn snapshot_of(
     store: Option<&Store>,
-    configured: impl Fn(&InstanceRecord) -> bool,
+    auth: impl Fn(&InstanceRecord) -> Option<AuthMode>,
     paused: bool,
     retry_after_ms: Option<i64>,
     now: i64,
@@ -240,7 +265,7 @@ pub fn snapshot_of(
             view_of(
                 record,
                 caches.get(&record.instance_id),
-                configured(record),
+                auth(record),
                 &range_of(store, &record.instance_id),
             )
         })
@@ -318,15 +343,17 @@ impl BillingState {
             if !record.enabled || running.contains(&record.instance_id) {
                 continue;
             }
-            let interval = suggested_interval_secs(&record.kind_id);
-            let last = last_attempt.get(&record.instance_id).copied();
-            if !is_due(now, last, interval) {
-                continue;
-            }
             // 无凭据不发请求（不报错、不发通知）。
             let Some(credential) = self.credential_value(&record) else {
                 continue;
             };
+            // 间隔按认证类型算：DeepSeek 平台模式 ≥300s（WAF 敏感）。
+            let mode = deepseek_provider::detect_mode(&credential);
+            let interval = kinds::refresh_interval_secs(&record.kind_id, Some(mode));
+            let last = last_attempt.get(&record.instance_id).copied();
+            if !is_due(now, last, interval) {
+                continue;
+            }
             slots -= 1;
             self.spawn_fetch(record, credential);
         }

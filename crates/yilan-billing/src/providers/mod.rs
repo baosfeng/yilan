@@ -4,6 +4,7 @@ pub mod claude;
 pub mod codex;
 pub mod cursor;
 pub mod deepseek;
+pub mod deepseek_platform;
 pub mod moonshot;
 pub mod ollama;
 pub mod open_design;

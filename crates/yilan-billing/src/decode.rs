@@ -117,6 +117,8 @@ pub struct UsageMetrics {
     pub input_tokens: Option<u64>,
     pub cached_input_tokens: Option<u64>,
     pub output_tokens: Option<u64>,
+    /// 未识别键的合计（DeepSeek 平台 usage 是开放 map，未知键不丢、归这里）。
+    pub other: f64,
 }
 
 /// 按模型分组的用量。

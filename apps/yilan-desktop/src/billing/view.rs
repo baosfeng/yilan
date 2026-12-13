@@ -128,6 +128,8 @@ pub struct UsageTotals {
     pub input_tokens: u64,
     pub cached_input_tokens: u64,
     pub output_tokens: u64,
+    /// 未识别指标合计（DeepSeek 平台 usage 是开放 map）。
+    pub other: f64,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
@@ -190,6 +192,7 @@ fn usage_totals(metrics: &yilan_billing::UsageMetrics) -> UsageTotals {
         input_tokens: metrics.input_tokens.unwrap_or(0),
         cached_input_tokens: metrics.cached_input_tokens.unwrap_or(0),
         output_tokens: metrics.output_tokens.unwrap_or(0),
+        other: metrics.other,
     }
 }
 
@@ -200,6 +203,7 @@ fn usage_group(group: &yilan_billing::UsageGroup) -> UsageGroup {
         input_tokens: group.input_tokens.unwrap_or(0),
         cached_input_tokens: group.cached_input_tokens.unwrap_or(0),
         output_tokens: group.output_tokens.unwrap_or(0),
+        other: 0.0,
     };
     UsageGroup {
         id: group.model.clone(),

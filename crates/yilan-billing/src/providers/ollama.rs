@@ -175,6 +175,7 @@ impl MetricsDto {
                 input_tokens: self.input_tokens,
                 cached_input_tokens: self.cached_input_tokens,
                 output_tokens: self.output_tokens,
+                other: 0.0,
             },
             groups,
         )

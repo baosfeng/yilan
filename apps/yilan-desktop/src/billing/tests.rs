@@ -3,7 +3,9 @@
 use super::alerts::{flag, number, window_kind};
 use super::*;
 use yilan_billing::error::{BillingError, ErrorKind};
+use yilan_billing::providers::deepseek::AuthMode;
 use yilan_core::billing::WindowKind;
+use yilan_store::billing::CredentialRead;
 use yilan_store::secret::SecretCipher;
 
 const NOW: i64 = 1_763_236_800_000;
@@ -21,7 +23,11 @@ fn cipher() -> SecretCipher {
 fn snapshot_of_seeded(store: &Store) -> BillingSnapshot {
     snapshot_of(
         Some(store),
-        |record| credential_source(Some(store), record).is_some(),
+        |record| {
+            credential_source(Some(store), record)
+                .is_some()
+                .then_some(AuthMode::ApiKey)
+        },
         false,
         None,
         NOW,
@@ -211,7 +217,7 @@ fn credential_never_appears_in_error_text() {
 #[test]
 fn snapshot_carries_pause_and_backoff() {
     let store = seeded();
-    let snapshot = snapshot_of(Some(&store), |_| false, true, Some(NOW + 60_000), NOW);
+    let snapshot = snapshot_of(Some(&store), |_| None, true, Some(NOW + 60_000), NOW);
     assert!(snapshot.paused);
     assert_eq!(snapshot.retry_after_ms, Some(NOW + 60_000));
     assert_eq!(snapshot.generated_ms, NOW);
@@ -240,4 +246,119 @@ fn deepseek_invalid_key_maps_to_unauthorized() {
             assert!(!err.user_message().contains("sk-"));
         }
     }
+}
+
+/// 真机验收（平台用量）：`YILAN_DS_TOKEN` / `YILAN_DS_COOKIE` 存在时打一次真实请求，
+/// 与 2026-12-13 的基线逐项比对；缺失环境变量则打印原因并跳过（不失败）。
+///
+/// 打印时只输出长度与解码结果，**绝不输出 token / cookie 原文**。
+#[test]
+#[ignore = "需要联网 + 真实凭据：YILAN_DS_TOKEN / YILAN_DS_COOKIE"]
+fn deepseek_platform_matches_real_baseline() {
+    let token = std::env::var("YILAN_DS_TOKEN")
+        .ok()
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty());
+    let Some(token) = token else {
+        println!("skip: 未设置 YILAN_DS_TOKEN（真实凭据不进代码 / 测试 / 文档）");
+        return;
+    };
+    let cookie = std::env::var("YILAN_DS_COOKIE")
+        .ok()
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty());
+    println!(
+        "凭据形态：token 长度 {} / cookie 长度 {}",
+        token.len(),
+        cookie.as_deref().map(str::len).unwrap_or(0)
+    );
+
+    // 走真实链路：先落存储（加密），再解回来用（与 UI 填凭据同一条路径）。
+    let store = seeded();
+    store.set_instance_enabled("deepseek", true).expect("启用");
+    let cipher = cipher();
+    let mut raw = format!("token={token}");
+    if let Some(cookie) = cookie.as_deref() {
+        raw.push_str("; cookie=");
+        raw.push_str(cookie);
+    }
+    store
+        .set_credential(&cipher, "deepseek", &raw, NOW)
+        .expect("写凭据");
+    let credential = match store.credential(&cipher, "deepseek").expect("读凭据") {
+        CredentialRead::Present(value) => value,
+        other => panic!("凭据回读失败：{other:?}"),
+    };
+
+    // 基线窗口会随日期滑动；滑走了就跳过数值断言（不伪造通过）。
+    let (start, end) = yilan_billing::providers::deepseek_platform::window_bounds(now_ms());
+    println!("窗口：{start} → {end}（CST 天边界）");
+    if (start, end) != (1_796_572_800, 1_797_177_600) {
+        println!("skip: 窗口已滑动（基线是 1796572800→1797177600），基线数值不再适用");
+        return;
+    }
+
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("运行时");
+    let fetcher = Fetcher::new().expect("网络客户端");
+    let decoded = runtime
+        .block_on(fetcher.fetch(&FetchRequest {
+            kind: "deepseek",
+            base_url: "",
+            credential: &credential,
+            range: "7d",
+        }))
+        .expect("真实请求失败（检查 token / cookie 是否过期）");
+
+    let usage = decoded.usage.as_ref().expect("平台模式必须带回 usage");
+    let totals = &usage.totals;
+    println!(
+        "四桶：uncached={:?} cache_read={:?} output={:?} requests={} other={}",
+        totals.input_tokens,
+        totals.cached_input_tokens,
+        totals.output_tokens,
+        totals.request_count,
+        totals.other
+    );
+    println!(
+        "花费：{:?} {}",
+        decoded.balance.purchased, decoded.balance.currency
+    );
+    println!("天桶 {} 个", usage.buckets.len());
+    for group in &usage.groups {
+        println!(
+            "分组 {} requests={} uncached={:?} cache_read={:?} output={:?}",
+            group.model,
+            group.request_count,
+            group.input_tokens,
+            group.cached_input_tokens,
+            group.output_tokens
+        );
+    }
+
+    assert_eq!(totals.input_tokens, Some(48_161), "未缓存输入");
+    assert_eq!(totals.cached_input_tokens, Some(534_912), "缓存读");
+    assert_eq!(totals.output_tokens, Some(12_008), "输出");
+    assert_eq!(totals.request_count, 30, "请求数");
+    // 真机样本里 `other` 不是 0：平台在 `function_series` 里上报 `FUNCTION_CALL`（tool-fetch / tool-search），
+    // 它是工具调用次数、不是模型请求数，按解码器的既定口径归 `other`，绝不混进 request_count。
+    assert_eq!(totals.other, 417.0, "工具调用（FUNCTION_CALL）合计");
+    let cost = decoded.balance.purchased.expect("花费金额");
+    assert!((cost - 0.189_625_48).abs() < 1e-9, "花费 {cost}");
+    let company = usage
+        .groups
+        .iter()
+        .find(|group| group.model.contains("company"))
+        .expect("company 分组");
+    assert_eq!(company.request_count, 28);
+    assert_eq!(company.cached_input_tokens, Some(534_912));
+    let home = usage
+        .groups
+        .iter()
+        .find(|group| group.model.contains("home"))
+        .expect("home 分组");
+    assert_eq!(home.request_count, 2);
+    assert_eq!(home.output_tokens, Some(42));
 }

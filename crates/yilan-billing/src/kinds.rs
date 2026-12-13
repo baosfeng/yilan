@@ -2,6 +2,9 @@
 
 use yilan_core::billing::refresh;
 
+use crate::providers::deepseek::AuthMode;
+use crate::providers::deepseek_platform;
+
 /// 一家 provider 的静态元数据。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct KindSpec {
@@ -17,6 +20,7 @@ pub struct KindSpec {
     pub usage_path: Option<&'static str>,
     /// 是否提供用量明细（只有 Ollama）。
     pub supports_usage: bool,
+    // 注意：这是**静态基线**；DeepSeek 的平台模式按认证类型动态叠加，见 [`supports_usage`]。
     /// 是否提供趋势图（只有 Ollama）。
     pub supports_series: bool,
 }
@@ -123,6 +127,24 @@ pub fn spec(kind: &str) -> Option<&'static KindSpec> {
     KINDS.iter().find(|item| item.kind_id == kind)
 }
 
+/// 是否提供用量明细：静态基线 + DeepSeek 按认证类型动态给出（只有平台模式有）。
+pub fn supports_usage(kind: &str, mode: Option<AuthMode>) -> bool {
+    match kind {
+        "deepseek" => mode == Some(AuthMode::Platform),
+        _ => spec(kind).is_some_and(|spec| spec.supports_usage),
+    }
+}
+
+/// 建议刷新间隔（秒）：DeepSeek 平台模式 WAF 敏感，至少 300s。
+pub fn refresh_interval_secs(kind: &str, mode: Option<AuthMode>) -> i64 {
+    let base = refresh::suggested_interval_secs(kind);
+    if kind == "deepseek" && mode == Some(AuthMode::Platform) {
+        base.max(deepseek_platform::MIN_REFRESH_SECS)
+    } else {
+        base
+    }
+}
+
 /// Moonshot 币种：接口不返回币种，由 base URL 决定（`.ai` 国际站 USD，其余 CNY）。
 pub fn moonshot_currency(base_url: &str) -> &'static str {
     if base_url.contains("moonshot.ai") {
@@ -158,6 +180,22 @@ mod tests {
             assert_eq!(kind.supports_usage, kind.kind_id == "ollama");
             assert_eq!(kind.supports_series, kind.kind_id == "ollama");
         }
+    }
+
+    #[test]
+    fn deepseek_usage_capability_depends_on_auth_mode() {
+        let platform = Some(AuthMode::Platform);
+        let api_key = Some(AuthMode::ApiKey);
+        assert!(supports_usage("deepseek", platform), "平台模式有用量");
+        assert!(!supports_usage("deepseek", api_key), "sk- 余额模式没有");
+        assert!(!supports_usage("deepseek", None), "未配置没有");
+        assert!(supports_usage("ollama", api_key));
+        assert!(supports_usage("ollama", None));
+        assert!(!supports_usage("claude", platform));
+        assert!(!supports_usage("unknown", platform));
+        assert_eq!(refresh_interval_secs("deepseek", platform), 300);
+        assert_eq!(refresh_interval_secs("deepseek", api_key), 300);
+        assert_eq!(refresh_interval_secs("ollama", None), 60);
     }
 
     #[test]

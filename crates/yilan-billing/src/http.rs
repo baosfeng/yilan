@@ -7,10 +7,31 @@ use yilan_core::billing::refresh::DEFAULT_RETRY_AFTER_SECS;
 
 use crate::error::{BillingError, ErrorKind};
 use crate::kinds;
+use crate::providers::deepseek;
 use crate::proxy::ProxySpec;
 
 /// 请求超时（秒）。
 pub const TIMEOUT_SECS: u64 = 10;
+/// DeepSeek 平台端点超时（秒）：平台偶发慢响应，比通用 10s 宽一点。
+pub const PLATFORM_TIMEOUT_SECS: u64 = 15;
+/// DeepSeek 平台站点。
+pub const DEEPSEEK_PLATFORM_BASE: &str = "https://platform.deepseek.com";
+/// 平台端点要求的时区偏移（秒，CST）。
+pub const DEEPSEEK_PLATFORM_TZ: &str = "28800";
+/// WAF 拦截（429 + HTML）时的错误文案。
+pub const WAF_RATE_LIMITED: &str = "被平台风控拦截，请降低刷新频率";
+/// 平台端点要求的浏览器 UA（缺了会被 WAF 拦）。
+const CHROME_UA: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+/// 平台端点要求的固定 header（实测：缺任何一个都会被 WAF 拦）。
+const PLATFORM_HEADERS: [(&str, &str); 7] = [
+    ("accept", "*/*"),
+    ("referer", "https://platform.deepseek.com/usage"),
+    ("x-client-platform", "web"),
+    ("x-client-version", "1.0.1"),
+    ("x-client-locale", "zh_CN"),
+    ("x-client-timezone-offset", "28800"),
+    ("x-client-bundle-id", "com.deepseek.chat"),
+];
 /// Claude OAuth 端点要求的 beta 头。
 pub const CLAUDE_BETA: &str = "oauth-2025-04-20";
 /// Cursor 的 Cookie 名。
@@ -24,6 +45,8 @@ const USER_AGENT: &str = "Yilan/0.1";
 pub struct HttpRequest {
     pub url: String,
     pub headers: Vec<(String, String)>,
+    /// 单请求超时（秒）；`None` = 用客户端默认。
+    pub timeout_secs: Option<u64>,
 }
 
 impl HttpRequest {
@@ -31,11 +54,17 @@ impl HttpRequest {
         Self {
             url: url.into(),
             headers: Vec::new(),
+            timeout_secs: None,
         }
     }
 
     pub fn header(mut self, name: &str, value: impl Into<String>) -> Self {
         self.headers.push((name.to_string(), value.into()));
+        self
+    }
+
+    pub fn with_timeout_secs(mut self, secs: u64) -> Self {
+        self.timeout_secs = Some(secs);
         self
     }
 }
@@ -74,6 +103,9 @@ impl Client {
     /// GET 并返回响应体；非 2xx 映射成领域错误（不把响应体拼进错误文案）。
     pub async fn get(&self, request: &HttpRequest) -> Result<String, BillingError> {
         let mut builder = self.inner.get(&request.url);
+        if let Some(secs) = request.timeout_secs {
+            builder = builder.timeout(Duration::from_secs(secs));
+        }
         for (name, value) in &request.headers {
             builder = builder.header(name.as_str(), value.as_str());
         }
@@ -85,7 +117,7 @@ impl Client {
             .and_then(|value| value.to_str().ok())
             .map(|value| yilan_core::billing::refresh::retry_after_secs(Some(value)));
         let body = response.text().await.map_err(transport_error)?;
-        if let Some(error) = error_for_status(status, retry_after) {
+        if let Some(error) = error_for_status_body(status, retry_after, &body) {
             return Err(error);
         }
         Ok(body)
@@ -103,13 +135,29 @@ fn transport_error(error: reqwest::Error) -> BillingError {
 
 /// HTTP 状态码 → 领域错误（401 / 403 / 429 / 其它 4xx / 5xx）。
 pub fn error_for_status(status: u16, retry_after_secs: Option<i64>) -> Option<BillingError> {
+    error_for_status_body(status, retry_after_secs, "")
+}
+
+/// 同 `error_for_status`，但能看响应体：429 + HTML 是 WAF 风控页（不是接口的 JSON 限流）。
+pub fn error_for_status_body(
+    status: u16,
+    retry_after_secs: Option<i64>,
+    body: &str,
+) -> Option<BillingError> {
     match status {
         200..=299 => None,
         401 => Some(BillingError::new(ErrorKind::Unauthorized, "")),
         403 => Some(BillingError::new(ErrorKind::Forbidden, "")),
         429 => Some(
-            BillingError::new(ErrorKind::RateLimited, "")
-                .with_retry_after(retry_after_secs.unwrap_or(DEFAULT_RETRY_AFTER_SECS)),
+            BillingError::new(
+                ErrorKind::RateLimited,
+                if is_html_body(body) {
+                    WAF_RATE_LIMITED
+                } else {
+                    ""
+                },
+            )
+            .with_retry_after(retry_after_secs.unwrap_or(DEFAULT_RETRY_AFTER_SECS)),
         ),
         400..=499 => Some(BillingError::new(ErrorKind::Invalid, "")),
         _ => Some(BillingError::new(ErrorKind::Unavailable, "")),
@@ -162,6 +210,11 @@ pub fn auth_headers(kind: &str, credential: &str) -> Result<Vec<(String, String)
         _ => vec![("Authorization".to_string(), format!("Bearer {token}"))],
     };
     Ok(headers)
+}
+
+/// 响应体是不是 HTML（WAF 拦截页）。
+pub fn is_html_body(body: &str) -> bool {
+    body.trim_start().starts_with('<')
 }
 
 /// 去掉尾部 `/`，空串回退到 provider 默认 base。
@@ -230,6 +283,51 @@ pub fn open_design_request(
     let mut request = HttpRequest::get(format!("{base}{path}"));
     for (name, value) in auth_headers("open-design", credential)? {
         request = request.header(&name, value);
+    }
+    Ok(request)
+}
+
+/// DeepSeek 平台的两个用量端点。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PlatformEndpoint {
+    /// token 用量（按 key × model × 天桶）。
+    Amount,
+    /// 花费金额（按币种分组）。
+    Cost,
+}
+
+impl PlatformEndpoint {
+    fn path(self) -> &'static str {
+        match self {
+            PlatformEndpoint::Amount => "/api/v0/usage/by_api_key/amount",
+            PlatformEndpoint::Cost => "/api/v0/usage/by_api_key/cost",
+        }
+    }
+}
+
+/// DeepSeek 平台用量请求：会话 Bearer + 必需 header + Cookie（可选）+ 15s 超时。
+pub fn deepseek_platform_request(
+    endpoint: PlatformEndpoint,
+    start_secs: i64,
+    end_secs: i64,
+    credential: &str,
+) -> Result<HttpRequest, BillingError> {
+    let parsed = deepseek::parse_platform_credential(credential);
+    if parsed.token.is_empty() {
+        return Err(BillingError::new(ErrorKind::Unauthorized, "未配置凭据"));
+    }
+    let mut request = HttpRequest::get(format!(
+        "{DEEPSEEK_PLATFORM_BASE}{}?start={start_secs}&end={end_secs}&tz={DEEPSEEK_PLATFORM_TZ}",
+        endpoint.path()
+    ))
+    .with_timeout_secs(PLATFORM_TIMEOUT_SECS)
+    .header("user-agent", CHROME_UA)
+    .header("Authorization", format!("Bearer {}", parsed.token));
+    for (name, value) in PLATFORM_HEADERS {
+        request = request.header(name, value);
+    }
+    if let Some(cookie) = parsed.cookie {
+        request = request.header("cookie", cookie);
     }
     Ok(request)
 }
@@ -348,5 +446,65 @@ mod tests {
         );
         let default = ollama_usage_request("", "sk-x", "").unwrap();
         assert!(default.url.contains("range=24h"));
+    }
+
+    #[test]
+    fn deepseek_platform_request_carries_window_headers_and_timeout() {
+        let request = deepseek_platform_request(
+            PlatformEndpoint::Amount,
+            1_796_572_800,
+            1_797_177_600,
+            "token=fake-session-token; cookie=smidV2=fake",
+        )
+        .unwrap();
+        assert_eq!(
+            request.url,
+            "https://platform.deepseek.com/api/v0/usage/by_api_key/amount?start=1796572800&end=1797177600&tz=28800"
+        );
+        assert_eq!(request.timeout_secs, Some(PLATFORM_TIMEOUT_SECS));
+        for name in [
+            "accept",
+            "referer",
+            "x-client-platform",
+            "x-client-version",
+            "x-client-locale",
+            "x-client-timezone-offset",
+            "x-client-bundle-id",
+            "user-agent",
+            "Authorization",
+        ] {
+            assert!(
+                request
+                    .headers
+                    .iter()
+                    .any(|(key, _)| key.eq_ignore_ascii_case(name)),
+                "缺 header {name}"
+            );
+        }
+        let cookie = request
+            .headers
+            .iter()
+            .find(|(key, _)| key == "cookie")
+            .expect("带 cookie");
+        assert_eq!(cookie.1, "smidV2=fake");
+        assert!(!request.url.contains("fake-session-token"), "凭据不进 URL");
+
+        let cost = deepseek_platform_request(PlatformEndpoint::Cost, 1, 2, "token=fake").unwrap();
+        assert!(cost.url.contains("/cost?start=1&end=2&tz=28800"));
+        assert!(deepseek_platform_request(PlatformEndpoint::Amount, 1, 2, "   ").is_err());
+    }
+
+    #[test]
+    fn waf_html_429_maps_to_rate_limited_with_human_text() {
+        let error = error_for_status_body(429, None, "<!DOCTYPE html><html>waf</html>").unwrap();
+        assert_eq!(error.kind_str(), "rate_limited");
+        assert_eq!(error.user_message(), WAF_RATE_LIMITED);
+        assert_eq!(error.retry_after_secs, Some(60));
+
+        let json = error_for_status_body(429, Some(30), r#"{"code":429}"#).unwrap();
+        assert_eq!(json.kind_str(), "rate_limited");
+        assert_eq!(json.message, "", "JSON 限流保持默认文案");
+        assert!(is_html_body("<html>"));
+        assert!(!is_html_body("{\"code\":0}"));
     }
 }
