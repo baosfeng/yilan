@@ -2,16 +2,9 @@
   import { onMount, tick } from "svelte";
   import { cancelSnip, commitSnip, fetchBackdrop } from "./api";
   import { flattenSelection, isDegenerate } from "./annotations";
-  import { demoAnnotations, demoRect, sleep, waitFor } from "./autotest";
+  import { runAutotest as runAutotestDrive } from "./autotest";
   import { resolveKey } from "./keys";
-  import {
-    clampRect,
-    dragRect,
-    hitHandle,
-    nextNumber,
-    resizeRect,
-    translateRect,
-  } from "./geometry";
+  import { clampRect, dragRect, hitHandle, nextNumber, resizeRect, translateRect } from "./geometry";
   import { readHintTier, writeHintTier, nextHintTier, toolLabel } from "./tools";
   import { renderScene } from "./render";
   import type { Annotation, Handle, Point, Rect, ToolKind } from "./types";
@@ -323,35 +316,27 @@
     writeHintTier(hintTier);
   }
 
-  /**
-   * 真机演示（YILAN_SNIP_AUTOTEST=1）：自己摆选区、画 6 条标注，
-   * 用真实键盘事件处理器撤销/重做，最后走确认链路；不依赖全局键盘焦点。
-   */
   async function runAutotest() {
-    try {
-    await waitFor(() => backdrop !== null, 3000);
-    const rect = demoRect();
-    selection = rect;
-    await sleep(1400);
-    // 逐条追加并记历史，与用户真实拖拽走同一条路径（⌘Z 才有的可撤）。
-    annotations = [];
-    for (const item of demoAnnotations(rect, () => serial++)) {
-      pushHistory();
-      annotations = [...annotations, item];
-    }
-    await sleep(2400);
-    const before = annotations.length;
-    window.dispatchEvent(new KeyboardEvent("keydown", { key: "z", metaKey: true }));
-    await sleep(1600);
-    lastUndo = `${before} → ${annotations.length}`;
-    await sleep(1200);
-    window.dispatchEvent(new KeyboardEvent("keydown", { key: "y", metaKey: true }));
-    await sleep(1600);
-    await commit();
-    } catch (error) {
-      lastUndo = `ERR ${String(error)}`;
-      console.error("[autotest] 失败", error);
-    }
+    void runAutotestDrive({
+      ready: () => backdrop !== null,
+      select: (rect) => (selection = rect),
+      clear: () => (annotations = []),
+      append: (item) => {
+        pushHistory();
+        annotations = [...annotations, item];
+      },
+      nextId: () => serial++,
+      dispatchKey: (key, modifiers) =>
+        window.dispatchEvent(
+          new KeyboardEvent("keydown", {
+            key,
+            metaKey: modifiers.meta === true,
+            shiftKey: modifiers.shift === true,
+          }),
+        ),
+      setUndoBadge: (text) => (lastUndo = text),
+      commit,
+    });
   }
 
   function onKeyDown(event: KeyboardEvent) {
