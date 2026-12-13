@@ -1,0 +1,287 @@
+/// 设置模型镜像：逐字照抄 `crates/yilan-core/src/settings2/` 的 `SettingsV2`（serde camelCase）。
+/// 只描述形状，不做归一（归一在 core 的 normalized()）。写入口只有 settings_patch。
+
+export type SectionId =
+  | "general"
+  | "appearance"
+  | "providers"
+  | "clipboard"
+  | "capture"
+  | "transfer"
+  | "notifications"
+  | "token"
+  | "system"
+  | "permissions"
+  | "about";
+
+export interface Hotkey {
+  modifiers: string[];
+  key: string;
+}
+
+export type Theme = "apple" | "graphite" | "cream" | "system" | "light" | "dark";
+export type RenderTier = "low" | "standard" | "high";
+export type NumberUnitStyle = "automatic" | "short" | "full";
+export type CaptureMode = "polling" | "on_demand";
+export type PanelPosition = "cursorScreen" | "mainScreen" | "activeWindow";
+export type PanelHeightLayout = "standard" | "compact" | "tall";
+export type SaveFormat = "png" | "jpeg";
+export type ToolbarPosition = "top" | "bottom" | "left" | "right";
+
+export interface GeneralSettings {
+  launchAtStartup: boolean;
+}
+
+export interface AppearanceSettings {
+  theme: Theme;
+  glassOverride: boolean;
+  renderTier: RenderTier;
+}
+
+/// 菜单栏样式档（契约 §2 第 4–9 行）；`metrics` 即勾选 + 顺序的同一份数组。
+export interface MenuBarSettings {
+  template: string;
+  density: string;
+  unitStyle: string;
+  labelStyle: string;
+  layout: string;
+  customLabels: Record<string, string>;
+  metrics: string[];
+  alertsEnabled: boolean;
+  cpuAlert: boolean;
+  memoryAlert: boolean;
+}
+
+export interface DisplaySettings {
+  numberUnitStyle: NumberUnitStyle;
+}
+
+export interface OrderLists {
+  panelTabs: string[];
+  menuBar: { metrics: string[] };
+}
+
+export interface OrderSettings {
+  order: OrderLists;
+}
+
+export interface SmoothingSettings {
+  enabled: boolean;
+  speedGain: number;
+  /// 缓动时长（毫秒），core 字段名就是 `duration`。
+  duration: number;
+  minStep: number;
+  reverse: boolean;
+}
+
+export interface ScrollSettings {
+  smoothing: SmoothingSettings;
+}
+
+export interface ClipboardSettings {
+  hotkey: Hotkey;
+  panelPosition: PanelPosition;
+  panelHeight: number;
+  panelHeightLayout: PanelHeightLayout;
+  quickPasteEnabled: boolean;
+  paused: boolean;
+  /// 运行态：暂停到什么时候（毫秒）；不参与迁移。
+  pausedUntil: number;
+  captureMode: CaptureMode;
+  imageOcrEnabled: boolean;
+  maxItems: number;
+  retentionDays: number;
+  maxBytes: number;
+  ignoredBundleIds: string[];
+}
+
+/// 截图热键在 core 里是 accelerator 字符串（如 `ctrl+shift+s`），不是 Hotkey 结构。
+export interface SnipHotkeys {
+  region: string;
+  window: string;
+  fullScreen: string;
+  scroll: string;
+  ocr: string;
+  pin: string;
+}
+
+export interface AnnotationSettings {
+  color: string;
+  lineWidth: number;
+  dashed: boolean;
+  fontSize: number;
+  bold: boolean;
+  fontFamily: string;
+  mosaicBlock: number;
+  blurRadius: number;
+}
+
+export interface ToolbarSettings {
+  showHints: boolean;
+  position: ToolbarPosition;
+  pinned: boolean;
+  actions: string[];
+  order: string[];
+  hidden: string[];
+}
+
+export interface SnipSettings {
+  hotkey: SnipHotkeys;
+  autoSaveAfterCopy: boolean;
+  saveFormat: SaveFormat;
+  jpegQuality: number;
+  quickSaveDirectoryPath: string;
+  annotation: AnnotationSettings;
+  scrollAdjustEnabled: boolean;
+  pinDefaultAlpha: number;
+  pinRecoverableCount: number;
+  pinDisplayImageFiles: boolean;
+  ocrPinResult: boolean;
+  toolbar: ToolbarSettings;
+}
+
+export interface TransferSettings {
+  receiveDirectoryPath: string;
+  autoAccept: {
+    enabled: boolean;
+    minutes: number;
+    windowStart: number;
+    sizeThresholdMb: number;
+  };
+}
+
+export interface TokenSettings {
+  autoIndex: { enabled: boolean; interval: number };
+  selectedSource: string;
+  source: Record<string, { enabled: boolean; rootPath: string }>;
+  harness: { sessionsRootPath: string };
+}
+
+export interface BillingAlerts {
+  enabled: boolean;
+  reset: { enabled: boolean };
+  recovery: { enabled: boolean; minPercent: number };
+  recoveredKinds: string[];
+}
+
+export interface BillingInstanceRef {
+  id: string;
+  provider: string;
+}
+
+export interface BillingSettings {
+  alerts: BillingAlerts;
+  /// `billing.enabled.<instance>`：只影响查询与展示，凭据保留。
+  enabled: Record<string, boolean>;
+  instances: BillingInstanceRef[];
+}
+
+export type NotifyEventId =
+  | "billingAlert"
+  | "billingWindowReset"
+  | "billingRecovery"
+  | "snipCaptured"
+  | "clipboardAction"
+  | "transferFinished"
+  | "panelToggle";
+
+/// 事件偏好：字段缺省表示「跟随事件默认」（core 的 EventConfig 是 Option）。
+export interface NotifyEventConfig {
+  enabled?: boolean;
+  sound?: string;
+  presentation?: string;
+  haptic?: string;
+}
+
+/// 事件键在 JSON 里就摊在 notify 根上（core 用 `#[serde(flatten)]`）。
+export interface NotifySettings {
+  inAppVolume: number;
+  billingAlert?: NotifyEventConfig;
+  billingWindowReset?: NotifyEventConfig;
+  billingRecovery?: NotifyEventConfig;
+  snipCaptured?: NotifyEventConfig;
+  clipboardAction?: NotifyEventConfig;
+  transferFinished?: NotifyEventConfig;
+  panelToggle?: NotifyEventConfig;
+}
+
+export interface SystemMonitorSettings {
+  panel: { cpu: boolean; gpu: boolean; memory: boolean; disk: boolean; thermal: boolean };
+  /// JSON 键就是 showsCPU（core 上挂了 rename）。
+  menuBar: { showsCPU: boolean };
+  sampleInterval: number;
+}
+
+export interface UpdateSettings {
+  autoInstall: boolean;
+  /// 运行态：上次检查时间（毫秒），0 = 从未。
+  lastCheckAt: number;
+}
+
+export interface MigrationState {
+  legacyPreferences: string;
+  fromSqlite: boolean;
+  lastError: string | null;
+}
+
+export interface Settings {
+  version: number;
+  general: GeneralSettings;
+  appearance: AppearanceSettings;
+  menuBar: MenuBarSettings;
+  display: DisplaySettings;
+  settings: OrderSettings;
+  scroll: ScrollSettings;
+  clipboard: ClipboardSettings;
+  snip: SnipSettings;
+  transfer: TransferSettings;
+  token: TokenSettings;
+  billing: BillingSettings;
+  notify: NotifySettings;
+  systemMonitor: SystemMonitorSettings;
+  update: UpdateSettings;
+  migration: MigrationState;
+}
+
+/// patch 只带要改的叶子；数组整体替换（顺序即语义），对象逐层合并。
+export type DeepPartial<T> = {
+  [K in keyof T]?: T[K] extends unknown[] ? T[K] : T[K] extends object ? DeepPartial<T[K]> : T[K];
+};
+
+export interface PermissionState {
+  kind: "screen_recording" | "accessibility" | "clipboard" | "notifications" | "full_disk";
+  state: "granted" | "denied" | "unknown" | "not_applicable";
+  actionable: boolean;
+  deepLink: string | null;
+}
+
+export interface AboutInfo {
+  version: string;
+  build: string;
+  repo: string;
+}
+
+/// 额度实例的运行态（凭据与刷新不在 settings.json，由命令提供）。
+export interface ProviderRow {
+  id: string;
+  provider: string;
+  title: string;
+  configured: boolean;
+  intervalSec: number;
+  lastRefreshAt: number | null;
+}
+
+export interface ClipStorage {
+  itemCount: number;
+  capacityBytes: number;
+  usedBytes: number;
+  imageDirBytes: number;
+  clipboardAccess: "ok" | "denied" | "unknown";
+  accessibility: boolean;
+}
+
+export interface SoundEntry {
+  id: string;
+  title: string;
+  builtin: boolean;
+}

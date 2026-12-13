@@ -1,0 +1,215 @@
+<script lang="ts">
+  /// 额度 Provider：启用只影响查询与展示（凭据保留）、凭据替换 / 清除、刷新节奏只读、三类额度通知与回升阈值。
+  /// 启用位在 settings.billing.enabled；凭据状态与刷新节奏由额度命令提供（ProviderRow）。
+  import Card from "../Card.svelte";
+  import EventRow from "../controls/EventRow.svelte";
+  import Stepper from "../controls/Stepper.svelte";
+  import Switch from "../controls/Switch.svelte";
+  import PageHeader from "../PageHeader.svelte";
+  import Row from "../Row.svelte";
+  import StatePill from "../StatePill.svelte";
+  import { eventById, eventPatch, resolveEvent } from "../events";
+  import type { DeepPartial, NotifyEventConfig, NotifyEventId, ProviderRow, Settings } from "../types";
+
+  let {
+    settings,
+    patch,
+    providers,
+    onToggle,
+    onSaveCredential,
+    onClearCredential,
+  }: {
+    settings: Settings;
+    patch: (value: DeepPartial<Settings>) => void;
+    providers: ProviderRow[];
+    onToggle: (id: string, enabled: boolean) => Promise<void>;
+    onSaveCredential: (id: string, credential: string) => Promise<void>;
+    onClearCredential: (id: string) => Promise<void>;
+  } = $props();
+
+  const NOTIFY_EVENTS: NotifyEventId[] = ["billingAlert", "billingWindowReset", "billingRecovery"];
+  const enabledOf = (id: string) => settings.billing.enabled[id] ?? true;
+
+  let editing = $state<string | null>(null);
+  let secret = $state("");
+
+  const enabledCount = $derived(providers.filter((item) => enabledOf(item.id)).length);
+  const configuredCount = $derived(providers.filter((item) => item.configured && enabledOf(item.id)).length);
+  const pillText = $derived(`${configuredCount} 个已配置 · ${enabledCount} 个启用`);
+
+  function onEventChange(id: NotifyEventId, next: NotifyEventConfig) {
+    patch(eventPatch(id, next));
+  }
+</script>
+
+<PageHeader title="额度 Provider" subtitle="启用只影响查询与展示，凭据保留；三类额度通知">
+  {#snippet pill()}<StatePill tone={configuredCount > 0 ? "ok" : "warn"} text={pillText} />{/snippet}
+</PageHeader>
+
+<div class="set-stack">
+  <Card title="Provider" meta={`${providers.length} 个实例`}>
+    {#if providers.length === 0}
+      <Row title="尚未登记实例" hint="在额度页新增 provider 实例后，这里会出现启用开关与凭据入口">
+        <span class="set-rowvalue">—</span>
+      </Row>
+    {/if}
+    {#each providers as item, index (item.id)}
+      {@const enabled = enabledOf(item.id)}
+      <Row
+        title={item.title}
+        hint={`${item.provider} · 刷新 ${item.intervalSec}s`}
+        anchor={index === 0 ? "providerList" : ""}
+        dimmed={!enabled}
+      >
+        <span class="state" class:on={item.configured}>{item.configured ? "已配置" : "未配置"}</span>
+        <button
+          type="button"
+          class="plain"
+          onclick={() => {
+            editing = editing === item.id ? null : item.id;
+            secret = "";
+          }}
+        >{item.configured ? "替换…" : "配置…"}</button>
+        <Switch checked={enabled} label="{item.title} 启用" onchange={(value) => onToggle(item.id, value)} />
+      </Row>
+
+      {#if editing === item.id}
+        <div class="cred">
+          <input
+            type="password"
+            bind:value={secret}
+            placeholder={item.configured ? "粘贴新凭据以替换（不回显旧值）" : "粘贴凭据，例如 sk-…"}
+            autocomplete="off"
+            spellcheck="false"
+          />
+          <button
+            type="button"
+            class="primary"
+            disabled={!secret.trim()}
+            onclick={async () => {
+              await onSaveCredential(item.id, secret);
+              secret = "";
+              editing = null;
+            }}
+          >保存并查询</button>
+          {#if item.configured}
+            <button
+              type="button"
+              class="danger"
+              onclick={async () => {
+                await onClearCredential(item.id);
+                secret = "";
+                editing = null;
+              }}
+            >清除凭据</button>
+          {/if}
+          <button type="button" class="plain" onclick={() => { editing = null; secret = ""; }}>取消</button>
+        </div>
+      {/if}
+    {/each}
+  </Card>
+
+  <Card title="额度通知" meta="7 类事件中的 3 类">
+    {#each NOTIFY_EVENTS as id (id)}
+      {#if eventById(id)}
+        <EventRow
+          meta={eventById(id)!}
+          config={resolveEvent(settings.notify, id)}
+          onchange={(next) => onEventChange(id, next)}
+        />
+      {/if}
+    {/each}
+    <Row title="回升最小百分点" hint="额度从低点回升超过该百分点才提醒（1–50）" anchor="recoveryMinPercent">
+      <Stepper
+        label="回升最小百分点"
+        value={settings.billing.alerts.recovery.minPercent}
+        min={1}
+        max={50}
+        suffix="%"
+        onchange={(value) => patch({ billing: { alerts: { recovery: { minPercent: value } } } })}
+      />
+    </Row>
+    <Row title="恢复提醒" hint="额度窗口重置时提醒；关掉即不再投递">
+      <Switch
+        checked={settings.billing.alerts.reset.enabled}
+        label="恢复提醒"
+        onchange={(value) => patch({ billing: { alerts: { reset: { enabled: value } } } })}
+      />
+    </Row>
+  </Card>
+
+  <Card title="查询节奏" meta="只读">
+    <Row title="刷新间隔">
+      <span class="set-rowvalue">{providers[0] ? `${providers[0].intervalSec} s（按 provider 限流档）` : "—"}</span>
+    </Row>
+    <Row title="最近刷新">
+      <span class="set-rowvalue">
+        {providers[0]?.lastRefreshAt
+          ? new Date(providers[0].lastRefreshAt).toLocaleTimeString("zh-CN", { hour12: false })
+          : "—"}
+      </span>
+    </Row>
+  </Card>
+
+  <p class="set-note">
+    实例增删改名仍走 M5 的额度页二级入口（同一批命令，双入口不会分叉）；本页是凭据与启用的主入口。
+    关闭开关不删凭据，重新启用的第一次查询立即发起。凭据密文不进 settings.json。
+  </p>
+</div>
+
+<style>
+  .state {
+    font-size: 10.5px;
+    color: var(--amber);
+    padding: 1px 6px;
+    border-radius: 4px;
+    background: color-mix(in srgb, var(--amber) 12%, transparent);
+  }
+
+  .state.on { color: var(--green); background: color-mix(in srgb, var(--green) 12%, transparent); }
+
+  .cred {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 10px 8px 24px;
+    background: color-mix(in srgb, var(--ink-3) 4%, transparent);
+  }
+
+  .cred input {
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 22px;
+    padding: 0 7px;
+    border: 1px solid var(--set-card-border);
+    border-radius: 6px;
+    background: var(--set-card);
+    color: var(--ink);
+    font: inherit;
+    font-size: 11px;
+  }
+
+  .cred input::placeholder { color: var(--ink-3); }
+
+  .plain,
+  .primary,
+  .danger {
+    appearance: none;
+    height: 22px;
+    padding: 0 9px;
+    border-radius: 6px;
+    border: 1px solid var(--set-card-border);
+    background: var(--set-card);
+    font: inherit;
+    font-size: 11px;
+    color: var(--ink-2);
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  .plain:hover { color: var(--ink); }
+  .primary { background: var(--blue); border-color: var(--blue); color: var(--on-accent); }
+  .primary:hover { filter: brightness(1.05); }
+  .primary:disabled { opacity: 0.45; cursor: default; }
+  .danger { color: var(--red); border-color: color-mix(in srgb, var(--red) 35%, transparent); }
+</style>

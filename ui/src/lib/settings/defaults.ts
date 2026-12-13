@@ -1,0 +1,179 @@
+/// 默认值：逐字照抄 `crates/yilan-core/src/settings2/` 各段 `Default` 实现。
+/// UI 不在这里发明默认值；归一与夹紧仍在 core 的 normalized()。
+import { EVENTS } from "./events";
+import type { NotifySettings, SectionId, Settings } from "./types";
+
+/// 菜单栏指标 id 与 core `MetricId::ALL` 一致（17 项，顺序即 ALL 顺序）。
+export const METRICS = [
+  { id: "downlink", label: "下载速度" },
+  { id: "uplink", label: "上传速度" },
+  { id: "todayTotal", label: "今日总量" },
+  { id: "weekTotal", label: "本周总量" },
+  { id: "cpu", label: "CPU" },
+  { id: "gpu", label: "GPU" },
+  { id: "memory", label: "内存" },
+  { id: "pressure", label: "内存压力" },
+  { id: "disk", label: "磁盘空闲" },
+  { id: "temp", label: "SoC 温度" },
+  { id: "power", label: "功耗" },
+  { id: "wifi", label: "Wi-Fi" },
+  { id: "battery", label: "电池" },
+  { id: "load", label: "负载" },
+  { id: "tokenToday", label: "Token 今日" },
+  { id: "token7d", label: "Token 7 日" },
+  { id: "cacheHitRate", label: "缓存命中" },
+];
+
+/// core 的 DEFAULT_PANEL_TABS（六页全开）。
+export const PANEL_TABS = [
+  { id: "network", label: "网络" },
+  { id: "system", label: "系统" },
+  { id: "clipboard", label: "剪贴板" },
+  { id: "snip", label: "截图" },
+  { id: "transfer", label: "传送" },
+  { id: "token", label: "Token" },
+];
+
+/// 额度 provider（与 M5 组合根注册的 9 家一致，id 即 instance id 前缀）。
+export const BILLING_KINDS = [
+  { id: "claude", title: "Claude" },
+  { id: "codex", title: "Codex" },
+  { id: "cursor", title: "Cursor" },
+  { id: "deepseek", title: "DeepSeek" },
+  { id: "moonshot", title: "Moonshot" },
+  { id: "openrouter", title: "OpenRouter" },
+  { id: "ollama", title: "Ollama" },
+  { id: "open-design", title: "Open Design" },
+  { id: "opencode-go", title: "opencode Go" },
+];
+
+export const PANEL_ITEMS = [
+  { id: "cpu", label: "CPU" },
+  { id: "gpu", label: "GPU" },
+  { id: "memory", label: "内存" },
+  { id: "disk", label: "磁盘" },
+  { id: "thermal", label: "温度" },
+];
+
+export const TOKEN_SOURCES = [
+  { id: "dsh", label: "DeepSeek Harness", enabled: true },
+  { id: "claude", label: "Claude Code", enabled: false },
+  { id: "codex", label: "Codex", enabled: false },
+];
+
+function defaultNotify(): NotifySettings {
+  const notify = { inAppVolume: 1 } as NotifySettings;
+  for (const event of EVENTS) notify[event.id] = { ...event.defaults };
+  return notify;
+}
+
+export function defaultSettings(): Settings {
+  return {
+    version: 2,
+    general: { launchAtStartup: false },
+    appearance: { theme: "apple", glassOverride: true, renderTier: "standard" },
+    menuBar: {
+      template: "default",
+      density: "compact",
+      unitStyle: "short",
+      labelStyle: "full",
+      layout: "singleLine",
+      customLabels: {},
+      metrics: ["downlink", "uplink", "todayTotal", "weekTotal"],
+      alertsEnabled: false,
+      cpuAlert: false,
+      memoryAlert: false,
+    },
+    display: { numberUnitStyle: "automatic" },
+    settings: { order: { panelTabs: PANEL_TABS.map((tab) => tab.id), menuBar: { metrics: ["downlink", "uplink", "todayTotal", "weekTotal"] } } },
+    scroll: { smoothing: { enabled: false, speedGain: 1, duration: 300, minStep: 0.5, reverse: false } },
+    clipboard: {
+      hotkey: { modifiers: ["alt", "meta"], key: "v" },
+      panelPosition: "cursorScreen",
+      panelHeight: 620,
+      panelHeightLayout: "standard",
+      quickPasteEnabled: true,
+      paused: false,
+      pausedUntil: 0,
+      captureMode: "polling",
+      imageOcrEnabled: true,
+      maxItems: 500,
+      retentionDays: 30,
+      maxBytes: 100 * 1024 * 1024,
+      ignoredBundleIds: [],
+    },
+    snip: {
+      hotkey: {
+        region: "ctrl+shift+s",
+        window: "ctrl+shift+w",
+        fullScreen: "ctrl+shift+f",
+        scroll: "ctrl+shift+l",
+        ocr: "ctrl+shift+o",
+        pin: "ctrl+shift+p",
+      },
+      autoSaveAfterCopy: false,
+      saveFormat: "png",
+      jpegQuality: 0.9,
+      quickSaveDirectoryPath: "~/Pictures/Yilan",
+      annotation: { color: "#ef4444", lineWidth: 3, dashed: false, fontSize: 14, bold: false, fontFamily: "PingFang SC", mosaicBlock: 12, blurRadius: 8 },
+      scrollAdjustEnabled: true,
+      pinDefaultAlpha: 1,
+      pinRecoverableCount: 1,
+      pinDisplayImageFiles: true,
+      ocrPinResult: false,
+      toolbar: { showHints: true, position: "top", pinned: false, actions: [], order: [], hidden: [] },
+    },
+    transfer: {
+      receiveDirectoryPath: "~/Downloads/局域网互传",
+      autoAccept: { enabled: false, minutes: 10, windowStart: 0, sizeThresholdMb: 0 },
+    },
+    token: {
+      autoIndex: { enabled: false, interval: 300000 },
+      selectedSource: "all",
+      source: { dsh: { enabled: true, rootPath: "" } },
+      harness: { sessionsRootPath: "" },
+    },
+    billing: {
+      alerts: { enabled: true, reset: { enabled: true }, recovery: { enabled: true, minPercent: 10 }, recoveredKinds: [] },
+      enabled: {},
+      instances: [],
+    },
+    notify: defaultNotify(),
+    systemMonitor: {
+      panel: { cpu: true, gpu: true, memory: true, disk: true, thermal: true },
+      menuBar: { showsCPU: false },
+      sampleInterval: 1000,
+    },
+    update: { autoInstall: false, lastCheckAt: 0 },
+    migration: { legacyPreferences: "", fromSqlite: false, lastError: null },
+  };
+}
+
+export function cloneSettings(settings: Settings): Settings {
+  return JSON.parse(JSON.stringify(settings)) as Settings;
+}
+
+/// UI 分类 → `settings_reset_section` 的 core section 名（core 只有 10 个段）。
+export function coreSectionOf(section: SectionId): string {
+  switch (section) {
+    case "providers":
+      return "billing";
+    case "capture":
+      return "snip";
+    case "notifications":
+      return "notify";
+    case "system":
+    case "permissions":
+      return "systemMonitor";
+    case "about":
+      return "update";
+    default:
+      return section;
+  }
+}
+
+export function resetSection(settings: Settings, section: SectionId): Settings {
+  const defaults = defaultSettings();
+  const key = (section === "providers" ? "billing" : section === "capture" ? "snip" : section === "notifications" ? "notify" : section === "system" || section === "permissions" ? "systemMonitor" : section === "about" ? "update" : section) as keyof Settings;
+  return { ...settings, [key]: defaults[key] };
+}

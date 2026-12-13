@@ -1,0 +1,164 @@
+<script lang="ts">
+  /// 通知与音效：系统权限、应用内音量、音效库、七类事件行、恢复默认。
+  /// 事件默认与白名单来自 core notify 模块，UI 只做合并展示。
+  import Card from "../Card.svelte";
+  import EventRow from "../controls/EventRow.svelte";
+  import Slider from "../controls/Slider.svelte";
+  import PageHeader from "../PageHeader.svelte";
+  import Row from "../Row.svelte";
+  import StatePill from "../StatePill.svelte";
+  import { EVENTS, eventPatch, resolveEvent } from "../events";
+  import { systemPermissionOpen } from "../api";
+  import type { DeepPartial, NotifyEventConfig, NotifyEventId, PermissionState, Settings, SoundEntry } from "../types";
+
+  let {
+    settings,
+    patch,
+    sounds,
+    permission,
+    onPreview,
+    onUploadSound,
+    onDeleteSound,
+    onReset,
+  }: {
+    settings: Settings;
+    patch: (value: DeepPartial<Settings>) => void;
+    sounds: SoundEntry[];
+    permission: PermissionState | null;
+    onPreview: (event: string) => Promise<void>;
+    onUploadSound: (name: string) => Promise<void>;
+    onDeleteSound: (id: string) => Promise<void>;
+    onReset: () => Promise<void>;
+  } = $props();
+
+  const volume = $derived(Math.round(settings.notify.inAppVolume * 100));
+  const authorized = $derived(permission?.state === "granted");
+  const pillText = $derived((authorized ? "已授权" : "未授权") + " · 音量 " + volume + "%");
+
+  let fileInput = $state<HTMLInputElement | undefined>();
+
+  function onEventChange(id: NotifyEventId, next: NotifyEventConfig) {
+    patch(eventPatch(id, next));
+  }
+
+  async function handleFile(event: Event) {
+    const input = event.currentTarget as HTMLInputElement;
+    const file = input.files?.[0];
+    if (file) await onUploadSound(file.name);
+    input.value = "";
+  }
+</script>
+
+<PageHeader title="通知与音效" subtitle="通知权限、应用内音量与音效库；事件行跟随功能页">
+  {#snippet pill()}<StatePill tone={authorized ? "ok" : "warn"} text={pillText} />{/snippet}
+</PageHeader>
+
+<div class="set-stack">
+  <Card title="系统通知权限">
+    <Row title="允许一览发送通知" hint="未授权时不弹横幅，只记一条日志" anchor="notifyPermission">
+      <span class="set-rowvalue">{permission?.state === "granted" ? "已允许" : permission ? "未允许" : "—"}</span>
+      <button type="button" class="plain" onclick={() => systemPermissionOpen("notifications")}>打开系统设置</button>
+    </Row>
+  </Card>
+
+  <Card title="应用内音量" meta={`${volume}%`}>
+    <Row title="音量" anchor="inAppVolume">
+      <Slider
+        label="应用内音量"
+        min={0}
+        max={1}
+        step={0.05}
+        value={settings.notify.inAppVolume}
+        format={(value) => Math.round(value * 100) + "%"}
+        onchange={(value) => patch({ notify: { inAppVolume: value } })}
+      />
+      <button type="button" class="plain" onclick={() => onPreview("billingAlert")}>试听</button>
+    </Row>
+  </Card>
+
+  <Card title="音效库" meta={`${sounds.length} 个`}>
+    <Row title="内建音效" hint="随应用内置，不可删除">
+      <span class="set-rowvalue">内建（咔哒）</span>
+    </Row>
+    {#each sounds.filter((item) => !item.builtin) as sound (sound.id)}
+      <Row title={sound.title} hint="自定义音效">
+        <button type="button" class="plain" onclick={() => onPreview(sound.id)}>试听</button>
+        <button type="button" class="danger" onclick={() => onDeleteSound(sound.id)}>删除</button>
+      </Row>
+    {/each}
+    <Row title="上传自定义音效" hint="wav / aiff / mp3，放进 …/yilan/sounds">
+      <button type="button" class="plain" onclick={() => fileInput?.click()}>选择文件…</button>
+      <input
+        bind:this={fileInput}
+        type="file"
+        accept="audio/*,.wav,.aiff,.mp3"
+        class="file"
+        onchange={handleFile}
+        aria-label="上传自定义音效"
+      />
+    </Row>
+  </Card>
+
+  <Card title="事件" meta={`${EVENTS.length} 类`}>
+    <div class="event-head">
+      <span class="col-name">事件</span>
+      <span class="col">开关</span>
+      <span class="col">声音</span>
+      <span class="col">方式</span>
+      <span class="col">触觉</span>
+    </div>
+    {#each EVENTS as meta (meta.id)}
+      <EventRow
+        {meta}
+        config={resolveEvent(settings.notify, meta.id)}
+        onchange={(next) => onEventChange(meta.id, next)}
+      />
+    {/each}
+  </Card>
+
+  <Card title="恢复默认">
+    <Row title="恢复七类事件与音量" hint="保留自定义音效文件，只重置偏好">
+      <button type="button" class="plain" onclick={onReset}>恢复默认</button>
+    </Row>
+  </Card>
+
+  <p class="set-note">
+    「提醒方式」只对会投系统通知的四类可用（额度三类 + 传输完成），其余只走应用内；
+    白名单与默认值以 core 的 notify 模块为准，界面不另立清单。
+  </p>
+</div>
+
+<style>
+  .event-head {
+    display: grid;
+    grid-template-columns: 1fr 34px 76px 92px 64px;
+    gap: 10px;
+    align-items: center;
+    height: 24px;
+    padding: 0 10px;
+    border-bottom: 1px solid var(--set-row-line);
+    font-size: 10px;
+    color: var(--ink-3);
+  }
+
+  .col-name { padding-left: 2px; }
+  .col { text-align: center; }
+
+  .plain,
+  .danger {
+    appearance: none;
+    height: 22px;
+    padding: 0 9px;
+    border-radius: 6px;
+    border: 1px solid var(--set-card-border);
+    background: var(--set-card);
+    font: inherit;
+    font-size: 11px;
+    color: var(--ink-2);
+    cursor: pointer;
+  }
+
+  .plain:hover { color: var(--ink); }
+  .danger { color: var(--red); border-color: color-mix(in srgb, var(--red) 32%, transparent); }
+  .file { display: none; }
+</style>

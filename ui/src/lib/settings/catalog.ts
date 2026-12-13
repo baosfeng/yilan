@@ -1,0 +1,169 @@
+/// 侧栏 11 分类与设置项索引（契约 §1 表 + §2 的 76 行）。
+/// 这里是「搜索」与「空态计划项」的唯一真源：加分类 / 加行只改本文件。
+import type { SectionId } from "./types";
+
+export type SectionGroup = "常规" | "功能" | "系统";
+
+export interface SectionDef {
+  id: SectionId;
+  label: string;
+  group: SectionGroup;
+  /// 页头副标题（老口径，契约 §1 表）。
+  subtitle: string;
+  /// P0 = 本里程碑可用；P1/P2 = 空态页，文案写明随哪个里程碑落地。
+  phase: "P0" | "P1" | "P2";
+  /// 互传在 M7 未开工前不进侧栏，但仍可用 ?tab=transfer 直达。
+  hidden?: boolean;
+  /// 空态页顶部一句「什么时候会有」。
+  pending?: string;
+}
+
+export const SECTIONS: SectionDef[] = [
+  { id: "general", label: "通用", group: "常规", subtitle: "启动行为、额度提醒、通知与显示排序", phase: "P0" },
+  { id: "appearance", label: "外观", group: "常规", subtitle: "主题与渲染帧率档", phase: "P0" },
+  { id: "providers", label: "额度 Provider", group: "功能", subtitle: "启用只影响查询与展示，凭据保留；三类额度通知", phase: "P0" },
+  { id: "clipboard", label: "剪贴板", group: "功能", subtitle: "面板唤起、采集范围、操作通知与权限", phase: "P0" },
+  { id: "capture", label: "截图与贴图", group: "功能", subtitle: "截图、标注、贴图与截图完成通知的默认参数", phase: "P0" },
+  { id: "transfer", label: "局域网互传", group: "功能", subtitle: "接收目录、免配对窗口与传输完成通知", phase: "P2", hidden: true, pending: "该页随 M7 局域网互传一起落地" },
+  { id: "notifications", label: "通知与音效", group: "功能", subtitle: "通知权限、应用内音量与音效库；事件行跟随功能页", phase: "P0" },
+  { id: "token", label: "Token 用量", group: "功能", subtitle: "各 agent 会话目录、解压工具、索引维护", phase: "P1", pending: "该页随 M9 Token 索引收尾一起落地" },
+  { id: "system", label: "系统", group: "系统", subtitle: "采样周期与面板显示项", phase: "P1", pending: "该页随面板显示项接线一起落地" },
+  { id: "permissions", label: "系统权限", group: "系统", subtitle: "五类授权集中一处", phase: "P1", pending: "该页随系统权限快照命令一起落地" },
+  { id: "about", label: "关于", group: "系统", subtitle: "版本信息与项目地址", phase: "P0" },
+];
+
+export const GROUPS: SectionGroup[] = ["常规", "功能", "系统"];
+
+/// 侧栏实际渲染的项：hidden 的留在表里（直达路由与分期不丢），但默认不占位。
+export function visibleSections(): SectionDef[] {
+  return SECTIONS.filter((s) => !s.hidden);
+}
+
+export function sectionById(id: string): SectionDef | undefined {
+  return SECTIONS.find((s) => s.id === id);
+}
+
+export function isSectionId(id: string | null): id is SectionId {
+  return !!id && SECTIONS.some((s) => s.id === id);
+}
+
+/// 设置项：`key` 有值的行在页面上带 DOM 锚点，搜索命中后可直接滚到并高亮。
+export interface SettingItem {
+  id: string;
+  section: SectionId;
+  sectionLabel: string;
+  label: string;
+  key?: string;
+  keywords: string[];
+}
+
+type Raw = [SectionId, string, string?];
+
+const RAW: Raw[] = [
+  ["general", "开机自启动"],
+  ["general", "额度用尽提醒", "billingAlerts"],
+  ["general", "数值单位"],
+  ["general", "快捷模板"],
+  ["general", "菜单栏密度"],
+  ["general", "菜单栏单位档", "menubarUnit"],
+  ["general", "菜单栏标签档"],
+  ["general", "菜单栏布局"],
+  ["general", "逐项自定义前缀"],
+  ["general", "菜单栏指标（勾选 + 顺序）", "menubarMetrics"],
+  ["general", "面板分页顺序"],
+  ["general", "菜单栏超限告警"],
+  ["general", "平滑滚动参数", "smoothing"],
+  ["general", "面板展开收起事件行"],
+  ["appearance", "主题", "theme"],
+  ["appearance", "玻璃拟态"],
+  ["appearance", "渲染帧率", "renderTier"],
+  ["providers", "provider 启用开关", "providerList"],
+  ["providers", "凭据配置 / 替换 / 清除"],
+  ["providers", "实例增删改名"],
+  ["providers", "刷新节奏（只读）"],
+  ["providers", "额度提醒（事件行）", "billingAlertEvent"],
+  ["providers", "额度恢复（事件行）", "billingResetEvent"],
+  ["providers", "额度回升（事件行）", "billingRecoveryEvent"],
+  ["providers", "回升最小百分点", "recoveryMinPercent"],
+  ["clipboard", "呼出面板快捷键", "clipHotkey"],
+  ["clipboard", "面板位置"],
+  ["clipboard", "面板高度"],
+  ["clipboard", "快速粘贴（⌘1–⌘9）"],
+  ["clipboard", "暂停采集"],
+  ["clipboard", "采集模式", "captureMode"],
+  ["clipboard", "图片文字识别"],
+  ["clipboard", "最大条数", "maxItems"],
+  ["clipboard", "保留天数", "retentionDays"],
+  ["clipboard", "忽略的应用", "ignoredApps"],
+  ["clipboard", "存储（占用 / 上限 / 清空）", "clipStorage"],
+  ["clipboard", "剪贴板访问 + 辅助功能权限"],
+  ["clipboard", "剪贴板动作事件行"],
+  ["capture", "截图快捷键（六个）", "snipHotkeys"],
+  ["capture", "复制后自动保存"],
+  ["capture", "输出格式", "saveFormat"],
+  ["capture", "JPEG 质量", "jpegQuality"],
+  ["capture", "快速保存目录", "quickSaveDir"],
+  ["capture", "标注默认（色 / 线宽 / 虚线 / 字号）", "annotation"],
+  ["capture", "滚轮调数值"],
+  ["capture", "贴图默认透明度", "pinAlpha"],
+  ["capture", "可恢复贴图数", "pinRecoverable"],
+  ["capture", "图片文件优先显示图像"],
+  ["capture", "识别后贴图"],
+  ["capture", "工具条（提示 / 位置 / 常驻 / 动作）"],
+  ["capture", "截图完成事件行"],
+  ["capture", "屏幕录制权限"],
+  ["transfer", "接收目录"],
+  ["transfer", "免配对开关"],
+  ["transfer", "免配对窗口时长"],
+  ["transfer", "剩余倒计时 / 重新计时"],
+  ["transfer", "体积阈值"],
+  ["transfer", "传输完成事件行"],
+  ["notifications", "系统通知权限", "notifyPermission"],
+  ["notifications", "应用内音量", "inAppVolume"],
+  ["notifications", "内建音效（咔哒）"],
+  ["notifications", "自定义音效库"],
+  ["notifications", "恢复默认（七类 + 音量）"],
+  ["token", "后台自动监控"],
+  ["token", "监控间隔"],
+  ["token", "目标来源（重扫 / 清理）"],
+  ["token", "每来源启用"],
+  ["token", "每来源根目录"],
+  ["token", "解压工具 / 统计 / 维护"],
+  ["system", "显示 SoC 温度"],
+  ["system", "面板显示项（cpu / gpu / 内存 / 磁盘 / 温度）"],
+  ["system", "菜单栏显示 CPU"],
+  ["system", "采样周期"],
+  ["permissions", "五类权限 + 签名变更提示带"],
+  ["about", "版本 / 构建号 / 项目地址 / 退出"],
+  ["about", "检查更新 / 自动安装"],
+];
+
+/// 搜索补充词：只放用户会脱口而出、标题里没有的同义词。
+const EXTRA: Record<string, string[]> = {
+  额度用尽提醒: ["提醒", "阈值"],
+  主题: ["深色", "浅色", "暗色", "dark", "light"],
+  渲染帧率: ["帧率", "性能", "省电"],
+  provider启用开关: ["额度", "provider"],
+  呼出面板快捷键: ["热键", "快捷键", "hotkey"],
+  最大条数: ["条数", "容量"],
+  保留天数: ["保留", "天数", "过期"],
+  忽略的应用: ["白名单", "忽略", "应用"],
+  截图快捷键: ["截图", "快捷键"],
+  快速保存目录: ["目录", "路径", "保存"],
+  应用内音量: ["音量", "声音"],
+  自定义音效库: ["音效", "声音", "上传"],
+  面板显示项: ["面板", "显示项"],
+};
+
+export const ITEMS: SettingItem[] = RAW.map(([section, label, key], index) => ({
+  id: `${section}-${index}`,
+  section,
+  sectionLabel: sectionById(section)?.label ?? section,
+  label,
+  key,
+  keywords: EXTRA[label.replace(/[（(].*$/, "").replace(/[ /]/g, "")] ?? [],
+}));
+
+export function itemsOfSection(section: SectionId): SettingItem[] {
+  return ITEMS.filter((item) => item.section === section);
+}

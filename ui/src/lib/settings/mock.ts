@@ -1,0 +1,149 @@
+/// DEV 内存 mock：`?window=settings` 在纯浏览器里要能跑完整交互。
+/// 设置落 localStorage（camelCase，与 core SettingsV2 同形）；额度实例与凭据状态是运行态，只活在内存。
+import { BILLING_KINDS, cloneSettings, defaultSettings, resetSection } from "./defaults";
+import { mergeInto } from "./patch";
+import type {
+  AboutInfo,
+  ClipStorage,
+  DeepPartial,
+  PermissionState,
+  ProviderRow,
+  SectionId,
+  Settings,
+  SoundEntry,
+} from "./types";
+
+export { mergeInto };
+
+const STORAGE_KEY = "yilan.settings.mock";
+
+function load(): Settings {
+  const base = defaultSettings();
+  /// mock 里预置 M5 已登记的 9 家实例（真实环境由额度页/迁移写入）。
+  base.billing.instances = BILLING_KINDS.map((kind) => ({ id: `${kind.id}-default`, provider: kind.id }));
+  for (const [index, kind] of BILLING_KINDS.entries()) base.billing.enabled[`${kind.id}-default`] = index < 3;
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) return mergeInto(base, JSON.parse(raw));
+  } catch {
+    /// 隐私模式 / 坏 JSON：回默认值，不阻断窗口渲染。
+  }
+  return base;
+}
+
+let state: Settings = load();
+
+function persist() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  } catch {
+    /// 存不下就只保留内存态。
+  }
+}
+
+/// 凭据状态与刷新节奏不在 settings.json（契约 §2 第 19/21 行），mock 单独存。
+interface ProviderRuntime { configured: boolean; intervalSec: number; lastRefreshAt: number | null }
+const runtime = new Map<string, ProviderRuntime>(
+  BILLING_KINDS.map((kind, index) => [
+    `${kind.id}-default`,
+    { configured: index < 2, intervalSec: 120, lastRefreshAt: Date.now() - (index + 1) * 47_000 },
+  ]),
+);
+
+const sounds: SoundEntry[] = [
+  { id: "builtin", title: "内建（咔哒）", builtin: true },
+];
+
+const permissions: PermissionState[] = [
+  { kind: "screen_recording", state: "granted", actionable: true, deepLink: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture" },
+  { kind: "accessibility", state: "granted", actionable: true, deepLink: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility" },
+  { kind: "clipboard", state: "granted", actionable: false, deepLink: null },
+  { kind: "notifications", state: "denied", actionable: true, deepLink: "x-apple.systempreferences:com.apple.preference.notifications" },
+  { kind: "full_disk", state: "unknown", actionable: true, deepLink: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles" },
+];
+
+const DIR_POOL = ["~/Pictures/Yilan", "~/Desktop/截图", "~/Downloads/一览接收"];
+let dirCursor = 0;
+
+export function resetMockSettings(): Settings {
+  localStorage.removeItem(STORAGE_KEY);
+  state = load();
+  return cloneSettings(state);
+}
+
+export const mockSettings = {
+  get: (): Settings => cloneSettings(state),
+  patch(patch: DeepPartial<Settings>): Settings {
+    state = mergeInto(state, patch);
+    persist();
+    return cloneSettings(state);
+  },
+  resetSection(section: SectionId): Settings {
+    state = resetSection(state, section);
+    persist();
+    return cloneSettings(state);
+  },
+  restoreBackup: (): Settings => cloneSettings(state),
+  migrationStatus: () => ({ version: state.version, report: null, error: state.migration.lastError }),
+  autostart: () => ({ enabled: state.general.launchAtStartup, reason: null as string | null }),
+  setAutostart(enabled: boolean) {
+    state = mergeInto(state, { general: { launchAtStartup: enabled } });
+    persist();
+    return { enabled, reason: null as string | null };
+  },
+  about: (): AboutInfo => ({ version: "0.1.0", build: "m8-dev", repo: "https://github.com/bsfeng/yilan" }),
+  permissions: (): PermissionState[] => permissions.map((item) => ({ ...item })),
+  clipStorage: (): ClipStorage => ({
+    itemCount: 386,
+    capacityBytes: 104_857_600,
+    usedBytes: 18_734_512,
+    imageDirBytes: 12_204_800,
+    clipboardAccess: "ok",
+    accessibility: true,
+  }),
+  clearClipboard: () => true,
+  providers: (): ProviderRow[] =>
+    state.billing.instances.map((instance) => {
+      const info = runtime.get(instance.id);
+      return {
+        id: instance.id,
+        provider: instance.provider,
+        title: BILLING_KINDS.find((kind) => kind.id === instance.provider)?.title ?? instance.provider,
+        configured: info?.configured ?? false,
+        intervalSec: info?.intervalSec ?? 120,
+        lastRefreshAt: info?.lastRefreshAt ?? null,
+      };
+    }),
+  billingSetEnabled(instanceId: string, enabled: boolean) {
+    state = mergeInto(state, { billing: { enabled: { [instanceId]: enabled } } });
+    persist();
+    return this.providers();
+  },
+  billingSaveCredential(instanceId: string, _credential: string) {
+    const info = runtime.get(instanceId);
+    if (info) info.configured = true;
+    return this.providers();
+  },
+  billingClearCredential(instanceId: string) {
+    const info = runtime.get(instanceId);
+    if (info) info.configured = false;
+    return this.providers();
+  },
+  tokenStatus: () => ({ sources: 1, sessions: 128, lastIndexAt: Date.now() - 600_000 }),
+  sounds: (): SoundEntry[] => sounds.map((item) => ({ ...item })),
+  addSound(name: string): SoundEntry[] {
+    sounds.push({ id: `custom-${sounds.length}`, title: name, builtin: false });
+    return this.sounds();
+  },
+  deleteSound(id: string): SoundEntry[] {
+    const index = sounds.findIndex((item) => item.id === id);
+    if (index >= 0) sounds.splice(index, 1);
+    return this.sounds();
+  },
+  previewSound: (_id: string) => true,
+  previewEvent: (_event: string) => true,
+  pickDirectory: (): string => {
+    dirCursor = (dirCursor + 1) % DIR_POOL.length;
+    return DIR_POOL[dirCursor];
+  },
+};

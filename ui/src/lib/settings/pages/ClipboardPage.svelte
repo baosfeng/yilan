@@ -1,0 +1,225 @@
+<script lang="ts">
+  /// 剪贴板：呼出热键、面板位置与高度、采集范围、忽略应用、存储与权限。字段全部对 core ClipboardSettings。
+  import Card from "../Card.svelte";
+  import HotkeyRecorder from "../controls/HotkeyRecorder.svelte";
+  import ListEditor from "../controls/ListEditor.svelte";
+  import Select from "../controls/Select.svelte";
+  import Stepper from "../controls/Stepper.svelte";
+  import Switch from "../controls/Switch.svelte";
+  import PageHeader from "../PageHeader.svelte";
+  import Row from "../Row.svelte";
+  import StatePill from "../StatePill.svelte";
+  import { formatBytesShort } from "../../format";
+  import type { CaptureMode, ClipStorage, DeepPartial, Hotkey, PanelHeightLayout, PanelPosition, Settings } from "../types";
+
+  let {
+    settings,
+    patch,
+    storage,
+    onClear,
+  }: {
+    settings: Settings;
+    patch: (value: DeepPartial<Settings>) => void;
+    storage: ClipStorage | null;
+    onClear: () => Promise<void>;
+  } = $props();
+
+  const POSITIONS = [
+    { id: "cursorScreen", title: "鼠标所在屏" },
+    { id: "mainScreen", title: "主屏" },
+    { id: "activeWindow", title: "活动窗口" },
+  ];
+
+  const HEIGHTS = [
+    { id: "standard", title: "标准" },
+    { id: "compact", title: "紧凑" },
+    { id: "tall", title: "加高" },
+  ];
+
+  const MODES = [
+    { id: "polling", title: "轮询（实时）" },
+    { id: "on_demand", title: "按需（打开面板时）" },
+  ];
+
+  let confirming = $state(false);
+
+  const accessTone = $derived(storage?.clipboardAccess === "ok" ? "ok" : "warn");
+  const accessText = $derived(
+    storage === null ? "状态未就绪" : (storage.clipboardAccess === "ok" ? "已授权" : "未授权") + " · " + storage.itemCount + " 条",
+  );
+</script>
+
+<PageHeader title="剪贴板" subtitle="面板唤起、采集范围、操作通知与权限">
+  {#snippet pill()}<StatePill tone={accessTone} text={accessText} />{/snippet}
+</PageHeader>
+
+<div class="set-stack">
+  <Card title="面板">
+    <Row title="呼出面板快捷键" hint="全局热键，至少配一个修饰键" anchor="clipHotkey">
+      <HotkeyRecorder value={settings.clipboard.hotkey} onchange={(hotkey: Hotkey) => patch({ clipboard: { hotkey } })} />
+    </Row>
+    <Row title="面板位置">
+      <Select
+        label="面板位置"
+        width={122}
+        options={POSITIONS}
+        value={settings.clipboard.panelPosition}
+        onchange={(value) => patch({ clipboard: { panelPosition: value as PanelPosition } })}
+      />
+    </Row>
+    <Row title="面板高度档">
+      <Select
+        label="面板高度档"
+        width={96}
+        options={HEIGHTS}
+        value={settings.clipboard.panelHeightLayout}
+        onchange={(value) => patch({ clipboard: { panelHeightLayout: value as PanelHeightLayout } })}
+      />
+    </Row>
+    <Row title="面板高度">
+      <Stepper
+        label="面板高度"
+        value={settings.clipboard.panelHeight}
+        min={200}
+        max={2000}
+        step={20}
+        suffix="pt"
+        onchange={(value) => patch({ clipboard: { panelHeight: value } })}
+      />
+    </Row>
+    <Row title="⌘1–⌘9 快速粘贴" hint="数字键直接粘贴第 N 条">
+      <Switch
+        checked={settings.clipboard.quickPasteEnabled}
+        label="快速粘贴"
+        onchange={(value) => patch({ clipboard: { quickPasteEnabled: value } })}
+      />
+    </Row>
+  </Card>
+
+  <Card title="采集">
+    <Row title="采集模式" anchor="captureMode">
+      <Select
+        label="采集模式"
+        width={146}
+        options={MODES}
+        value={settings.clipboard.captureMode}
+        onchange={(value) => patch({ clipboard: { captureMode: value as CaptureMode } })}
+      />
+    </Row>
+    <Row title="暂停采集" hint="暂停期间不写入新条目，恢复后继续">
+      <Switch
+        checked={settings.clipboard.paused}
+        label="暂停采集"
+        onchange={(value) => patch({ clipboard: { paused: value } })}
+      />
+    </Row>
+    <Row title="最大条数" anchor="maxItems">
+      <Stepper
+        label="最大条数"
+        value={settings.clipboard.maxItems}
+        min={50}
+        max={10000}
+        step={50}
+        suffix="条"
+        onchange={(value) => patch({ clipboard: { maxItems: value } })}
+      />
+    </Row>
+    <Row title="保留天数" anchor="retentionDays">
+      <Stepper
+        label="保留天数"
+        value={settings.clipboard.retentionDays}
+        min={1}
+        max={3650}
+        suffix="天"
+        onchange={(value) => patch({ clipboard: { retentionDays: value } })}
+      />
+    </Row>
+    <Row title="存储上限">
+      <Stepper
+        label="存储上限"
+        value={Math.round(settings.clipboard.maxBytes / 1024 / 1024)}
+        min={0}
+        max={4096}
+        step={10}
+        suffix="MB"
+        onchange={(value) => patch({ clipboard: { maxBytes: value * 1024 * 1024 } })}
+      />
+    </Row>
+    <Row title="图片文字识别" hint="图片入库时顺带识别文字，便于搜索">
+      <Switch
+        checked={settings.clipboard.imageOcrEnabled}
+        label="图片文字识别"
+        onchange={(value) => patch({ clipboard: { imageOcrEnabled: value } })}
+      />
+    </Row>
+  </Card>
+
+  <Card title="忽略的应用" meta={`${settings.clipboard.ignoredBundleIds.length} 个`}>
+    <div class="set-pad">
+      <ListEditor
+        items={settings.clipboard.ignoredBundleIds}
+        placeholder="com.apple.Safari"
+        empty="尚未忽略任何应用——填 Bundle ID 后回车添加"
+        addLabel="添加"
+        validate={(value) => value.includes(".")}
+        invalidHint="Bundle ID 形如 com.apple.Safari"
+        onchange={(items) => patch({ clipboard: { ignoredBundleIds: items } })}
+      />
+    </div>
+  </Card>
+
+  <Card title="存储" meta={storage ? formatBytesShort(storage.usedBytes) : "—"}>
+    <Row title="已用 / 上限">
+      <span class="set-rowvalue">
+        {storage
+          ? formatBytesShort(storage.usedBytes) + " / " + formatBytesShort(storage.capacityBytes)
+          : "—"}
+      </span>
+    </Row>
+    <Row title="图片目录占用">
+      <span class="set-rowvalue">{storage ? formatBytesShort(storage.imageDirBytes) : "—"}</span>
+    </Row>
+    <Row title="清空历史" hint="只清条目，不改设置">
+      {#if confirming}
+        <button type="button" class="danger" onclick={async () => { await onClear(); confirming = false; }}>确认清空</button>
+        <button type="button" class="plain" onclick={() => (confirming = false)}>取消</button>
+      {:else}
+        <button type="button" class="plain" onclick={() => (confirming = true)}>清空…</button>
+      {/if}
+    </Row>
+  </Card>
+
+  <Card title="权限">
+    <Row title="剪贴板访问">
+      <span class="set-rowvalue">{storage?.clipboardAccess === "ok" ? "允许" : storage ? "未允许" : "—"}</span>
+    </Row>
+    <Row title="辅助功能" hint="快速粘贴需要它来注入按键">
+      <span class="set-rowvalue">{storage ? (storage.accessibility ? "已授权" : "未授权") : "—"}</span>
+    </Row>
+  </Card>
+
+  <p class="set-note">
+    暂停到期时间（pausedUntil）是运行态，不进设置文件；剪贴板动作事件行在「通知与音效」页统一维护。
+    面板高度数值与档位同段落盘，core 会夹紧到 200–2000。
+  </p>
+</div>
+
+<style>
+  .plain,
+  .danger {
+    appearance: none;
+    height: 22px;
+    padding: 0 9px;
+    border-radius: 6px;
+    border: 1px solid var(--set-card-border);
+    background: var(--set-card);
+    font: inherit;
+    font-size: 11px;
+    color: var(--ink-2);
+    cursor: pointer;
+  }
+
+  .plain:hover { color: var(--ink); }
+  .danger { color: var(--red); border-color: color-mix(in srgb, var(--red) 35%, transparent); }
+  .danger:hover { background: color-mix(in srgb, var(--red) 9%, transparent); }
+</style>

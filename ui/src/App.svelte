@@ -11,9 +11,15 @@
   import { isMockMode, startMockMetrics } from "./lib/mock";
   import SnipOverlay from "./lib/snip/Overlay.svelte";
   import { parseOverlayParams } from "./lib/snip/types";
+  import SettingsWindow from "./lib/settings/SettingsWindow.svelte";
 
   // 覆盖层窗口用同一个前端包：URL 带 ?overlay= 就只渲染截图覆盖层，不挂面板数据流。
   const overlayParams = parseOverlayParams(location.search);
+
+  // 设置是独立窗口（label settings）：同一份前端包，?window=settings 只渲染设置窗口。
+  const windowParams = new URLSearchParams(location.search);
+  const isSettingsWindow = windowParams.get("window") === "settings";
+  const settingsTab = windowParams.get("tab");
 
   const TABS = [
     { id: "network", label: "网络" },
@@ -51,7 +57,7 @@ let tab = $state<string>(queryTab && INITIAL_TABS.includes(queryTab) ? queryTab 
   }
 
   onMount(() => {
-    if (overlayParams) return;
+    if (overlayParams || isSettingsWindow) return;
     if (isMockMode) return startMockMetrics(applyTick);
     let stop: (() => void) | undefined;
     let disposed = false;
@@ -69,7 +75,9 @@ let tab = $state<string>(queryTab && INITIAL_TABS.includes(queryTab) ? queryTab 
   const currentTab = $derived(TABS.find((t) => t.id === tab));
 </script>
 
-{#if overlayParams}
+{#if isSettingsWindow}
+  <SettingsWindow initialTab={settingsTab} />
+{:else if overlayParams}
   <SnipOverlay
     sessionId={overlayParams.sessionId}
     displayId={overlayParams.displayId}

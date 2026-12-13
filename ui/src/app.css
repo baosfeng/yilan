@@ -31,3 +31,58 @@ html, body {
 #app { width: 100vw; height: 100vh; }
 
 * { box-sizing: border-box; }
+/* 设置窗口（760×540）。颜色只从这里取，页面/控件里不写死色值。
+   与面板同一套设计语言：卡底、hairline、bandFill、语义色；深色是同一套 token 的覆盖。 */
+.set-stack { display: flex; flex-direction: column; gap: 14px; }
+
+.set-note {
+  margin: 2px 2px 0;
+  font-size: 10.5px;
+  line-height: 1.65;
+  color: var(--ink-3);
+}
+
+.set-note code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10px;
+  color: var(--ink-2);
+}
+
+.set-pad { padding: 6px 10px 8px; }
+.set-rowvalue { font-size: 11.5px; font-variant-numeric: tabular-nums; color: var(--ink-2); }
+
+/* 搜索命中后跳到的行：一次性高亮（用属性而非类，避免和组件 scoped 样式打架）。 */
+#app .row[data-hit="1"] {
+  background: color-mix(in srgb, var(--blue) 10%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--blue) 34%, transparent);
+}
+
+:root {
+  --set-surface: #f5f6f8;
+  --set-sidebar: rgba(255, 255, 255, 0.66);
+  --set-card: #ffffff;
+  --set-card-border: rgba(15, 23, 42, 0.09);
+  --set-card-highlight: rgba(255, 255, 255, 0.9);
+  --set-row-line: rgba(15, 23, 42, 0.07);
+  --set-band: rgba(15, 23, 42, 0.045);
+  --set-selected: rgba(47, 107, 255, 0.12);
+}
+
+:root[data-theme="dark"] {
+  --bg: rgba(24, 26, 30, 0.985);
+  --card: #22252a;
+  --line: rgba(255, 255, 255, 0.08);
+  --ink: #e8eaee;
+  --ink-2: #b3b9c4;
+  --ink-3: #7c8491;
+  --blue: #5b8cff;
+  --on-accent: #0f1115;
+  --set-surface: #181b20;
+  --set-sidebar: rgba(30, 33, 38, 0.72);
+  --set-card: #22252a;
+  --set-card-border: rgba(255, 255, 255, 0.09);
+  --set-card-highlight: rgba(255, 255, 255, 0.06);
+  --set-row-line: rgba(255, 255, 255, 0.07);
+  --set-band: rgba(255, 255, 255, 0.06);
+  --set-selected: rgba(91, 140, 255, 0.2);
+}
