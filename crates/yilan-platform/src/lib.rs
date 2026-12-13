@@ -8,11 +8,13 @@ pub mod clipboard;
 pub mod clock;
 pub mod disk;
 pub mod gpu;
+pub mod machine;
 pub mod memory;
 pub mod net;
 pub mod paths;
 pub mod power;
 pub mod process_net;
+pub mod screen;
 pub mod thermal;
 pub mod wifi;
 

@@ -10,6 +10,8 @@ pub const TRAFFIC_FILE: &str = "traffic.json";
 pub const CLIPBOARD_DIR: &str = "clipboard";
 pub const CLIPBOARD_DB: &str = "clipboard.db";
 pub const CLIPBOARD_IMAGES: &str = "images";
+/// 凭据加密用的密钥文件（32 字节随机，0600）。
+pub const CREDENTIALS_KEY: &str = "credentials.key";
 
 fn app_file(name: &str) -> Option<PathBuf> {
     dirs::config_dir().map(|dir| dir.join(APP_DIR).join(name))
@@ -38,6 +40,11 @@ pub fn clipboard_db_path() -> Option<PathBuf> {
 /// 剪贴板图片目录：`<data_dir>/yilan/clipboard/images`。
 pub fn clipboard_images_dir() -> Option<PathBuf> {
     data_dir().map(|dir| dir.join(CLIPBOARD_DIR).join(CLIPBOARD_IMAGES))
+}
+
+/// 凭据密钥：`<data_dir>/yilan/credentials.key`（契约写的是 Application Support，同目录）。
+pub fn credentials_key_path() -> Option<PathBuf> {
+    data_dir().map(|dir| dir.join(CREDENTIALS_KEY))
 }
 
 #[cfg(test)]
@@ -80,6 +87,9 @@ mod tests {
         }
         if let Some(path) = data_dir() {
             assert_eq!(path.file_name().unwrap(), APP_DIR);
+        }
+        if let Some(path) = credentials_key_path() {
+            assert_app_file(&path, CREDENTIALS_KEY);
         }
     }
 }

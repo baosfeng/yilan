@@ -17,6 +17,7 @@ tauri = { version = "2", features = ["tray-icon", "image-png", "macos-private-ap
 serde.workspace = true
 serde_json.workspace = true
 yilan-core = { path = "../../crates/yilan-core" }
+yilan-billing = { path = "../../crates/yilan-billing" }
 yilan-metrics = { path = "../../crates/yilan-metrics" }
 yilan-platform = { path = "../../crates/yilan-platform" }
 yilan-store = { path = "../../crates/yilan-store" }
@@ -30,3 +31,5 @@ image = { version = "0.25", default-features = false, features = [
   "webp",
 ] }
 tauri-plugin-global-shortcut = "2"
+tauri-plugin-notification = "2"
+tokio = { version = "1", features = ["rt-multi-thread"] }

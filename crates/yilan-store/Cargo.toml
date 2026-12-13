@@ -8,3 +8,9 @@ license.workspace = true
 yilan-core = { path = "../yilan-core" }
 rusqlite = { version = "0.44", features = ["bundled"] }
 uuid = { version = "1", features = ["v4"] }
+# 凭据密文：AES-256-GCM + HKDF-SHA256（docs/12-M5契约.md「Rust crate 选择」）
+aes-gcm = "0.10"
+hkdf = "0.12"
+sha2 = "0.10"
+base64 = "0.22"
+getrandom = "0.3"

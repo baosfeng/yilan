@@ -1,0 +1,184 @@
+//! 9 家 provider 的元数据（id 冻结，顺序 = 契约表顺序）。
+
+use yilan_core::billing::refresh;
+
+/// 一家 provider 的静态元数据。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct KindSpec {
+    /// 稳定 id（冻结）。
+    pub kind_id: &'static str,
+    /// 展示名。
+    pub title: &'static str,
+    /// 图标 symbol。
+    pub symbol: &'static str,
+    /// 默认 base URL（实例可覆盖，Open Design 必填）。
+    pub base_url: &'static str,
+    /// 额度路径；`None` = 需要多步请求（Open Design）。
+    pub usage_path: Option<&'static str>,
+    /// 是否提供用量明细（只有 Ollama）。
+    pub supports_usage: bool,
+    /// 是否提供趋势图（只有 Ollama）。
+    pub supports_series: bool,
+}
+
+impl KindSpec {
+    /// 建议刷新间隔（秒）：Ollama / Open Design 60s，其余 300s。
+    pub fn minimum_refresh_interval(&self) -> i64 {
+        refresh::suggested_interval_secs(self.kind_id)
+    }
+
+    /// 是否多步请求（Open Design 先取工作区）。
+    pub fn is_multi_step(&self) -> bool {
+        self.usage_path.is_none()
+    }
+}
+
+/// 9 家 provider，顺序即默认展示顺序。
+pub const KINDS: [KindSpec; 9] = [
+    KindSpec {
+        kind_id: "claude",
+        title: "Claude",
+        symbol: "sparkles",
+        base_url: "https://api.anthropic.com",
+        usage_path: Some("/api/oauth/usage?cedar_ember=1"),
+        supports_usage: false,
+        supports_series: false,
+    },
+    KindSpec {
+        kind_id: "codex",
+        title: "Codex",
+        symbol: "terminal.fill",
+        base_url: "https://chatgpt.com",
+        usage_path: Some("/backend-api/wham/usage"),
+        supports_usage: false,
+        supports_series: false,
+    },
+    KindSpec {
+        kind_id: "cursor",
+        title: "Cursor",
+        symbol: "cursorarrow.rays",
+        base_url: "https://cursor.com",
+        usage_path: Some("/api/usage-summary"),
+        supports_usage: false,
+        supports_series: false,
+    },
+    KindSpec {
+        kind_id: "deepseek",
+        title: "DeepSeek",
+        symbol: "brain.head.profile",
+        base_url: "https://api.deepseek.com",
+        usage_path: Some("/user/balance"),
+        supports_usage: false,
+        supports_series: false,
+    },
+    KindSpec {
+        kind_id: "moonshot",
+        title: "Moonshot / Kimi",
+        symbol: "moon.stars",
+        base_url: "https://api.moonshot.cn",
+        usage_path: Some("/v1/users/me/balance"),
+        supports_usage: false,
+        supports_series: false,
+    },
+    KindSpec {
+        kind_id: "openrouter",
+        title: "OpenRouter",
+        symbol: "arrow.triangle.branch",
+        base_url: "https://openrouter.ai",
+        usage_path: Some("/api/v1/key"),
+        supports_usage: false,
+        supports_series: false,
+    },
+    KindSpec {
+        kind_id: "ollama",
+        title: "Ollama",
+        symbol: "cloud",
+        base_url: "https://ollama.com",
+        usage_path: Some("/api/balance"),
+        supports_usage: true,
+        supports_series: true,
+    },
+    KindSpec {
+        kind_id: "open-design",
+        title: "Open Design",
+        symbol: "paintpalette",
+        base_url: "https://amr-api.open-design.ai",
+        usage_path: None,
+        supports_usage: false,
+        supports_series: false,
+    },
+    KindSpec {
+        kind_id: "opencode-go",
+        title: "OpenCode Go",
+        symbol: "terminal",
+        base_url: "https://opencode.ai",
+        usage_path: Some("/zen/go/v1/usage"),
+        supports_usage: false,
+        supports_series: false,
+    },
+];
+
+/// 按 id 取元数据。
+pub fn spec(kind: &str) -> Option<&'static KindSpec> {
+    KINDS.iter().find(|item| item.kind_id == kind)
+}
+
+/// Moonshot 币种：接口不返回币种，由 base URL 决定（`.ai` 国际站 USD，其余 CNY）。
+pub fn moonshot_currency(base_url: &str) -> &'static str {
+    if base_url.contains("moonshot.ai") {
+        "USD"
+    } else {
+        "CNY"
+    }
+}
+
+/// Ollama 默认用量范围（契约「24h」）。
+pub const DEFAULT_USAGE_RANGE: &str = "24h";
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn nine_kinds_unique_and_ordered() {
+        assert_eq!(KINDS.len(), 9);
+        let ids: Vec<&'static str> = KINDS.iter().map(|kind| kind.kind_id).collect();
+        assert_eq!(ids[0], "claude");
+        assert_eq!(ids[7], "open-design");
+        assert_eq!(ids[8], "opencode-go");
+        let mut sorted = ids.clone();
+        sorted.sort_unstable();
+        sorted.dedup();
+        assert_eq!(sorted.len(), 9);
+    }
+
+    #[test]
+    fn only_ollama_supports_usage() {
+        for kind in &KINDS {
+            assert_eq!(kind.supports_usage, kind.kind_id == "ollama");
+            assert_eq!(kind.supports_series, kind.kind_id == "ollama");
+        }
+    }
+
+    #[test]
+    fn refresh_intervals_follow_contract() {
+        assert_eq!(spec("ollama").unwrap().minimum_refresh_interval(), 60);
+        assert_eq!(spec("open-design").unwrap().minimum_refresh_interval(), 60);
+        assert_eq!(spec("claude").unwrap().minimum_refresh_interval(), 300);
+        assert_eq!(spec("opencode-go").unwrap().minimum_refresh_interval(), 300);
+    }
+
+    #[test]
+    fn open_design_is_multi_step() {
+        assert!(spec("open-design").unwrap().is_multi_step());
+        assert!(!spec("deepseek").unwrap().is_multi_step());
+        assert!(spec("unknown").is_none());
+    }
+
+    #[test]
+    fn moonshot_currency_by_base_url() {
+        assert_eq!(moonshot_currency("https://api.moonshot.ai"), "USD");
+        assert_eq!(moonshot_currency("https://api.moonshot.cn"), "CNY");
+        assert_eq!(moonshot_currency(""), "CNY");
+    }
+}

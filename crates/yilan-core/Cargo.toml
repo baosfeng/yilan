@@ -9,3 +9,4 @@ serde.workspace = true
 serde_json.workspace = true
 sha2 = "0.11"
 memchr = "2"
+time = { version = "0.3", default-features = false }

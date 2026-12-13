@@ -1,3 +1,4 @@
+mod billing;
 mod clipboard;
 mod panel;
 mod state;
@@ -7,6 +8,7 @@ mod tray;
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        .plugin(tauri_plugin_notification::init())
         .invoke_handler(tauri::generate_handler![
             state::settings_get,
             state::settings_set_menubar,
@@ -30,7 +32,18 @@ pub fn run() {
             token::commands::token_snapshot,
             token::commands::token_detail,
             token::commands::token_refresh,
-            token::commands::token_rebuild
+            token::commands::token_rebuild,
+            billing::commands::billing_snapshot,
+            billing::commands::billing_refresh,
+            billing::commands::billing_set_enabled,
+            billing::commands::billing_save_credential,
+            billing::commands::billing_clear_credential,
+            billing::commands::billing_set_range,
+            billing::commands::billing_add_instance,
+            billing::commands::billing_remove_instance,
+            billing::commands::billing_rename_instance,
+            billing::commands::billing_alert_prefs,
+            billing::commands::billing_set_alert_prefs
         ])
         .setup(|app| {
             #[cfg(target_os = "macos")]
@@ -41,6 +54,7 @@ pub fn run() {
             tray::install(app)?;
             let clipboard_state = clipboard::init(app.handle(), settings.clone());
             token::init(app.handle(), clipboard_state.store.clone());
+            billing::BillingState::init(app.handle(), clipboard_state.store.clone());
             state::start_sampling(app.handle().clone(), settings);
             Ok(())
         })

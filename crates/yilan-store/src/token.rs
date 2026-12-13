@@ -203,7 +203,8 @@ mod tests {
         let version: i64 = conn
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .unwrap();
-        assert_eq!(version, 3);
+        // 迁移阶梯走到最新版（v4 起追加额度表，不改本测试关注的数据保留）
+        assert_eq!(version, crate::LATEST_SCHEMA_VERSION);
         let count: i64 = conn
             .query_row("SELECT COUNT(*) FROM clipboard_items", [], |row| row.get(0))
             .unwrap();

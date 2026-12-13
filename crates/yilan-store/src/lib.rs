@@ -9,11 +9,13 @@ use std::sync::Mutex;
 use rusqlite::{params, Connection, OptionalExtension, Row};
 use yilan_core::clipboard::{CapacityEntry, ClipDraft, ClipKind, ClipRow, ClipSettings};
 
+pub mod billing;
+pub mod secret;
 pub mod token;
 
 pub use token::ScanRecord;
 
-pub const LATEST_SCHEMA_VERSION: i64 = 3;
+pub const LATEST_SCHEMA_VERSION: i64 = 4;
 
 const COLUMNS: &str = "id, kind, text, preview, image_path, image_width, image_height, \
      content_hash, source_bundle_id, source_app_name, copy_count, is_pinned, created_at, \
@@ -378,6 +380,8 @@ impl Store {
 fn configure(conn: &Connection) -> rusqlite::Result<()> {
     let _ = conn.pragma_update(None, "journal_mode", "WAL");
     conn.pragma_update(None, "synchronous", "NORMAL")?;
+    // 凭据随实例级联删除：外键是 per-connection 开关，必须在每条连接上打开。
+    conn.pragma_update(None, "foreign_keys", "ON")?;
     Ok(())
 }
 
@@ -404,6 +408,13 @@ fn migrate(conn: &mut Connection) -> rusqlite::Result<()> {
         let tx = conn.transaction()?;
         token::migrate(&tx)?;
         tx.pragma_update(None, "user_version", 3)?;
+        tx.commit()?;
+        version = 3;
+    }
+    if version < 4 {
+        let tx = conn.transaction()?;
+        billing::migrate(&tx)?;
+        tx.pragma_update(None, "user_version", 4)?;
         tx.commit()?;
     }
     Ok(())

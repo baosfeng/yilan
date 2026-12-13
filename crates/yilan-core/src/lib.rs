@@ -3,6 +3,7 @@
 //! 规则：本 crate 不依赖任何 UI / 平台 API（AppKit、Win32、X11 都不许）。
 //! 所有能被单元测试直接断言的口径都放这里。
 
+pub mod billing;
 pub mod clipboard;
 pub mod menubar;
 pub mod metrics;

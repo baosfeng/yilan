@@ -2,6 +2,7 @@
 resolver = "2"
 members = [
   "apps/yilan-desktop",
+  "crates/yilan-billing",
   "crates/yilan-core",
   "crates/yilan-platform",
   "crates/yilan-store",

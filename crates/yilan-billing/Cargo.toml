@@ -1,0 +1,15 @@
+[package]
+name = "yilan-billing"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "9 家额度 provider 的 DTO、纯函数解码与 HTTP 装配（契约 docs/12-M5契约.md）"
+
+[dependencies]
+yilan-core = { path = "../yilan-core" }
+serde.workspace = true
+serde_json.workspace = true
+# RFC3339 解析（带/不带小数秒）；9 家都要用
+time = { version = "0.3", features = ["parsing"] }
+# 体积优先：rustls 而非 native-tls，关掉默认 feature
+reqwest = { version = "0.13", default-features = false, features = ["rustls", "webpki-roots"] }
