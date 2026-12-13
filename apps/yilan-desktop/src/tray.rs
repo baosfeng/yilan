@@ -27,10 +27,9 @@ fn now_ms() -> u64 {
 }
 
 pub fn install(app: &App) -> tauri::Result<()> {
-    let icon = app
-        .default_window_icon()
-        .cloned()
-        .ok_or_else(|| tauri::Error::AssetNotFound("default window icon".into()))?;
+    // 菜单栏用专用的模板图标（透明底 + 纯 alpha 形状），
+    // 应用图标的实心底会被 template 渲染成一整块白。
+    let icon = tauri::image::Image::from_bytes(include_bytes!("../icons/tray@2x.png"))?;
 
     #[cfg(target_os = "macos")]
     let builder = TrayIconBuilder::with_id(TRAY_ID).icon_templated(icon);
