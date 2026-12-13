@@ -2,8 +2,8 @@
   import { onMount } from "svelte";
   import { listen } from "@tauri-apps/api/event";
   import type { MetricsSnapshot } from "./lib/types";
-  import { formatBytesShort, formatPercent } from "./lib/format";
-  import Card from "./lib/Card.svelte";
+  import { formatPercent } from "./lib/format";
+  import SystemPage from "./lib/system/SystemPage.svelte";
   import NetworkPage from "./lib/NetworkPage.svelte";
   import { isMockMode, startMockMetrics } from "./lib/mock";
 
@@ -52,19 +52,6 @@
   });
 
   const memRatio = $derived(snap && snap.mem_total > 0 ? snap.mem_used / snap.mem_total : 0);
-  const coreRatio = $derived(snap ? snap.cpu_per_core : []);
-
-  function sparkline(values: number[], w: number, h: number): string {
-    if (values.length < 2) return "";
-    return values
-      .map((v, i) => {
-        const x = (i / (values.length - 1)) * w;
-        const y = h - Math.min(1, Math.max(0, v)) * (h - 2) - 1;
-        return `${i === 0 ? "M" : "L"}${x.toFixed(2)},${y.toFixed(2)}`;
-      })
-      .join(" ");
-  }
-
   const currentTab = $derived(TABS.find((t) => t.id === tab));
 </script>
 
@@ -81,59 +68,7 @@
 
   <main class="content">
     {#if tab === "system"}
-      <div class="pagehead">
-        <h1>系统</h1>
-        <span class="muted">采样 1s · {snap?.process_count ?? "—"} 进程</span>
-      </div>
-
-      <section class="quad">
-        <div class="cell">
-          <span class="cell-label">CPU</span>
-          <strong class="cell-value blue">{snap ? formatPercent(snap.cpu) : "—"}</strong>
-        </div>
-        <div class="cell">
-          <span class="cell-label">GPU</span>
-          <strong class="cell-value violet">—</strong>
-        </div>
-        <div class="cell">
-          <span class="cell-label">内存</span>
-          <strong class="cell-value green">{snap ? formatPercent(memRatio) : "—"}</strong>
-        </div>
-        <div class="cell">
-          <span class="cell-label">负载</span>
-          <strong class="cell-value amber">—</strong>
-        </div>
-      </section>
-
-      <Card title="CPU" accent="blue">
-        {#snippet right()}
-          <span class="muted">{coreRatio.length ? `${coreRatio.length} 核` : "—"}</span>
-        {/snippet}
-        <div class="cpu-body">
-          <strong class="hero blue">{snap ? formatPercent(snap.cpu) : "—"}</strong>
-          <svg class="spark" viewBox="0 0 220 48" preserveAspectRatio="none">
-            <path d={sparkline(cpuHistory, 220, 48)} fill="none" stroke="var(--blue)" stroke-width="1.5" />
-          </svg>
-        </div>
-        <div class="cores">
-          {#each coreRatio as value, i (i)}
-            <span class="core" style={`--load:${Math.round(value * 100)}%`} title={`核心 ${i}: ${formatPercent(value)}`}></span>
-          {/each}
-        </div>
-      </Card>
-
-      <Card title="内存" accent="green">
-        {#snippet right()}
-          <span class="muted">{snap ? `${formatBytesShort(snap.mem_used)} / ${formatBytesShort(snap.mem_total)}` : "—"}</span>
-        {/snippet}
-        <div class="membar">
-          <span class="mem-used" style={`width:${Math.round(memRatio * 100)}%`}></span>
-        </div>
-        <div class="legend">
-          <span><i class="dot green"></i>已用 {snap ? formatBytesShort(snap.mem_used) : "—"}</span>
-          <span><i class="dot track"></i>可用 {snap ? formatBytesShort(snap.mem_total - snap.mem_used) : "—"}</span>
-        </div>
-      </Card>
+      <SystemPage {snap} {cpuHistory} />
     {:else if tab === "network"}
       <NetworkPage snap={snap} rxHistory={rxHistory} txHistory={txHistory} />
     {:else}
@@ -200,102 +135,7 @@
 
   .content::-webkit-scrollbar { width: 0; }
 
-  .pagehead {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    margin: 2px 0 8px;
-  }
-
-  .pagehead h1 { font-size: 14px; margin: 0; font-weight: 650; }
-
   .muted { color: var(--ink-3); font-size: 11px; }
-
-  .quad {
-    display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    gap: 8px;
-    margin-bottom: 8px;
-  }
-
-  .cell {
-    background: var(--card);
-    border: 1px solid var(--line);
-    border-radius: 11px;
-    padding: 8px 10px;
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-  }
-
-  .cell-label { color: var(--ink-3); font-size: 11px; }
-  .cell-value { font-size: 20px; font-weight: 650; letter-spacing: -0.02em; }
-
-  .blue { color: var(--blue); }
-  .violet { color: var(--violet); }
-  .green { color: var(--green); }
-  .amber { color: var(--amber); }
-
-  .dot {
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    display: inline-block;
-    background: var(--ink-3);
-  }
-
-  .dot.track { background: rgba(15, 23, 42, 0.12); }
-
-  .cpu-body {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-  }
-
-  .hero { font-size: 26px; font-weight: 680; letter-spacing: -0.03em; }
-
-  .spark { flex: 1 1 auto; height: 44px; min-width: 0; }
-
-  .cores {
-    display: flex;
-    gap: 3px;
-    margin-top: 8px;
-    height: 16px;
-    align-items: flex-end;
-  }
-
-  .core {
-    flex: 1 1 0;
-    border-radius: 2px;
-    background: color-mix(in srgb, var(--blue) var(--load), rgba(15, 23, 42, 0.08));
-    height: 100%;
-  }
-
-  .membar {
-    height: 8px;
-    border-radius: 4px;
-    background: rgba(15, 23, 42, 0.08);
-    overflow: hidden;
-    margin: 6px 0 8px;
-  }
-
-  .mem-used {
-    display: block;
-    height: 100%;
-    background: var(--green);
-    border-radius: 4px;
-    transition: width 0.4s ease;
-  }
-
-  .legend {
-    display: flex;
-    gap: 14px;
-    font-size: 11px;
-    color: var(--ink-2);
-    align-items: center;
-  }
-
-  .legend span { display: inline-flex; align-items: center; gap: 5px; }
 
   .placeholder {
     padding: 40px 12px;

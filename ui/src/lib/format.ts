@@ -29,3 +29,41 @@ export function formatRate(bytesPerSecond: number): string {
 export function formatMbps(mbps: number): string {
   return `${mbps >= 100 ? Math.round(mbps) : mbps.toFixed(1)} Mbps`;
 }
+
+/// 温度：整数摄氏度。
+export function formatTemp(celsius: number): string {
+  return `${Math.round(celsius)}°C`;
+}
+
+/// 功耗：一位小数瓦。
+export function formatPower(watt: number): string {
+  return `${watt.toFixed(1)} W`;
+}
+
+/// IOPS：千位以内取整，过千折算 K。
+export function formatIops(iops: number): string {
+  if (iops >= 10000) return `${(iops / 1000).toFixed(0)}K`;
+  if (iops >= 1000) return `${(iops / 1000).toFixed(1)}K`;
+  return `${Math.round(iops)}`;
+}
+
+/// 负载：两位小数，与 uptime / top 同口径。
+export function formatLoad(value: number): string {
+  return value.toFixed(2);
+}
+
+/// 折线路径：默认按序列自身最大值归一化；传 scaleTo 时多条线共用同一上限（读/写可比）。
+/// 不足两点不出线。
+export function sparklinePath(values: number[], w: number, h: number, scaleTo?: number): string {
+  if (values.length < 2) return "";
+  let hi = scaleTo ?? 0;
+  for (const value of values) hi = Math.max(hi, value);
+  if (hi <= 0) hi = 1;
+  return values
+    .map((value, i) => {
+      const x = (i / (values.length - 1)) * w;
+      const y = h - Math.min(1, Math.max(0, value / hi)) * (h - 2) - 1;
+      return `${i === 0 ? "M" : "L"}${x.toFixed(2)},${y.toFixed(2)}`;
+    })
+    .join(" ");
+}

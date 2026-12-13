@@ -1,0 +1,431 @@
+<script lang="ts">
+  import Card from "../Card.svelte";
+  import {
+    formatBytesShort,
+    formatIops,
+    formatLoad,
+    formatPercent,
+    formatPower,
+    formatRate,
+    formatTemp,
+    sparklinePath,
+  } from "../format";
+  import type { MetricsSnapshot } from "../types";
+  import {
+    clamp01,
+    displaySsid,
+    memorySegments,
+    pressureBadge,
+    rankProcesses,
+    wifiLabel,
+    type SubView,
+  } from "./shared";
+
+  let {
+    snap,
+    cpuHistory = [],
+    onOpen,
+  }: {
+    snap: MetricsSnapshot | null;
+    cpuHistory?: number[];
+    onOpen: (view: SubView) => void;
+  } = $props();
+
+  const gpu = $derived(snap?.gpu ?? null);
+  const disk = $derived(snap?.disk ?? null);
+  const thermal = $derived(snap?.thermal ?? null);
+  const battery = $derived(snap?.battery ?? null);
+  const memory = $derived(snap?.memory ?? null);
+  const load = $derived(snap?.load ?? null);
+  const wifi = $derived(snap?.network?.wifi ?? null);
+
+  const cores = $derived(snap?.cpu_per_core ?? []);
+  const memRatio = $derived(snap && snap.mem_total > 0 ? snap.mem_used / snap.mem_total : 0);
+  const segments = $derived(memorySegments(memory, snap?.mem_total));
+  const pressure = $derived(pressureBadge(memory?.pressure));
+  const gpuMemRatio = $derived(
+    gpu && gpu.mem_used !== null && gpu.mem_total ? gpu.mem_used / gpu.mem_total : 0,
+  );
+  const diskUsedRatio = $derived(disk && disk.total > 0 ? disk.used / disk.total : 0);
+  const topProc = $derived(rankProcesses(snap?.top_cpu, "cpu", 1)[0] ?? null);
+</script>
+
+<div class="stack" data-testid="system-stack">
+  <div class="pagehead">
+    <h1>系统</h1>
+    <span class="muted">采样 1s · {snap?.process_count ?? "—"} 进程</span>
+  </div>
+
+  <section class="quad">
+    <div class="cell">
+      <span class="cell-label">CPU</span>
+      <strong class="cell-value blue">{snap ? formatPercent(snap.cpu) : "—"}</strong>
+    </div>
+    <div class="cell">
+      <span class="cell-label">GPU</span>
+      <strong class="cell-value violet">{gpu ? formatPercent(gpu.usage) : "—"}</strong>
+    </div>
+    <div class="cell">
+      <span class="cell-label">内存</span>
+      <strong class="cell-value green">{snap ? formatPercent(memRatio) : "—"}</strong>
+    </div>
+    <div class="cell">
+      <span class="cell-label">负载</span>
+      <strong class="cell-value amber">{load ? formatLoad(load.one) : "—"}</strong>
+    </div>
+  </section>
+
+  <div class="duo">
+    <Card title="GPU" accent="violet" onclick={() => onOpen("gpu")}>
+      {#snippet right()}
+        <span class="muted">{gpu ? `显存 ${formatPercent(gpuMemRatio)}` : "—"}</span>
+      {/snippet}
+      <strong class="mini-hero violet">{gpu ? formatPercent(gpu.usage) : "—"}</strong>
+      <div class="bar">
+        <span class="fill violet" style={`width:${Math.round(clamp01(gpuMemRatio) * 100)}%`}></span>
+      </div>
+      <span class="meta">
+        {gpu && gpu.mem_used !== null ? formatBytesShort(gpu.mem_used) : "—"} /
+        {gpu && gpu.mem_total !== null ? formatBytesShort(gpu.mem_total) : "—"}
+      </span>
+    </Card>
+
+    <Card title="压力" accent="amber" onclick={() => onOpen("pressure")}>
+      {#snippet right()}
+        <span class="muted">{load ? `5m ${formatLoad(load.five)}` : "—"}</span>
+      {/snippet}
+      <strong class="mini-hero amber">{load ? formatLoad(load.one) : "—"}</strong>
+      <div class="loadline">
+        <span>5m {load ? formatLoad(load.five) : "—"}</span>
+        <span>15m {load ? formatLoad(load.fifteen) : "—"}</span>
+      </div>
+      <span class="meta">
+        {#if topProc}
+          Top {topProc.name} {formatPercent(topProc.cpu ?? 0)}
+        {:else}
+          Top 进程 —
+        {/if}
+      </span>
+    </Card>
+  </div>
+
+  <div class="duo">
+    <Card title="磁盘" accent="cyan" onclick={() => onOpen("disk")}>
+      {#snippet right()}
+        <span class="muted">{disk && disk.iops !== null ? `${formatIops(disk.iops)} IOPS` : "—"}</span>
+      {/snippet}
+      <div class="pair">
+        <span class="pair-item blue"><i>↓</i>{disk ? formatRate(disk.read_bps) : "—"}</span>
+        <span class="pair-item violet"><i>↑</i>{disk ? formatRate(disk.write_bps) : "—"}</span>
+      </div>
+      <div class="bar">
+        <span class="fill cyan" style={`width:${Math.round(clamp01(diskUsedRatio) * 100)}%`}></span>
+      </div>
+      <span class="meta">
+        容量 {disk ? `${formatBytesShort(disk.used)} / ${formatBytesShort(disk.total)}` : "—"}
+      </span>
+    </Card>
+
+    <Card title="内存" accent="green" onclick={() => onOpen("memory")}>
+      {#snippet right()}<span class="badge {pressure.tone}">{pressure.text}</span>{/snippet}
+      <div class="segs">
+        {#if segments}
+          {#each segments as segment (segment.key)}
+            <span
+              class="seg"
+              style={`width:${(segment.share * 100).toFixed(2)}%;background:${segment.color}`}
+              title={`${segment.label} ${formatBytesShort(segment.bytes)}`}
+            ></span>
+          {/each}
+        {:else}
+          <span class="seg-empty">—</span>
+        {/if}
+      </div>
+      <div class="legend">
+        {#each segments ?? [] as segment (segment.key)}
+          <span><i class="dot" style={`background:${segment.color}`}></i>{segment.label} {formatBytesShort(segment.bytes)}</span>
+        {:else}
+          <span class="meta">四段未采集</span>
+        {/each}
+      </div>
+    </Card>
+  </div>
+
+  <Card title="CPU" accent="blue" onclick={() => onOpen("cpu")}>
+    {#snippet right()}<span class="muted">{cores.length ? `${cores.length} 核` : "—"}</span>{/snippet}
+    <div class="cpu-body">
+      <strong class="mini-hero blue">{snap ? formatPercent(snap.cpu) : "—"}</strong>
+      <svg class="spark" viewBox="0 0 220 30" preserveAspectRatio="none" aria-hidden="true">
+        <path d={sparklinePath(cpuHistory, 220, 30)} fill="none" stroke="var(--blue)" stroke-width="1.5" stroke-linejoin="round" />
+      </svg>
+    </div>
+    <div class="cores">
+      {#each cores as value, i (i)}
+        <span
+          class="core"
+          style={`--load:${Math.round(clamp01(value) * 100)}%`}
+          title={`核心 ${i}: ${formatPercent(value)}`}
+        ></span>
+      {:else}
+        <span class="meta">每核利用率 —</span>
+      {/each}
+    </div>
+  </Card>
+
+  <section class="status" data-testid="status-band">
+    <div class="st">
+      <span class="st-label">温度</span>
+      <strong class="st-value">{thermal && thermal.cpu_temp_c !== null ? formatTemp(thermal.cpu_temp_c) : "—"}</strong>
+    </div>
+    <div class="st">
+      <span class="st-label">电量</span>
+      <strong class="st-value">
+        {battery ? `${battery.percent}%` : "—"}{#if battery?.charging}<span class="bolt">⚡</span>{/if}
+      </strong>
+    </div>
+    <div class="st">
+      <span class="st-label">功耗</span>
+      <strong class="st-value">{thermal && thermal.gpu_power_w !== null ? formatPower(thermal.gpu_power_w) : "—"}</strong>
+    </div>
+    <div class="st">
+      <span class="st-label">Wi-Fi</span>
+      <strong class="st-value" title={wifiLabel(wifi)}>{wifi ? `${displaySsid(wifi)} ${wifi.rssi} dBm` : "—"}</strong>
+    </div>
+  </section>
+</div>
+
+<style>
+  .stack {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .pagehead {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    margin: 0 0 6px;
+  }
+
+  .pagehead h1 { font-size: 14px; margin: 0; font-weight: 650; }
+
+  .muted { color: var(--ink-3); font-size: 11px; }
+
+  .quad {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+    margin-bottom: 6px;
+  }
+
+  .cell {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 11px;
+    padding: 5px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+  }
+
+  .cell-label { color: var(--ink-3); font-size: 11px; line-height: 1.25; }
+
+  .cell-value {
+    font-size: 18px;
+    font-weight: 650;
+    letter-spacing: -0.02em;
+    line-height: 1.2;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .duo {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 8px;
+    align-items: stretch;
+  }
+
+  .mini-hero {
+    display: block;
+    font-size: 18px;
+    font-weight: 650;
+    letter-spacing: -0.02em;
+    line-height: 1.15;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .bar {
+    height: 6px;
+    border-radius: 3px;
+    background: rgba(15, 23, 42, 0.08);
+    overflow: hidden;
+    margin: 4px 0;
+  }
+
+  .fill {
+    display: block;
+    height: 100%;
+    border-radius: 3px;
+    transition: width 0.4s ease;
+  }
+
+  .fill.violet { background: var(--violet); }
+  .fill.cyan { background: var(--cyan); }
+
+  .meta {
+    display: block;
+    color: var(--ink-2);
+    font-size: 10px;
+    line-height: 1.35;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .loadline {
+    display: flex;
+    gap: 10px;
+    font-size: 10px;
+    color: var(--ink-2);
+    font-variant-numeric: tabular-nums;
+    line-height: 1.35;
+  }
+
+  .pair {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .pair-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .pair-item i { font-style: normal; font-size: 11px; }
+
+  .blue { color: var(--blue); }
+  .violet { color: var(--violet); }
+  .green { color: var(--green); }
+  .amber { color: var(--amber); }
+  .cyan { color: var(--cyan); }
+
+  .segs {
+    display: flex;
+    height: 8px;
+    border-radius: 4px;
+    background: rgba(15, 23, 42, 0.08);
+    overflow: hidden;
+    margin: 2px 0 6px;
+  }
+
+  .seg { display: block; height: 100%; }
+
+  .seg-empty {
+    display: flex;
+    flex: 1 1 auto;
+    align-items: center;
+    justify-content: center;
+    color: var(--ink-3);
+    font-size: 9px;
+  }
+
+  .legend {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1px 8px;
+    font-size: 10px;
+    color: var(--ink-2);
+  }
+
+  .legend span {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    display: inline-block;
+    flex: 0 0 auto;
+    background: var(--ink-3);
+  }
+
+  .badge {
+    font-size: 10px;
+    line-height: 1.5;
+    padding: 0 7px;
+    border-radius: 999px;
+    font-weight: 600;
+  }
+
+  .badge.green { background: color-mix(in srgb, var(--green) 14%, transparent); color: var(--green); }
+  .badge.amber { background: color-mix(in srgb, var(--amber) 16%, transparent); color: var(--amber); }
+  .badge.red { background: color-mix(in srgb, var(--red) 14%, transparent); color: var(--red); }
+  .badge.neutral { background: rgba(15, 23, 42, 0.06); color: var(--ink-2); }
+
+  .cpu-body {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .spark { flex: 1 1 auto; height: 30px; min-width: 0; }
+
+  .cores {
+    display: flex;
+    gap: 3px;
+    margin-top: 5px;
+    height: 12px;
+    align-items: flex-end;
+  }
+
+  .core {
+    flex: 1 1 0;
+    height: 100%;
+    border-radius: 2px;
+    background: color-mix(in srgb, var(--blue) var(--load), rgba(15, 23, 42, 0.08));
+  }
+
+  .status {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 5px 12px;
+    margin-bottom: 0;
+  }
+
+  .st {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    min-width: 0;
+  }
+
+  .st-label { font-size: 10px; color: var(--ink-3); }
+
+  .st-value {
+    font-size: 12px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .bolt { font-size: 10px; margin-left: 2px; }
+</style>
