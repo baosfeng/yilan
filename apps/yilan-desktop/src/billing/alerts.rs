@@ -8,13 +8,19 @@ use super::{
     BillingState, KEY_ALERTS, KEY_RECOVERED_PREFIX, KEY_RECOVERY, KEY_RECOVERY_MIN, KEY_RESET,
 };
 use std::collections::HashMap;
+use std::sync::Arc;
+
+use tauri::Manager;
 
 use yilan_core::billing::{
     evaluate_balance, AlertOptions, AlertState, Balance, BalanceObservation, WindowKind,
     DEFAULT_RECOVERY_COOLDOWN_SECS,
 };
+use yilan_core::settings2::SettingsV2;
 use yilan_store::billing::InstanceRecord;
 use yilan_store::Store;
+
+use crate::settings::SettingsStore;
 
 use super::view::AlertPrefs;
 
@@ -22,6 +28,10 @@ impl BillingState {
     // ---- 提醒 ----
 
     fn alert_options(&self, instance_id: &str) -> AlertOptions {
+        // M8：偏好唯一真源是 settings.json v2；SQLite 只作迁移前的兜底读。
+        if let Some(settings) = self.app.try_state::<Arc<SettingsStore>>() {
+            return alert_options_from_settings(&settings.current(), instance_id);
+        }
         let Some(store) = self.store.as_deref() else {
             return AlertOptions::default();
         };
@@ -96,6 +106,9 @@ impl BillingState {
     }
 
     pub fn alert_prefs(&self) -> AlertPrefs {
+        if let Some(settings) = self.app.try_state::<Arc<SettingsStore>>() {
+            return alert_prefs_from_settings(&settings.current());
+        }
         let Some(store) = self.store.as_deref() else {
             return AlertPrefs::default();
         };
@@ -110,6 +123,23 @@ impl BillingState {
     }
 
     pub fn set_alert_prefs(&self, prefs: &AlertPrefs) -> AlertPrefs {
+        // 写也走 v2：先落盘成功才生效，失败保持旧值（M5 前端签名不变）。
+        if let Some(settings) = self.app.try_state::<Arc<SettingsStore>>() {
+            let min = prefs.recovery_min_percent.clamp(1.0, 50.0);
+            let patch = serde_json::json!({
+                "billing": {
+                    "alerts": {
+                        "enabled": prefs.exhausted,
+                        "reset": { "enabled": prefs.recovered },
+                        "recovery": { "enabled": prefs.recovery, "minPercent": min },
+                    }
+                }
+            });
+            if let Err(err) = settings.patch(&patch) {
+                eprintln!("yilan: 保存提醒偏好失败 {err}");
+            }
+            return self.alert_prefs();
+        }
         let Some(store) = self.store.as_deref() else {
             return self.alert_prefs();
         };
@@ -126,6 +156,40 @@ impl BillingState {
             }
         }
         self.alert_prefs()
+    }
+}
+
+/// v2 偏好 -> 提醒选项；`recoveredKinds` 按「实例.窗口种类」存，过滤本实例。
+fn alert_options_from_settings(settings: &SettingsV2, instance_id: &str) -> AlertOptions {
+    let alerts = &settings.billing.alerts;
+    let prefix = format!("{instance_id}.");
+    let kinds: Vec<WindowKind> = alerts
+        .recovered_kinds
+        .iter()
+        .filter_map(|entry| entry.strip_prefix(&prefix).and_then(window_kind))
+        .collect();
+    // 空 = 该实例没有显式白名单，按「全部窗口种类都提醒」处理（M5 口径）。
+    let recovered_kinds = if kinds.is_empty() { None } else { Some(kinds) };
+    AlertOptions {
+        notify_exhausted: alerts.enabled,
+        notify_thresholds: alerts.enabled,
+        notify_recovered: alerts.reset.enabled,
+        notify_recovery: alerts.recovery.enabled,
+        recovery_min_percent: alerts.recovery.min_percent.clamp(1.0, 50.0),
+        recovery_cooldown_secs: DEFAULT_RECOVERY_COOLDOWN_SECS,
+        recovered_kinds,
+        utc_offset_secs: yilan_platform::clock::utc_offset_secs() as i32,
+    }
+}
+
+fn alert_prefs_from_settings(settings: &SettingsV2) -> AlertPrefs {
+    let alerts = &settings.billing.alerts;
+    AlertPrefs {
+        exhausted: alerts.enabled,
+        low: alerts.enabled,
+        recovered: alerts.reset.enabled,
+        recovery: alerts.recovery.enabled,
+        recovery_min_percent: alerts.recovery.min_percent.clamp(1.0, 50.0),
     }
 }
 

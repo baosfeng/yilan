@@ -1,18 +1,46 @@
+use tauri::Manager;
+
 mod billing;
+pub mod cli;
 mod clipboard;
+mod notify;
 mod panel;
+mod settings;
 mod snip;
 mod state;
 mod token;
 mod tray;
+
+/// 进程入口：`--cli <cmd>` 走一次性命令行（不建窗口、不进事件循环），否则正常起 GUI。
+pub fn main_entry() {
+    match cli::parse_args(std::env::args().skip(1)) {
+        Ok(None) => run(),
+        Ok(Some(invocation)) => std::process::exit(cli::execute(invocation)),
+        Err(err) => {
+            eprintln!("{}", err.message());
+            std::process::exit(err.exit_code());
+        }
+    }
+}
 
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_notification::init())
         .invoke_handler(tauri::generate_handler![
-            state::settings_get,
-            state::settings_set_menubar,
+            settings::commands::settings_get,
+            settings::commands::settings_patch,
+            settings::commands::settings_reset_section,
+            settings::commands::settings_set_menubar,
+            settings::commands::settings_migration_status,
+            settings::commands::settings_restore_backup,
+            settings::commands::autostart_get,
+            settings::commands::autostart_set,
+            settings::commands::system_permission_status,
+            settings::commands::system_permission_open,
+            settings::commands::system_permission_open_settings,
+            settings::commands::about_info,
+            settings::commands::notify_preview,
             clipboard::commands::clipboard_list,
             clipboard::commands::clipboard_get,
             clipboard::commands::clipboard_search,
@@ -68,7 +96,10 @@ pub fn run() {
             #[cfg(target_os = "macos")]
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
 
+            // 迁移必须先于设置状态创建：它会把 v1 文件原地升级成 v2。
+            settings::migrate::run_at_startup();
             let settings = state::init_settings(app.handle());
+            app.manage(std::sync::Arc::new(notify::Notifier::new()));
             panel::create(app)?;
             tray::install(app)?;
             let clipboard_state = clipboard::init(app.handle(), settings.clone());

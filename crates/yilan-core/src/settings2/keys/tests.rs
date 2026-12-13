@@ -1,0 +1,260 @@
+use super::table::{CLIPBOARD_MODIFIERS, DEFAULT_METRICS, DEFAULT_PANEL_TABS};
+use crate::settings2::SettingsV2;
+
+use super::*;
+
+fn covers(pattern: &str, path: &str) -> bool {
+    if pattern == path {
+        return true;
+    }
+    match pattern.strip_suffix('*') {
+        Some(prefix) => path.starts_with(prefix),
+        None => false,
+    }
+}
+
+#[test]
+fn key_table_size_is_stable() {
+    assert_eq!(KEYS.len(), 122, "契约 §2 展开后的具体键数");
+    assert_eq!(all_keys().len(), KEYS.len());
+}
+
+#[test]
+fn key_paths_are_unique() {
+    let mut seen: Vec<&str> = Vec::new();
+    for key in KEYS {
+        assert!(!key.path.is_empty());
+        assert!(!seen.contains(&key.path), "重复键：{}", key.path);
+        seen.push(key.path);
+    }
+}
+
+#[test]
+fn every_key_has_default_matching_its_kind() {
+    for key in KEYS {
+        assert!(
+            key.default.matches_kind(key.kind),
+            "默认值与类型不符：{}",
+            key.path
+        );
+    }
+}
+
+#[test]
+fn every_default_serializes_to_json() {
+    for key in KEYS {
+        let value = key.default.to_json();
+        assert!(
+            serde_json::to_string(&value).is_ok(),
+            "默认值不可序列化：{}",
+            key.path
+        );
+    }
+}
+
+#[test]
+fn numeric_defaults_are_within_bounds() {
+    for key in KEYS {
+        assert!(key.default_in_bounds(), "默认值越界：{}", key.path);
+    }
+}
+
+#[test]
+fn key_paths_are_dotted_camel_case() {
+    for key in KEYS {
+        for segment in key.path.split('.') {
+            assert!(!segment.is_empty(), "空段：{}", key.path);
+            assert!(
+                !segment.contains(char::is_whitespace),
+                "含空白：{}",
+                key.path
+            );
+        }
+        assert!(!key.path.starts_with('.') && !key.path.ends_with('.'));
+    }
+}
+
+#[test]
+fn wildcard_keys_are_only_dynamic_maps() {
+    for key in KEYS.iter().filter(|key| key.is_wildcard()) {
+        assert!(
+            key.path.starts_with("billing.enabled.")
+                || key.path.starts_with("billing.credential.")
+                || key.path.starts_with("token.source."),
+            "意外通配键：{}",
+            key.path
+        );
+    }
+}
+
+#[test]
+fn every_contract_row_one_to_seventy_six_is_present() {
+    assert_eq!(CONTRACT_ROWS.len(), 76);
+    for (index, row) in CONTRACT_ROWS.iter().enumerate() {
+        assert_eq!(row.row as usize, index + 1);
+        assert!(!row.title.is_empty());
+    }
+}
+
+#[test]
+fn every_row_key_exists_in_key_table() {
+    for row in CONTRACT_ROWS {
+        for pattern in row.keys {
+            assert!(
+                KEYS.iter().any(|key| covers(pattern, key.path)),
+                "契约第 {} 行的键没有对应 KeyDef：{}",
+                row.row,
+                pattern
+            );
+        }
+    }
+}
+
+#[test]
+fn every_key_is_covered_by_a_contract_row() {
+    for key in KEYS {
+        assert!(
+            CONTRACT_ROWS
+                .iter()
+                .any(|row| row.keys.iter().any(|pattern| covers(pattern, key.path))),
+            "键未被任何契约行覆盖：{}",
+            key.path
+        );
+    }
+}
+
+#[test]
+fn every_row_has_at_least_one_key_except_readonly_rows() {
+    let no_key_rows: [u8; 9] = [21, 37, 52, 59, 61, 62, 63, 69, 74];
+    for row in CONTRACT_ROWS {
+        if no_key_rows.contains(&row.row) {
+            assert!(row.keys.is_empty(), "第 {} 行应为无键行", row.row);
+        } else {
+            assert!(!row.keys.is_empty(), "第 {} 行缺键", row.row);
+        }
+    }
+}
+
+#[test]
+fn sections_are_all_used() {
+    for section in Section::ALL {
+        assert!(
+            KEYS.iter().any(|key| key.section == section),
+            "分段没有键：{:?}",
+            section
+        );
+        assert!(
+            CONTRACT_ROWS.iter().any(|row| row.section == section),
+            "分段没有契约行：{:?}",
+            section
+        );
+    }
+}
+
+#[test]
+fn runtime_keys_are_excluded_from_migration() {
+    for path in [
+        "clipboard.pausedUntil",
+        "clipboard.lastExternalBundleID",
+        "snip.lastSelection",
+        "snip.lastSelectionRect",
+        "update.lastCheckAt",
+        "transfer.autoAccept.windowStart",
+    ] {
+        assert!(is_runtime_key(path), "应识别为运行态：{path}");
+        assert!(!is_migratable_key(path), "不应参与迁移：{path}");
+    }
+    assert!(is_migratable_key("clipboard.maxItems"));
+    assert!(!is_migratable_key("menuBar.template"));
+    assert!(!is_migratable_key("transfer.sound.volume"));
+}
+
+#[test]
+fn enum_defaults_are_in_whitelist() {
+    for key in KEYS {
+        if let KeyKind::Enum(allowed) = key.kind {
+            let KeyDefault::Text(default) = key.default else {
+                panic!("枚举键默认值必须是文本：{}", key.path);
+            };
+            assert!(
+                allowed.contains(&default),
+                "枚举默认值不在白名单：{} = {}",
+                key.path,
+                default
+            );
+        }
+    }
+}
+
+#[test]
+fn list_defaults_match_model_defaults() {
+    assert_eq!(
+        key_by_path("menuBar.metrics").unwrap().default,
+        KeyDefault::List(DEFAULT_METRICS)
+    );
+    assert_eq!(
+        key_by_path("settings.order.panelTabs").unwrap().default,
+        KeyDefault::List(DEFAULT_PANEL_TABS)
+    );
+    assert_eq!(
+        key_by_path("clipboard.hotkey.modifiers").unwrap().default,
+        KeyDefault::List(CLIPBOARD_MODIFIERS)
+    );
+}
+
+#[test]
+fn durations_use_millisecond_unit() {
+    for path in [
+        "scroll.smoothing.duration",
+        "token.autoIndex.interval",
+        "systemMonitor.sampleInterval",
+    ] {
+        let key = key_by_path(path).unwrap();
+        assert_eq!(key.unit, Unit::Ms, "{path} 时长单位必须是 ms");
+        assert!(key.default_in_bounds());
+    }
+    assert!(key_by_path("clipboard.maxBytes").is_some_and(|key| key.unit == Unit::Bytes));
+}
+
+#[test]
+fn secret_and_file_keys_are_not_json_settings() {
+    assert_eq!(
+        key_by_path("billing.credential.<instance>")
+            .unwrap()
+            .storage,
+        Storage::Sqlite
+    );
+    assert!(!key_by_path("billing.credential.<instance>")
+        .unwrap()
+        .is_writable());
+    assert_eq!(key_by_path("version.env").unwrap().storage, Storage::File);
+    assert!(key_by_path("version.env")
+        .unwrap()
+        .default
+        .matches_kind(KeyKind::File));
+}
+
+#[test]
+fn every_json_key_default_matches_model_default() {
+    let model = SettingsV2::default().to_value();
+    for key in KEYS
+        .iter()
+        .filter(|key| key.storage == Storage::Json && !key.is_wildcard())
+    {
+        let path = match key.path {
+            "launchAtStartup" => "general.launchAtStartup",
+            "version.env" => "about.versionEnv",
+            other => other,
+        };
+        let pointer = path.replace('.', "/");
+        let pointer = format!("/{pointer}");
+        let actual = model.pointer(&pointer);
+        assert_eq!(
+            actual,
+            Some(&key.default.to_json()),
+            "键默认值与模型默认值不一致：{}（路径 {}）",
+            key.path,
+            pointer
+        );
+    }
+}

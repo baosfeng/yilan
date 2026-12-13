@@ -1,18 +1,16 @@
 //! 采样节拍、设置状态与菜单栏标题。
 //!
-//! 职责边界：这里是唯一把「采样线程 / 托盘 / 设置文件」接起来的地方，
-//! 取值与排版全部来自 `yilan-core` / `yilan-metrics` / `yilan-platform`。
+//! 设置本体（v2 读写、原子落盘、写入顺序）在 `crate::settings`；这里只保留
+//! 「采样线程 / 托盘」需要的那一层适配，避免两处各持一份设置。
 
-use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use tauri::{AppHandle, Emitter, Manager};
-use yilan_core::clipboard::ClipSettings;
-use yilan_core::menubar::{parse_enabled, render_title, MenubarConfig};
-use yilan_core::{Settings, WifiLink};
+use yilan_core::WifiLink;
 use yilan_metrics::{NetworkSampler, Sampler};
-use yilan_platform::paths;
+
+use crate::settings::SettingsStore;
 
 pub const METRICS_EVENT: &str = "metrics:tick";
 
@@ -21,88 +19,14 @@ const TICK: Duration = Duration::from_secs(1);
 /// Wi-Fi 探测命令本身约 1s 且可能拿不到，单独线程 + 10s 节流，不占 1s 节拍。
 const WIFI_PROBE_INTERVAL: Duration = Duration::from_secs(10);
 
-pub struct SettingsState {
-    path: Option<PathBuf>,
-    settings: Mutex<Settings>,
-}
+/// 设置状态的公开别名：`clipboard` 与命令层共用同一份实例。
+pub use crate::settings::SettingsStore as SettingsState;
 
-impl SettingsState {
-    pub fn new() -> Self {
-        let path = paths::settings_path();
-        let settings = Settings::load_or_default(path.as_deref());
-        Self {
-            path,
-            settings: Mutex::new(settings),
-        }
-    }
-
-    pub fn current(&self) -> Settings {
-        self.settings
-            .lock()
-            .map(|slot| slot.clone())
-            .unwrap_or_default()
-    }
-
-    /// 更新菜单栏配置：内存先生效，再落盘；写失败只记一条日志，不影响运行时表现。
-    pub fn update_menubar(&self, config: MenubarConfig) -> Settings {
-        let mut next = self.current();
-        next.menubar = config;
-        self.save(next)
-    }
-
-    /// 剪贴板设置：归一化后内存生效并落盘。
-    pub fn update_clipboard(&self, clipboard: ClipSettings) -> ClipSettings {
-        let mut next = self.current();
-        next.clipboard = clipboard.normalized();
-        let saved = self.save(next);
-        saved.clipboard
-    }
-
-    pub fn current_clipboard(&self) -> ClipSettings {
-        self.current().clipboard
-    }
-
-    fn save(&self, next: Settings) -> Settings {
-        if let Ok(mut slot) = self.settings.lock() {
-            *slot = next.clone();
-        }
-        if let Some(path) = self.path.as_deref() {
-            if let Err(err) = next.save(path) {
-                eprintln!("yilan: 保存设置失败 {err}");
-            }
-        }
-        next
-    }
-}
-
-impl Default for SettingsState {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
+/// 注册设置状态；迁移已在 `lib.rs` 的 setup 里先跑过。
 pub fn init_settings(app: &AppHandle) -> Arc<SettingsState> {
-    let state = Arc::new(SettingsState::new());
-    app.manage(Arc::clone(&state));
-    state
-}
-
-#[tauri::command]
-pub fn settings_get(state: tauri::State<'_, Arc<SettingsState>>) -> Settings {
-    state.current()
-}
-
-/// 菜单栏指标改配置：`enabled` 传指标 id 数组，未知 id 由白名单丢弃。
-#[tauri::command]
-pub fn settings_set_menubar(
-    enabled: Vec<String>,
-    unit_compact: bool,
-    state: tauri::State<'_, Arc<SettingsState>>,
-) -> Settings {
-    state.update_menubar(MenubarConfig {
-        enabled: parse_enabled(&enabled),
-        unit_compact,
-    })
+    let store = Arc::new(SettingsStore::new());
+    app.manage(Arc::clone(&store));
+    store
 }
 
 pub fn start_sampling(app: AppHandle, settings: Arc<SettingsState>) {
@@ -118,7 +42,10 @@ pub fn start_sampling(app: AppHandle, settings: Arc<SettingsState>) {
         let mut sampler = Sampler::with_caches(wifi, traffic, thermal);
         loop {
             let snap = sampler.snapshot();
-            set_tray_title(&app, &render_title(&settings.current().menubar, &snap));
+            set_tray_title(
+                &app,
+                &yilan_core::menubar::render_title(&settings.menubar_config(), &snap),
+            );
             let _ = app.emit(METRICS_EVENT, &snap);
             std::thread::sleep(TICK);
         }

@@ -3,6 +3,7 @@
 //! 每个能力一个模块，macOS / Windows / Linux 各一份实现，
 //! 上层只依赖这里，不写 `#[cfg(target_os)]` 业务分支。
 
+pub mod autostart;
 pub mod battery;
 pub mod clipboard;
 pub mod clock;
@@ -12,6 +13,7 @@ pub mod machine;
 pub mod memory;
 pub mod net;
 pub mod paths;
+pub mod permission;
 pub mod power;
 pub mod process_net;
 pub mod screen;
