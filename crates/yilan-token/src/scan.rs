@@ -1,0 +1,252 @@
+//! 单文件扫描：zstd 多帧流式解码（ZSTD_decompressStream 自动续帧）+ 逐行解析。
+//!
+//! 逐行先用 `interesting` 廉价过滤，命中才进 JSON；坏行只计数不中断。
+
+use std::fs::File;
+use std::io::{BufRead, BufReader, Read};
+use std::path::{Path, PathBuf};
+
+use yilan_core::token::{interesting, parse_line, ParsedLine, TokenEvent};
+
+/// 单文件扫描结果。
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct FileScan {
+    /// 会话 id = 目录名（`<sessionId>`），不从事件里取。
+    pub session_id: String,
+    /// 只从 `session` 事件取，不从目录名反解。
+    pub cwd: Option<String>,
+    pub events: Vec<TokenEvent>,
+    /// 命中廉价过滤的行数（含坏行），用于自查。
+    pub interesting_lines: u64,
+    pub usage_lines: u64,
+    pub bad_lines: u64,
+}
+
+#[derive(Debug)]
+pub struct ScanError {
+    pub path: PathBuf,
+    pub message: String,
+}
+
+impl std::fmt::Display for ScanError {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(out, "扫描失败 {}：{}", self.path.display(), self.message)
+    }
+}
+
+impl std::error::Error for ScanError {}
+
+/// 扫描一个会话文件；`fallback_session_id` 取父目录名。
+pub fn scan_file(path: &Path, fallback_session_id: &str) -> Result<FileScan, ScanError> {
+    let file = File::open(path).map_err(|err| error(path, err))?;
+    scan_reader(file, fallback_session_id).map_err(|err| error(path, err))
+}
+
+/// 从任意「zstd 多帧字节流」读，便于单测直接喂内存数据。
+pub fn scan_reader<R: Read>(reader: R, fallback_session_id: &str) -> std::io::Result<FileScan> {
+    let decoder = zstd::stream::read::Decoder::new(reader)?;
+    let mut reader = BufReader::with_capacity(256 * 1024, decoder);
+    let mut scan = FileScan {
+        session_id: fallback_session_id.to_string(),
+        ..FileScan::default()
+    };
+    let mut cwd: Option<String> = None;
+    let mut line = Vec::new();
+    loop {
+        line.clear();
+        let read = reader.read_until(b'\n', &mut line)?;
+        if read == 0 {
+            break;
+        }
+        while matches!(line.last(), Some(b'\n') | Some(b'\r')) {
+            line.pop();
+        }
+        if line.is_empty() || !interesting(&line) {
+            continue;
+        }
+        scan.interesting_lines = scan.interesting_lines.saturating_add(1);
+        let text = match std::str::from_utf8(&line) {
+            Ok(text) => text,
+            Err(_) => {
+                scan.bad_lines = scan.bad_lines.saturating_add(1);
+                continue;
+            }
+        };
+        match parse_line(text) {
+            Some(ParsedLine::Session { id: _, cwd: found }) => {
+                // 契约：session_id 取目录名（`<sessionId>` 目录），session 事件只用来取 cwd。
+                if let Some(found) = found.filter(|value| !value.is_empty()) {
+                    cwd = Some(found);
+                }
+            }
+            Some(ParsedLine::Usage {
+                ts_ms,
+                provider,
+                model,
+                usage,
+            }) => {
+                scan.usage_lines = scan.usage_lines.saturating_add(1);
+                scan.events.push(TokenEvent {
+                    session_id: String::new(),
+                    cwd: String::new(),
+                    provider,
+                    model,
+                    ts_ms,
+                    usage,
+                });
+            }
+            None => {
+                scan.bad_lines = scan.bad_lines.saturating_add(1);
+            }
+        }
+    }
+
+    if let Some(cwd) = cwd.as_deref() {
+        for event in &mut scan.events {
+            event.cwd = cwd.to_string();
+        }
+    }
+    scan.cwd = cwd;
+    let session_id = scan.session_id.clone();
+    for event in &mut scan.events {
+        event.session_id.clone_from(&session_id);
+    }
+    Ok(scan)
+}
+
+/// 按文件并行扫描一片：结果顺序不保证，调用方按需聚合。
+pub fn scan_chunk(
+    paths: &[PathBuf],
+    threads: usize,
+) -> Vec<(PathBuf, Result<FileScan, ScanError>)> {
+    let threads = threads.max(1).min(paths.len().max(1));
+    let mut results = Vec::with_capacity(paths.len());
+    if paths.is_empty() {
+        return results;
+    }
+    std::thread::scope(|scope| {
+        let (sender, receiver) = std::sync::mpsc::channel();
+        for worker in 0..threads {
+            let sender = sender.clone();
+            let slice = paths;
+            scope.spawn(move || {
+                for index in (worker..slice.len()).step_by(threads) {
+                    let path = slice[index].clone();
+                    let fallback = path
+                        .parent()
+                        .and_then(|dir| dir.file_name())
+                        .map(|name| name.to_string_lossy().into_owned())
+                        .unwrap_or_default();
+                    let result = scan_file(&path, &fallback);
+                    if sender.send((path, result)).is_err() {
+                        return;
+                    }
+                }
+            });
+        }
+        drop(sender);
+        results.extend(receiver);
+    });
+    results
+}
+
+fn error(path: &Path, err: impl std::fmt::Display) -> ScanError {
+    ScanError {
+        path: path.to_path_buf(),
+        message: err.to_string(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Write;
+
+    const SESSION: &str = r#"{"type":"session","version":4,"id":"sess-real","cwd":"/Users/bsfeng/IdeaProjects/look","origin":"subagent"}"#;
+
+    fn usage_line(ts: i64, input: u64, output: u64, cache_read: u64) -> String {
+        format!(
+            r#"{{"type":"assistant/message","seq":1,"time":{ts},"data":{{"message":{{"source":{{"provider":"deepseek-account","model":"deepseek-flash"}}}},"usage":{{"inputTokens":{input},"outputTokens":{output},"cacheReadTokens":{cache_read},"cacheWriteTokens":0}}}}}}"#
+        )
+    }
+
+    fn zstd_frames(lines: &[String]) -> Vec<u8> {
+        // 每个事件单独压一帧再拼接：模拟真实数据源的「多帧追加」。
+        let mut out = Vec::new();
+        for line in lines {
+            let mut payload = line.clone();
+            payload.push('\n');
+            out.extend(zstd::encode_all(payload.as_bytes(), 3).unwrap());
+        }
+        out
+    }
+
+    #[test]
+    fn multi_frame_stream_decodes_every_frame() {
+        let bytes = zstd_frames(&[
+            SESSION.to_string(),
+            usage_line(1_792_159_477_767, 100, 20, 300),
+            usage_line(1_792_159_478_000, 1, 2, 3),
+        ]);
+        let scan = scan_reader(bytes.as_slice(), "fallback-id").unwrap();
+        assert_eq!(scan.session_id, "fallback-id", "会话 id 取目录名");
+        assert_eq!(scan.cwd.as_deref(), Some("/Users/bsfeng/IdeaProjects/look"));
+        assert_eq!(scan.events.len(), 2);
+        assert_eq!(scan.usage_lines, 2);
+        assert_eq!(scan.bad_lines, 0);
+        assert_eq!(scan.events[0].usage.cache_read, 300);
+        assert_eq!(scan.events[0].cwd, "/Users/bsfeng/IdeaProjects/look");
+        assert_eq!(scan.events[1].session_id, "fallback-id");
+    }
+
+    #[test]
+    fn missing_session_event_falls_back_to_directory_id_and_empty_cwd() {
+        let bytes = zstd_frames(&[usage_line(1_792_159_477_767, 1, 1, 1)]);
+        let scan = scan_reader(bytes.as_slice(), "dir-id").unwrap();
+        assert_eq!(scan.session_id, "dir-id");
+        assert_eq!(scan.cwd, None);
+        assert_eq!(scan.events[0].cwd, "");
+    }
+
+    #[test]
+    fn bad_json_lines_are_counted_but_do_not_stop_the_scan() {
+        let bytes = zstd_frames(&[
+            SESSION.to_string(),
+            r#"{"type":"assistant/message", broken json"#.to_string(),
+            usage_line(1_792_159_477_767, 5, 0, 0),
+        ]);
+        let scan = scan_reader(bytes.as_slice(), "id").unwrap();
+        assert_eq!(scan.events.len(), 1);
+        assert_eq!(scan.bad_lines, 1);
+    }
+
+    #[test]
+    fn scan_chunk_scans_every_path_in_parallel() {
+        let base = std::env::temp_dir().join(format!("yilan-token-scan-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&base).unwrap();
+        let mut paths = Vec::new();
+        for index in 0..6 {
+            let path = base.join(format!("session.v{index}.jsonl.zstd"));
+            let bytes = zstd_frames(&[usage_line(1_792_159_477_767 + index, 1, 1, 1)]);
+            let mut file = std::fs::File::create(&path).unwrap();
+            file.write_all(&bytes).unwrap();
+            paths.push(path);
+        }
+        let results = scan_chunk(&paths, 4);
+        assert_eq!(results.len(), 6);
+        assert!(results.iter().all(|(_, scan)| scan.is_ok()));
+        let total: usize = results
+            .iter()
+            .map(|(_, scan)| scan.as_ref().unwrap().events.len())
+            .sum();
+        assert_eq!(total, 6);
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn corrupted_stream_reports_error() {
+        let scan = scan_reader(&b"not zstd"[..], "id");
+        assert!(scan.is_err());
+    }
+}

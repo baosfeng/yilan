@@ -8,12 +8,22 @@ pub fn create(app: &App) -> tauri::Result<()> {
     // 开发/截图：YILAN_INITIAL_TAB=system 可直达指定页。
     let tab = std::env::var("YILAN_INITIAL_TAB").unwrap_or_default();
     let detail = std::env::var("YILAN_INITIAL_DETAIL").unwrap_or_default();
+    let screen = std::env::var("YILAN_INITIAL_SCREEN").unwrap_or_default();
     let mut query: Vec<String> = Vec::new();
     if !tab.is_empty() {
         query.push(format!("tab={tab}"));
     }
     if !detail.is_empty() {
         query.push(format!("detail={detail}"));
+    }
+    if !screen.is_empty() {
+        query.push(format!("screen={screen}"));
+    }
+    // 开发/截图逃生口：YILAN_INITIAL_QUERY="range=days7&detail=cache" 原样拼进 URL。
+    if let Ok(extra) = std::env::var("YILAN_INITIAL_QUERY") {
+        if !extra.is_empty() {
+            query.push(extra);
+        }
     }
     let url = if query.is_empty() {
         "index.html".to_string()

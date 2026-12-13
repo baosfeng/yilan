@@ -9,7 +9,11 @@ use std::sync::Mutex;
 use rusqlite::{params, Connection, OptionalExtension, Row};
 use yilan_core::clipboard::{CapacityEntry, ClipDraft, ClipKind, ClipRow, ClipSettings};
 
-pub const LATEST_SCHEMA_VERSION: i64 = 2;
+pub mod token;
+
+pub use token::ScanRecord;
+
+pub const LATEST_SCHEMA_VERSION: i64 = 3;
 
 const COLUMNS: &str = "id, kind, text, preview, image_path, image_width, image_height, \
      content_hash, source_bundle_id, source_app_name, copy_count, is_pinned, created_at, \
@@ -396,6 +400,12 @@ fn migrate(conn: &mut Connection) -> rusqlite::Result<()> {
         tx.pragma_update(None, "user_version", 2)?;
         tx.commit()?;
     }
+    if version < 3 {
+        let tx = conn.transaction()?;
+        token::migrate(&tx)?;
+        tx.pragma_update(None, "user_version", 3)?;
+        tx.commit()?;
+    }
     Ok(())
 }
 
@@ -503,7 +513,7 @@ mod tests {
     }
 
     #[test]
-    fn v1_fixture_upgrades_to_v2_and_is_idempotent() {
+    fn v1_fixture_upgrades_to_latest_and_is_idempotent() {
         let conn = Connection::open_in_memory().unwrap();
         conn.execute_batch(V1).unwrap();
         conn.pragma_update(None, "user_version", 1).unwrap();
@@ -512,14 +522,14 @@ mod tests {
         let version: i64 = conn
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .unwrap();
-        assert_eq!(version, 2);
+        assert_eq!(version, LATEST_SCHEMA_VERSION);
         assert!(has_column(&conn, "clipboard_items", "truncated").unwrap());
         // 再来一次不报错也不重复加列
         migrate(&mut conn).unwrap();
         let version: i64 = conn
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .unwrap();
-        assert_eq!(version, 2);
+        assert_eq!(version, LATEST_SCHEMA_VERSION);
     }
 
     #[test]

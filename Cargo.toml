@@ -5,6 +5,7 @@ members = [
   "crates/yilan-core",
   "crates/yilan-platform",
   "crates/yilan-store",
+  "crates/yilan-token",
   "crates/yilan-metrics",
 ]
 

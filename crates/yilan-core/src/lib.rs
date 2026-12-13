@@ -10,6 +10,7 @@ pub mod network;
 pub mod process;
 pub mod settings;
 pub mod system;
+pub mod token;
 pub mod units;
 
 pub use menubar::{MenubarConfig, MetricId};

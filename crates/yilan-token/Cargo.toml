@@ -1,0 +1,14 @@
+[package]
+name = "yilan-token"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "DSH 会话事件流的 token 用量扫描（zstd 多帧解码 + 增量判定）"
+
+[dependencies]
+yilan-core = { path = "../yilan-core" }
+zstd = "0.13"
+
+[dev-dependencies]
+yilan-store = { path = "../yilan-store" }
+serde_json.workspace = true

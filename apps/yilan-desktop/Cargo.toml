@@ -20,6 +20,7 @@ yilan-core = { path = "../../crates/yilan-core" }
 yilan-metrics = { path = "../../crates/yilan-metrics" }
 yilan-platform = { path = "../../crates/yilan-platform" }
 yilan-store = { path = "../../crates/yilan-store" }
+yilan-token = { path = "../../crates/yilan-token" }
 image = { version = "0.25", default-features = false, features = [
   "bmp",
   "gif",

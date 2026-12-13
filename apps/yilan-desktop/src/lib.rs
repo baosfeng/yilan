@@ -1,6 +1,7 @@
 mod clipboard;
 mod panel;
 mod state;
+mod token;
 mod tray;
 
 pub fn run() {
@@ -24,7 +25,12 @@ pub fn run() {
             clipboard::commands::clipboard_status,
             clipboard::commands::clipboard_settings_get,
             clipboard::commands::clipboard_settings_set,
-            clipboard::commands::clipboard_thumbnail
+            clipboard::commands::clipboard_thumbnail,
+            token::commands::token_status,
+            token::commands::token_snapshot,
+            token::commands::token_detail,
+            token::commands::token_refresh,
+            token::commands::token_rebuild
         ])
         .setup(|app| {
             #[cfg(target_os = "macos")]
@@ -33,7 +39,8 @@ pub fn run() {
             let settings = state::init_settings(app.handle());
             panel::create(app)?;
             tray::install(app)?;
-            clipboard::init(app.handle(), settings.clone());
+            let clipboard_state = clipboard::init(app.handle(), settings.clone());
+            token::init(app.handle(), clipboard_state.store.clone());
             state::start_sampling(app.handle().clone(), settings);
             Ok(())
         })
