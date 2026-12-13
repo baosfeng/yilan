@@ -89,10 +89,13 @@ pub fn settings_set_menubar(
 
 pub fn start_sampling(app: AppHandle, settings: Arc<SettingsState>) {
     let wifi = NetworkSampler::wifi_cache();
+    let traffic = yilan_metrics::process::cache();
     spawn_wifi_probe(Arc::clone(&wifi));
+    // 进程 Top 由独立探针线程填充（nettop 单次约 1s），不占 1s 节拍。
+    yilan_metrics::process::spawn_probe(Arc::clone(&traffic));
 
     std::thread::spawn(move || {
-        let mut sampler = Sampler::with_wifi(wifi);
+        let mut sampler = Sampler::with_caches(wifi, traffic);
         loop {
             let snap = sampler.snapshot();
             set_tray_title(&app, &render_title(&settings.current().menubar, &snap));

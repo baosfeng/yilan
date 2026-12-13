@@ -2,6 +2,7 @@
 //!
 //! 采样口径与平台无关，具体读数交给 sysinfo 与 `yilan-platform`；本层只负责把读数变成快照。
 
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -9,8 +10,11 @@ use sysinfo::{CpuRefreshKind, MemoryRefreshKind, ProcessesToUpdate, RefreshKind,
 use yilan_core::{MetricsSnapshot, WifiLink};
 
 mod network;
+pub mod process;
 
 pub use network::NetworkSampler;
+
+use process::TrafficCache;
 
 pub struct Sampler {
     sys: System,
@@ -18,12 +22,21 @@ pub struct Sampler {
 }
 
 impl Sampler {
+    /// 只在内存里跑（不落盘、不启探针线程），供测试与嵌入式调用。
     pub fn new() -> Self {
-        Self::with_wifi(NetworkSampler::wifi_cache())
+        Self::build(NetworkSampler::wifi_cache(), process::cache(), None)
     }
 
-    /// Wi-Fi 缓存由慢探测线程填充，采样线程只读。
-    pub fn with_wifi(wifi: Arc<Mutex<Option<WifiLink>>>) -> Self {
+    /// 应用入口：Wi-Fi 与进程探针由外部线程填入缓存，当日基线落盘到 config 目录。
+    pub fn with_caches(wifi: Arc<Mutex<Option<WifiLink>>>, traffic: TrafficCache) -> Self {
+        Self::build(wifi, traffic, yilan_platform::paths::traffic_path())
+    }
+
+    fn build(
+        wifi: Arc<Mutex<Option<WifiLink>>>,
+        traffic: TrafficCache,
+        baseline_path: Option<PathBuf>,
+    ) -> Self {
         let mut sys = System::new_with_specifics(
             RefreshKind::nothing()
                 .with_cpu(CpuRefreshKind::everything())
@@ -35,7 +48,7 @@ impl Sampler {
         std::thread::sleep(std::time::Duration::from_millis(120));
         Self {
             sys,
-            network: NetworkSampler::new(wifi),
+            network: NetworkSampler::with_baseline_path(wifi, traffic, baseline_path),
         }
     }
 

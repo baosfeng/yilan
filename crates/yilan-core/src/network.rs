@@ -3,6 +3,10 @@
 //! 这里只放「给定两次读数能算出来的东西」：速率、当日累计、进程 Top N。
 //! 读数从哪来（sysinfo / 平台命令）由 `yilan-metrics` 负责。
 
+use std::fs;
+use std::io;
+use std::path::Path;
+
 use serde::{Deserialize, Serialize};
 
 /// 网络页与菜单栏共用的一次网络采样。
@@ -34,6 +38,7 @@ pub struct ProcessTraffic {
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct WifiLink {
+    /// macOS 27 起未授权定位时系统返回 `<redacted>`，原样透传，不在 Rust 侧改写。
     pub ssid: String,
     /// dBm，越接近 0 越强
     pub rssi: i32,
@@ -62,14 +67,6 @@ pub fn rate_between(prev: ByteCounters, now: ByteCounters, dt_ms: u64) -> (f64, 
     (rx, tx)
 }
 
-/// 同周期内的字节增量（当日累计用，与时间无关）。
-pub fn delta_between(prev: ByteCounters, now: ByteCounters) -> ByteCounters {
-    ByteCounters {
-        rx: now.rx.saturating_sub(prev.rx),
-        tx: now.tx.saturating_sub(prev.tx),
-    }
-}
-
 /// 进程级累计读数。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ProcessCounters {
@@ -81,7 +78,8 @@ pub struct ProcessCounters {
 
 /// 进程级差分 → 本周期速率 Top N（按 rx+tx 降序，同值按 pid 升序）。
 ///
-/// 新出现的进程没有基线，本期按 0 速率处理（不塞假数据）；拿不到任何读数时返回空表。
+/// 只有上一帧里出现过的 pid 才算差分（新进程没有基线，本期按 0 速率处理）；
+/// 拿不到任何读数时返回空表。
 pub fn top_process_rates(
     prev: &[ProcessCounters],
     now: &[ProcessCounters],
@@ -113,43 +111,88 @@ pub fn top_process_rates(
     rows
 }
 
-/// 当日累计；本地日序号一变就清零重来。
-#[derive(Clone, Copy, Debug)]
-pub struct DayTotals {
-    day: i64,
-    rx: u64,
-    tx: u64,
+/// 当日流量基线，持久化在 `<config_dir>/yilan/traffic.json`。
+///
+/// 接口累计字节是「开机以来」，当日流量 = 当前累计 - 本日基线。
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct TrafficBaseline {
+    /// 本地日序号（见 `local_day_index`）
+    pub date: i64,
+    /// 参与累计的接口签名（排序后逗号连接），变化即重建基线
+    pub iface: String,
+    pub rx_base: u64,
+    pub tx_base: u64,
 }
 
-impl Default for DayTotals {
-    fn default() -> Self {
-        Self {
-            day: i64::MIN,
-            rx: 0,
-            tx: 0,
+impl TrafficBaseline {
+    /// 读基线；文件缺失或内容损坏返回 None（视为首次运行）。
+    pub fn load(path: &Path) -> Option<Self> {
+        let text = fs::read_to_string(path).ok()?;
+        serde_json::from_str(&text).ok()
+    }
+
+    pub fn save(&self, path: &Path) -> io::Result<()> {
+        if let Some(dir) = path.parent() {
+            fs::create_dir_all(dir)?;
         }
+        let text = serde_json::to_string_pretty(self).map_err(io::Error::other)?;
+        fs::write(path, text)
     }
 }
 
-impl DayTotals {
-    pub fn new() -> Self {
-        Self::default()
-    }
+/// 一次「当日流量」判定结果。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DayTraffic {
+    /// 应持久化的基线
+    pub baseline: TrafficBaseline,
+    /// 基线是否发生变化（首次运行 / 跨天 / 计数器归零 / 接口变化）
+    pub baseline_changed: bool,
+    pub rx: u64,
+    pub tx: u64,
+}
 
-    /// 推进一次采样：日序号不同则先清零再加本周期增量，返回当日累计。
-    pub fn observe(&mut self, day_index: i64, rx_delta: u64, tx_delta: u64) -> (u64, u64) {
-        if self.day != day_index {
-            self.day = day_index;
-            self.rx = 0;
-            self.tx = 0;
-        }
-        self.rx = self.rx.saturating_add(rx_delta);
-        self.tx = self.tx.saturating_add(tx_delta);
-        (self.rx, self.tx)
+/// 判定当日流量：`当日 = 当前累计 - 基线`。
+///
+/// 以下情况重建基线（当日量归零，从当前累计重新计）：
+/// - 没有基线（首次运行）
+/// - 本地日序号变化（跨零点）
+/// - 接口集合变化（插拔网卡 / VPN 上下线会改变求和口径）
+/// - 累计值比基线小（重启后计数器归零 / 回绕）
+pub fn resolve_day_traffic(
+    stored: Option<&TrafficBaseline>,
+    now: ByteCounters,
+    day_index: i64,
+    iface: &str,
+) -> DayTraffic {
+    let Some(base) = stored else {
+        return rebuild_baseline(now, day_index, iface);
+    };
+    let stale = base.date != day_index
+        || base.iface != iface
+        || now.rx < base.rx_base
+        || now.tx < base.tx_base;
+    if stale {
+        return rebuild_baseline(now, day_index, iface);
     }
+    DayTraffic {
+        baseline: base.clone(),
+        baseline_changed: false,
+        rx: now.rx - base.rx_base,
+        tx: now.tx - base.tx_base,
+    }
+}
 
-    pub fn totals(&self) -> (u64, u64) {
-        (self.rx, self.tx)
+fn rebuild_baseline(now: ByteCounters, day_index: i64, iface: &str) -> DayTraffic {
+    DayTraffic {
+        baseline: TrafficBaseline {
+            date: day_index,
+            iface: iface.to_string(),
+            rx_base: now.rx,
+            tx_base: now.tx,
+        },
+        baseline_changed: true,
+        rx: 0,
+        tx: 0,
     }
 }
 
@@ -187,22 +230,6 @@ mod tests {
     }
 
     #[test]
-    fn delta_never_underflows() {
-        let d = delta_between(counters(9_000, 10), counters(10, 20));
-        assert_eq!(d, counters(0, 10));
-    }
-
-    #[test]
-    fn today_totals_reset_across_midnight() {
-        let mut totals = DayTotals::new();
-        assert_eq!(totals.observe(100, 1_000, 200), (1_000, 200));
-        assert_eq!(totals.observe(100, 500, 100), (1_500, 300));
-        // 本地日序号翻篇：先清零，再加本周期增量
-        assert_eq!(totals.observe(101, 7, 3), (7, 3));
-        assert_eq!(totals.totals(), (7, 3));
-    }
-
-    #[test]
     fn local_day_index_follows_utc_offset() {
         // 2026-12-13T16:00:00Z 恰好是东八区的 2026-12-14 00:00
         const LOCAL_MIDNIGHT: i64 = 1_797_177_600;
@@ -221,6 +248,117 @@ mod tests {
             local_day_index(LOCAL_MIDNIGHT, east8),
             local_day_index(LOCAL_MIDNIGHT + 86_399, east8)
         );
+    }
+
+    #[test]
+    fn today_traffic_accumulates_same_day() {
+        let base = TrafficBaseline {
+            date: 10,
+            iface: "en0".to_string(),
+            rx_base: 13_700_000,
+            tx_base: 21_300_000,
+        };
+        let day = resolve_day_traffic(
+            Some(&base),
+            counters(13_700_000 + 4_096, 21_300_000 + 2_048),
+            10,
+            "en0",
+        );
+        assert_eq!((day.rx, day.tx), (4_096, 2_048));
+        assert!(!day.baseline_changed);
+        assert_eq!(day.baseline, base);
+    }
+
+    #[test]
+    fn today_traffic_resets_across_midnight() {
+        let base = TrafficBaseline {
+            date: 10,
+            iface: "en0".to_string(),
+            rx_base: 1_000,
+            tx_base: 500,
+        };
+        // 跨天：先按当前累计重建基线，当日量归零
+        let first = resolve_day_traffic(Some(&base), counters(50_000, 60_000), 11, "en0");
+        assert!(first.baseline_changed);
+        assert_eq!((first.rx, first.tx), (0, 0));
+        assert_eq!(first.baseline.date, 11);
+        assert_eq!(
+            (first.baseline.rx_base, first.baseline.tx_base),
+            (50_000, 60_000)
+        );
+        // 跨天后的后续采样从新基线继续累加
+        let later = resolve_day_traffic(Some(&first.baseline), counters(52_000, 61_000), 11, "en0");
+        assert!(!later.baseline_changed);
+        assert_eq!((later.rx, later.tx), (2_000, 1_000));
+    }
+
+    #[test]
+    fn missing_or_broken_baseline_starts_at_zero() {
+        let day = resolve_day_traffic(None, counters(13_700_000, 21_300_000), 10, "en0");
+        assert!(day.baseline_changed);
+        assert_eq!((day.rx, day.tx), (0, 0), "首次运行以当前累计为基线");
+        assert_eq!(
+            (day.baseline.rx_base, day.baseline.tx_base),
+            (13_700_000, 21_300_000)
+        );
+    }
+
+    #[test]
+    fn counter_reset_and_interface_change_rebuild_baseline() {
+        let base = TrafficBaseline {
+            date: 10,
+            iface: "en0".to_string(),
+            rx_base: 9_000,
+            tx_base: 9_000,
+        };
+        // 重启后累计归零
+        let reset = resolve_day_traffic(Some(&base), counters(10, 20), 10, "en0");
+        assert!(reset.baseline_changed);
+        assert_eq!((reset.rx, reset.tx), (0, 0));
+        // 接口集合变化（换网卡 / VPN 上下线）
+        let moved = resolve_day_traffic(Some(&base), counters(9_500, 9_500), 10, "en0,en1");
+        assert!(moved.baseline_changed);
+        assert_eq!(moved.baseline.iface, "en0,en1");
+        assert_eq!((moved.rx, moved.tx), (0, 0));
+    }
+
+    fn temp_path(tag: &str) -> std::path::PathBuf {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        std::env::temp_dir()
+            .join(format!("yilan-traffic-{tag}-{nanos}"))
+            .join("traffic.json")
+    }
+
+    #[test]
+    fn baseline_persists_and_survives_reload() {
+        let path = temp_path("round-trip");
+        let base = TrafficBaseline {
+            date: 10,
+            iface: "en0".to_string(),
+            rx_base: 13_700_000,
+            tx_base: 21_300_000,
+        };
+        base.save(&path).unwrap();
+        assert_eq!(TrafficBaseline::load(&path), Some(base));
+        let _ = fs::remove_dir_all(path.parent().unwrap());
+    }
+
+    #[test]
+    fn broken_or_missing_baseline_file_is_ignored() {
+        let missing = temp_path("missing");
+        assert_eq!(TrafficBaseline::load(&missing), None);
+
+        let broken = temp_path("broken");
+        fs::create_dir_all(broken.parent().unwrap()).unwrap();
+        fs::write(&broken, "{ not json").unwrap();
+        assert_eq!(TrafficBaseline::load(&broken), None);
+        // 损坏文件按首次运行处理，不 panic
+        let day = resolve_day_traffic(None, counters(1_000, 2_000), 10, "en0");
+        assert_eq!((day.rx, day.tx), (0, 0));
+        let _ = fs::remove_dir_all(broken.parent().unwrap());
     }
 
     fn count(pid: u32, name: &str, rx: u64, tx: u64) -> ProcessCounters {
