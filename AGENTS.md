@@ -1,0 +1,40 @@
+# AGENTS.md · 一览（Yilan）
+
+Rust + Tauri 2 重写原 Swift 版「一览」。**不复用旧代码**，只按功能与契约独立实现。
+
+## 结构与边界
+
+| 目录 | 职责 | 禁止 |
+|---|---|---|
+| `crates/yilan-core` | 领域模型、纯函数、可单测口径 | 依赖平台 API / UI |
+| `crates/yilan-platform` | 平台能力 trait 与实现 | 业务编排 |
+| `crates/yilan-metrics` | 系统与网络采样 | UI 逻辑 |
+| `apps/yilan-desktop` | Tauri 壳、托盘、窗口、事件 | 业务细节 |
+| `ui` | Svelte 视图与样式 | 直接调系统 API |
+
+## 命令
+
+```bash
+pnpm dev            # Vite HMR + debug 应用
+cargo ck            # 类型检查（秒级）
+cargo t             # 测试
+cargo lint          # clippy -D warnings
+pnpm package        # 本机打包当前架构
+```
+
+## 约定
+
+- 契约先行：跨层字段改动先写进 `docs/`，再实现；字段名一经冻结不改。
+- 纯逻辑下沉 `yilan-core`：凡是能被单测断言的（差分、口径、解析、排序）不放 UI 层。
+- 平台差异走 `yilan-platform` 的 trait + cfg，业务层不写 `#[cfg(target_os)]`。
+- 拿不到的数据显示「—」，不隐藏整块、不塞假 0。
+- 测试只覆盖核心流程与关键分支；样式与纯展示不写测试。
+- 提交按可独立验收的粒度；一个里程碑一个提交，消息写清范围与验收命令。
+- release 只在打包 / CI 跑；本地默认 debug（编译 2–4s）。
+
+## 文档
+
+- [迁移评估](docs/01-迁移评估.md)：行数对照、选型、不复用范围
+- [构建与签名](docs/02-构建与签名.md)：镜像、缓存、坑、产物形态
+- [迭代路线](docs/03-迭代路线.md)：M0–M9
+- [M1 契约](docs/04-M1契约.md)：网络页与菜单栏指标的数据/事件/文件边界
