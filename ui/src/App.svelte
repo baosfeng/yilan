@@ -6,6 +6,7 @@
   import SystemPage from "./lib/system/SystemPage.svelte";
   import NetworkPage from "./lib/NetworkPage.svelte";
   import ClipboardPage from "./lib/clipboard/ClipboardPage.svelte";
+  import TokenPage from "./lib/token/TokenPage.svelte";
   import { isMockMode, startMockMetrics } from "./lib/mock";
 
   const TABS = [
@@ -79,6 +80,8 @@ let tab = $state<string>(queryTab && INITIAL_TABS.includes(queryTab) ? queryTab 
       <NetworkPage snap={snap} rxHistory={rxHistory} txHistory={txHistory} />
     {:else if tab === "clipboard"}
       <ClipboardPage />
+    {:else if tab === "token"}
+      <TokenPage />
     {:else}
       <div class="placeholder">
         <h2>{currentTab?.label}</h2>

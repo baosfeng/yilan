@@ -1,0 +1,380 @@
+<script lang="ts">
+  import type { TokenDimension, TokenSnapshot } from "./types";
+  import { DIMENSION_LABEL, RANGE_LABEL, usageTotal } from "./types";
+  import { deltaText, formatCount, formatShare, formatTokensShort } from "./format";
+  import { distroColor } from "./charts/palette";
+  import Segmented from "./Segmented.svelte";
+
+  let {
+    snapshot,
+    dimension,
+    onDimension,
+  }: {
+    snapshot: TokenSnapshot;
+    dimension: TokenDimension;
+    onDimension: (id: string) => void;
+  } = $props();
+
+  const total = $derived(usageTotal(snapshot.summary.usage));
+  /// 空窗口：数字一律「—」，占比条与对比条留空，不画 0。
+  const hasData = $derived(total > 0 || snapshot.summary.requests > 0);
+  const rows = $derived(snapshot.distro);
+  const maxShare = $derived(rows.reduce((max, row) => Math.max(max, row.share), 0.0001));
+  const covered = $derived(rows.reduce((sum, row) => sum + row.share, 0));
+  const rangeLabel = $derived(RANGE_LABEL[snapshot.range as keyof typeof RANGE_LABEL] ?? "今日");
+  const dimensionLabel = $derived(DIMENSION_LABEL[dimension]);
+
+  const previousTotal = $derived(usageTotal(snapshot.previous.usage));
+  const totalDelta = $derived(deltaText(total, previousTotal));
+  const maxCompare = $derived(Math.max(total, previousTotal, 1));
+</script>
+
+<div class="screen" data-screen="distro" data-testid="token-distro">
+  <div class="distro card">
+    <div class="dc-head">
+      <span class="dc-title">分布 · {rangeLabel}</span>
+      <Segmented
+        options={[{ id: "project", label: "项目" }, { id: "model", label: "模型" }]}
+        value={dimension}
+        compact
+        ariaLabel="切换排行维度：项目 / 模型"
+        onchange={onDimension}
+      />
+      <span class="dc-total">{hasData ? `${formatTokensShort(total)} tok` : "—"}</span>
+    </div>
+
+    <div class="sharebar" aria-hidden="true">
+      {#each rows as row (row.key)}
+        <i style:width={`${(row.share * 100).toFixed(3)}%`} style:background={distroColor(row.color_index)}></i>
+      {/each}
+      <i class="rest" style:width={`${Math.max(0, (1 - covered) * 100).toFixed(3)}%`}></i>
+    </div>
+
+    <div class="rows" data-testid="distro-rows">
+      {#if rows.length === 0}
+        <div class="rows-empty">无分布数据 · 显示「—」而不是 0</div>
+      {:else}
+        {#each rows as row (row.key)}
+          <div class="row" title={`${row.label} · ${formatShare(row.share)}`}>
+            <div class="row-main">
+              <i class="dot" style:background={distroColor(row.color_index)}></i>
+              <span class="name">{row.label}</span>
+              <span class="tok">{formatTokensShort(usageTotal(row.usage))}</span>
+              <span class="share">{formatShare(row.share)}</span>
+            </div>
+            <div class="row-sub">
+              <span class="meta">{formatCount(row.sessions)} 会话 · {formatCount(row.requests)} 请求</span>
+              <span class="micro">
+                <i
+                  style:width={`${Math.max(2, (row.share / maxShare) * 100).toFixed(1)}%`}
+                  style:background={distroColor(row.color_index)}
+                ></i>
+              </span>
+            </div>
+          </div>
+        {/each}
+      {/if}
+    </div>
+
+    <div class="summary">
+      <div class="cell"><span>总 Token</span><b>{hasData ? formatTokensShort(total) : "—"}</b></div>
+      <div class="cell"><span>缓存读</span><b>{hasData ? formatTokensShort(snapshot.summary.usage.cache_read) : "—"}</b></div>
+      <div class="cell"><span>未缓存</span><b>{hasData ? formatTokensShort(snapshot.summary.usage.uncached_in) : "—"}</b></div>
+      <div class="cell"><span>输出</span><b>{hasData ? formatTokensShort(snapshot.summary.usage.output) : "—"}</b></div>
+      <div class="cell"><span>请求数</span><b>{hasData ? formatCount(snapshot.summary.requests) : "—"}</b></div>
+    </div>
+
+    <p class="caveat">
+      {#if hasData}
+        占比分母 = 窗口内全部{dimensionLabel}合计{#if covered < 0.999}（Top 8 覆盖 {formatShare(covered)}，其余未列出）{/if}
+      {:else}
+        占比分母 = 窗口内全部{dimensionLabel}合计（当前窗口无数据，显示「—」）
+      {/if}
+    </p>
+  </div>
+
+  <div class="compare card" data-testid="compare-card">
+    <div class="cmp-head">
+      <span class="cmp-title">{rangeLabel} vs 上一周期</span>
+      <span class="cmp-delta" class:up={totalDelta.tone === "up"} class:down={totalDelta.tone === "down"}>{totalDelta.text}</span>
+    </div>
+    <div class="cmp-row">
+      <span class="cmp-label">本期</span>
+      <span class="cmp-track"><i class="cmp-bar cur" style:width={hasData ? `${Math.max(1, (total / maxCompare) * 100).toFixed(1)}%` : "0%"}></i></span>
+      <span class="cmp-value">{hasData ? formatTokensShort(total) : "—"}</span>
+    </div>
+    <div class="cmp-row">
+      <span class="cmp-label">上期</span>
+      <span class="cmp-track"><i class="cmp-bar prev" style:width={hasData && previousTotal > 0 ? `${Math.max(1, (previousTotal / maxCompare) * 100).toFixed(1)}%` : "0%"}></i></span>
+      <span class="cmp-value">{hasData && previousTotal > 0 ? formatTokensShort(previousTotal) : "—"}</span>
+    </div>
+  </div>
+</div>
+
+<style>
+  .screen {
+    height: 385px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+  }
+
+  .distro {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    padding: 6px 10px 5px;
+  }
+
+  .dc-head {
+    flex: 0 0 20px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .dc-title {
+    font-size: 10px;
+    font-weight: 600;
+  }
+
+  .dc-total {
+    margin-left: auto;
+    font-size: 10px;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink-2);
+  }
+
+  .sharebar {
+    flex: 0 0 6px;
+    display: flex;
+    gap: 1px;
+    margin-top: 4px;
+    border-radius: 3px;
+    overflow: hidden;
+    background: color-mix(in srgb, var(--ink-3) 14%, transparent);
+  }
+
+  .sharebar i {
+    display: block;
+    height: 100%;
+  }
+
+  .sharebar .rest { background: color-mix(in srgb, var(--ink-3) 14%, transparent); }
+
+  .rows {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    margin-top: 4px;
+  }
+
+  .rows-empty {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 10px;
+    color: var(--ink-3);
+  }
+
+  .row {
+    flex: 1 1 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 1px;
+    padding: 0 1px;
+    border-top: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
+  }
+
+  .row:first-child { border-top: 0; }
+
+  .row-main {
+    display: flex;
+    align-items: baseline;
+    gap: 5px;
+    min-width: 0;
+  }
+
+  .dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 2px;
+    flex: 0 0 auto;
+    align-self: center;
+  }
+
+  .name {
+    font-size: 10px;
+    color: var(--ink);
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .tok {
+    font-size: 10px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    flex: 0 0 auto;
+  }
+
+  .share {
+    font-size: 9px;
+    color: var(--ink-3);
+    font-variant-numeric: tabular-nums;
+    flex: 0 0 44px;
+    text-align: right;
+  }
+
+  .row-sub {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding-left: 11px;
+  }
+
+  .meta {
+    font-size: 8.5px;
+    color: var(--ink-3);
+    font-variant-numeric: tabular-nums;
+    flex: 0 0 auto;
+  }
+
+  .micro {
+    flex: 1 1 auto;
+    height: 3px;
+    border-radius: 2px;
+    background: color-mix(in srgb, var(--ink-3) 12%, transparent);
+    overflow: hidden;
+    min-width: 24px;
+  }
+
+  .micro i {
+    display: block;
+    height: 100%;
+    border-radius: 2px;
+    opacity: 0.85;
+  }
+
+  .summary {
+    flex: 0 0 32px;
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    align-items: center;
+    gap: 4px;
+    margin-top: 4px;
+    padding: 3px 6px;
+    border-radius: 7px;
+    background: color-mix(in srgb, var(--ink-3) 8%, transparent);
+  }
+
+  .cell {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    min-width: 0;
+  }
+
+  .cell span {
+    font-size: 8px;
+    color: var(--ink-3);
+    white-space: nowrap;
+  }
+
+  .cell b {
+    font-size: 10.5px;
+    font-weight: 620;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .caveat {
+    flex: 0 0 12px;
+    margin: 3px 0 0;
+    font-size: 8px;
+    color: var(--ink-3);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .compare {
+    flex: 0 0 50px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 3px;
+    padding: 4px 10px;
+  }
+
+  .cmp-head {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+  }
+
+  .cmp-title {
+    font-size: 9.5px;
+    font-weight: 600;
+  }
+
+  .cmp-delta {
+    margin-left: auto;
+    font-size: 9px;
+    color: var(--ink-2);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .cmp-delta.up { color: var(--amber); }
+  .cmp-delta.down { color: var(--green); }
+
+  .cmp-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .cmp-label {
+    flex: 0 0 24px;
+    font-size: 8.5px;
+    color: var(--ink-3);
+  }
+
+  .cmp-track {
+    flex: 1 1 auto;
+    height: 5px;
+    border-radius: 3px;
+    background: color-mix(in srgb, var(--ink-3) 12%, transparent);
+    overflow: hidden;
+  }
+
+  .cmp-bar {
+    display: block;
+    height: 100%;
+    border-radius: 3px;
+  }
+
+  .cmp-bar.cur { background: var(--blue); }
+  .cmp-bar.prev { background: var(--ink-3); opacity: 0.55; }
+
+  .cmp-value {
+    flex: 0 0 46px;
+    text-align: right;
+    font-size: 9px;
+    color: var(--ink-2);
+    font-variant-numeric: tabular-nums;
+  }
+</style>

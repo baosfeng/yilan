@@ -1,0 +1,447 @@
+<script lang="ts">
+  import { onMount } from "svelte";
+  import { listen } from "@tauri-apps/api/event";
+  import type {
+    TokenDetail,
+    TokenDetailKind,
+    TokenDimension,
+    TokenRange,
+    TokenSnapshot,
+    TokenStatus,
+  } from "./types";
+  import { RANGE_LABEL } from "./types";
+  import * as api from "./api";
+  import { isMockMode } from "../mock";
+  import { formatRelativeTime } from "../format";
+  import { formatCount, formatClock } from "./format";
+  import Segmented from "./Segmented.svelte";
+  import OverviewScreen from "./OverviewScreen.svelte";
+  import DistroScreen from "./DistroScreen.svelte";
+  import DetailFrame from "./detail/DetailFrame.svelte";
+  import CacheDetail from "./detail/CacheDetail.svelte";
+  import BucketDetail from "./detail/BucketDetail.svelte";
+  import HourlyDetail from "./detail/HourlyDetail.svelte";
+  import TrendDetail from "./detail/TrendDetail.svelte";
+
+  /// 页头 + 屏切换 + 屏内容 + 屏页脚；内容预算 385pt（=CSS px），二级页覆盖同一舞台、面板不跳高。
+  const RANGES = [
+    { id: "today", label: "今日" },
+    { id: "days7", label: "近 7 天" },
+    { id: "days30", label: "近 30 天" },
+  ];
+  const SCREENS = [
+    { id: "overview", label: "总览" },
+    { id: "distro", label: "分布" },
+  ];
+
+  // 开发/截图直达：?screen=distro / ?range=days7 / ?detail=cache
+  const initialParams = new URLSearchParams(location.search);
+  const initialRangeRaw = initialParams.get("range");
+  const initialRange: TokenRange =
+    initialRangeRaw === "days7" || initialRangeRaw === "days30" ? initialRangeRaw : "today";
+  let range = $state<TokenRange>(initialRange);
+  const initialScreen = initialParams.get("screen");
+  let screen = $state<"overview" | "distro">(initialScreen === "distro" ? "distro" : "overview");
+  const initialDetailRaw = initialParams.get("detail");
+  const initialDetail: TokenDetailKind | null =
+    initialDetailRaw === "cache" || initialDetailRaw === "bucket" || initialDetailRaw === "hourly" || initialDetailRaw === "trend"
+      ? initialDetailRaw
+      : null;
+  let dimension = $state<TokenDimension>("project");
+  let snapshot = $state<TokenSnapshot | null>(null);
+  let status = $state<TokenStatus | null>(null);
+  let loading = $state(true);
+  let failure = $state<string | null>(null);
+  let refreshing = $state(false);
+  let detailKind = $state<TokenDetailKind | null>(null);
+  let detail = $state<TokenDetail | null>(null);
+  let detailLoading = $state(false);
+  let detailBucket = $state(0);
+  let stageEl: HTMLDivElement | undefined = $state();
+
+  let loadSeq = 0;
+
+  async function load(nextRange: TokenRange = range, nextDimension: TokenDimension = dimension): Promise<void> {
+    const seq = ++loadSeq;
+    loading = true;
+    try {
+      const snap = await api.tokenSnapshot(nextRange, nextDimension);
+      if (seq !== loadSeq) return;
+      snapshot = snap;
+      failure = null;
+    } catch (error) {
+      if (seq !== loadSeq) return;
+      failure = error instanceof Error ? error.message : String(error);
+    }
+    if (seq === loadSeq) loading = false;
+  }
+
+  async function loadStatus(): Promise<void> {
+    try {
+      status = await api.tokenStatus();
+    } catch {
+      status = null;
+    }
+  }
+
+  async function refresh(): Promise<void> {
+    if (refreshing) return;
+    refreshing = true;
+    try {
+      status = await api.tokenRefresh();
+    } catch {
+      /* 状态拿不到不阻断快照刷新 */
+    }
+    await load();
+    refreshing = false;
+  }
+
+  async function openDetail(kind: TokenDetailKind, bucket = 0): Promise<void> {
+    detailKind = kind;
+    detailBucket = bucket;
+    detail = null;
+    detailLoading = true;
+    stageEl?.scrollTo({ top: 0 });
+    try {
+      detail = await api.tokenDetail(kind, range, bucket);
+    } catch {
+      detail = null;
+    }
+    detailLoading = false;
+  }
+
+  function closeDetail(): void {
+    detailKind = null;
+    detail = null;
+    detailLoading = false;
+  }
+
+  function setRange(id: string): void {
+    const next = id as TokenRange;
+    if (next === range) return;
+    range = next;
+    closeDetail();
+    void load();
+  }
+
+  function setScreen(id: string): void {
+    const next = id as "overview" | "distro";
+    if (next === screen) return;
+    screen = next;
+    stageEl?.scrollTo({ top: 0 });
+  }
+
+  function setDimension(id: string): void {
+    const next = id as TokenDimension;
+    if (next === dimension) return;
+    dimension = next;
+    void load(range, next);
+  }
+
+  /// Esc：二级页返回；主屏再按 Esc 收起面板（DEV 浏览器退化为失焦）。
+  async function closePanel(): Promise<void> {
+    if (isMockMode) {
+      (document.activeElement as HTMLElement | null)?.blur();
+      return;
+    }
+    const { getCurrentWindow } = await import("@tauri-apps/api/window");
+    await getCurrentWindow().hide();
+  }
+
+  function onKeydown(event: KeyboardEvent): void {
+    if (event.key !== "Escape") return;
+    event.preventDefault();
+    if (detailKind) closeDetail();
+    else void closePanel();
+  }
+
+  onMount(() => {
+    void load();
+    void loadStatus();
+    if (initialDetail) void openDetail(initialDetail, 0);
+    if (isMockMode) return;
+    let disposed = false;
+    let stop: (() => void) | undefined;
+    listen<TokenStatus>("yilan://token-updated", (event) => {
+      status = event.payload;
+      void load();
+      // 二级页与主面板取同一份事件快照：索引推进后必须一起刷新，
+      // 否则会出现「主面板 98.7% / 二级页全 0」这种自相矛盾的画面。
+      if (detailKind) void openDetail(detailKind, detailBucket);
+    })
+      .then((unlisten) => (disposed ? unlisten() : (stop = unlisten)))
+      .catch(() => {});
+    return () => {
+      disposed = true;
+      stop?.();
+    };
+  });
+
+  const sessions = $derived(snapshot ? snapshot.summary.sessions : null);
+  const rangeLabel = $derived(RANGE_LABEL[range]);
+  const detailTitle = $derived(
+    detailKind === "cache"
+      ? "缓存命中"
+      : detailKind === "bucket"
+        ? "单桶详情"
+        : detailKind === "hourly"
+          ? "按小时三段"
+          : detailKind === "trend"
+            ? "天趋势明细"
+            : "",
+  );
+
+  const statusText = $derived.by(() => {
+    if (!status) return "数据源状态不可用 · —";
+    if (!status.available) return `数据源不可用 · ${status.error ?? "未知原因"}`;
+    if (status.indexing) return `索引中 · ${formatCount(status.indexed_files)} / ${formatCount(status.total_files)} 文件`;
+    const scan = status.last_scan_ms ? formatRelativeTime(status.last_scan_ms / 1000) : "—";
+    return `已索引 ${formatCount(status.indexed_files)} / ${formatCount(status.total_files)} 文件 · ${formatCount(status.event_count)} 事件 · 上次扫描 ${scan}`;
+  });
+
+  const generated = $derived(snapshot ? `生成于 ${formatClock(snapshot.generated_ms)}` : "—");
+</script>
+
+<svelte:window onkeydown={onKeydown} />
+
+<div class="page" data-testid="token-page">
+  <header class="head">
+    <h1>Token</h1>
+    <span class="source" title="数据源：本机 DSH 会话事件流">DSH 会话</span>
+    <span class="sessions">{sessions == null ? "— 会话" : `${formatCount(sessions)} 会话`}</span>
+    <div class="head-actions">
+      <Segmented options={RANGES} value={range} onchange={setRange} ariaLabel="统计范围" />
+      <button
+        type="button"
+        class="refresh"
+        class:spinning={refreshing}
+        aria-label="刷新 Token 索引"
+        title="刷新索引（增量）"
+        onclick={refresh}
+        data-testid="token-refresh"
+      >
+        <svg viewBox="0 0 16 16" aria-hidden="true">
+          <path d="M13 8a5 5 0 1 1-1.6-3.7M13 2.6V6h-3.4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <div class="stage" bind:this={stageEl} class:detail={!!detailKind}>
+    {#if detailKind}
+      {#if detail}
+        <DetailFrame
+          title={detailTitle}
+          subtitle={`${rangeLabel} · ${detailKind === "bucket" ? "点击的柱" : "当前范围"}`}
+          onBack={closeDetail}
+        >
+          {#if detail.kind === "cache"}
+            <CacheDetail {detail} />
+          {:else if detail.kind === "bucket"}
+            <BucketDetail {detail} />
+          {:else if detail.kind === "hourly"}
+            <HourlyDetail {detail} />
+          {:else}
+            <TrendDetail {detail} />
+          {/if}
+        </DetailFrame>
+      {:else}
+        <div class="stage-hint">{detailLoading ? "加载明细…" : "明细不可用 · —"}</div>
+      {/if}
+    {:else}
+      <div class="switch">
+        <Segmented options={SCREENS} value={screen} onchange={setScreen} ariaLabel="切换 Token 屏：总览 / 分布" />
+      </div>
+      <div class="screen">
+        {#if snapshot}
+          {#if screen === "overview"}
+            <OverviewScreen
+              {snapshot}
+              onOpenCache={() => openDetail("cache")}
+              onOpenHourly={() => openDetail("hourly")}
+              onOpenTrend={() => openDetail("trend")}
+              onOpenBucket={(index) => openDetail("bucket", snapshot?.series[index]?.start_ms ?? 0)}
+            />
+          {:else}
+            <DistroScreen {snapshot} {dimension} onDimension={setDimension} />
+          {/if}
+        {:else if failure}
+          <div class="failed">
+            <p class="failed-title">Token 数据不可用</p>
+            <p class="failed-sub">{failure}</p>
+            <button type="button" onclick={() => load()}>重试</button>
+          </div>
+        {:else}
+          <div class="placeholder">{loading ? "加载 Token 用量…" : "暂无 Token 数据 · —"}</div>
+        {/if}
+      </div>
+    {/if}
+  </div>
+
+  <footer class="band" data-testid="token-status">
+    <span class="band-left" title={status?.error ?? ""}>{statusText}</span>
+    <span class="band-right">{generated} · Asia/Shanghai</span>
+  </footer>
+</div>
+
+<style>
+  .page {
+    height: 100%;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .head {
+    flex: 0 0 40px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0 2px;
+  }
+
+  h1 {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 650;
+  }
+
+  .source {
+    font-size: 9px;
+    color: var(--ink-2);
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: color-mix(in srgb, var(--blue) 9%, transparent);
+    white-space: nowrap;
+  }
+
+  .sessions {
+    font-size: 9.5px;
+    color: var(--ink-3);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .head-actions {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .refresh {
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid var(--line);
+    border-radius: 7px;
+    background: var(--card);
+    color: var(--ink-2);
+    cursor: pointer;
+  }
+
+  .refresh:hover {
+    color: var(--blue);
+    border-color: color-mix(in srgb, var(--blue) 32%, var(--line));
+  }
+
+  .refresh:focus-visible {
+    outline: 2px solid color-mix(in srgb, var(--blue) 55%, transparent);
+    outline-offset: 1px;
+  }
+
+  .refresh svg {
+    width: 13px;
+    height: 13px;
+    display: block;
+  }
+
+  .refresh.spinning svg {
+    animation: spin 700ms linear infinite;
+  }
+
+  @keyframes spin {
+    to { transform: rotate(360deg); }
+  }
+
+  .stage {
+    flex: 0 0 419px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-top: 6px;
+    min-height: 0;
+  }
+
+  .switch {
+    flex: 0 0 30px;
+    display: flex;
+    align-items: center;
+  }
+
+  .screen {
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+
+  .placeholder,
+  .stage-hint {
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11px;
+    color: var(--ink-3);
+  }
+
+  .failed {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    text-align: center;
+  }
+
+  .failed-title { margin: 0; font-size: 12px; color: var(--ink-2); }
+  .failed-sub { margin: 0; font-size: 9.5px; color: var(--ink-3); max-width: 380px; }
+
+  .failed button {
+    margin-top: 4px;
+    font: inherit;
+    font-size: 10px;
+    padding: 3px 12px;
+    border-radius: 6px;
+    border: 1px solid var(--line);
+    background: var(--card);
+    color: var(--ink-2);
+    cursor: pointer;
+  }
+
+  .band {
+    flex: 0 0 22px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 0 2px;
+    font-size: 8.5px;
+    color: var(--ink-3);
+  }
+
+  .band-left {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .band-right {
+    margin-left: auto;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+</style>
