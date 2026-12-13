@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { MetricsSnapshot } from "./types";
+  import type { MetricsSnapshot, WifiLink } from "./types";
   import { formatBytesShort, formatMbps, formatPercent, formatRate } from "./format";
   import Card from "./Card.svelte";
 
@@ -42,6 +42,17 @@
   function rssiRatio(rssi: number): number {
     return Math.min(1, Math.max(0, (rssi + 92) / 55));
   }
+
+  /// macOS 27 无位置权限时系统返回字面量 <redacted>，属真实值；对用户统一显示「已连接」。
+  const REDACTED_SSID = "<redacted>";
+
+  function displaySsid(link: WifiLink | null): string {
+    if (link === null) return "—";
+    const name = link.ssid.trim();
+    return name === "" || name === REDACTED_SSID ? "已连接" : name;
+  }
+
+  const wifiName = $derived(displaySsid(wifi));
 </script>
 
 <div class="pagehead">
@@ -95,7 +106,7 @@
 <Card title="进程 Top 10" accent="cyan">
   {#snippet right()}<span class="muted">按今日流量</span>{/snippet}
   {#if top.length === 0}
-    <p class="empty">—</p>
+    <p class="empty">采样中…</p>
   {:else}
     <div class="toplist">
       {#each top as p, i (p.pid)}
@@ -123,7 +134,7 @@
         ></i>
       {/each}
     </span>
-    <strong class="ssid">{wifi?.ssid ?? "—"}</strong>
+    <strong class="ssid">{wifiName}</strong>
     <span class="meter" class:good={wifiTone === "good"} class:fair={wifiTone === "fair"} class:poor={wifiTone === "poor"}>
       <span class="meter-fill" style={`width:${wifi ? Math.round(rssiRatio(wifi.rssi) * 100) : 0}%`}></span>
     </span>

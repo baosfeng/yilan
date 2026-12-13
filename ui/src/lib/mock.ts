@@ -54,7 +54,8 @@ function nextSnapshot(): MetricsSnapshot {
     p.weight = Math.min(4, Math.max(0.15, p.weight * (0.92 + Math.random() * 0.16)));
   }
   const totalWeight = processes.reduce((sum, p) => sum + p.weight, 0);
-  const top_processes = [...processes]
+  /// 前几秒模拟「采集未就绪」，用于验证进程 Top 空态文案。
+  const top_processes = tick < 5 ? [] : [...processes]
     .sort((a, b) => b.weight - a.weight)
     .slice(0, 10)
     .map((p) => ({
@@ -78,7 +79,8 @@ function nextSnapshot(): MetricsSnapshot {
       today_tx: Math.round(todayTx),
       top_processes,
       wifi: {
-        ssid: "Yilan-5G",
+        /// 模拟 macOS 27 无位置权限时的真实返回，验证「已连接」兜底。
+        ssid: "<redacted>",
         rssi: -54 + Math.round(Math.random() * 6) - 3,
         channel: 149,
         tx_rate_mbps: 866.7,
