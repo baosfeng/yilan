@@ -3,6 +3,9 @@
   import { listen } from "@tauri-apps/api/event";
   import type { MetricsSnapshot } from "./lib/types";
   import { formatBytesShort, formatPercent } from "./lib/format";
+  import Card from "./lib/Card.svelte";
+  import NetworkPage from "./lib/NetworkPage.svelte";
+  import { isMockMode, startMockMetrics } from "./lib/mock";
 
   const TABS = [
     { id: "network", label: "网络" },
@@ -16,17 +19,36 @@
   let tab = $state<string>("system");
   let snap = $state<MetricsSnapshot | null>(null);
   let cpuHistory = $state<number[]>([]);
+  let rxHistory = $state<number[]>([]);
+  let txHistory = $state<number[]>([]);
+
+  function pushHistory(values: number[], value: number): number[] {
+    const next = [...values, value];
+    return next.length > 48 ? next.slice(-48) : next;
+  }
+
+  /// 真实 tick 与 DEV mock 走同一条落数据路径。
+  function applyTick(next: MetricsSnapshot) {
+    snap = next;
+    cpuHistory = pushHistory(cpuHistory, next.cpu);
+    if (next.network) {
+      rxHistory = pushHistory(rxHistory, next.network.rx_rate);
+      txHistory = pushHistory(txHistory, next.network.tx_rate);
+    }
+  }
 
   onMount(() => {
+    if (isMockMode) return startMockMetrics(applyTick);
     let stop: (() => void) | undefined;
-    listen<MetricsSnapshot>("metrics:tick", (event) => {
-      snap = event.payload;
-      const next = [...cpuHistory, event.payload.cpu];
-      cpuHistory = next.length > 48 ? next.slice(-48) : next;
-    }).then((un) => {
-      stop = un;
+    let disposed = false;
+    listen<MetricsSnapshot>("metrics:tick", (event) => applyTick(event.payload)).then((un) => {
+      if (disposed) un();
+      else stop = un;
     });
-    return () => stop?.();
+    return () => {
+      disposed = true;
+      stop?.();
+    };
   });
 
   const memRatio = $derived(snap && snap.mem_total > 0 ? snap.mem_used / snap.mem_total : 0);
@@ -83,11 +105,10 @@
         </div>
       </section>
 
-      <section class="card">
-        <div class="card-head">
-          <span class="card-title"><i class="dot blue"></i>CPU</span>
+      <Card title="CPU" accent="blue">
+        {#snippet right()}
           <span class="muted">{coreRatio.length ? `${coreRatio.length} 核` : "—"}</span>
-        </div>
+        {/snippet}
         <div class="cpu-body">
           <strong class="hero blue">{snap ? formatPercent(snap.cpu) : "—"}</strong>
           <svg class="spark" viewBox="0 0 220 48" preserveAspectRatio="none">
@@ -99,13 +120,12 @@
             <span class="core" style={`--load:${Math.round(value * 100)}%`} title={`核心 ${i}: ${formatPercent(value)}`}></span>
           {/each}
         </div>
-      </section>
+      </Card>
 
-      <section class="card">
-        <div class="card-head">
-          <span class="card-title"><i class="dot green"></i>内存</span>
+      <Card title="内存" accent="green">
+        {#snippet right()}
           <span class="muted">{snap ? `${formatBytesShort(snap.mem_used)} / ${formatBytesShort(snap.mem_total)}` : "—"}</span>
-        </div>
+        {/snippet}
         <div class="membar">
           <span class="mem-used" style={`width:${Math.round(memRatio * 100)}%`}></span>
         </div>
@@ -113,7 +133,9 @@
           <span><i class="dot green"></i>已用 {snap ? formatBytesShort(snap.mem_used) : "—"}</span>
           <span><i class="dot track"></i>可用 {snap ? formatBytesShort(snap.mem_total - snap.mem_used) : "—"}</span>
         </div>
-      </section>
+      </Card>
+    {:else if tab === "network"}
+      <NetworkPage snap={snap} rxHistory={rxHistory} txHistory={txHistory} />
     {:else}
       <div class="placeholder">
         <h2>{currentTab?.label}</h2>
@@ -213,29 +235,6 @@
   .violet { color: var(--violet); }
   .green { color: var(--green); }
   .amber { color: var(--amber); }
-
-  .card {
-    background: var(--card);
-    border: 1px solid var(--line);
-    border-radius: 12px;
-    padding: 10px 12px 12px;
-    margin-bottom: 8px;
-  }
-
-  .card-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    margin-bottom: 6px;
-  }
-
-  .card-title {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    font-size: 12px;
-    font-weight: 600;
-  }
 
   .dot {
     width: 6px;

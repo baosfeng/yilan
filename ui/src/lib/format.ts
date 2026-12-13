@@ -17,3 +17,13 @@ export function formatBytesShort(bytes: number): string {
 export function formatPercent(ratio: number): string {
   return `${Math.round(ratio * 100)}%`;
 }
+
+/// 速率按字节口径复用 formatBytesShort，只加 /s 后缀。
+export function formatRate(bytesPerSecond: number): string {
+  return `${formatBytesShort(bytesPerSecond)}/s`;
+}
+
+/// Wi-Fi 协商速率：≥100 Mbps 取整，否则保留一位小数。
+export function formatMbps(mbps: number): string {
+  return `${mbps >= 100 ? Math.round(mbps) : mbps.toFixed(1)} Mbps`;
+}

@@ -16,7 +16,8 @@
     "skipLibCheck": true,
     "resolveJsonModule": true,
     "types": [
-      "svelte"
+      "svelte",
+      "vite/client"
     ]
   },
   "include": [
