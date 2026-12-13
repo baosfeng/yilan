@@ -8,7 +8,7 @@ license.workspace = true
 yilan-core = { path = "../yilan-core" }
 serde_json.workspace = true
 dirs = "7"
-image = { version = "0.25", default-features = false, features = ["png"] }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"

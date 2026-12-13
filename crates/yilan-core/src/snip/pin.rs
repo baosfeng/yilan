@@ -125,6 +125,11 @@ impl PinRegistry {
         &self.pins
     }
 
+    /// 原地更新窗口几何/缩放/透明度时用。
+    pub fn pins_mut(&mut self) -> &mut [PinState] {
+        &mut self.pins
+    }
+
     pub fn len(&self) -> usize {
         self.pins.len()
     }

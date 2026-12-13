@@ -9,6 +9,11 @@
   import TokenPage from "./lib/token/TokenPage.svelte";
   import BillingPage from "./lib/billing/BillingPage.svelte";
   import { isMockMode, startMockMetrics } from "./lib/mock";
+  import SnipOverlay from "./lib/snip/Overlay.svelte";
+  import { parseOverlayParams } from "./lib/snip/types";
+
+  // 覆盖层窗口用同一个前端包：URL 带 ?overlay= 就只渲染截图覆盖层，不挂面板数据流。
+  const overlayParams = parseOverlayParams(location.search);
 
   const TABS = [
     { id: "network", label: "网络" },
@@ -46,6 +51,7 @@ let tab = $state<string>(queryTab && INITIAL_TABS.includes(queryTab) ? queryTab 
   }
 
   onMount(() => {
+    if (overlayParams) return;
     if (isMockMode) return startMockMetrics(applyTick);
     let stop: (() => void) | undefined;
     let disposed = false;
@@ -63,6 +69,13 @@ let tab = $state<string>(queryTab && INITIAL_TABS.includes(queryTab) ? queryTab 
   const currentTab = $derived(TABS.find((t) => t.id === tab));
 </script>
 
+{#if overlayParams}
+  <SnipOverlay
+    sessionId={overlayParams.sessionId}
+    displayId={overlayParams.displayId}
+    scale={overlayParams.scale}
+  />
+{:else}
 <div class="panel">
   <header class="tabs">
     {#each TABS as item (item.id)}
@@ -98,6 +111,7 @@ let tab = $state<string>(queryTab && INITIAL_TABS.includes(queryTab) ? queryTab 
     <span class="muted">v0.1.0 · 采样中</span>
   </footer>
 </div>
+{/if}
 
 <style>
   .panel {

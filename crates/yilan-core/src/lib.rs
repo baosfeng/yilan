@@ -13,6 +13,7 @@ pub mod settings;
 pub mod snip;
 pub mod system;
 pub mod token;
+pub mod transfer;
 pub mod units;
 
 pub use menubar::{MenubarConfig, MetricId};

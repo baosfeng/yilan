@@ -2,15 +2,25 @@
 //!
 //! 覆盖层是原生 NSPanel（见 `overlay.rs`），不走 Tauri 窗口；标注合成下一轮做。
 
+pub mod base64;
 pub mod commands;
 pub mod export;
 pub mod hotkey;
 #[cfg(target_os = "macos")]
 mod overlay;
+#[cfg(target_os = "macos")]
+pub mod pin_actions;
+pub mod pin_commands;
+#[cfg(target_os = "macos")]
+pub mod pin_geometry;
+#[cfg(target_os = "macos")]
+pub mod pin_window;
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
+
 use std::time::{SystemTime, UNIX_EPOCH};
+use yilan_core::snip::PinRegistry;
 
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
@@ -51,6 +61,14 @@ pub struct Session {
     /// 覆盖层创建前取的窗口列表；窗口悬停高亮（下一轮）用，本轮只取不读。
     #[allow(dead_code)]
     pub windows: Vec<WindowInfo>,
+    /// 覆盖层背景图：每屏一张整屏 PNG（会话开始时抓，确认时直接裁它，不再抓一次）。
+    pub backdrops: Vec<DisplayBackdrop>,
+}
+
+/// 一块屏的整屏截图（覆盖层背景）。
+pub struct DisplayBackdrop {
+    pub display_id: u32,
+    pub png: Vec<u8>,
 }
 
 /// 事件载荷：字段与 M6 契约 §4 对齐，事件名按本轮任务书为 `yilan://snip-updated`。
@@ -109,6 +127,8 @@ pub struct SnipState {
     port: Arc<dyn ClipboardPort>,
     inner: Mutex<Option<Session>>,
     serial: AtomicU64,
+    /// 贴图窗纯状态（面板本身在主线程）。重启不恢复，见 M6 契约 §1.9。
+    pins: Arc<Mutex<PinRegistry>>,
 }
 
 impl SnipState {
@@ -118,6 +138,7 @@ impl SnipState {
             port,
             inner: Mutex::new(None),
             serial: AtomicU64::new(0),
+            pins: Arc::new(Mutex::new(PinRegistry::new(1))),
         })
     }
 
@@ -129,7 +150,12 @@ impl SnipState {
         permission::screen_recording_granted()
     }
 
+    pub fn pin_registry(&self) -> Arc<Mutex<PinRegistry>> {
+        Arc::clone(&self.pins)
+    }
+
     /// 当前会话 id（无会话为 None）。
+    #[allow(dead_code)] // 面板/调试用，IPC 走 session id 而非轮询
     pub fn session_id(&self) -> Option<String> {
         self.inner
             .lock()
@@ -164,25 +190,121 @@ impl SnipState {
         }
         // 契约 §1.4：窗口列表必须在覆盖层创建之前取，否则会把自己算进去。
         let windows = list_windows();
+        // 背景图同样要在覆盖层出现之前抓，否则会把覆盖层自己截进去（单屏约 0.2s）。
+        let backdrops = capture_backdrops(&displays);
+        if backdrops.is_empty() {
+            self.emit(
+                String::new(),
+                Phase::Cancelled,
+                Some("backdrop_failed".to_string()),
+                None,
+                None,
+            );
+            return Err(CaptureError::Failed("整屏背景抓取失败".to_string()));
+        }
         let id = self.next_session_id();
         let session = Session {
             id: id.clone(),
             phase: Phase::Capturing,
             displays: displays.clone(),
             windows,
+            backdrops,
         };
         if let Ok(mut slot) = self.inner.lock() {
             *slot = Some(session);
         }
         self.emit(id.clone(), Phase::Capturing, None, None, None);
-        self.present_overlays(displays.clone());
-        // 覆盖层上屏后进入 editing（本轮还没有标注工具条，但阶段口径先对齐契约）。
+        if let Err(error) = self.present_overlays(&id, &displays) {
+            self.fail_session(&id, &CaptureError::Failed(error));
+            return Err(CaptureError::Failed("覆盖层窗口创建失败".to_string()));
+        }
+        // 覆盖层上屏后进入 editing（前端挂载与背景图加载都是异步的）。
         if let Ok(mut slot) = self.inner.lock() {
             if let Some(session) = slot.as_mut() {
                 session.phase = Phase::Editing;
             }
         }
         Ok((id, displays))
+    }
+
+    /// 覆盖层背景图（整屏截图 PNG）；IPC 直接给 data URL。
+    pub fn backdrop_png(&self, session_id: &str, display_id: u32) -> Result<Vec<u8>, String> {
+        let guard = self
+            .inner
+            .lock()
+            .map_err(|_| "会话状态锁失效".to_string())?;
+        let session = guard
+            .as_ref()
+            .ok_or_else(|| "没有进行中的截图会话".to_string())?;
+        if session.id != session_id {
+            return Err("截图会话已失效".to_string());
+        }
+        session
+            .backdrops
+            .iter()
+            .find(|backdrop| backdrop.display_id == display_id)
+            .map(|backdrop| backdrop.png.clone())
+            .ok_or_else(|| format!("屏幕 {display_id} 没有背景图"))
+    }
+
+    /// 确认所需的两件东西：屏几何 + 背景 PNG。
+    pub fn commit_target(
+        &self,
+        session_id: &str,
+        display_id: u32,
+    ) -> Result<(DisplayInfo, Vec<u8>), CaptureError> {
+        let guard = self
+            .inner
+            .lock()
+            .map_err(|_| CaptureError::Failed("会话状态锁失效".to_string()))?;
+        let session = guard
+            .as_ref()
+            .ok_or_else(|| CaptureError::Failed("没有进行中的截图会话".to_string()))?;
+        if session.id != session_id {
+            return Err(CaptureError::Failed("截图会话已失效".to_string()));
+        }
+        let display = session
+            .displays
+            .iter()
+            .find(|display| display.id == display_id)
+            .copied()
+            .ok_or(CaptureError::DisplayUnavailable(display_id))?;
+        let backdrop = session
+            .backdrops
+            .iter()
+            .find(|backdrop| backdrop.display_id == display_id)
+            .map(|backdrop| backdrop.png.clone())
+            .ok_or_else(|| CaptureError::Failed("该屏没有背景图".to_string()))?;
+        Ok((display, backdrop))
+    }
+
+    /// 复制 PNG 到剪贴板（失败只记日志，不打断落盘）。
+    #[allow(dead_code)] // 覆盖层路的复制出口，接线中
+    pub fn copy_image(&self, png: &[u8]) {
+        if let Err(error) = self.port.write_image(png, export::PNG_UTI) {
+            eprintln!("yilan: 截图复制到剪贴板失败 {error}");
+        }
+    }
+
+    /// 确认成功后的收尾：关覆盖层 → 结束会话 → 广播 done。
+    pub fn finish_commit(
+        &self,
+        session_id: &str,
+        display_id: u32,
+        global: SnipRect,
+        pixel_w: u32,
+        pixel_h: u32,
+        path: &std::path::Path,
+    ) {
+        self.close_overlays();
+        self.finish(Phase::Done, Some(session_id.to_string()));
+        self.emit(
+            session_id.to_string(),
+            Phase::Done,
+            None,
+            Some((display_id, global, pixel_w, pixel_h)),
+            Some(path.to_string_lossy().into_owned()),
+        );
     }
 
     /// 抓取指定屏幕上的区域 → 直接保存 PNG + 复制到剪贴板（标注留空）。
@@ -238,6 +360,103 @@ impl SnipState {
             Some(outcome.path.to_string_lossy().into_owned()),
         );
         Ok(outcome)
+    }
+
+    /// 贴图事件：只广播数量与隐藏态（前端不参与决策）。
+    #[cfg(target_os = "macos")]
+    fn emit_pins(&self) {
+        let (count, hidden) = self
+            .pins
+            .lock()
+            .map(|pins| (pins.len(), pins.is_hidden()))
+            .unwrap_or((0, false));
+        let _ = self.app.emit(
+            "yilan://snip-pins",
+            serde_json::json!({ "count": count, "hidden": hidden }),
+        );
+    }
+
+    /// 新建贴图窗：调度到主线程（NSPanel 只能主线程创建）。
+    #[cfg(target_os = "macos")]
+    pub fn pin_create(&self, request: pin_window::PinRequest) -> Result<u64, String> {
+        let registry = self.pin_registry();
+        let app = self.app().clone();
+        let (sender, receiver) = std::sync::mpsc::channel();
+        app.run_on_main_thread(move || {
+            let Some(mtm) = objc2::MainThreadMarker::new() else {
+                return;
+            };
+            let _ = sender.send(pin_window::create(mtm, registry, request));
+        })
+        .map_err(|error| format!("调度主线程失败：{error}"))?;
+        // 大图解码 + 重编码在主线程完成，给足 5s。
+        let result = receiver
+            .recv_timeout(std::time::Duration::from_millis(5000))
+            .map_err(|_| "等待主线程超时".to_string())?;
+        if result.is_ok() {
+            self.emit_pins();
+        }
+        result
+    }
+
+    /// 关闭（进恢复池）/ 销毁 / 重置 / 隐藏全部。
+    #[cfg(target_os = "macos")]
+    pub fn pin_close(&self, id: u64, destroy: bool) -> Result<(), String> {
+        let app = self.app().clone();
+        app.run_on_main_thread(move || {
+            if destroy {
+                pin_window::destroy(id);
+            } else {
+                pin_window::close(id);
+            }
+        })
+        .map_err(|error| format!("调度主线程失败：{error}"))?;
+        self.emit_pins();
+        Ok(())
+    }
+
+    #[cfg(target_os = "macos")]
+    pub fn pin_hide_all(&self, hidden: bool) -> Result<(), String> {
+        if let Ok(mut pins) = self.pins.lock() {
+            pins.set_hidden(hidden);
+        }
+        let app = self.app().clone();
+        app.run_on_main_thread(move || pin_window::set_hidden(hidden))
+            .map_err(|error| format!("调度主线程失败：{error}"))?;
+        self.emit_pins();
+        Ok(())
+    }
+
+    /// 调试/自检入口：按一个字符触发贴图窗命令（`1`–`6` 变换、`+`/`-` 缩放、`r` 重置）。
+    #[cfg(target_os = "macos")]
+    pub fn pin_key(&self, id: u64, key: impl Into<String>) -> Result<(), String> {
+        let key = key.into();
+        let app = self.app().clone();
+        app.run_on_main_thread(move || {
+            pin_window::apply_key(id, &key);
+        })
+        .map_err(|error| format!("调度主线程失败：{error}"))?;
+        self.emit_pins();
+        Ok(())
+    }
+
+    #[cfg(target_os = "macos")]
+    pub fn pin_restore(&self) -> Result<Option<u64>, String> {
+        let registry = self.pin_registry();
+        let app = self.app().clone();
+        let (sender, receiver) = std::sync::mpsc::channel();
+        app.run_on_main_thread(move || {
+            let Some(mtm) = objc2::MainThreadMarker::new() else {
+                return;
+            };
+            let _ = sender.send(pin_window::restore(mtm, registry));
+        })
+        .map_err(|error| format!("调度主线程失败：{error}"))?;
+        let result = receiver
+            .recv_timeout(std::time::Duration::from_millis(1500))
+            .map_err(|_| "等待主线程超时".to_string())?;
+        self.emit_pins();
+        result
     }
 
     /// 取消会话（只改状态 + 发事件，不碰窗口）。
@@ -333,12 +552,14 @@ impl SnipState {
     }
 
     #[cfg(target_os = "macos")]
-    fn present_overlays(self: &Arc<Self>, displays: Vec<DisplayInfo>) {
-        overlay::present(self.clone(), displays);
+    fn present_overlays(&self, session_id: &str, displays: &[DisplayInfo]) -> Result<(), String> {
+        overlay::present(&self.app, session_id, displays).map(|_| ())
     }
 
     #[cfg(not(target_os = "macos"))]
-    fn present_overlays(self: &Arc<Self>, _displays: Vec<DisplayInfo>) {}
+    fn present_overlays(&self, _session_id: &str, _displays: &[DisplayInfo]) -> Result<(), String> {
+        Err("当前平台没有覆盖层".to_string())
+    }
 
     #[cfg(target_os = "macos")]
     pub fn close_overlays(&self) {
@@ -347,7 +568,9 @@ impl SnipState {
 
     #[cfg(target_os = "macos")]
     pub fn close_overlays_blocking(&self) {
-        overlay::close_all_blocking(&self.app);
+        // 覆盖层是 Tauri 窗口：close 同步发起，留一帧给窗口服务器收尾即可，
+        // 抓屏前另有 60ms 等待（见 capture_region）。
+        overlay::close_all(&self.app);
     }
 
     #[cfg(not(target_os = "macos"))]
@@ -359,10 +582,27 @@ impl SnipState {
 
 /// 进程内唯一状态：注册到 Tauri 并启动全局快捷键。
 pub fn init(app: &AppHandle, port: Arc<dyn ClipboardPort>) -> Arc<SnipState> {
-    let state = SnipState::new(app.clone(), port);
+    let state = SnipState::new(app.clone(), Arc::clone(&port));
     app.manage(Arc::clone(&state));
     if !hotkey::install(app, Arc::clone(&state)) {
         eprintln!("yilan: 截图快捷键 ⌃⇧S 注册失败");
+    }
+    // 开发/自检逃生口：YILAN_SNIP_AUTOSTART=<ms> 启动后自动开一次截图会话（免按热键）。
+    if let Ok(delay) = std::env::var("YILAN_SNIP_AUTOSTART") {
+        let state = Arc::clone(&state);
+        std::thread::spawn(move || {
+            let delay = delay.parse::<u64>().unwrap_or(1200);
+            std::thread::sleep(std::time::Duration::from_millis(delay));
+            hotkey::start(&state);
+        });
+    }
+    #[cfg(target_os = "macos")]
+    pin_window::install_clipboard(port);
+    // 开发/自检逃生口：YILAN_PIN_SELFTEST="a.png,b.png" 贴两张图并常驻，供真机截图验收。
+    #[cfg(target_os = "macos")]
+    if let Ok(spec) = std::env::var("YILAN_PIN_SELFTEST") {
+        let state = Arc::clone(&state);
+        std::thread::spawn(move || pin_selftest(state, &spec));
     }
     // 开发/自检逃生口（与 YILAN_PANEL_AUTOSHOW 同性质）：
     // YILAN_SNIP_SELFTEST="x,y,w,h" 在启动后走一遍真实的 会话 → 抓屏 → 落盘 → 复制 链路。
@@ -371,6 +611,62 @@ pub fn init(app: &AppHandle, port: Arc<dyn ClipboardPort>) -> Arc<SnipState> {
         std::thread::spawn(move || selftest(state, &spec));
     }
     state
+}
+
+/// 贴图自检：按逗号分隔的图片路径各贴一张，常驻等真机截图。
+#[cfg(target_os = "macos")]
+fn pin_selftest(state: Arc<SnipState>, spec: &str) {
+    std::thread::sleep(std::time::Duration::from_millis(700));
+    let paths: Vec<&str> = spec
+        .split(',')
+        .map(str::trim)
+        .filter(|p| !p.is_empty())
+        .collect();
+    for (index, path) in paths.iter().enumerate() {
+        let bytes = match std::fs::read(path) {
+            Ok(bytes) => bytes,
+            Err(error) => {
+                eprintln!("yilan: 贴图自检读图失败 {path}：{error}");
+                continue;
+            }
+        };
+        let offset = 80.0 + index as f64 * 60.0;
+        let x = Some(offset);
+        let y = Some(offset);
+        match state.pin_create(pin_window::PinRequest {
+            bytes,
+            x,
+            y,
+            source_text: Some(format!("贴图自检 {path}")),
+        }) {
+            Ok(id) => eprintln!("yilan: 贴图自检创建 id={id} 图 {path}"),
+            Err(error) => eprintln!("yilan: 贴图自检失败 {error}"),
+        }
+    }
+}
+
+/// 每块屏抓一张整屏 PNG 作为覆盖层背景（并行，单屏约 0.2s）。
+fn capture_backdrops(displays: &[DisplayInfo]) -> Vec<DisplayBackdrop> {
+    let handles: Vec<_> = displays
+        .iter()
+        .map(|display| {
+            let display = *display;
+            std::thread::spawn(move || match capture_region(display.id, &display.frame) {
+                Ok(image) => Some(DisplayBackdrop {
+                    display_id: display.id,
+                    png: image.png,
+                }),
+                Err(error) => {
+                    eprintln!("yilan: 整屏背景抓取失败（屏 {}）：{error}", display.id);
+                    None
+                }
+            })
+        })
+        .collect();
+    handles
+        .into_iter()
+        .filter_map(|handle| handle.join().ok().flatten())
+        .collect()
 }
 
 fn selftest(state: Arc<SnipState>, spec: &str) {

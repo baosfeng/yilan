@@ -1,0 +1,389 @@
+//! 标注 → 像素级绘制指令：坐标换算、线宽/字号缩放、越界裁剪。纯逻辑，可直接单测。
+//!
+//! 坐标口径（契约 §3 第 5 条）：标注点是**选区本地点**；出指令时先减选区左上角、
+//! 再乘缩放比，得到「裁剪位图左上原点的像素坐标」。
+//!
+//! 越界策略：区域图元与文字/序号按包围盒与视口求交，完全在外则不出指令；
+//! 轨迹图元只看包围盒，部分可见时整条保留（光栅化阶段按像素裁剪）。
+
+use crate::snip::annotation::{Annotation, AnnotationKind, Rgba};
+use crate::snip::geometry::{compose_point, Point, Rect, Size};
+
+/// 未显式设置字号时的默认值（pt）。
+pub const DEFAULT_FONT_SIZE: f64 = 16.0;
+/// 序号圆底半径（pt）。
+pub const NUMBER_BADGE_RADIUS: f64 = 14.0;
+/// 序号圆底字号 = 半径 × 该比例。
+pub const NUMBER_BADGE_TEXT_RATIO: f64 = 1.1;
+/// 线宽 / 字号下限（px）：再细也画 1px。
+pub const MIN_STROKE_WIDTH: f64 = 1.0;
+/// 虚线节拍：实段 = 线宽 × 该系数 + DASH_MIN。
+pub const DASH_ON_FACTOR: f64 = 2.0;
+/// 虚线节拍：空段 = 线宽 × 该系数 + DASH_MIN。
+pub const DASH_OFF_FACTOR: f64 = 1.5;
+/// 虚线节拍下限（px）。
+pub const DASH_MIN: f64 = 2.0;
+
+/// 一次合成的视图：选区原点、缩放比、输出位图像素尺寸。
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ComposeView {
+    /// 选区左上角（本地点）。
+    pub selection_origin: Point,
+    /// 捕获图像素 ÷ 屏幕点（Retina = 2.0）。
+    pub scale: f64,
+    /// 输出位图像素尺寸。
+    pub pixel_size: Size,
+}
+
+impl ComposeView {
+    /// 非有限或非正的 scale 退回 1.0（宁可 1x 也不出 NaN 坐标）。
+    pub fn new(selection_origin: Point, scale: f64, pixel_size: Size) -> Self {
+        let scale = if scale.is_finite() && scale > 0.0 {
+            scale
+        } else {
+            1.0
+        };
+        Self {
+            selection_origin,
+            scale,
+            pixel_size,
+        }
+    }
+
+    /// 输出位图像素矩形（左上原点）。
+    pub fn viewport(&self) -> Rect {
+        Rect::new(0.0, 0.0, self.pixel_size.w, self.pixel_size.h)
+    }
+
+    /// 标注本地点 → 像素点：先减选区原点，再乘 scale。
+    pub fn to_pixel(&self, point: Point) -> Point {
+        compose_point(point, self.selection_origin, self.scale)
+    }
+
+    /// 标注本地点矩形 → 像素矩形。
+    pub fn rect_to_pixel(&self, rect: Rect) -> Rect {
+        Rect::new(
+            (rect.x - self.selection_origin.x) * self.scale,
+            (rect.y - self.selection_origin.y) * self.scale,
+            rect.w * self.scale,
+            rect.h * self.scale,
+        )
+    }
+
+    /// 与视口求交；完全在外返回 None。
+    pub fn clip(&self, rect: Rect) -> Option<Rect> {
+        rect.intersection(self.viewport())
+    }
+
+    /// 线宽缩放（px，保底 1px）。
+    pub fn stroke_width(&self, line_width: f64) -> f64 {
+        (line_width * self.scale).max(MIN_STROKE_WIDTH)
+    }
+
+    /// 字号缩放（px，保底 1px）；未设置时用默认 16pt。
+    pub fn font_size(&self, size: Option<f64>) -> f64 {
+        let base = size.unwrap_or(DEFAULT_FONT_SIZE);
+        (base * self.scale).max(MIN_STROKE_WIDTH)
+    }
+
+    /// 马赛克块 / 模糊半径缩放（px，保底 1px）。
+    pub fn effect(&self, value: f64) -> f64 {
+        (value * self.scale).max(1.0)
+    }
+}
+
+/// 一条像素级绘制指令。所有坐标都是输出位图的像素坐标。
+#[derive(Clone, Debug, PartialEq)]
+pub enum DrawCmd {
+    /// 实心矩形；半透明色即「高亮」（alpha 混合由平台层完成）。
+    FillRect {
+        rect: Rect,
+        color: Rgba,
+    },
+    StrokeRect {
+        rect: Rect,
+        color: Rgba,
+        width: f64,
+        dashed: bool,
+    },
+    FillEllipse {
+        rect: Rect,
+        color: Rgba,
+    },
+    StrokeEllipse {
+        rect: Rect,
+        color: Rgba,
+        width: f64,
+        dashed: bool,
+    },
+    FillCircle {
+        center: Point,
+        radius: f64,
+        color: Rgba,
+    },
+    StrokePath {
+        points: Vec<Point>,
+        color: Rgba,
+        width: f64,
+        dashed: bool,
+        closed: bool,
+    },
+    /// 文字：`origin` 是文本框左上角，`rotation` 已归一到 0/90/180/270。
+    Text {
+        origin: Point,
+        text: String,
+        color: Rgba,
+        size: f64,
+        bold: bool,
+        rotation: f64,
+    },
+    /// 序号：圆底 + 居中数字。
+    NumberBadge {
+        center: Point,
+        radius: f64,
+        number: u32,
+        color: Rgba,
+        text_size: f64,
+    },
+    /// 马赛克：区域内按 block 边长取块均值。
+    Mosaic {
+        rect: Rect,
+        block: f64,
+    },
+    /// 模糊：区域内盒式模糊。
+    Blur {
+        rect: Rect,
+        radius: f64,
+    },
+}
+
+/// 按 z 升序把整栈标注转成指令；退化标注与完全越界的图元直接丢弃。
+pub fn plan(annotations: &[Annotation], view: ComposeView) -> Vec<DrawCmd> {
+    let mut ordered: Vec<&Annotation> = annotations
+        .iter()
+        .filter(|annotation| !annotation.is_degenerate())
+        .collect();
+    ordered.sort_by_key(|annotation| annotation.z);
+    ordered
+        .into_iter()
+        .flat_map(|annotation| plan_one(annotation, view))
+        .collect()
+}
+
+/// 单条标注 → 指令序列。
+pub fn plan_one(annotation: &Annotation, view: ComposeView) -> Vec<DrawCmd> {
+    if annotation.is_degenerate() {
+        return Vec::new();
+    }
+    let color = annotation.style.color;
+    let width = view.stroke_width(annotation.style.line_width);
+    let dashed = annotation.style.dashed;
+    match annotation.kind {
+        AnnotationKind::Rectangle => {
+            let Some(rect) = view.clip(view.rect_to_pixel(annotation.rect())) else {
+                return Vec::new();
+            };
+            if annotation.style.filled {
+                vec![DrawCmd::FillRect { rect, color }]
+            } else {
+                vec![DrawCmd::StrokeRect {
+                    rect,
+                    color,
+                    width,
+                    dashed,
+                }]
+            }
+        }
+        AnnotationKind::Ellipse => {
+            let Some(rect) = view.clip(view.rect_to_pixel(annotation.rect())) else {
+                return Vec::new();
+            };
+            if annotation.style.filled {
+                vec![DrawCmd::FillEllipse { rect, color }]
+            } else {
+                vec![DrawCmd::StrokeEllipse {
+                    rect,
+                    color,
+                    width,
+                    dashed,
+                }]
+            }
+        }
+        AnnotationKind::Line => {
+            let points = vec![
+                view.to_pixel(annotation.start),
+                view.to_pixel(annotation.end),
+            ];
+            if !path_visible(&points, view) {
+                return Vec::new();
+            }
+            vec![DrawCmd::StrokePath {
+                points,
+                color,
+                width,
+                dashed,
+                closed: false,
+            }]
+        }
+        AnnotationKind::Arrow => {
+            let from = view.to_pixel(annotation.start);
+            let tip = view.to_pixel(annotation.end);
+            if !path_visible(&[from, tip], view) {
+                return Vec::new();
+            }
+            let [left, right] = arrow_head(tip, from, width);
+            vec![
+                DrawCmd::StrokePath {
+                    points: vec![from, tip],
+                    color,
+                    width,
+                    dashed,
+                    closed: false,
+                },
+                DrawCmd::StrokePath {
+                    points: vec![left, tip, right],
+                    color,
+                    width,
+                    dashed: false,
+                    closed: false,
+                },
+            ]
+        }
+        AnnotationKind::Polyline | AnnotationKind::Freehand => {
+            let points: Vec<Point> = annotation
+                .points
+                .iter()
+                .map(|point| view.to_pixel(*point))
+                .collect();
+            if !path_visible(&points, view) {
+                return Vec::new();
+            }
+            vec![DrawCmd::StrokePath {
+                points,
+                color,
+                width,
+                dashed,
+                closed: false,
+            }]
+        }
+        AnnotationKind::Text => {
+            let origin = view.to_pixel(annotation.start);
+            let viewport = view.viewport();
+            if origin.x > viewport.max_x() || origin.y > viewport.max_y() {
+                return Vec::new();
+            }
+            vec![DrawCmd::Text {
+                origin,
+                text: annotation.text.clone(),
+                color,
+                size: view.font_size(annotation.style.text.size),
+                bold: annotation.style.text.bold,
+                rotation: normalize_rotation(annotation.rotation),
+            }]
+        }
+        AnnotationKind::Number => {
+            let Ok(number) = annotation.text.trim().parse::<u32>() else {
+                return Vec::new();
+            };
+            if number == 0 {
+                return Vec::new();
+            }
+            let center = view.to_pixel(annotation.start);
+            let radius = NUMBER_BADGE_RADIUS * view.scale;
+            let bounds = Rect::new(
+                center.x - radius,
+                center.y - radius,
+                radius * 2.0,
+                radius * 2.0,
+            );
+            if view.clip(bounds).is_none() {
+                return Vec::new();
+            }
+            vec![DrawCmd::NumberBadge {
+                center,
+                radius,
+                number,
+                color,
+                text_size: radius * NUMBER_BADGE_TEXT_RATIO,
+            }]
+        }
+        AnnotationKind::Mosaic => {
+            let Some(rect) = view.clip(view.rect_to_pixel(annotation.rect())) else {
+                return Vec::new();
+            };
+            vec![DrawCmd::Mosaic {
+                rect,
+                block: view.effect(annotation.style.effect.block),
+            }]
+        }
+        AnnotationKind::Blur => {
+            let Some(rect) = view.clip(view.rect_to_pixel(annotation.rect())) else {
+                return Vec::new();
+            };
+            vec![DrawCmd::Blur {
+                rect,
+                radius: view.effect(annotation.style.effect.blur_radius),
+            }]
+        }
+    }
+}
+
+/// 箭头两翼端点（像素坐标）：头长随线宽放大，最短 10px，张角约 48°。
+pub fn arrow_head(tip: Point, from: Point, width: f64) -> [Point; 2] {
+    let length = (width * 4.0).max(10.0);
+    let dx = tip.x - from.x;
+    let dy = tip.y - from.y;
+    let norm = (dx * dx + dy * dy).sqrt();
+    if norm <= f64::EPSILON {
+        return [tip, tip];
+    }
+    let (ux, uy) = (dx / norm, dy / norm);
+    let (px, py) = (-uy, ux);
+    let base = Point::new(tip.x - ux * length, tip.y - uy * length);
+    let half = length * 0.45;
+    [
+        Point::new(base.x + px * half, base.y + py * half),
+        Point::new(base.x - px * half, base.y - py * half),
+    ]
+}
+
+/// 旋转角归一到 0/90/180/270（非有限值按 0 处理）。
+pub fn normalize_rotation(degrees: f64) -> f64 {
+    if !degrees.is_finite() {
+        return 0.0;
+    }
+    ((degrees / 90.0).round() * 90.0).rem_euclid(360.0)
+}
+
+fn path_bounds(points: &[Point]) -> Option<Rect> {
+    let first = points.first()?;
+    let (mut min_x, mut min_y) = (first.x, first.y);
+    let (mut max_x, mut max_y) = (first.x, first.y);
+    for point in points {
+        min_x = min_x.min(point.x);
+        min_y = min_y.min(point.y);
+        max_x = max_x.max(point.x);
+        max_y = max_y.max(point.y);
+    }
+    Some(Rect::new(min_x, min_y, max_x - min_x, max_y - min_y))
+}
+
+/// 轨迹包围盒按 1px 外扩后再求交：水平/竖直线段的包围盒高度或宽度为 0，
+/// 不求交会被 [`Rect::intersection`] 当成空矩形误杀。
+fn path_visible(points: &[Point], view: ComposeView) -> bool {
+    path_bounds(points)
+        .map(|bounds| {
+            Rect::new(
+                bounds.x - 1.0,
+                bounds.y - 1.0,
+                bounds.w + 2.0,
+                bounds.h + 2.0,
+            )
+        })
+        .and_then(|bounds| view.clip(bounds))
+        .is_some()
+}
+
+#[cfg(test)]
+#[path = "tests/render.rs"]
+mod tests;

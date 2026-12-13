@@ -52,7 +52,17 @@ pub fn run() {
             snip::commands::snip_permission_status,
             snip::commands::snip_permission_request,
             snip::commands::snip_permission_open_settings,
-            snip::commands::snip_displays
+            snip::commands::snip_displays,
+            snip::commands::snip_overlay_backdrop,
+            snip::commands::snip_commit,
+            snip::commands::snip_compose_preview,
+            snip::pin_commands::snip_pin_create,
+            snip::pin_commands::snip_pin_close,
+            snip::pin_commands::snip_pin_list,
+            snip::pin_commands::snip_pin_action,
+            snip::pin_commands::snip_pin_hide_all,
+            snip::pin_commands::snip_pin_restore,
+            snip::pin_commands::snip_pin_key
         ])
         .setup(|app| {
             #[cfg(target_os = "macos")]

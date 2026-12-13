@@ -1,0 +1,303 @@
+/** 10 种标注的 Canvas 绘制 + 选区压平导出。屏幕与导出共用同一套绘制，保证所见即所得。 */
+
+import type { Annotation, Point, Rect } from "./types";
+
+export interface RenderOptions {
+  /** 整屏截图，马赛克 / 模糊需要它。 */
+  backdrop: HTMLImageElement | null;
+  /** 底图像素 ÷ 屏幕点（= 覆盖层 URL 里的 scale）。 */
+  imageScale: number;
+}
+
+export function normRect(a: Point, b: Point): Rect {
+  return {
+    x: Math.min(a.x, b.x),
+    y: Math.min(a.y, b.y),
+    w: Math.abs(b.x - a.x),
+    h: Math.abs(b.y - a.y),
+  };
+}
+
+/** 退化判定：与 core `Annotation::is_degenerate` 对齐（阈值 2pt）。 */
+export function isDegenerate(annotation: Annotation): boolean {
+  switch (annotation.kind) {
+    case "text":
+      return annotation.text.trim().length === 0;
+    case "number":
+      return !/^[1-9][0-9]*$/.test(annotation.text.trim());
+    case "freehand":
+    case "highlight":
+      return annotation.points.length < 2;
+    case "line":
+    case "arrow":
+      return Math.hypot(
+        annotation.end.x - annotation.start.x,
+        annotation.end.y - annotation.start.y,
+      ) < 2;
+    default: {
+      const rect = normRect(annotation.start, annotation.end);
+      return rect.w < 2 || rect.h < 2;
+    }
+  }
+}
+
+let effectSurface: HTMLCanvasElement | null = null;
+
+function effectCanvas(): HTMLCanvasElement {
+  if (!effectSurface) effectSurface = document.createElement("canvas");
+  return effectSurface;
+}
+
+export function drawAnnotations(
+  ctx: CanvasRenderingContext2D,
+  annotations: Annotation[],
+  options: RenderOptions,
+): void {
+  for (const annotation of [...annotations].sort((a, b) => a.z - b.z)) {
+    drawAnnotation(ctx, annotation, options);
+  }
+}
+
+export function drawAnnotation(
+  ctx: CanvasRenderingContext2D,
+  annotation: Annotation,
+  options: RenderOptions,
+): void {
+  const style = annotation.style;
+  ctx.save();
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  ctx.strokeStyle = style.color;
+  ctx.fillStyle = style.color;
+  ctx.lineWidth = Math.max(1, style.lineWidth);
+  ctx.setLineDash(style.dashed ? [style.lineWidth * 3, style.lineWidth * 2] : []);
+  switch (annotation.kind) {
+    case "rectangle":
+      drawRect(ctx, normRect(annotation.start, annotation.end), style.filled);
+      break;
+    case "ellipse":
+      drawEllipse(ctx, normRect(annotation.start, annotation.end), style.filled);
+      break;
+    case "line":
+      ctx.beginPath();
+      ctx.moveTo(annotation.start.x, annotation.start.y);
+      ctx.lineTo(annotation.end.x, annotation.end.y);
+      ctx.stroke();
+      break;
+    case "arrow":
+      drawArrow(ctx, annotation);
+      break;
+    case "freehand":
+      drawPath(ctx, annotation.points);
+      break;
+    case "highlight":
+      ctx.globalAlpha = 0.32;
+      ctx.lineWidth = Math.max(14, style.lineWidth * 6);
+      ctx.setLineDash([]);
+      drawPath(ctx, annotation.points.length > 1 ? annotation.points : [annotation.start, annotation.end]);
+      break;
+    case "text":
+      drawText(ctx, annotation);
+      break;
+    case "number":
+      drawNumber(ctx, annotation);
+      break;
+    case "mosaic":
+      drawMosaic(ctx, annotation, options);
+      break;
+    case "blur":
+      drawBlur(ctx, annotation, options);
+      break;
+  }
+  ctx.restore();
+}
+
+function drawRect(ctx: CanvasRenderingContext2D, rect: Rect, filled: boolean): void {
+  if (filled) {
+    ctx.globalAlpha = 0.28;
+    ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
+    ctx.globalAlpha = 1;
+  }
+  ctx.strokeRect(rect.x, rect.y, rect.w, rect.h);
+}
+
+function drawEllipse(ctx: CanvasRenderingContext2D, rect: Rect, filled: boolean): void {
+  ctx.beginPath();
+  ctx.ellipse(
+    rect.x + rect.w / 2,
+    rect.y + rect.h / 2,
+    Math.max(0.5, rect.w / 2),
+    Math.max(0.5, rect.h / 2),
+    0,
+    0,
+    Math.PI * 2,
+  );
+  if (filled) {
+    ctx.globalAlpha = 0.28;
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+  ctx.stroke();
+}
+
+function drawArrow(ctx: CanvasRenderingContext2D, annotation: Annotation): void {
+  const { start, end } = annotation;
+  const angle = Math.atan2(end.y - start.y, end.x - start.x);
+  const head = Math.max(10, annotation.style.lineWidth * 4);
+  ctx.beginPath();
+  ctx.moveTo(start.x, start.y);
+  ctx.lineTo(end.x, end.y);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.beginPath();
+  ctx.moveTo(end.x, end.y);
+  ctx.lineTo(end.x - head * Math.cos(angle - Math.PI / 7), end.y - head * Math.sin(angle - Math.PI / 7));
+  ctx.lineTo(end.x - head * Math.cos(angle + Math.PI / 7), end.y - head * Math.sin(angle + Math.PI / 7));
+  ctx.closePath();
+  ctx.fill();
+}
+
+function drawPath(ctx: CanvasRenderingContext2D, points: Point[]): void {
+  if (points.length < 2) return;
+  ctx.beginPath();
+  ctx.moveTo(points[0].x, points[0].y);
+  for (let index = 1; index < points.length; index += 1) {
+    const previous = points[index - 1];
+    const current = points[index];
+    const midX = (previous.x + current.x) / 2;
+    const midY = (previous.y + current.y) / 2;
+    ctx.quadraticCurveTo(previous.x, previous.y, midX, midY);
+  }
+  const last = points[points.length - 1];
+  ctx.lineTo(last.x, last.y);
+  ctx.stroke();
+}
+
+function drawText(ctx: CanvasRenderingContext2D, annotation: Annotation): void {
+  const style = annotation.style;
+  const size = Math.max(8, style.fontSize);
+  ctx.font = `${style.bold ? "600 " : ""}${size}px -apple-system, "PingFang SC", sans-serif`;
+  ctx.textBaseline = "top";
+  ctx.shadowColor = "rgba(0, 0, 0, 0.45)";
+  ctx.shadowBlur = 3;
+  ctx.save();
+  ctx.translate(annotation.start.x, annotation.start.y);
+  if (annotation.rotation) ctx.rotate((annotation.rotation * Math.PI) / 180);
+  ctx.fillText(annotation.text, 0, 0);
+  ctx.restore();
+}
+
+function drawNumber(ctx: CanvasRenderingContext2D, annotation: Annotation): void {
+  const style = annotation.style;
+  const radius = Math.max(11, style.fontSize * 0.78);
+  const center = annotation.start;
+  ctx.setLineDash([]);
+  ctx.beginPath();
+  ctx.arc(center.x, center.y, radius, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "#FFFFFF";
+  ctx.font = `600 ${Math.round(radius * 1.05)}px -apple-system, "PingFang SC", sans-serif`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(annotation.text, center.x, center.y + 0.5);
+}
+
+function drawMosaic(
+  ctx: CanvasRenderingContext2D,
+  annotation: Annotation,
+  options: RenderOptions,
+): void {
+  const rect = normRect(annotation.start, annotation.end);
+  if (rect.w < 2 || rect.h < 2) return;
+  const block = Math.max(4, annotation.style.block);
+  const image = options.backdrop;
+  if (!image || image.naturalWidth === 0) {
+    ctx.globalAlpha = 0.35;
+    ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
+    return;
+  }
+  const columns = Math.max(1, Math.round(rect.w / block));
+  const rows = Math.max(1, Math.round(rect.h / block));
+  const surface = effectCanvas();
+  surface.width = columns;
+  surface.height = rows;
+  const effect = surface.getContext("2d");
+  if (!effect) return;
+  effect.imageSmoothingEnabled = false;
+  const scale = options.imageScale;
+  effect.drawImage(
+    image,
+    rect.x * scale,
+    rect.y * scale,
+    rect.w * scale,
+    rect.h * scale,
+    0,
+    0,
+    columns,
+    rows,
+  );
+  ctx.save();
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(surface, rect.x, rect.y, rect.w, rect.h);
+  ctx.restore();
+}
+
+function drawBlur(
+  ctx: CanvasRenderingContext2D,
+  annotation: Annotation,
+  options: RenderOptions,
+): void {
+  const rect = normRect(annotation.start, annotation.end);
+  if (rect.w < 2 || rect.h < 2) return;
+  const image = options.backdrop;
+  if (!image || image.naturalWidth === 0) {
+    ctx.globalAlpha = 0.35;
+    ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
+    return;
+  }
+  const scale = options.imageScale;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(rect.x, rect.y, rect.w, rect.h);
+  ctx.clip();
+  ctx.filter = `blur(${Math.max(2, annotation.style.blurRadius)}px)`;
+  ctx.drawImage(image, 0, 0, image.naturalWidth / scale, image.naturalHeight / scale);
+  ctx.restore();
+}
+
+/**
+ * 把选区按 scale 压平成 PNG（含标注），返回 base64（不带 data URL 前缀）。
+ * 画布尺寸 = 选区像素尺寸，绘制坐标系 = 屏本地点，标注按 scale 放大，全分辨率。
+ */
+export function flattenSelection(
+  image: HTMLImageElement | null,
+  rect: Rect,
+  annotations: Annotation[],
+  scale: number,
+): string | null {
+  const ratio = Number.isFinite(scale) && scale > 0 ? scale : 1;
+  const surface = document.createElement("canvas");
+  surface.width = Math.max(1, Math.round(rect.w * ratio));
+  surface.height = Math.max(1, Math.round(rect.h * ratio));
+  const ctx = surface.getContext("2d");
+  if (!ctx) return null;
+  ctx.scale(ratio, ratio);
+  if (image && image.naturalWidth > 0) {
+    ctx.drawImage(
+      image,
+      rect.x * ratio,
+      rect.y * ratio,
+      rect.w * ratio,
+      rect.h * ratio,
+      0,
+      0,
+      rect.w,
+      rect.h,
+    );
+  }
+  ctx.translate(-rect.x, -rect.y);
+  drawAnnotations(ctx, annotations, { backdrop: image, imageScale: ratio });
+  const url = surface.toDataURL("image/png");
+  const index = url.indexOf(",");
+  return index >= 0 ? url.slice(index + 1) : null;
+}

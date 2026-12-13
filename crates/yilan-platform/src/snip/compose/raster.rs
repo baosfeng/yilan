@@ -1,0 +1,417 @@
+//! 光栅化原语：填充、描边（含虚线）、马赛克、模糊。
+//!
+//! 全部按像素中心采样，alpha 走 source-over；坐标越界自动夹到图内。
+
+use yilan_core::snip::annotation::Rgba;
+use yilan_core::snip::geometry::{Point, Rect};
+use yilan_core::snip::render::{self, DrawCmd};
+
+use super::text;
+use super::{Bitmap, MAX_BLUR_RADIUS};
+
+pub(super) fn apply(bitmap: &mut Bitmap, commands: &[DrawCmd]) {
+    for command in commands {
+        apply_one(bitmap, command);
+    }
+}
+
+fn apply_one(bitmap: &mut Bitmap, command: &DrawCmd) {
+    match command {
+        DrawCmd::FillRect { rect, color } => bitmap.fill_rect(*rect, *color),
+        DrawCmd::StrokeRect {
+            rect,
+            color,
+            width,
+            dashed,
+        } => {
+            let corners = [
+                Point::new(rect.x, rect.y),
+                Point::new(rect.max_x(), rect.y),
+                Point::new(rect.max_x(), rect.max_y()),
+                Point::new(rect.x, rect.max_y()),
+            ];
+            bitmap.stroke_path(&corners, *color, *width, *dashed, true);
+        }
+        DrawCmd::FillEllipse { rect, color } => bitmap.fill_ellipse(*rect, *color),
+        DrawCmd::StrokeEllipse {
+            rect,
+            color,
+            width,
+            dashed,
+        } => {
+            let outline = ellipse_outline(*rect);
+            bitmap.stroke_path(&outline, *color, *width, *dashed, true);
+        }
+        DrawCmd::FillCircle {
+            center,
+            radius,
+            color,
+        } => bitmap.fill_ellipse(circle_rect(*center, *radius), *color),
+        DrawCmd::StrokePath {
+            points,
+            color,
+            width,
+            dashed,
+            closed,
+        } => bitmap.stroke_path(points, *color, *width, *dashed, *closed),
+        DrawCmd::Text {
+            origin,
+            text: content,
+            color,
+            size,
+            bold,
+            rotation,
+        } => bitmap.text(*origin, content, *color, *size, *bold, *rotation),
+        DrawCmd::NumberBadge {
+            center,
+            radius,
+            number,
+            color,
+            text_size,
+        } => {
+            bitmap.fill_ellipse(circle_rect(*center, *radius), *color);
+            let digits = number.to_string();
+            let (width, height) = text::measure(&digits, *text_size);
+            let origin = Point::new(center.x - width / 2.0, center.y - height / 2.0);
+            bitmap.text(
+                origin,
+                &digits,
+                Rgba::new(255, 255, 255, 255),
+                *text_size,
+                true,
+                0.0,
+            );
+        }
+        DrawCmd::Mosaic { rect, block } => bitmap.mosaic(*rect, *block),
+        DrawCmd::Blur { rect, radius } => bitmap.blur(*rect, *radius),
+    }
+}
+
+impl Bitmap {
+    /// 像素坐标的写入范围（半开区间），完全在外返回 None。
+    pub(super) fn bounds(&self, rect: Rect) -> Option<(u32, u32, u32, u32)> {
+        let x0 = rect.min_x().floor().max(0.0);
+        let y0 = rect.min_y().floor().max(0.0);
+        let x1 = rect.max_x().ceil().min(self.width as f64);
+        let y1 = rect.max_y().ceil().min(self.height as f64);
+        if x1 <= x0 || y1 <= y0 {
+            None
+        } else {
+            Some((x0 as u32, y0 as u32, x1 as u32, y1 as u32))
+        }
+    }
+
+    /// source-over 混合；alpha=255 直接覆盖。
+    pub(super) fn blend(&mut self, x: u32, y: u32, color: Rgba) {
+        if x >= self.width || y >= self.height || color.a == 0 {
+            return;
+        }
+        let index = ((y * self.width + x) * 4) as usize;
+        if color.a == 255 {
+            self.rgba[index..index + 4].copy_from_slice(&[color.r, color.g, color.b, 255]);
+            return;
+        }
+        let source_alpha = color.a as u32;
+        let destination_alpha = self.rgba[index + 3] as u32;
+        let out_alpha = source_alpha + destination_alpha * (255 - source_alpha) / 255;
+        if out_alpha == 0 {
+            return;
+        }
+        let source_weight = source_alpha * 255;
+        let destination_weight = destination_alpha * (255 - source_alpha);
+        let channels = [color.r, color.g, color.b];
+        for (offset, source) in channels.into_iter().enumerate() {
+            let destination = self.rgba[index + offset] as u32;
+            let value = (source as u32 * source_weight + destination * destination_weight)
+                / (out_alpha * 255);
+            self.rgba[index + offset] = value.min(255) as u8;
+        }
+        self.rgba[index + 3] = out_alpha.min(255) as u8;
+    }
+
+    pub(super) fn fill_rect(&mut self, rect: Rect, color: Rgba) {
+        let Some((x0, y0, x1, y1)) = self.bounds(rect) else {
+            return;
+        };
+        for y in y0..y1 {
+            for x in x0..x1 {
+                self.blend(x, y, color);
+            }
+        }
+    }
+
+    fn fill_ellipse(&mut self, rect: Rect, color: Rgba) {
+        let (rx, ry) = (rect.w / 2.0, rect.h / 2.0);
+        if rx <= 0.0 || ry <= 0.0 {
+            return;
+        }
+        let center = Point::new(rect.x + rx, rect.y + ry);
+        let Some((x0, y0, x1, y1)) = self.bounds(rect) else {
+            return;
+        };
+        for y in y0..y1 {
+            let dy = (y as f64 + 0.5 - center.y) / ry;
+            for x in x0..x1 {
+                let dx = (x as f64 + 0.5 - center.x) / rx;
+                if dx * dx + dy * dy <= 1.0 {
+                    self.blend(x, y, color);
+                }
+            }
+        }
+    }
+
+    /// 折线描边：按线宽画圆头笔画；虚线按路径累计长度切段。
+    fn stroke_path(
+        &mut self,
+        points: &[Point],
+        color: Rgba,
+        width: f64,
+        dashed: bool,
+        closed: bool,
+    ) {
+        if points.is_empty() {
+            return;
+        }
+        let radius = (width / 2.0).max(0.5);
+        let on = (width * render::DASH_ON_FACTOR + render::DASH_MIN).max(1.0);
+        let off = (width * render::DASH_OFF_FACTOR + render::DASH_MIN).max(1.0);
+        let period = on + off;
+        let mut segments: Vec<(Point, Point)> =
+            points.windows(2).map(|pair| (pair[0], pair[1])).collect();
+        if closed {
+            if let (Some(first), Some(last)) = (points.first(), points.last()) {
+                segments.push((*last, *first));
+            }
+        }
+        let mut phase = 0.0_f64;
+        for (from, to) in segments {
+            let (dx, dy) = (to.x - from.x, to.y - from.y);
+            let length = (dx * dx + dy * dy).sqrt();
+            if length <= f64::EPSILON {
+                continue;
+            }
+            if !dashed {
+                self.stroke_segment(from, to, color, radius);
+                continue;
+            }
+            let (ux, uy) = (dx / length, dy / length);
+            let mut offset = 0.0;
+            while offset < length {
+                let within = phase.rem_euclid(period);
+                let (drawing, remaining) = if within < on {
+                    (true, on - within)
+                } else {
+                    (false, period - within)
+                };
+                let step = remaining.min(length - offset);
+                if step <= 0.0 {
+                    break;
+                }
+                if drawing {
+                    let start = Point::new(from.x + ux * offset, from.y + uy * offset);
+                    let end =
+                        Point::new(from.x + ux * (offset + step), from.y + uy * (offset + step));
+                    self.stroke_segment(start, end, color, radius);
+                }
+                offset += step;
+                phase = (phase + step).rem_euclid(period);
+            }
+        }
+    }
+
+    /// 单段笔画：按到线段的距离做 1px 抗锯齿。
+    fn stroke_segment(&mut self, from: Point, to: Point, color: Rgba, radius: f64) {
+        let min_x = from.x.min(to.x) - radius - 1.0;
+        let min_y = from.y.min(to.y) - radius - 1.0;
+        let max_x = from.x.max(to.x) + radius + 1.0;
+        let max_y = from.y.max(to.y) + radius + 1.0;
+        let Some((x0, y0, x1, y1)) =
+            self.bounds(Rect::new(min_x, min_y, max_x - min_x, max_y - min_y))
+        else {
+            return;
+        };
+        for y in y0..y1 {
+            for x in x0..x1 {
+                let point = Point::new(x as f64 + 0.5, y as f64 + 0.5);
+                let distance = distance_to_segment(point, from, to);
+                let coverage = (radius + 0.5 - distance).clamp(0.0, 1.0);
+                if coverage > 0.0 {
+                    let mut shaded = color;
+                    shaded.a = (color.a as f64 * coverage).round().clamp(0.0, 255.0) as u8;
+                    self.blend(x, y, shaded);
+                }
+            }
+        }
+    }
+
+    /// 马赛克：块内取均值后整块填充。
+    fn mosaic(&mut self, rect: Rect, block: f64) {
+        let block = block.round().max(1.0) as u32;
+        let Some((x0, y0, x1, y1)) = self.bounds(rect) else {
+            return;
+        };
+        let mut block_y = y0;
+        while block_y < y1 {
+            let block_bottom = (block_y + block).min(y1);
+            let mut block_x = x0;
+            while block_x < x1 {
+                let block_right = (block_x + block).min(x1);
+                let mut sum = [0u64; 4];
+                let mut count = 0u64;
+                for y in block_y..block_bottom {
+                    for x in block_x..block_right {
+                        let index = ((y * self.width + x) * 4) as usize;
+                        for (channel, value) in self.rgba[index..index + 4].iter().enumerate() {
+                            sum[channel] += *value as u64;
+                        }
+                        count += 1;
+                    }
+                }
+                let count = count.max(1);
+                let average = [
+                    (sum[0] / count) as u8,
+                    (sum[1] / count) as u8,
+                    (sum[2] / count) as u8,
+                    (sum[3] / count) as u8,
+                ];
+                for y in block_y..block_bottom {
+                    for x in block_x..block_right {
+                        let index = ((y * self.width + x) * 4) as usize;
+                        self.rgba[index..index + 4].copy_from_slice(&average);
+                    }
+                }
+                block_x = block_right;
+            }
+            block_y = block_bottom;
+        }
+    }
+
+    /// 模糊：区域内两轮盒式模糊（横 + 纵），窗口在区域内夹边。
+    fn blur(&mut self, rect: Rect, radius: f64) {
+        let radius = radius.round().clamp(1.0, MAX_BLUR_RADIUS) as usize;
+        let Some((x0, y0, x1, y1)) = self.bounds(rect) else {
+            return;
+        };
+        let width = (x1 - x0) as usize;
+        let height = (y1 - y0) as usize;
+        if width < 2 || height < 2 {
+            return;
+        }
+        let mut pixels = vec![[0.0f32; 4]; width * height];
+        for (row, y) in (y0..y1).enumerate() {
+            for (column, x) in (x0..x1).enumerate() {
+                let index = ((y * self.width + x) * 4) as usize;
+                pixels[row * width + column] = [
+                    self.rgba[index] as f32,
+                    self.rgba[index + 1] as f32,
+                    self.rgba[index + 2] as f32,
+                    self.rgba[index + 3] as f32,
+                ];
+            }
+        }
+        let mut scratch = vec![[0.0f32; 4]; width * height];
+        for _ in 0..2 {
+            box_blur_horizontal(&pixels, &mut scratch, width, height, radius);
+            box_blur_vertical(&scratch, &mut pixels, width, height, radius);
+        }
+        for (row, y) in (y0..y1).enumerate() {
+            for (column, x) in (x0..x1).enumerate() {
+                let index = ((y * self.width + x) * 4) as usize;
+                let pixel = pixels[row * width + column];
+                for (channel, value) in pixel.iter().enumerate() {
+                    self.rgba[index + channel] = value.round().clamp(0.0, 255.0) as u8;
+                }
+            }
+        }
+    }
+}
+
+fn circle_rect(center: Point, radius: f64) -> Rect {
+    Rect::new(
+        center.x - radius,
+        center.y - radius,
+        radius * 2.0,
+        radius * 2.0,
+    )
+}
+
+fn ellipse_outline(rect: Rect) -> Vec<Point> {
+    let (rx, ry) = (rect.w / 2.0, rect.h / 2.0);
+    if rx <= 0.0 || ry <= 0.0 {
+        return Vec::new();
+    }
+    let center = Point::new(rect.x + rx, rect.y + ry);
+    let perimeter =
+        std::f64::consts::PI * (3.0 * (rx + ry) - ((3.0 * rx + ry) * (rx + 3.0 * ry)).sqrt());
+    let steps = (perimeter.ceil() as usize).clamp(24, 4096);
+    (0..=steps)
+        .map(|index| {
+            let angle = index as f64 / steps as f64 * std::f64::consts::TAU;
+            Point::new(center.x + rx * angle.cos(), center.y + ry * angle.sin())
+        })
+        .collect()
+}
+
+fn distance_to_segment(point: Point, from: Point, to: Point) -> f64 {
+    let (dx, dy) = (to.x - from.x, to.y - from.y);
+    let length_squared = dx * dx + dy * dy;
+    if length_squared <= f64::EPSILON {
+        return point.distance(from);
+    }
+    let t = (((point.x - from.x) * dx + (point.y - from.y) * dy) / length_squared).clamp(0.0, 1.0);
+    point.distance(Point::new(from.x + t * dx, from.y + t * dy))
+}
+
+fn box_blur_horizontal(
+    source: &[[f32; 4]],
+    destination: &mut [[f32; 4]],
+    width: usize,
+    height: usize,
+    radius: usize,
+) {
+    for y in 0..height {
+        for x in 0..width {
+            let start = x.saturating_sub(radius);
+            let end = (x + radius).min(width - 1);
+            let mut sum = [0.0f32; 4];
+            for sample in start..=end {
+                let pixel = source[y * width + sample];
+                for (total, value) in sum.iter_mut().zip(pixel.iter()) {
+                    *total += *value;
+                }
+            }
+            let count = (end - start + 1) as f32;
+            for total in &mut sum {
+                *total /= count;
+            }
+            destination[y * width + x] = sum;
+        }
+    }
+}
+
+fn box_blur_vertical(
+    source: &[[f32; 4]],
+    destination: &mut [[f32; 4]],
+    width: usize,
+    height: usize,
+    radius: usize,
+) {
+    for y in 0..height {
+        let start = y.saturating_sub(radius);
+        let end = (y + radius).min(height - 1);
+        for x in 0..width {
+            let mut sum = [0.0f32; 4];
+            for sample in start..=end {
+                let pixel = source[y * width + sample];
+                for (total, value) in sum.iter_mut().zip(pixel.iter()) {
+                    *total += *value;
+                }
+            }
+            let count = (end - start + 1) as f32;
+            for total in &mut sum {
+                *total /= count;
+            }
+            destination[y * width + x] = sum;
+        }
+    }
+}

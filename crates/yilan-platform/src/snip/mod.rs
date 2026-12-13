@@ -5,6 +5,7 @@
 //! （macOS 27 的 2x 屏上它返回点数，见 `docs/14-M6契约.md` §1.3）。
 
 pub mod capture;
+pub mod compose;
 pub mod display;
 pub mod geometry;
 pub mod permission;
@@ -12,6 +13,7 @@ pub mod window_filter;
 pub mod window_list;
 
 pub use capture::{capture_region, CaptureError, CapturedImage};
+pub use compose::{base64_encode, compose, compose_rgba, Bitmap, ComposeError};
 pub use display::{list_displays, primary_display_height, DisplayInfo};
 pub use geometry::SnipRect;
 pub use window_filter::{hit_test, WindowSelection};

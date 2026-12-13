@@ -1,0 +1,124 @@
+/** 覆盖层绘制：底图透出 + 选区外暗化 + 边框/手柄/尺寸标签 + 标注。 */
+
+import { drawAnnotations } from "./annotations";
+import { formatSize } from "./geometry";
+import type { Annotation, Point, Rect } from "./types";
+
+export interface SceneOptions {
+  dpr: number;
+  width: number;
+  height: number;
+  selection: Rect | null;
+  annotations: Annotation[];
+  /** 正在拖拽、尚未落表的标注。 */
+  draft: Annotation | null;
+  backdrop: HTMLImageElement | null;
+  /** 抓屏像素 ÷ 屏幕点。 */
+  scale: number;
+}
+
+export function renderScene(ctx: CanvasRenderingContext2D, options: SceneOptions): void {
+  const { dpr, width, height, selection, annotations, draft, backdrop, scale } = options;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, width, height);
+  ctx.fillStyle = "rgba(6, 8, 12, 0.45)";
+  if (!selection) {
+    ctx.fillRect(0, 0, width, height);
+    return;
+  }
+  ctx.fillRect(0, 0, width, Math.max(0, selection.y));
+  ctx.fillRect(
+    0,
+    selection.y + selection.h,
+    width,
+    Math.max(0, height - selection.y - selection.h),
+  );
+  ctx.fillRect(0, selection.y, Math.max(0, selection.x), selection.h);
+  ctx.fillRect(
+    selection.x + selection.w,
+    selection.y,
+    Math.max(0, width - selection.x - selection.w),
+    selection.h,
+  );
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(selection.x, selection.y, selection.w, selection.h);
+  ctx.clip();
+  drawAnnotations(ctx, annotations, { backdrop, imageScale: scale });
+  if (draft) drawAnnotations(ctx, [draft], { backdrop, imageScale: scale });
+  ctx.restore();
+  drawSelectionChrome(ctx, selection, width, height, scale);
+}
+
+function drawSelectionChrome(
+  ctx: CanvasRenderingContext2D,
+  selected: Rect,
+  width: number,
+  height: number,
+  scale: number,
+): void {
+  ctx.save();
+  ctx.setLineDash([]);
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.96)";
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(selected.x + 0.75, selected.y + 0.75, selected.w - 1.5, selected.h - 1.5);
+  if (selected.w >= 40 && selected.h >= 40) {
+    const points: Point[] = [
+      { x: selected.x, y: selected.y },
+      { x: selected.x + selected.w / 2, y: selected.y },
+      { x: selected.x + selected.w, y: selected.y },
+      { x: selected.x + selected.w, y: selected.y + selected.h / 2 },
+      { x: selected.x + selected.w, y: selected.y + selected.h },
+      { x: selected.x + selected.w / 2, y: selected.y + selected.h },
+      { x: selected.x, y: selected.y + selected.h },
+      { x: selected.x, y: selected.y + selected.h / 2 },
+    ];
+    ctx.fillStyle = "#ffffff";
+    ctx.strokeStyle = "rgba(0, 0, 0, 0.55)";
+    ctx.lineWidth = 1;
+    for (const point of points) {
+      ctx.beginPath();
+      ctx.rect(point.x - 3, point.y - 3, 6, 6);
+      ctx.fill();
+      ctx.stroke();
+    }
+  }
+  const label = formatSize(selected, scale);
+  ctx.font = '600 11px -apple-system, "PingFang SC", sans-serif';
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  const boxWidth = ctx.measureText(label).width + 14;
+  const boxHeight = 20;
+  // 默认贴在选区内部右下角，避免和下方工具条撞位；选区太小再放到外面。
+  const inside = selected.w > boxWidth + 16 && selected.h > boxHeight + 16;
+  let boxX = inside
+    ? selected.x + selected.w - boxWidth - 8
+    : selected.x + selected.w - boxWidth;
+  let boxY = inside ? selected.y + selected.h - boxHeight - 8 : selected.y + selected.h + 8;
+  if (!inside && boxY + boxHeight > height - 4) boxY = selected.y - boxHeight - 8;
+  if (boxY < 4) boxY = selected.y + 6;
+  boxX = Math.min(Math.max(4, boxX), width - boxWidth - 4);
+  ctx.fillStyle = "rgba(0, 0, 0, 0.74)";
+  roundRect(ctx, boxX, boxY, boxWidth, boxHeight, 5);
+  ctx.fillStyle = "#ffffff";
+  ctx.fillText(label, boxX + 7, boxY + boxHeight / 2 + 0.5);
+  ctx.restore();
+}
+
+function roundRect(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number,
+): void {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+  ctx.fill();
+}

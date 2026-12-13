@@ -9,6 +9,9 @@ pub mod geometry;
 pub mod key_command;
 pub mod naming;
 pub mod pin;
+pub mod pin_image;
+pub mod pin_keys;
+pub mod render;
 pub mod selection;
 pub mod stack;
 pub mod window_hit;
@@ -28,6 +31,9 @@ pub use geometry::{
 pub use key_command::{resolve, resolve_char, Key, KeyCommand, KeyInput, Modifiers};
 pub use naming::{file_name, timestamp, unique_file_name, unique_file_name_with};
 pub use pin::{ClosedPin, PinRegistry, PinState};
+pub use pin_image::{zoom_around, PinTransform, RgbaBuffer, PIN_KEY_ZOOM_STEP};
+pub use pin_keys::PinCommand;
+pub use render::{arrow_head, plan, plan_one, ComposeView, DrawCmd};
 pub use selection::{hit_handle, Handle, SelectionPhase, SelectionState};
 pub use stack::{AnnotationStack, MAX_HISTORY};
 pub use window_hit::{

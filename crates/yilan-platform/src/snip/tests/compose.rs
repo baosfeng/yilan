@@ -1,0 +1,252 @@
+//! `compose` 单测：每种图元落到像素、alpha 混合、马赛克/模糊/文字、编解码与越界。
+
+use super::*;
+use yilan_core::snip::annotation::{Annotation, AnnotationKind, Rgba};
+use yilan_core::snip::geometry::Rect;
+use yilan_core::snip::render::DrawCmd;
+
+fn white(width: u32, height: u32) -> Bitmap {
+    Bitmap::new(width, height, Rgba::new(255, 255, 255, 255))
+}
+
+fn pixel(bitmap: &Bitmap, x: u32, y: u32) -> Rgba {
+    bitmap.pixel(x, y).expect("坐标在图内")
+}
+
+fn region(kind: AnnotationKind, x1: f64, y1: f64, x2: f64, y2: f64) -> Annotation {
+    Annotation::new(1, kind, Point::new(x1, y1), Point::new(x2, y2))
+}
+
+#[test]
+fn fill_rect_blends_alpha_over_background() {
+    let mut bitmap = white(40, 40);
+    bitmap.apply(&[DrawCmd::FillRect {
+        rect: Rect::new(10.0, 10.0, 20.0, 20.0),
+        color: Rgba::new(255, 0, 0, 128),
+    }]);
+    assert_eq!(pixel(&bitmap, 20, 20), Rgba::new(255, 127, 127, 255));
+    assert_eq!(pixel(&bitmap, 5, 5), Rgba::new(255, 255, 255, 255));
+}
+
+#[test]
+fn stroke_path_draws_thick_line() {
+    let mut bitmap = white(100, 100);
+    bitmap.apply(&[DrawCmd::StrokePath {
+        points: vec![Point::new(10.0, 10.0), Point::new(90.0, 10.0)],
+        color: Rgba::new(255, 0, 0, 255),
+        width: 4.0,
+        dashed: false,
+        closed: false,
+    }]);
+    assert_eq!(pixel(&bitmap, 50, 10), Rgba::new(255, 0, 0, 255));
+    assert_eq!(pixel(&bitmap, 50, 40), Rgba::new(255, 255, 255, 255));
+}
+
+#[test]
+fn fill_circle_colors_center_only() {
+    let mut bitmap = white(100, 100);
+    bitmap.apply(&[DrawCmd::FillCircle {
+        center: Point::new(50.0, 50.0),
+        radius: 20.0,
+        color: Rgba::new(0, 128, 0, 255),
+    }]);
+    assert_eq!(pixel(&bitmap, 50, 50), Rgba::new(0, 128, 0, 255));
+    assert_eq!(pixel(&bitmap, 10, 10), Rgba::new(255, 255, 255, 255));
+    assert_eq!(pixel(&bitmap, 50, 75), Rgba::new(255, 255, 255, 255));
+}
+
+#[test]
+fn stroke_ellipse_draws_ring_but_not_center() {
+    let mut bitmap = white(120, 80);
+    bitmap.apply(&[DrawCmd::StrokeEllipse {
+        rect: Rect::new(20.0, 20.0, 80.0, 40.0),
+        color: Rgba::new(0, 0, 255, 255),
+        width: 3.0,
+        dashed: false,
+    }]);
+    assert_eq!(pixel(&bitmap, 60, 40), Rgba::new(255, 255, 255, 255));
+    let ring = pixel(&bitmap, 20, 40);
+    assert!(ring.b > 0, "椭圆左缘应被描边，实际 {ring:?}");
+}
+
+#[test]
+fn mosaic_makes_block_uniform() {
+    let mut bitmap = white(40, 40);
+    for y in 0..40 {
+        for x in 0..40 {
+            if (x / 2 + y / 2) % 2 == 0 {
+                bitmap.apply(&[DrawCmd::FillRect {
+                    rect: Rect::new(x as f64, y as f64, 1.0, 1.0),
+                    color: Rgba::new(0, 0, 0, 255),
+                }]);
+            }
+        }
+    }
+    let before = bitmap.pixel(0, 0).unwrap();
+    bitmap.apply(&[DrawCmd::Mosaic {
+        rect: Rect::new(0.0, 0.0, 20.0, 20.0),
+        block: 10.0,
+    }]);
+    let after = bitmap.pixel(0, 0).unwrap();
+    assert_eq!(after, pixel(&bitmap, 9, 9));
+    assert_ne!(before, after, "块化后应变成均值色");
+}
+
+#[test]
+fn blur_softens_hard_edge() {
+    let mut bitmap = white(40, 40);
+    bitmap.apply(&[DrawCmd::FillRect {
+        rect: Rect::new(0.0, 0.0, 20.0, 40.0),
+        color: Rgba::new(0, 0, 0, 255),
+    }]);
+    bitmap.apply(&[DrawCmd::Blur {
+        rect: Rect::new(0.0, 0.0, 40.0, 40.0),
+        radius: 4.0,
+    }]);
+    let edge = pixel(&bitmap, 20, 20);
+    assert!(
+        edge.r > 0 && edge.r < 255,
+        "边界应被模糊成灰，实际 {edge:?}"
+    );
+}
+
+#[test]
+fn text_draws_ink_inside_box_only() {
+    let mut bitmap = white(120, 60);
+    bitmap.apply(&[DrawCmd::Text {
+        origin: Point::new(10.0, 10.0),
+        text: "A".to_string(),
+        color: Rgba::new(0, 0, 0, 255),
+        size: 28.0,
+        bold: false,
+        rotation: 0.0,
+    }]);
+    let inked = (10..45)
+        .flat_map(|x| (10..45).map(move |y| (x, y)))
+        .filter(|(x, y)| pixel(&bitmap, *x, *y).r < 128)
+        .count();
+    assert!(inked > 10, "字形应有点阵墨迹，实际 {inked} 像素");
+    assert_eq!(pixel(&bitmap, 100, 50), Rgba::new(255, 255, 255, 255));
+}
+
+#[test]
+fn png_roundtrip_and_jpeg_signature() {
+    let bitmap = Bitmap::new(32, 24, Rgba::new(10, 20, 30, 255));
+    let png = bitmap.to_png().expect("编码 PNG");
+    let decoded = Bitmap::from_png(&png).expect("解码 PNG");
+    assert_eq!((decoded.width(), decoded.height()), (32, 24));
+    assert_eq!(pixel(&decoded, 5, 5), Rgba::new(10, 20, 30, 255));
+    let jpeg = bitmap.to_jpeg(JPEG_QUALITY).expect("编码 JPEG");
+    assert_eq!(&jpeg[..2], &[0xFF, 0xD8]);
+}
+
+#[test]
+fn compose_applies_rect_arrow_and_text() {
+    let background = white(200, 120);
+    let mut outline = region(AnnotationKind::Rectangle, 10.0, 10.0, 60.0, 50.0);
+    outline.style.line_width = 3.0;
+    let mut arrow = Annotation::new(
+        2,
+        AnnotationKind::Arrow,
+        Point::new(100.0, 10.0),
+        Point::new(150.0, 50.0),
+    );
+    arrow.style.line_width = 3.0;
+    let label = Annotation::text_at(3, Point::new(20.0, 70.0), "OK");
+    let composed = compose(&background, Point::default(), 1.0, &[outline, arrow, label]);
+    assert_eq!(pixel(&composed, 10, 30).r, 255);
+    assert_eq!(pixel(&composed, 10, 30).g, 59);
+    let shaft = pixel(&composed, 125, 30);
+    assert!(shaft.r > 200 && shaft.g < 160, "箭杆应上色，实际 {shaft:?}");
+    let label_ink = (20..80)
+        .flat_map(|x| (68..110).map(move |y| (x, y)))
+        .filter(|(x, y)| pixel(&composed, *x, *y).g < 200)
+        .count();
+    assert!(label_ink > 5, "文字应有墨迹，实际 {label_ink}");
+}
+
+#[test]
+fn retina_scale_and_nonzero_origin_shift_pixels() {
+    let background = white(100, 100);
+    let mut outline = region(AnnotationKind::Rectangle, 10.0, 10.0, 40.0, 40.0);
+    outline.style.line_width = 2.0;
+    let composed = compose(&background, Point::new(5.0, 5.0), 2.0, &[outline]);
+    // (10-5)*2=10 … 边缘在像素 10；缩放后线宽 4
+    let edge = pixel(&composed, 10, 40);
+    assert!(
+        edge.r > 200 && edge.g < 160,
+        "左边缘应在 x=10，实际 {edge:?}"
+    );
+    assert_eq!(pixel(&composed, 5, 40), Rgba::new(255, 255, 255, 255));
+}
+
+#[test]
+fn out_of_bounds_commands_are_clipped_not_panicking() {
+    let mut bitmap = white(20, 20);
+    bitmap.apply(&[
+        DrawCmd::FillRect {
+            rect: Rect::new(-100.0, -100.0, 50.0, 50.0),
+            color: Rgba::new(0, 0, 0, 255),
+        },
+        DrawCmd::FillCircle {
+            center: Point::new(500.0, 500.0),
+            radius: 10.0,
+            color: Rgba::new(0, 0, 0, 255),
+        },
+        DrawCmd::Blur {
+            rect: Rect::new(-50.0, -50.0, 10.0, 10.0),
+            radius: 4.0,
+        },
+    ]);
+    assert_eq!(pixel(&bitmap, 10, 10), Rgba::new(255, 255, 255, 255));
+    bitmap.apply(&[DrawCmd::FillRect {
+        rect: Rect::new(0.0, 0.0, 1000.0, 1000.0),
+        color: Rgba::new(0, 0, 0, 255),
+    }]);
+    assert_eq!(pixel(&bitmap, 19, 19), Rgba::new(0, 0, 0, 255));
+}
+
+#[test]
+fn resize_scales_down_and_guards_zero() {
+    let bitmap = Bitmap::new(100, 50, Rgba::new(1, 2, 3, 255));
+    assert_eq!(
+        (
+            bitmap.resized_by(0.5).width(),
+            bitmap.resized_by(0.5).height()
+        ),
+        (50, 25)
+    );
+    assert_eq!(
+        (
+            bitmap.resized_by(0.0).width(),
+            bitmap.resized_by(0.0).height()
+        ),
+        (100, 50)
+    );
+    let tiny = bitmap.resized(0, 0);
+    assert_eq!((tiny.width(), tiny.height()), (1, 1));
+}
+
+#[test]
+fn base64_matches_known_vectors() {
+    assert_eq!(base64_encode(b""), "");
+    assert_eq!(base64_encode(b"f"), "Zg==");
+    assert_eq!(base64_encode(b"fo"), "Zm8=");
+    assert_eq!(base64_encode(b"foo"), "Zm9v");
+    assert_eq!(base64_encode(b"foob"), "Zm9vYg==");
+    assert_eq!(base64_encode(b"fooba"), "Zm9vYmE=");
+    assert_eq!(base64_encode(b"foobar"), "Zm9vYmFy");
+}
+
+#[test]
+fn from_rgba_validates_length_and_dimensions() {
+    assert_eq!(Bitmap::from_rgba(vec![0; 4], 1, 1).unwrap().width(), 1);
+    assert!(matches!(
+        Bitmap::from_rgba(vec![0; 3], 1, 1),
+        Err(ComposeError::SizeMismatch { .. })
+    ));
+    assert!(matches!(
+        Bitmap::from_rgba(Vec::new(), 0, 0),
+        Err(ComposeError::Empty)
+    ));
+}

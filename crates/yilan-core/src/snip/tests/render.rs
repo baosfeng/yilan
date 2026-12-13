@@ -1,0 +1,314 @@
+//! `render` 单测：坐标换算（减原点 → 乘 scale）、Retina、非零原点、越界裁剪与各图元指令。
+
+use super::*;
+use crate::snip::annotation::{Annotation, AnnotationKind, Style};
+
+fn view(scale: f64) -> ComposeView {
+    ComposeView::new(Point::new(0.0, 0.0), scale, Size::new(800.0, 500.0))
+}
+
+fn view_at(origin: (f64, f64), scale: f64) -> ComposeView {
+    ComposeView::new(
+        Point::new(origin.0, origin.1),
+        scale,
+        Size::new(800.0, 500.0),
+    )
+}
+
+fn region(kind: AnnotationKind, x1: f64, y1: f64, x2: f64, y2: f64) -> Annotation {
+    Annotation::new(1, kind, Point::new(x1, y1), Point::new(x2, y2))
+}
+
+fn stroke(kind: AnnotationKind, points: &[(f64, f64)]) -> Annotation {
+    Annotation::stroke(
+        1,
+        kind,
+        points.iter().map(|(x, y)| Point::new(*x, *y)).collect(),
+    )
+}
+
+fn close(left: f64, right: f64) -> bool {
+    (left - right).abs() < 1e-9
+}
+
+#[test]
+fn stroke_rect_subtracts_origin_then_scales() {
+    let mut annotation = region(AnnotationKind::Rectangle, 30.0, 40.0, 130.0, 90.0);
+    annotation.style.line_width = 3.0;
+    let commands = plan_one(&annotation, view_at((10.0, 20.0), 2.0));
+    assert_eq!(commands.len(), 1);
+    let DrawCmd::StrokeRect {
+        rect,
+        color,
+        width,
+        dashed,
+    } = &commands[0]
+    else {
+        panic!("矩形应出 StrokeRect，实际 {:?}", commands[0]);
+    };
+    assert_eq!(*rect, Rect::new(40.0, 40.0, 200.0, 100.0));
+    assert!(close(*width, 6.0));
+    assert_eq!(*color, Style::default().color);
+    assert!(!dashed);
+}
+
+#[test]
+fn filled_rect_keeps_alpha_for_highlight() {
+    let mut annotation = region(AnnotationKind::Rectangle, 0.0, 0.0, 100.0, 50.0);
+    annotation.style.filled = true;
+    annotation.style.color = Rgba::new(255, 214, 10, 90);
+    let commands = plan_one(&annotation, view(1.0));
+    assert_eq!(
+        commands,
+        vec![DrawCmd::FillRect {
+            rect: Rect::new(0.0, 0.0, 100.0, 50.0),
+            color: Rgba::new(255, 214, 10, 90),
+        }]
+    );
+}
+
+#[test]
+fn ellipse_is_region_kind_and_scales() {
+    let mut annotation = region(AnnotationKind::Ellipse, 10.0, 20.0, 110.0, 70.0);
+    annotation.style.filled = true;
+    let commands = plan_one(&annotation, view_at((10.0, 20.0), 2.0));
+    assert_eq!(
+        commands,
+        vec![DrawCmd::FillEllipse {
+            rect: Rect::new(0.0, 0.0, 200.0, 100.0),
+            color: Style::default().color,
+        }]
+    );
+}
+
+#[test]
+fn line_width_scales_to_retina() {
+    let mut annotation = Annotation::new(
+        1,
+        AnnotationKind::Line,
+        Point::new(10.0, 10.0),
+        Point::new(110.0, 10.0),
+    );
+    annotation.style.line_width = 3.0;
+    let commands = plan_one(&annotation, view(2.0));
+    let DrawCmd::StrokePath {
+        points,
+        width,
+        dashed,
+        closed,
+        ..
+    } = &commands[0]
+    else {
+        panic!("直线应出 StrokePath");
+    };
+    assert_eq!(
+        points,
+        &vec![Point::new(20.0, 20.0), Point::new(220.0, 20.0)]
+    );
+    assert!(close(*width, 6.0));
+    assert!(!dashed);
+    assert!(!closed);
+}
+
+#[test]
+fn arrow_appends_two_wing_head() {
+    let mut annotation = Annotation::new(
+        1,
+        AnnotationKind::Arrow,
+        Point::new(0.0, 0.0),
+        Point::new(100.0, 0.0),
+    );
+    annotation.style.line_width = 3.0;
+    let commands = plan_one(&annotation, view(1.0));
+    assert_eq!(commands.len(), 2);
+    let DrawCmd::StrokePath { points, .. } = &commands[1] else {
+        panic!("箭头第二段应是箭头两翼");
+    };
+    assert_eq!(points.len(), 3);
+    assert_eq!(points[1], Point::new(100.0, 0.0));
+    assert!(close(points[0].x, 88.0));
+    assert!(close(points[0].y, 5.4));
+    assert!(close(points[2].y, -5.4));
+}
+
+#[test]
+fn freehand_path_keeps_all_points_in_pixel_space() {
+    let annotation = stroke(
+        AnnotationKind::Freehand,
+        &[(10.0, 10.0), (20.0, 30.0), (40.0, 15.0)],
+    );
+    let commands = plan_one(&annotation, view_at((10.0, 10.0), 2.0));
+    let DrawCmd::StrokePath { points, .. } = &commands[0] else {
+        panic!("画笔应出 StrokePath");
+    };
+    assert_eq!(
+        points,
+        &vec![
+            Point::new(0.0, 0.0),
+            Point::new(20.0, 40.0),
+            Point::new(60.0, 10.0),
+        ]
+    );
+}
+
+#[test]
+fn polyline_keeps_dashed_flag() {
+    let mut annotation = stroke(AnnotationKind::Polyline, &[(10.0, 10.0), (50.0, 50.0)]);
+    annotation.style.dashed = true;
+    let commands = plan_one(&annotation, view(1.0));
+    assert!(matches!(
+        &commands[0],
+        DrawCmd::StrokePath { dashed: true, .. }
+    ));
+}
+
+#[test]
+fn text_default_font_size_scales_with_retina() {
+    let annotation = Annotation::text_at(1, Point::new(100.0, 50.0), "hi");
+    let commands = plan_one(&annotation, view_at((50.0, 25.0), 2.0));
+    let DrawCmd::Text {
+        origin,
+        text,
+        size,
+        rotation,
+        bold,
+        ..
+    } = &commands[0]
+    else {
+        panic!("文字应出 Text");
+    };
+    assert_eq!(*origin, Point::new(100.0, 50.0));
+    assert_eq!(text, "hi");
+    assert!(close(*size, 32.0));
+    assert!(close(*rotation, 0.0));
+    assert!(!bold);
+}
+
+#[test]
+fn text_custom_size_bold_and_rotation_are_kept() {
+    let mut annotation = Annotation::text_at(1, Point::new(0.0, 0.0), "A");
+    annotation.style = Style::default().with_font_size(24.0);
+    annotation.style.text.bold = true;
+    annotation.rotation = 90.0;
+    let commands = plan_one(&annotation, view(2.0));
+    let DrawCmd::Text {
+        size,
+        bold,
+        rotation,
+        ..
+    } = &commands[0]
+    else {
+        panic!("文字应出 Text");
+    };
+    assert!(close(*size, 48.0));
+    assert!(bold);
+    assert!(close(*rotation, 90.0));
+    assert!(close(normalize_rotation(450.0), 90.0));
+    assert!(close(normalize_rotation(-90.0), 270.0));
+    assert!(close(normalize_rotation(44.0), 0.0));
+    assert!(close(normalize_rotation(f64::NAN), 0.0));
+}
+
+#[test]
+fn number_badge_centers_on_start_point() {
+    let mut annotation = Annotation::text_at(1, Point::new(100.0, 100.0), "3");
+    annotation.kind = AnnotationKind::Number;
+    let commands = plan_one(&annotation, view_at((10.0, 20.0), 2.0));
+    let DrawCmd::NumberBadge {
+        center,
+        radius,
+        number,
+        text_size,
+        ..
+    } = &commands[0]
+    else {
+        panic!("序号应出 NumberBadge");
+    };
+    assert_eq!(*center, Point::new(180.0, 160.0));
+    assert!(close(*radius, 28.0));
+    assert_eq!(*number, 3);
+    assert!(close(*text_size, 30.8));
+}
+
+#[test]
+fn mosaic_block_scales_with_retina() {
+    let annotation = region(AnnotationKind::Mosaic, 10.0, 10.0, 50.0, 40.0);
+    let commands = plan_one(&annotation, view_at((10.0, 10.0), 2.0));
+    let DrawCmd::Mosaic { rect, block } = &commands[0] else {
+        panic!("马赛克应出 Mosaic");
+    };
+    assert_eq!(*rect, Rect::new(0.0, 0.0, 80.0, 60.0));
+    assert!(close(*block, 28.0));
+}
+
+#[test]
+fn blur_radius_scales_with_retina() {
+    let annotation = region(AnnotationKind::Blur, 0.0, 0.0, 100.0, 100.0);
+    let DrawCmd::Blur { radius, .. } = &plan_one(&annotation, view(2.0))[0] else {
+        panic!("模糊应出 Blur");
+    };
+    assert!(close(*radius, 28.0));
+}
+
+#[test]
+fn region_fully_outside_viewport_is_dropped() {
+    let outside_positive = region(AnnotationKind::Rectangle, 900.0, 600.0, 1000.0, 700.0);
+    assert!(plan_one(&outside_positive, view(1.0)).is_empty());
+    let outside_negative = region(AnnotationKind::Rectangle, -300.0, -300.0, -100.0, -100.0);
+    assert!(plan_one(&outside_negative, view(1.0)).is_empty());
+}
+
+#[test]
+fn partially_visible_region_is_clipped() {
+    let annotation = region(AnnotationKind::Rectangle, -50.0, -50.0, 50.0, 50.0);
+    let commands = plan_one(&annotation, view(1.0));
+    let DrawCmd::StrokeRect { rect, .. } = &commands[0] else {
+        panic!("矩形应出 StrokeRect");
+    };
+    assert_eq!(*rect, Rect::new(0.0, 0.0, 50.0, 50.0));
+}
+
+#[test]
+fn stroke_path_outside_is_dropped_but_partial_is_kept() {
+    let outside = stroke(AnnotationKind::Freehand, &[(900.0, 600.0), (1000.0, 700.0)]);
+    assert!(plan_one(&outside, view(1.0)).is_empty());
+    let partial = stroke(AnnotationKind::Freehand, &[(-100.0, 50.0), (100.0, 50.0)]);
+    assert_eq!(plan_one(&partial, view(1.0)).len(), 1);
+}
+
+#[test]
+fn text_anchor_outside_is_dropped() {
+    let outside = Annotation::text_at(1, Point::new(900.0, 100.0), "x");
+    assert!(plan_one(&outside, view(1.0)).is_empty());
+    let inside = Annotation::text_at(1, Point::new(700.0, 400.0), "x");
+    assert_eq!(plan_one(&inside, view(1.0)).len(), 1);
+}
+
+#[test]
+fn plan_orders_by_z_and_skips_degenerate() {
+    let mut top = region(AnnotationKind::Rectangle, 10.0, 10.0, 100.0, 100.0);
+    top.z = 2;
+    let mut bottom = region(AnnotationKind::Ellipse, 20.0, 20.0, 80.0, 80.0);
+    bottom.z = 1;
+    let degenerate = Annotation::text_at(3, Point::new(10.0, 10.0), "   ");
+    let commands = plan(&[top, bottom, degenerate], view(1.0));
+    assert_eq!(commands.len(), 2);
+    assert!(matches!(commands[0], DrawCmd::StrokeEllipse { .. }));
+    assert!(matches!(commands[1], DrawCmd::StrokeRect { .. }));
+}
+
+#[test]
+fn invalid_scale_falls_back_to_one() {
+    assert!(close(
+        ComposeView::new(Point::default(), 0.0, Size::new(10.0, 10.0)).scale,
+        1.0
+    ));
+    assert!(close(
+        ComposeView::new(Point::default(), f64::NAN, Size::new(10.0, 10.0)).scale,
+        1.0
+    ));
+    assert!(close(
+        ComposeView::new(Point::default(), -2.0, Size::new(10.0, 10.0)).scale,
+        1.0
+    ));
+}
