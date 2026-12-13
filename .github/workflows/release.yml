@@ -13,7 +13,44 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  # 唯一前置：版本真源、tag 与产物命名的一致性 + 本版 release 说明。
+  preflight:
+    name: preflight
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      body: ${{ steps.notes.outputs.body }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: 版本清单一致性
+        shell: bash
+        run: bash scripts/sync-version.sh --check
+      - name: 校验 tag 与 version.env
+        id: version
+        shell: bash
+        run: |
+          VERSION="$(grep -E '^YILAN_VERSION=' version.env | cut -d= -f2)"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          if [ "${GITHUB_REF_TYPE}" = "tag" ] && [ "${GITHUB_REF_NAME}" != "v$VERSION" ]; then
+            echo "tag ${GITHUB_REF_NAME} 与 version.env（v$VERSION）不一致" >&2
+            exit 1
+          fi
+          echo "release 版本：v$VERSION"
+      - name: 生成 release 说明
+        id: notes
+        shell: bash
+        run: |
+          {
+            echo "body<<__YILAN_NOTES__"
+            bash scripts/release-notes.sh
+            echo "__YILAN_NOTES__"
+          } >> "$GITHUB_OUTPUT"
+
   publish:
+    needs: preflight
     strategy:
       fail-fast: false
       matrix:
@@ -74,7 +111,7 @@ jobs:
           security set-keychain-settings -t 3600 -u build.keychain
           security import certificate.p12 -k build.keychain -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
           security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" build.keychain
-          CERT_ID=$(security find-identity -v -p codesigning build.keychain | awk -F'\"' '/1\)/{print $2; exit}')
+          CERT_ID=$(security find-identity -v -p codesigning build.keychain | awk -F'"' '/1\)/{print $2; exit}')
           echo "APPLE_SIGNING_IDENTITY=$CERT_ID" >> "$GITHUB_ENV"
           echo "signing identity: $CERT_ID"
 
@@ -89,9 +126,10 @@ jobs:
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         with:
+          # tagName 里的 __VERSION__ 由 tauri.conf.json 填充，preflight 已保证它与 version.env 一致。
           tagName: v__VERSION__
           releaseName: "一览 v__VERSION__"
-          releaseBody: "按平台下载独立安装包。"
+          releaseBody: ${{ needs.preflight.outputs.body }}
           releaseDraft: true
           prerelease: false
           args: ${{ matrix.args }}

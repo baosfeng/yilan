@@ -41,12 +41,28 @@ jobs:
       - uses: swatinem/rust-cache@v2
         with:
           workspaces: ". -> target"
+      - name: 版本清单一致性
+        shell: bash
+        run: bash scripts/sync-version.sh --check
       - name: fmt
         run: cargo fmt --all -- --check
       - name: clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
       - name: test
         run: cargo test --workspace
+      - name: CLI 冒烟（--cli version / status）
+        shell: bash
+        run: |
+          cargo build -p yilan-desktop --bin yilan-desktop
+          BIN="target/debug/yilan-desktop"
+          if [ -f "$BIN.exe" ]; then BIN="$BIN.exe"; fi
+          VERSION="$(grep -E '^YILAN_VERSION=' version.env | cut -d= -f2)"
+          OUT="$("$BIN" --cli version)"
+          echo "$OUT"
+          echo "$OUT" | grep -q "\"version\": \"$VERSION\""
+          "$BIN" --cli status > /dev/null
+          "$BIN" --cli billing > /dev/null
+          "$BIN" --cli token > /dev/null
 
   ui:
     name: ui

@@ -20,6 +20,31 @@ cargo lint                   # clippy（-D warnings）
 pnpm package                 # 本机打包（当前架构）
 ```
 
+## 命令行
+
+同一个二进制支持一次性命令：不建窗口、不进事件循环，输出 JSON 后退出。
+
+```bash
+yilan-desktop --cli version   # 版本号（与 version.env 同源）
+yilan-desktop --cli status    # 设置 / 当日流量基线 / 数据库路径快照
+yilan-desktop --cli token     # 今日 / 近 7 天 / 近 30 天用量汇总
+yilan-desktop --cli billing   # 各 provider 缓存态与余额摘要
+```
+
+读不到的数据给 `null`（不伪造 0）；未知子命令退出码 2，运行期失败退出码 1。
+
+## 版本与发版
+
+`version.env` 是版本号唯一真源，`scripts/sync-version.sh` 同步到 `Cargo.toml`（workspace）、
+`apps/yilan-desktop/tauri.conf.json`、`package.json`、`ui/package.json` 并回读校验：
+
+```bash
+bash scripts/sync-version.sh 0.2.0    # 改一处，四处同步
+bash scripts/sync-version.sh --check  # 只校验（CI / 打包前置）
+bash scripts/package.sh               # 打包 + 产物自检（版本 / app 大小 / dmg）
+bash scripts/release-notes.sh         # 本版 release 说明（自上个 tag 的提交要点）
+```
+
 ## 目录
 
 ```
