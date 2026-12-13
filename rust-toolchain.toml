@@ -1,0 +1,7 @@
+# 跟随 stable：本机已装，改配置不为一次构建下载整份工具链。
+# CI 固定到具体补丁版本（见 workflows 的 dtolnay/rust-toolchain）。
+# 交叉构建的目标由 `rustup target add` 按需安装，不写进这里。
+[toolchain]
+channel = "stable"
+components = ["rustfmt", "clippy"]
+profile = "minimal"

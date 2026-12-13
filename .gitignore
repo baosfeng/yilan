@@ -1,0 +1,13 @@
+target/
+ui/dist/
+ui/node_modules/
+node_modules/
+*.log
+.DS_Store
+dist/
+*.app/
+*.dmg
+apps/*/gen/schemas/
+apps/*/gen/android
+apps/*/gen/apple
+**/.tauri/

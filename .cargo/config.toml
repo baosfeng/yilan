@@ -1,0 +1,24 @@
+# 构建基础设施：镜像 + 编译缓存 + 常用别名
+#
+# 镜像：crates.io 直连实测 ~33KB/s，USTC 镜像 ~1MB/s，首次拉依赖差 30 倍。
+# 换镜像只需改下面两行；CI 上同样生效。
+[source.crates-io]
+replace-with = "ustc"
+
+[source.ustc]
+registry = "sparse+https://mirrors.ustc.edu.cn/crates.io-index/"
+
+[net]
+git-fetch-with-cli = true
+retry = 3
+
+# 编译缓存：默认关闭 sccache。
+# 实测 sccache 0.21 + macOS 27 下 release 构建出现 proc-macro dylib 损坏
+# （mis-aligned LINKEDIT string pool / can't find crate），代价远大于收益。
+# 需要时可手动开启：CARGO_BUILD_RUSTC_WRAPPER=sccache cargo build
+
+[alias]
+ck = "check --workspace --all-targets"
+t = "test --workspace"
+r = "run -p yilan-desktop"
+lint = "clippy --workspace --all-targets -- -D warnings"

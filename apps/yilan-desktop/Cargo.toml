@@ -1,0 +1,21 @@
+[package]
+name = "yilan-desktop"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "一览：跨平台菜单栏工作台"
+
+[lib]
+name = "yilan_desktop_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["tray-icon", "image-png", "macos-private-api"] }
+serde.workspace = true
+serde_json.workspace = true
+yilan-core = { path = "../../crates/yilan-core" }
+yilan-metrics = { path = "../../crates/yilan-metrics" }
+yilan-platform = { path = "../../crates/yilan-platform" }

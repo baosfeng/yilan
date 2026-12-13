@@ -1,0 +1,21 @@
+{
+  "name": "yilan",
+  "private": true,
+  "version": "0.1.0",
+  "description": "一览：跨平台菜单栏工作台",
+  "scripts": {
+    "ui:dev": "pnpm --dir ui dev",
+    "ui:build": "pnpm --dir ui build",
+    "ui:check": "pnpm --dir ui check",
+    "dev": "bash scripts/dev.sh",
+    "check:rust": "cargo ck",
+    "lint:rust": "cargo fmt --all -- --check && cargo lint",
+    "test:rust": "cargo t",
+    "tauri": "tauri",
+    "package": "bash scripts/package.sh"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.13.1"
+  },
+  "packageManager": "pnpm@11.12.0"
+}

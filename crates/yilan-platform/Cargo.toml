@@ -1,0 +1,8 @@
+[package]
+name = "yilan-platform"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+yilan-core = { path = "../yilan-core" }

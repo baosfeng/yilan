@@ -1,0 +1,39 @@
+[workspace]
+resolver = "2"
+members = [
+  "apps/yilan-desktop",
+  "crates/yilan-core",
+  "crates/yilan-platform",
+  "crates/yilan-metrics",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+rust-version = "1.85"
+
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+# 开发档：只保留行号级调试信息，链接更快；增量编译常开。
+[profile.dev]
+debug = 1
+incremental = true
+
+# 体积优先：发布包 strip + LTO，单架构约 8–12MB
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+
+# proc-macro / 构建脚本用独立档：
+# release 的 strip 会把 proc-macro 的 dylib 写坏（dyld 报 mis-aligned LINKEDIT string pool），
+# 表现为 can't find crate。build-override 不接受 lto / panic 键，所以这里只覆写允许的项。
+[profile.release.build-override]
+opt-level = 3
+debug = false
+strip = false

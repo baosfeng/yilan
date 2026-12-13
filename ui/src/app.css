@@ -1,0 +1,31 @@
+:root {
+  --bg: rgba(246, 247, 249, 0.975);
+  --card: #ffffff;
+  --line: rgba(15, 23, 42, 0.07);
+  --ink: #0f172a;
+  --ink-2: #475569;
+  --ink-3: #94a3b8;
+  --blue: #2f6bff;
+  --cyan: #06b6d4;
+  --green: #10b981;
+  --violet: #8b5cf6;
+  --amber: #f59e0b;
+  --red: #ef4444;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif;
+  font-size: 13px;
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  overflow: hidden;
+  user-select: none;
+  cursor: default;
+}
+
+#app { width: 100vw; height: 100vh; }
+
+* { box-sizing: border-box; }
