@@ -1,10 +1,14 @@
-//! 平台能力层：把「操作系统才能做的事」收敛成 trait。
+//! 平台能力层：把「操作系统才能做的事」收敛成 trait / 纯函数。
 //!
 //! 每个能力一个模块，macOS / Windows / Linux 各一份实现，
-//! 上层只依赖 trait，不写 `#[cfg(target_os)]` 业务分支。
+//! 上层只依赖这里，不写 `#[cfg(target_os)]` 业务分支。
 
+pub mod clock;
 pub mod net;
+pub mod paths;
 pub mod power;
+pub mod process_net;
+pub mod wifi;
 
 /// 平台标识，用于诊断与降级展示。
 pub fn platform_name() -> &'static str {

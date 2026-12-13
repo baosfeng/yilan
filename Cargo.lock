@@ -3983,12 +3983,16 @@ version = "0.1.0"
 dependencies = [
  "sysinfo",
  "yilan-core",
+ "yilan-platform",
 ]
 
 [[package]]
 name = "yilan-platform"
 version = "0.1.0"
 dependencies = [
+ "dirs",
+ "libc",
+ "serde_json",
  "yilan-core",
 ]
 

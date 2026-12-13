@@ -6,4 +6,5 @@ license.workspace = true
 
 [dependencies]
 yilan-core = { path = "../yilan-core" }
+yilan-platform = { path = "../yilan-platform" }
 sysinfo = "0.40"

@@ -1,5 +1,7 @@
 use serde::{Deserialize, Serialize};
 
+use crate::network::NetworkSnapshot;
+
 /// 面板与菜单栏共用的一次系统采样。
 ///
 /// 字段全部是「已归一化」的值：比例用 0..=1，容量用字节。
@@ -14,6 +16,8 @@ pub struct MetricsSnapshot {
     pub process_count: usize,
     /// 采样时刻（Unix 毫秒）
     pub sampled_at_ms: u64,
+    /// 网络与 Wi-Fi；平台拿不到时为 None（前端显示占位，不隐藏整块）
+    pub network: Option<NetworkSnapshot>,
 }
 
 impl MetricsSnapshot {

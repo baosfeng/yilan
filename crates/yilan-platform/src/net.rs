@@ -1,21 +1,29 @@
-//! 网络吞吐采样：接口累计字节 → 每秒速率与当日累计。
+//! 网络吞吐：接口累计字节 → 每秒速率。
+//!
+//! 纯换算下沉到 `yilan_core::network`，本模块只保留平台侧的类型别名，
+//! 保证读接口（sysinfo）与算速率（core）分开、各自可测。
+
+use yilan_core::network::ByteCounters;
 
 /// 一次接口累计读数（单调递增的字节数）。
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct InterfaceCounters {
     pub rx_bytes: u64,
     pub tx_bytes: u64,
 }
 
+impl From<InterfaceCounters> for ByteCounters {
+    fn from(value: InterfaceCounters) -> Self {
+        Self {
+            rx: value.rx_bytes,
+            tx: value.tx_bytes,
+        }
+    }
+}
+
 /// 两次累计读数之间的速率（字节/秒），dt 为毫秒。
 pub fn rate_between(prev: InterfaceCounters, now: InterfaceCounters, dt_ms: u64) -> (f64, f64) {
-    if dt_ms == 0 {
-        return (0.0, 0.0);
-    }
-    let dt = dt_ms as f64 / 1000.0;
-    let rx = now.rx_bytes.saturating_sub(prev.rx_bytes) as f64 / dt;
-    let tx = now.tx_bytes.saturating_sub(prev.tx_bytes) as f64 / dt;
-    (rx, tx)
+    yilan_core::network::rate_between(prev.into(), now.into(), dt_ms)
 }
 
 #[cfg(test)]
@@ -47,7 +55,6 @@ mod tests {
             rx_bytes: 10,
             tx_bytes: 10,
         };
-        let (rx, tx) = rate_between(prev, now, 1_000);
-        assert_eq!((rx, tx), (0.0, 0.0));
+        assert_eq!(rate_between(prev, now, 1_000), (0.0, 0.0));
     }
 }
