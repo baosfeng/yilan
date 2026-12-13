@@ -9,6 +9,7 @@
   "permissions": [
     "core:default",
     "core:window:allow-hide",
-    "core:event:default"
+    "core:event:default",
+    "global-shortcut:default"
   ]
 }

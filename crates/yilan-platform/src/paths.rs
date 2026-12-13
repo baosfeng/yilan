@@ -7,6 +7,9 @@ use std::path::PathBuf;
 pub const APP_DIR: &str = "yilan";
 pub const SETTINGS_FILE: &str = "settings.json";
 pub const TRAFFIC_FILE: &str = "traffic.json";
+pub const CLIPBOARD_DIR: &str = "clipboard";
+pub const CLIPBOARD_DB: &str = "clipboard.db";
+pub const CLIPBOARD_IMAGES: &str = "images";
 
 fn app_file(name: &str) -> Option<PathBuf> {
     dirs::config_dir().map(|dir| dir.join(APP_DIR).join(name))
@@ -20,6 +23,21 @@ pub fn settings_path() -> Option<PathBuf> {
 /// 当日流量基线文件。
 pub fn traffic_path() -> Option<PathBuf> {
     app_file(TRAFFIC_FILE)
+}
+
+/// 数据目录（与配置分离）：`<data_dir>/yilan`。
+pub fn data_dir() -> Option<PathBuf> {
+    dirs::data_dir().map(|dir| dir.join(APP_DIR))
+}
+
+/// 剪贴板数据库：`<config_dir>/yilan/clipboard.db`。
+pub fn clipboard_db_path() -> Option<PathBuf> {
+    app_file(CLIPBOARD_DB)
+}
+
+/// 剪贴板图片目录：`<data_dir>/yilan/clipboard/images`。
+pub fn clipboard_images_dir() -> Option<PathBuf> {
+    data_dir().map(|dir| dir.join(CLIPBOARD_DIR).join(CLIPBOARD_IMAGES))
 }
 
 #[cfg(test)]
@@ -39,6 +57,29 @@ mod tests {
         }
         if let Some(path) = traffic_path() {
             assert_app_file(&path, TRAFFIC_FILE);
+        }
+        if let Some(path) = clipboard_db_path() {
+            assert_app_file(&path, CLIPBOARD_DB);
+        }
+    }
+
+    #[test]
+    fn clipboard_images_land_under_yilan_clipboard() {
+        if let Some(path) = clipboard_images_dir() {
+            assert_eq!(path.file_name().unwrap(), CLIPBOARD_IMAGES);
+            assert_eq!(path.parent().unwrap().file_name().unwrap(), CLIPBOARD_DIR);
+            assert_eq!(
+                path.parent()
+                    .unwrap()
+                    .parent()
+                    .unwrap()
+                    .file_name()
+                    .unwrap(),
+                APP_DIR
+            );
+        }
+        if let Some(path) = data_dir() {
+            assert_eq!(path.file_name().unwrap(), APP_DIR);
         }
     }
 }

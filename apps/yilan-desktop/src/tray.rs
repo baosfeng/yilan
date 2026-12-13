@@ -69,6 +69,11 @@ fn toggle_panel(app: &tauri::AppHandle, rect: tauri::Rect) {
         return;
     }
 
+    // 面板成为 key window 前记录目标 App（粘贴栈 / 合成粘贴要用）。
+    if let Some(state) = app.try_state::<std::sync::Arc<crate::clipboard::ClipboardState>>() {
+        state.record_target();
+    }
+
     let scale = win.scale_factor().unwrap_or(1.0);
     let (rx, ry, rw, rh) = rect_physical(&rect, scale);
     let width = win

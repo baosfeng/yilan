@@ -1,0 +1,10 @@
+[package]
+name = "yilan-store"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+yilan-core = { path = "../yilan-core" }
+rusqlite = { version = "0.44", features = ["bundled"] }
+uuid = { version = "1", features = ["v4"] }

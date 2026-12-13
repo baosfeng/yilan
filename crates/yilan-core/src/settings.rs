@@ -8,12 +8,16 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
+use crate::clipboard::ClipSettings;
 use crate::menubar::MenubarConfig;
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
 pub struct Settings {
     #[serde(default)]
     pub menubar: MenubarConfig,
+    /// 剪贴板设置段；缺失时用默认值，不影响既有的 menubar 段。
+    #[serde(default)]
+    pub clipboard: ClipSettings,
 }
 
 impl Settings {
@@ -64,6 +68,7 @@ mod tests {
                 enabled: vec![MetricId::Cpu, MetricId::TodayTotal],
                 unit_compact: false,
             },
+            ..Settings::default()
         };
         settings.save(&path).unwrap();
         assert_eq!(Settings::load(&path), settings);

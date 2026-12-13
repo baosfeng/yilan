@@ -4,6 +4,7 @@
 //! 上层只依赖这里，不写 `#[cfg(target_os)]` 业务分支。
 
 pub mod battery;
+pub mod clipboard;
 pub mod clock;
 pub mod disk;
 pub mod gpu;

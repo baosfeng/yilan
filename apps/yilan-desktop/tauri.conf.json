@@ -12,7 +12,15 @@
   "app": {
     "windows": [],
     "security": {
-      "csp": null
+      "csp": null,
+      "assetProtocol": {
+        "enable": true,
+        "scope": [
+          "$HOME/Library/Application Support/yilan/clipboard/images/**",
+          "$APPDATA/yilan/clipboard/images/**",
+          "$XDG_DATA_HOME/yilan/clipboard/images/**"
+        ]
+      }
     },
     "macOSPrivateApi": true
   },

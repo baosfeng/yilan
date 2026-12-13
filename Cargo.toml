@@ -4,6 +4,7 @@ members = [
   "apps/yilan-desktop",
   "crates/yilan-core",
   "crates/yilan-platform",
+  "crates/yilan-store",
   "crates/yilan-metrics",
 ]
 

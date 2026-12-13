@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use tauri::{AppHandle, Emitter, Manager};
+use yilan_core::clipboard::ClipSettings;
 use yilan_core::menubar::{parse_enabled, render_title, MenubarConfig};
 use yilan_core::{Settings, WifiLink};
 use yilan_metrics::{NetworkSampler, Sampler};
@@ -44,7 +45,24 @@ impl SettingsState {
 
     /// 更新菜单栏配置：内存先生效，再落盘；写失败只记一条日志，不影响运行时表现。
     pub fn update_menubar(&self, config: MenubarConfig) -> Settings {
-        let next = Settings { menubar: config };
+        let mut next = self.current();
+        next.menubar = config;
+        self.save(next)
+    }
+
+    /// 剪贴板设置：归一化后内存生效并落盘。
+    pub fn update_clipboard(&self, clipboard: ClipSettings) -> ClipSettings {
+        let mut next = self.current();
+        next.clipboard = clipboard.normalized();
+        let saved = self.save(next);
+        saved.clipboard
+    }
+
+    pub fn current_clipboard(&self) -> ClipSettings {
+        self.current().clipboard
+    }
+
+    fn save(&self, next: Settings) -> Settings {
         if let Ok(mut slot) = self.settings.lock() {
             *slot = next.clone();
         }
