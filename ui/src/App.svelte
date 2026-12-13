@@ -16,7 +16,12 @@
     { id: "system", label: "系统" },
   ] as const;
 
-  let tab = $state<string>("network");
+  const INITIAL_TABS = ["network", "clipboard", "transfer", "billing", "token", "system"];
+const params = new URLSearchParams(location.search);
+const queryTab = params.get("tab");
+const queryDetail = params.get("detail");
+const DETAILS = ["cpu", "gpu", "memory", "disk", "pressure"];
+let tab = $state<string>(queryTab && INITIAL_TABS.includes(queryTab) ? queryTab : "network");
   let snap = $state<MetricsSnapshot | null>(null);
   let cpuHistory = $state<number[]>([]);
   let rxHistory = $state<number[]>([]);
@@ -68,7 +73,7 @@
 
   <main class="content">
     {#if tab === "system"}
-      <SystemPage {snap} {cpuHistory} />
+      <SystemPage {snap} {cpuHistory} initialDetail={queryDetail && DETAILS.includes(queryDetail) ? (queryDetail as any) : null} />
     {:else if tab === "network"}
       <NetworkPage snap={snap} rxHistory={rxHistory} txHistory={txHistory} />
     {:else}

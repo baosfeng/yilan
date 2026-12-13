@@ -11,10 +11,16 @@
   let {
     snap,
     cpuHistory = [],
-  }: { snap: MetricsSnapshot | null; cpuHistory?: number[] } = $props();
+    initialDetail = null,
+  }: {
+    snap: MetricsSnapshot | null;
+    cpuHistory?: number[];
+    initialDetail?: SubView | null;
+  } = $props();
 
   /// 面板内切换，不跳路由、不新开窗口；返回按钮回到总览。
-  let view = $state<SubView | null>(null);
+  // svelte-ignore state_referenced_locally -- 只读一次初始值，后续由用户点击改变。
+  let view = $state<SubView | null>(initialDetail);
 
   /// 磁盘与内存的历史只在详情页用，跟随采样累积（最多 48 点）。
   let diskRead = $state<number[]>([]);

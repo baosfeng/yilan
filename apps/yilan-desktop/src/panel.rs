@@ -5,7 +5,22 @@ pub const PANEL_WIDTH: f64 = 520.0;
 pub const PANEL_HEIGHT: f64 = 620.0;
 
 pub fn create(app: &App) -> tauri::Result<()> {
-    let win = WebviewWindowBuilder::new(app, PANEL_LABEL, WebviewUrl::App("index.html".into()))
+    // 开发/截图：YILAN_INITIAL_TAB=system 可直达指定页。
+    let tab = std::env::var("YILAN_INITIAL_TAB").unwrap_or_default();
+    let detail = std::env::var("YILAN_INITIAL_DETAIL").unwrap_or_default();
+    let mut query: Vec<String> = Vec::new();
+    if !tab.is_empty() {
+        query.push(format!("tab={tab}"));
+    }
+    if !detail.is_empty() {
+        query.push(format!("detail={detail}"));
+    }
+    let url = if query.is_empty() {
+        "index.html".to_string()
+    } else {
+        format!("index.html?{}", query.join("&"))
+    };
+    let win = WebviewWindowBuilder::new(app, PANEL_LABEL, WebviewUrl::App(url.into()))
         .title("一览")
         .inner_size(PANEL_WIDTH, PANEL_HEIGHT)
         .decorations(false)
