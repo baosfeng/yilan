@@ -5,6 +5,7 @@
   import { formatPercent } from "./lib/format";
   import SystemPage from "./lib/system/SystemPage.svelte";
   import NetworkPage from "./lib/NetworkPage.svelte";
+  import ClipboardPage from "./lib/clipboard/ClipboardPage.svelte";
   import { isMockMode, startMockMetrics } from "./lib/mock";
 
   const TABS = [
@@ -71,11 +72,13 @@ let tab = $state<string>(queryTab && INITIAL_TABS.includes(queryTab) ? queryTab 
     {/each}
   </header>
 
-  <main class="content">
+  <main class="content" class:flush={tab === "clipboard"}>
     {#if tab === "system"}
       <SystemPage {snap} {cpuHistory} initialDetail={queryDetail && DETAILS.includes(queryDetail) ? (queryDetail as any) : null} />
     {:else if tab === "network"}
       <NetworkPage snap={snap} rxHistory={rxHistory} txHistory={txHistory} />
+    {:else if tab === "clipboard"}
+      <ClipboardPage />
     {:else}
       <div class="placeholder">
         <h2>{currentTab?.label}</h2>
@@ -139,6 +142,12 @@ let tab = $state<string>(queryTab && INITIAL_TABS.includes(queryTab) ? queryTab 
   }
 
   .content::-webkit-scrollbar { width: 0; }
+
+  /* 剪贴板页自己管滚动与底部 102pt 详情区，不能套外层 padding / 滚动。 */
+  .content.flush {
+    padding: 0;
+    overflow: hidden;
+  }
 
   .muted { color: var(--ink-3); font-size: 11px; }
 

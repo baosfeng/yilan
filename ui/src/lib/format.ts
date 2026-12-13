@@ -35,6 +35,18 @@ export function formatTemp(celsius: number): string {
   return `${Math.round(celsius)}°C`;
 }
 
+/// 剪贴板相对时间：一分钟内「刚刚」，超过 30 天退回日期。
+export function formatRelativeTime(unixSeconds: number, nowMs = Date.now()): string {
+  const diff = Math.max(0, nowMs / 1000 - unixSeconds);
+  if (diff < 60) return "刚刚";
+  if (diff < 3600) return `${Math.floor(diff / 60)} 分钟前`;
+  if (diff < 86400) return `${Math.floor(diff / 3600)} 小时前`;
+  const days = Math.floor(diff / 86400);
+  if (days === 1) return "昨天";
+  if (days < 30) return `${days} 天前`;
+  return new Date(unixSeconds * 1000).toLocaleDateString("zh-CN");
+}
+
 /// 功耗：一位小数瓦。
 export function formatPower(watt: number): string {
   return `${watt.toFixed(1)} W`;

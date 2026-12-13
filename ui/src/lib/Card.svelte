@@ -6,6 +6,8 @@
     accent = "blue",
     right,
     onclick,
+    selected = false,
+    ariaLabel,
     children,
   }: {
     title: string;
@@ -13,6 +15,10 @@
     right?: Snippet;
     /// 传了就是可点卡片（进二级详情页）：键盘 Enter / Space 等价点击。
     onclick?: () => void;
+    /// 选中态：列表类页面由外部维护，默认关闭，不影响既有卡片。
+    selected?: boolean;
+    /// 可访问名称，默认「<标题>，打开详情」。
+    ariaLabel?: string;
     children: Snippet;
   } = $props();
 
@@ -31,9 +37,10 @@
 <section
   class="card"
   class:clickable
+  class:selected
   role={clickable ? "button" : undefined}
   tabindex={clickable ? 0 : undefined}
-  aria-label={clickable ? `${title}，打开详情` : undefined}
+  aria-label={clickable ? (ariaLabel ?? `${title}，打开详情`) : undefined}
   onclick={() => onclick?.()}
   onkeydown={onkeydown}
 >
@@ -61,6 +68,12 @@
   .card.clickable:hover {
     border-color: color-mix(in srgb, var(--blue) 28%, var(--line));
     box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
+  }
+
+  .card.selected {
+    border-color: color-mix(in srgb, var(--blue) 48%, var(--line));
+    background: color-mix(in srgb, var(--blue) 4%, var(--card));
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--blue) 24%, transparent);
   }
 
   .card.clickable:focus-visible {
