@@ -36,8 +36,25 @@ pub fn install(app: &App) -> tauri::Result<()> {
     #[cfg(not(target_os = "macos"))]
     let builder = TrayIconBuilder::with_id(TRAY_ID).icon(icon);
 
+    // 右键菜单：左键仍走「开关面板」，菜单只在右键出现（show_menu_on_left_click(false)），
+    // 否则 macOS 上左键会被菜单接管，M1 的托盘交互会失效。
+    let settings_item = tauri::menu::MenuItemBuilder::with_id("settings", "设置…").build(app)?;
+    let quit_item = tauri::menu::MenuItemBuilder::with_id("quit", "退出").build(app)?;
+    let menu = tauri::menu::MenuBuilder::new(app)
+        .items(&[&settings_item, &quit_item])
+        .build()?;
+
     builder
         .tooltip("一览")
+        .menu(&menu)
+        .show_menu_on_left_click(false)
+        .on_menu_event(|app, event| match event.id().as_ref() {
+            "settings" => {
+                let _ = crate::settings::window::open(app);
+            }
+            "quit" => app.exit(0),
+            _ => {}
+        })
         .title("--")
         .on_tray_icon_event(|tray, event| {
             if let TrayIconEvent::Click {

@@ -28,6 +28,7 @@ pub fn run() {
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_notification::init())
         .invoke_handler(tauri::generate_handler![
+            settings::commands::settings_open,
             settings::commands::settings_get,
             settings::commands::settings_patch,
             settings::commands::settings_reset_section,
@@ -102,6 +103,15 @@ pub fn run() {
             app.manage(std::sync::Arc::new(notify::Notifier::new()));
             panel::create(app)?;
             tray::install(app)?;
+
+            // 开发/截图：YILAN_OPEN_SETTINGS=1 启动即打开设置窗口，免去点托盘菜单。
+            if std::env::var("YILAN_OPEN_SETTINGS").is_ok() {
+                let handle = app.handle().clone();
+                std::thread::spawn(move || {
+                    std::thread::sleep(std::time::Duration::from_millis(1200));
+                    let _ = settings::window::open(&handle);
+                });
+            }
             let clipboard_state = clipboard::init(app.handle(), settings.clone());
             snip::init(app.handle(), clipboard_state.port.clone());
             token::init(app.handle(), clipboard_state.store.clone());

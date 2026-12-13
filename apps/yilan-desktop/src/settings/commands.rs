@@ -240,3 +240,9 @@ mod tests {
         assert!(value.get("menubar").is_none(), "不得再输出旧根名");
     }
 }
+
+/// 打开设置窗口（前端页头「设置」入口与托盘右键菜单都用这条）。
+#[tauri::command]
+pub fn settings_open(app: tauri::AppHandle) -> Result<bool, String> {
+    crate::settings::window::open(&app).map(|_| true)
+}

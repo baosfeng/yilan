@@ -9,6 +9,7 @@
 pub mod commands;
 mod compat;
 pub mod migrate;
+pub mod window;
 
 use std::fs::{self, File};
 use std::io::{self, Write};
