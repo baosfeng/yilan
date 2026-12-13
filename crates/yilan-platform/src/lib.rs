@@ -15,6 +15,7 @@ pub mod paths;
 pub mod power;
 pub mod process_net;
 pub mod screen;
+pub mod snip;
 pub mod thermal;
 pub mod wifi;
 

@@ -1,6 +1,7 @@
 mod billing;
 mod clipboard;
 mod panel;
+mod snip;
 mod state;
 mod token;
 mod tray;
@@ -43,7 +44,15 @@ pub fn run() {
             billing::commands::billing_remove_instance,
             billing::commands::billing_rename_instance,
             billing::commands::billing_alert_prefs,
-            billing::commands::billing_set_alert_prefs
+            billing::commands::billing_set_alert_prefs,
+            snip::commands::snip_begin,
+            snip::commands::snip_capture_begin,
+            snip::commands::snip_capture_region,
+            snip::commands::snip_cancel,
+            snip::commands::snip_permission_status,
+            snip::commands::snip_permission_request,
+            snip::commands::snip_permission_open_settings,
+            snip::commands::snip_displays
         ])
         .setup(|app| {
             #[cfg(target_os = "macos")]
@@ -53,6 +62,7 @@ pub fn run() {
             panel::create(app)?;
             tray::install(app)?;
             let clipboard_state = clipboard::init(app.handle(), settings.clone());
+            snip::init(app.handle(), clipboard_state.port.clone());
             token::init(app.handle(), clipboard_state.store.clone());
             billing::BillingState::init(app.handle(), clipboard_state.store.clone());
             state::start_sampling(app.handle().clone(), settings);

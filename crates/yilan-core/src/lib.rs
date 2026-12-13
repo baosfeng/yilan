@@ -10,6 +10,7 @@ pub mod metrics;
 pub mod network;
 pub mod process;
 pub mod settings;
+pub mod snip;
 pub mod system;
 pub mod token;
 pub mod units;

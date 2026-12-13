@@ -33,3 +33,32 @@ image = { version = "0.25", default-features = false, features = [
 tauri-plugin-global-shortcut = "2"
 tauri-plugin-notification = "2"
 tokio = { version = "1", features = ["rt-multi-thread"] }
+dirs = "7"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", default-features = false, features = [
+  "std",
+  "NSAttributedString",
+  "NSDictionary",
+  "NSGeometry",
+  "NSString",
+  "NSValue",
+] }
+objc2-app-kit = { version = "0.3", default-features = false, features = [
+  "std",
+  "NSAnimationContext",
+  "NSApplication",
+  "NSAttributedString",
+  "NSBezierPath",
+  "NSColor",
+  "NSEvent",
+  "NSFont",
+  "NSGraphics",
+  "NSGraphicsContext",
+  "NSPanel",
+  "NSResponder",
+  "NSStringDrawing",
+  "NSView",
+  "NSWindow",
+] }
