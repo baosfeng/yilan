@@ -1,7 +1,7 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import type { ClipItem, ClipKind } from "./types";
-  import { formatRelativeTime } from "../format";
+  import { formatBytesShort, formatRelativeTime } from "../format";
   import { clipboardThumbnail, thumbnailSrc } from "./api";
 
   let {
@@ -99,7 +99,7 @@
             <span class="thumb missing">缩略图不可用</span>
           {/if}
           <div class="image-meta">
-            <strong>{item.image_width ?? "—"} × {item.image_height ?? "—"}</strong>
+            <strong>{item.image_width ?? "—"} × {item.image_height ?? "—"}{item.size_bytes ? ` · ${formatBytesShort(item.size_bytes)}` : ""}</strong>
             <span class="muted">{item.preview}</span>
           </div>
         </div>

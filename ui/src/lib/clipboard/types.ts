@@ -16,6 +16,7 @@ export interface ClipItem {
   thumb_path: string | null;
   image_width: number | null;
   image_height: number | null;
+  size_bytes?: number | null;
   text_kind: ClipTextKind | null;
   content_hash: string;
   source_bundle_id: string | null;
