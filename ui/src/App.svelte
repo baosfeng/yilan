@@ -16,7 +16,7 @@
     { id: "system", label: "系统" },
   ] as const;
 
-  let tab = $state<string>("system");
+  let tab = $state<string>("network");
   let snap = $state<MetricsSnapshot | null>(null);
   let cpuHistory = $state<number[]>([]);
   let rxHistory = $state<number[]>([]);

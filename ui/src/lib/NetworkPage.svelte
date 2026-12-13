@@ -104,7 +104,7 @@
 </Card>
 
 <Card title="进程 Top 10" accent="cyan">
-  {#snippet right()}<span class="muted">按今日流量</span>{/snippet}
+  {#snippet right()}<span class="muted">按实时速率</span>{/snippet}
   {#if top.length === 0}
     <p class="empty">采样中…</p>
   {:else}

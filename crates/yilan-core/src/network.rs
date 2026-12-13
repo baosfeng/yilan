@@ -89,22 +89,25 @@ pub fn top_process_rates(
         return Vec::new();
     }
     let dt = dt_ms as f64 / 1000.0;
-    let mut rows: Vec<ProcessTraffic> = now
-        .iter()
-        .filter_map(|cur| {
-            let before = prev.iter().find(|p| p.pid == cur.pid)?;
-            let rx = cur.rx.saturating_sub(before.rx) as f64 / dt;
-            let tx = cur.tx.saturating_sub(before.tx) as f64 / dt;
-            if rx <= 0.0 && tx <= 0.0 {
-                return None;
-            }
-            Some(ProcessTraffic {
-                pid: cur.pid,
-                name: cur.name.clone(),
-                rx: rx.round() as u64,
-                tx: tx.round() as u64,
-            })
-        })
+    // 同名进程（Electron 子进程、Harness 多实例）合并成一行，否则榜单会被同名项占满。
+    let mut by_name: std::collections::HashMap<String, (u64, u64, u32)> =
+        std::collections::HashMap::new();
+    for cur in now {
+        let Some(before) = prev.iter().find(|p| p.pid == cur.pid) else {
+            continue;
+        };
+        let rx = cur.rx.saturating_sub(before.rx) as f64 / dt;
+        let tx = cur.tx.saturating_sub(before.tx) as f64 / dt;
+        if rx <= 0.0 && tx <= 0.0 {
+            continue;
+        }
+        let entry = by_name.entry(cur.name.clone()).or_insert((0, 0, cur.pid));
+        entry.0 += rx.round() as u64;
+        entry.1 += tx.round() as u64;
+    }
+    let mut rows: Vec<ProcessTraffic> = by_name
+        .into_iter()
+        .map(|(name, (rx, tx, pid))| ProcessTraffic { pid, name, rx, tx })
         .collect();
     rows.sort_by(|a, b| (b.rx + b.tx).cmp(&(a.rx + a.tx)).then(a.pid.cmp(&b.pid)));
     rows.truncate(TOP_PROCESS_LIMIT);
@@ -372,9 +375,17 @@ mod tests {
 
     #[test]
     fn top_processes_sorted_truncated_and_dropped() {
-        let prev: Vec<ProcessCounters> = (1..=12).map(|pid| count(pid, "p", 0, 0)).collect();
+        let prev: Vec<ProcessCounters> = (1..=12)
+            .map(|pid| {
+                let name = format!("p{pid}");
+                count(pid, &name, 0, 0)
+            })
+            .collect();
         let now: Vec<ProcessCounters> = (1..=12)
-            .map(|pid| count(pid, "p", pid as u64 * 1_000, 0))
+            .map(|pid| {
+                let name = format!("p{pid}");
+                count(pid, &name, pid as u64 * 1_000, 0)
+            })
             .chain([count(99, "new", 5_000, 5_000)])
             .collect();
 
@@ -386,6 +397,25 @@ mod tests {
             .all(|w| w[0].rx + w[0].tx >= w[1].rx + w[1].tx));
         // 没有基线的进程不进榜（不塞假 0 也不塞全量）
         assert!(top.iter().all(|p| p.pid != 99));
+    }
+
+    #[test]
+    fn top_processes_merge_same_name() {
+        let prev = vec![
+            count(1, "Electron", 0, 0),
+            count(2, "Electron", 0, 0),
+            count(3, "Safari", 0, 0),
+        ];
+        let now = vec![
+            count(1, "Electron", 1_000, 0),
+            count(2, "Electron", 2_000, 0),
+            count(3, "Safari", 500, 0),
+        ];
+        let top = top_process_rates(&prev, &now, 1_000);
+        assert_eq!(top.len(), 2, "同名进程合并成一行");
+        assert_eq!(top[0].name, "Electron");
+        assert_eq!(top[0].rx, 3_000);
+        assert_eq!(top[1].rx, 500);
     }
 
     #[test]
