@@ -3,12 +3,22 @@
 //! 每个能力一个模块，macOS / Windows / Linux 各一份实现，
 //! 上层只依赖这里，不写 `#[cfg(target_os)]` 业务分支。
 
+pub mod battery;
 pub mod clock;
+pub mod disk;
+pub mod gpu;
+pub mod memory;
 pub mod net;
 pub mod paths;
 pub mod power;
 pub mod process_net;
+pub mod thermal;
 pub mod wifi;
+
+#[cfg(target_os = "macos")]
+mod cf;
+#[cfg(target_os = "macos")]
+mod iokit;
 
 /// 平台标识，用于诊断与降级展示。
 pub fn platform_name() -> &'static str {

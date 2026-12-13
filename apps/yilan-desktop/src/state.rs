@@ -93,9 +93,11 @@ pub fn start_sampling(app: AppHandle, settings: Arc<SettingsState>) {
     spawn_wifi_probe(Arc::clone(&wifi));
     // 进程 Top 由独立探针线程填充（nettop 单次约 1s），不占 1s 节拍。
     yilan_metrics::process::spawn_probe(Arc::clone(&traffic));
+    // 温度由独立线程 5s 刷新（IOHID 单次约 20ms），1s 节拍只读缓存。
+    let thermal = yilan_metrics::spawn_thermal_probe();
 
     std::thread::spawn(move || {
-        let mut sampler = Sampler::with_caches(wifi, traffic);
+        let mut sampler = Sampler::with_caches(wifi, traffic, thermal);
         loop {
             let snap = sampler.snapshot();
             set_tray_title(&app, &render_title(&settings.current().menubar, &snap));

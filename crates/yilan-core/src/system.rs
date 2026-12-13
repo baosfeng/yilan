@@ -1,0 +1,409 @@
+//! 系统页指标：GPU / 磁盘 / 温度 / 电量 / 内存四段 / 压力 / 负载。
+//!
+//! 这里只放「已归一化的值类型」与能从两次读数算出来的纯逻辑：
+//! 差分、按 RegistryEntryID 配对、单位换算、压力等级映射、首帧丢弃。
+//! 读数从哪来（IOKit / sysctl / sysinfo）由 `yilan-platform` 与 `yilan-metrics` 负责。
+
+use serde::{Deserialize, Serialize};
+
+/// GPU 利用率与显存。
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Default)]
+pub struct GpuStats {
+    /// 设备利用率 0..=1
+    pub usage: f32,
+    /// 显存已用字节；驱动不提供时为 None
+    pub mem_used: Option<u64>,
+    /// 显存可用字节；驱动不提供时为 None
+    pub mem_total: Option<u64>,
+}
+
+/// 磁盘读写速率与容量。
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Default)]
+pub struct DiskStats {
+    pub read_bps: f64,
+    pub write_bps: f64,
+    /// 每秒 IO 次数；计数器不可得时为 None
+    pub iops: Option<f64>,
+    /// 已用字节
+    pub used: u64,
+    /// 总容量字节
+    pub total: u64,
+}
+
+/// 温度与功耗。
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Default)]
+pub struct ThermalStats {
+    /// SoC 温度（摄氏度）；拿不到为 None
+    pub cpu_temp_c: Option<f32>,
+    /// GPU 功耗（瓦）；拿不到为 None
+    pub gpu_power_w: Option<f32>,
+}
+
+/// 电量。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub struct BatteryStats {
+    /// 0..=100
+    pub percent: u8,
+    pub charging: bool,
+    /// 是否接着外接电源
+    pub on_ac: bool,
+}
+
+/// 内存压力等级。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum PressureLevel {
+    #[default]
+    Normal,
+    Warning,
+    Critical,
+}
+
+/// 内存四段（字节）。四段之和即当前被占用的物理内存。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub struct MemoryBreakdown {
+    /// 内核占用，不可换出
+    pub wired: u64,
+    /// 压缩器里的页
+    pub compressed: u64,
+    /// 应用内存（internal - purgeable）
+    pub app: u64,
+    /// 文件缓存（external）
+    pub cached: u64,
+    pub pressure: PressureLevel,
+}
+
+impl MemoryBreakdown {
+    /// 四段之和。
+    pub fn total(&self) -> u64 {
+        self.wired
+            .saturating_add(self.compressed)
+            .saturating_add(self.app)
+            .saturating_add(self.cached)
+    }
+}
+
+/// 系统负载（1 / 5 / 15 分钟）。
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Default)]
+pub struct LoadAverage {
+    pub one: f32,
+    pub five: f32,
+    pub fifteen: f32,
+}
+
+/// 单块磁盘（按 RegistryEntryID 标识）的累计计数器。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct DiskCounters {
+    /// IOKit RegistryEntryID：设备插拔后变化，是唯一可靠的配对键
+    pub entry_id: u64,
+    pub read_bytes: u64,
+    pub write_bytes: u64,
+    pub read_ops: u64,
+    pub write_ops: u64,
+}
+
+/// 两次磁盘读数之间的速率。
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct DiskRates {
+    pub read_bps: f64,
+    pub write_bps: f64,
+    pub iops: Option<f64>,
+}
+
+/// 按 RegistryEntryID 配对两次读数，算总读写速率。
+///
+/// 只有上一帧出现过的 entry_id 才算差分（新设备没有基线）；
+/// 计数器变小视为重置（设备重启 / 驱动重载），该块按 0 处理；
+/// 所有块都没有 IOPS 计数器时 `iops` 为 None（不是假 0）。
+pub fn disk_rates(prev: &[DiskCounters], now: &[DiskCounters], dt_ms: u64) -> DiskRates {
+    if dt_ms == 0 {
+        return DiskRates::default();
+    }
+    let dt = dt_ms as f64 / 1000.0;
+    let mut read_bytes = 0u64;
+    let mut write_bytes = 0u64;
+    let mut ops = 0u64;
+    let mut has_ops = false;
+    for cur in now {
+        let Some(before) = prev.iter().find(|p| p.entry_id == cur.entry_id) else {
+            continue;
+        };
+        read_bytes = read_bytes.saturating_add(cur.read_bytes.saturating_sub(before.read_bytes));
+        write_bytes =
+            write_bytes.saturating_add(cur.write_bytes.saturating_sub(before.write_bytes));
+        if cur.read_ops > 0 || cur.write_ops > 0 {
+            has_ops = true;
+            ops = ops
+                .saturating_add(cur.read_ops.saturating_sub(before.read_ops))
+                .saturating_add(cur.write_ops.saturating_sub(before.write_ops));
+        }
+    }
+    DiskRates {
+        read_bps: read_bytes as f64 / dt,
+        write_bps: write_bytes as f64 / dt,
+        iops: has_ops.then(|| ops as f64 / dt),
+    }
+}
+
+/// 速率 + 容量 → 快照字段。
+pub fn disk_stats(rates: DiskRates, used: u64, total: u64) -> DiskStats {
+    DiskStats {
+        read_bps: rates.read_bps,
+        write_bps: rates.write_bps,
+        iops: rates.iops,
+        used,
+        total,
+    }
+}
+
+/// 页数 → 字节；页大小由平台运行时给出（本机 16384，禁止写死 4096）。
+pub fn pages_to_bytes(pages: u64, page_size: u64) -> u64 {
+    pages.saturating_mul(page_size)
+}
+
+/// 内存分段的原始页数（平台口径，未换算）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct MemoryPages {
+    pub wired: u64,
+    pub compressed: u64,
+    pub app: u64,
+    pub cached: u64,
+}
+
+impl MemoryPages {
+    /// 页数 × 页大小 → 四段字节值。
+    pub fn to_breakdown(&self, page_size: u64, pressure: PressureLevel) -> MemoryBreakdown {
+        MemoryBreakdown {
+            wired: pages_to_bytes(self.wired, page_size),
+            compressed: pages_to_bytes(self.compressed, page_size),
+            app: pages_to_bytes(self.app, page_size),
+            cached: pages_to_bytes(self.cached, page_size),
+            pressure,
+        }
+    }
+}
+
+/// `kern.memorystatus_vm_pressure_level`：1 normal / 2 warning / 4 critical。
+/// 其他值（含取不到时的 0）按 normal 处理，不 panic。
+pub fn pressure_from_level(level: i32) -> PressureLevel {
+    match level {
+        2 => PressureLevel::Warning,
+        4 => PressureLevel::Critical,
+        _ => PressureLevel::Normal,
+    }
+}
+
+/// GPU 首帧闸门：冷读恒为 0，第一帧直接丢弃。
+#[derive(Debug, Default, Clone, Copy)]
+pub struct GpuGate {
+    primed: bool,
+}
+
+impl GpuGate {
+    /// 首帧返回 None；之后原样透传（`None` 表示本帧没读到）。
+    pub fn observe(&mut self, usage: Option<f32>) -> Option<f32> {
+        if !self.primed {
+            self.primed = true;
+            return None;
+        }
+        usage
+    }
+}
+
+/// 电量原始值 → 电量；没有电池（`max` 缺失或为 0）返回 None。
+pub fn battery_from_capacity(
+    current: Option<i64>,
+    max: Option<i64>,
+    charging: bool,
+    on_ac: bool,
+) -> Option<BatteryStats> {
+    let max = max.filter(|m| *m > 0)?;
+    let current = current?;
+    let percent = (current.max(0) as f64 * 100.0 / max as f64).round() as i64;
+    Some(BatteryStats {
+        percent: percent.clamp(0, 100) as u8,
+        charging,
+        on_ac,
+    })
+}
+
+/// 温度 / 功耗原始值 → 快照字段，越界值丢弃；两项都拿不到返回 None（整块显示「—」）。
+pub fn thermal_stats(cpu_temp_c: Option<f32>, gpu_power_w: Option<f32>) -> Option<ThermalStats> {
+    let cpu = cpu_temp_c.filter(|v| (5.0..=150.0).contains(v));
+    let power = gpu_power_w.filter(|v| (0.0..=1000.0).contains(v));
+    if cpu.is_none() && power.is_none() {
+        return None;
+    }
+    Some(ThermalStats {
+        cpu_temp_c: cpu,
+        gpu_power_w: power,
+    })
+}
+
+/// `getloadavg` 三值 → 负载；拿不到给全 0。
+pub fn load_from_raw(raw: Option<[f64; 3]>) -> LoadAverage {
+    match raw {
+        Some([one, five, fifteen]) => LoadAverage {
+            one: one as f32,
+            five: five as f32,
+            fifteen: fifteen as f32,
+        },
+        None => LoadAverage::default(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn counters(
+        entry_id: u64,
+        read: u64,
+        write: u64,
+        read_ops: u64,
+        write_ops: u64,
+    ) -> DiskCounters {
+        DiskCounters {
+            entry_id,
+            read_bytes: read,
+            write_bytes: write,
+            read_ops,
+            write_ops,
+        }
+    }
+
+    #[test]
+    fn disk_rates_pair_by_entry_id_regardless_of_order() {
+        let prev = [
+            counters(7, 1_000, 2_000, 10, 20),
+            counters(3, 10_000, 20_000, 100, 200),
+        ];
+        // 第二帧顺序颠倒：仍按 entry_id 配对，不按数组下标
+        let now = [
+            counters(3, 12_000, 21_000, 110, 205),
+            counters(7, 5_000, 2_500, 13, 21),
+        ];
+        let rates = disk_rates(&prev, &now, 1_000);
+        assert!((rates.read_bps - 6_000.0).abs() < 0.01);
+        assert!((rates.write_bps - 1_500.0).abs() < 0.01);
+        let iops = rates.iops.expect("有操作计数时应给出 IOPS");
+        assert!((iops - 19.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn disk_rates_skip_new_devices_and_counter_reset() {
+        let prev = [counters(1, 1_000, 1_000, 10, 10)];
+        let now = [
+            counters(1, 500, 500, 5, 5),
+            counters(2, 9_000, 9_000, 90, 90),
+        ];
+        let rates = disk_rates(&prev, &now, 1_000);
+        assert_eq!(rates.read_bps, 0.0, "计数器回绕按 0 处理");
+        assert_eq!(rates.write_bps, 0.0);
+        assert_eq!(rates.iops, Some(0.0));
+        // 零间隔不出速率，也不 panic
+        assert_eq!(disk_rates(&prev, &now, 0), DiskRates::default());
+    }
+
+    #[test]
+    fn disk_rates_without_ops_counters_report_none_iops() {
+        let prev = [counters(1, 0, 0, 0, 0)];
+        let now = [counters(1, 4_096, 8_192, 0, 0)];
+        let rates = disk_rates(&prev, &now, 1_000);
+        assert!((rates.read_bps - 4_096.0).abs() < 0.01);
+        assert_eq!(rates.iops, None, "没有 IOPS 计数器时给 None 而不是假 0");
+    }
+
+    #[test]
+    fn memory_breakdown_sums_segments_in_bytes() {
+        let pages = MemoryPages {
+            wired: 100,
+            compressed: 20,
+            app: 200,
+            cached: 80,
+        };
+        let breakdown = pages.to_breakdown(16_384, PressureLevel::Warning);
+        assert_eq!(breakdown.wired, 1_638_400);
+        assert_eq!(breakdown.app, 3_276_800);
+        assert_eq!(breakdown.total(), (100 + 20 + 200 + 80) * 16_384);
+        assert_eq!(breakdown.pressure, PressureLevel::Warning);
+        assert_eq!(pages_to_bytes(0, 16_384), 0);
+        // 页大小为 0 时不出字节数，也不 panic
+        assert_eq!(pages.to_breakdown(0, PressureLevel::Normal).total(), 0);
+    }
+
+    #[test]
+    fn pressure_levels_map_from_sysctl() {
+        assert_eq!(pressure_from_level(1), PressureLevel::Normal);
+        assert_eq!(pressure_from_level(2), PressureLevel::Warning);
+        assert_eq!(pressure_from_level(4), PressureLevel::Critical);
+        assert_eq!(pressure_from_level(0), PressureLevel::Normal);
+        assert_eq!(pressure_from_level(-1), PressureLevel::Normal);
+    }
+
+    #[test]
+    fn gpu_gate_drops_first_frame() {
+        let mut gate = GpuGate::default();
+        assert_eq!(gate.observe(Some(0.0)), None, "冷读首帧丢弃");
+        assert_eq!(gate.observe(Some(0.42)), Some(0.42));
+        assert_eq!(gate.observe(Some(0.0)), Some(0.0), "之后 0 是真读数");
+        // 首帧就没读到时同样进入就绪态
+        let mut missing = GpuGate::default();
+        assert_eq!(missing.observe(None), None);
+        assert_eq!(missing.observe(Some(0.1)), Some(0.1));
+    }
+
+    #[test]
+    fn battery_percent_from_capacity() {
+        let stats = battery_from_capacity(Some(85), Some(100), true, true).expect("有电池");
+        assert_eq!(stats.percent, 85);
+        assert!(stats.charging && stats.on_ac);
+        // 容量按百分比口径，也兼容毫安时口径
+        assert_eq!(
+            battery_from_capacity(Some(4_300), Some(5_000), false, false)
+                .unwrap()
+                .percent,
+            86
+        );
+        // 越界与缺失都收敛到 0..=100 / None
+        assert_eq!(
+            battery_from_capacity(Some(120), Some(100), false, false)
+                .unwrap()
+                .percent,
+            100
+        );
+        assert_eq!(battery_from_capacity(Some(50), Some(0), false, true), None);
+        assert_eq!(battery_from_capacity(None, Some(100), false, true), None);
+    }
+
+    #[test]
+    fn thermal_degrades_to_none_and_drops_invalid() {
+        assert_eq!(thermal_stats(None, None), None);
+        assert_eq!(thermal_stats(Some(0.0), None), None, "0°C 是无效读数");
+        assert_eq!(thermal_stats(Some(200.0), None), None);
+        let stats = thermal_stats(Some(58.5), Some(4.2)).expect("有温度");
+        assert_eq!(stats.cpu_temp_c, Some(58.5));
+        assert_eq!(stats.gpu_power_w, Some(4.2));
+    }
+
+    #[test]
+    fn load_average_from_raw() {
+        let load = load_from_raw(Some([2.5, 1.75, 1.0]));
+        assert!((load.one - 2.5).abs() < f32::EPSILON);
+        assert!((load.five - 1.75).abs() < f32::EPSILON);
+        assert!((load.fifteen - 1.0).abs() < f32::EPSILON);
+        assert_eq!(load_from_raw(None), LoadAverage::default());
+    }
+
+    #[test]
+    fn disk_stats_carry_capacity() {
+        let rates = DiskRates {
+            read_bps: 1.0,
+            write_bps: 2.0,
+            iops: Some(3.0),
+        };
+        let stats = disk_stats(rates, 100, 400);
+        assert_eq!((stats.used, stats.total), (100, 400));
+        assert_eq!(stats.iops, Some(3.0));
+    }
+}
