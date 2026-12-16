@@ -6,9 +6,9 @@ use std::time::{Duration, Instant};
 
 use tauri::AppHandle;
 use yilan_core::clipboard::{
-    capacity_prune_ids, count_prune_ids, normalize_text, poll_interval_ms, preview_text,
-    sha256_hex, summarize_files, truncate_paths, CapacityEntry, ClipDraft, ClipItem, ClipKind,
-    ClipRow, MAX_FILE_PATHS, TEXT_MAX_BYTES,
+    capacity_prune_ids, capture_rich, count_prune_ids, normalize_text, poll_interval_ms,
+    preview_text, sha256_hex, summarize_files, truncate_paths, CapacityEntry, ClipDraft, ClipItem,
+    ClipKind, ClipRow, MAX_FILE_PATHS, TEXT_MAX_BYTES,
 };
 use yilan_platform::clipboard::ClipboardContent;
 
@@ -76,7 +76,9 @@ pub fn capture_once(app: &AppHandle, state: &ClipboardState) -> Result<Option<Cl
     let source = read.source.clone();
     let now = now_secs();
     let draft = match content {
-        ClipboardContent::Text(text) => text_draft(&text, source.as_ref())?,
+        ClipboardContent::Text { text, rtf, html } => {
+            text_draft(&text, rtf.as_deref(), html.as_deref(), source.as_ref())?
+        }
         ClipboardContent::Files(paths) => file_draft(&paths, source.as_ref())?,
         ClipboardContent::Image { bytes, .. } => image_draft(state, &bytes, source.as_ref())?,
     };
@@ -92,6 +94,8 @@ pub fn capture_once(app: &AppHandle, state: &ClipboardState) -> Result<Option<Cl
 
 fn text_draft(
     text: &str,
+    rtf: Option<&[u8]>,
+    html: Option<&[u8]>,
     source: Option<&yilan_platform::clipboard::SourceApp>,
 ) -> Result<Option<ClipDraft>, String> {
     if text.trim().is_empty() {
@@ -102,6 +106,8 @@ fn text_draft(
     if preview.is_empty() {
         return Ok(None);
     }
+    // 富文本与纯文本同条：RTF / HTML 只留可 UTF-8 解码且不超阈值的那份。
+    let rich = capture_rich(rtf, html);
     Ok(Some(ClipDraft {
         kind: ClipKind::Text,
         content_hash: sha256_hex(text.as_bytes()),
@@ -113,6 +119,9 @@ fn text_draft(
         source_bundle_id: source.and_then(|app| app.bundle_id.clone()),
         source_app_name: source.and_then(|app| app.name.clone()),
         truncated,
+        rtf: rich.rtf,
+        html: rich.html,
+        rtf_dropped: rich.dropped,
     }))
 }
 
@@ -141,6 +150,9 @@ fn file_draft(
         source_bundle_id: source.and_then(|app| app.bundle_id.clone()),
         source_app_name: source.and_then(|app| app.name.clone()),
         truncated: omitted > 0,
+        rtf: None,
+        html: None,
+        rtf_dropped: false,
     }))
 }
 
@@ -164,6 +176,9 @@ fn image_draft(
         source_bundle_id: source.and_then(|app| app.bundle_id.clone()),
         source_app_name: source.and_then(|app| app.name.clone()),
         truncated: false,
+        rtf: None,
+        html: None,
+        rtf_dropped: false,
     }))
 }
 
@@ -286,3 +301,79 @@ pub fn start_sweep(app: AppHandle, state: Arc<ClipboardState>) {
 pub const CHANGED_REASON_CAPTURED: &str = yilan_core::clipboard::model::reason::CAPTURED;
 pub const CHANGED_REASON_PRUNED: &str = yilan_core::clipboard::model::reason::PRUNED;
 pub const CHANGED_REASON_SWEEP: &str = yilan_core::clipboard::model::reason::SWEEP;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use yilan_core::clipboard::RICH_MAX_BYTES;
+    use yilan_platform::clipboard::SourceApp;
+
+    fn source() -> SourceApp {
+        SourceApp {
+            bundle_id: Some("com.apple.Safari".to_string()),
+            name: Some("Safari".to_string()),
+        }
+    }
+
+    const RTF: &str = r"{\rtf1\ansi\b 加粗\b0}";
+    const HTML: &str = "<p><b>加粗</b></p>";
+
+    #[test]
+    fn rich_text_draft_keeps_plain_and_formats_together() {
+        let draft = text_draft(
+            "加粗",
+            Some(RTF.as_bytes()),
+            Some(HTML.as_bytes()),
+            Some(&source()),
+        )
+        .unwrap()
+        .expect("有正文");
+        assert_eq!(draft.text.as_deref(), Some("加粗"));
+        assert_eq!(draft.rtf.as_deref(), Some(RTF));
+        assert_eq!(draft.html.as_deref(), Some(HTML));
+        assert!(!draft.rtf_dropped);
+        // 来源 App 的 bundle id 与名字一起落草稿（M12.3）
+        assert_eq!(draft.source_bundle_id.as_deref(), Some("com.apple.Safari"));
+        assert_eq!(draft.source_app_name.as_deref(), Some("Safari"));
+    }
+
+    #[test]
+    fn plain_text_copy_records_no_formats_and_no_drop_marker() {
+        let draft = text_draft("纯文本", None, None, None)
+            .unwrap()
+            .expect("有正文");
+        assert_eq!(draft.rtf, None);
+        assert_eq!(draft.html, None);
+        assert!(!draft.rtf_dropped);
+        assert_eq!(draft.source_bundle_id, None);
+        assert_eq!(draft.source_app_name, None);
+    }
+
+    #[test]
+    fn oversize_rtf_degrades_to_plain_text_with_marker() {
+        let huge = format!("{{\\rtf1 {}}}", "a".repeat(RICH_MAX_BYTES));
+        let draft = text_draft("长段落", Some(huge.as_bytes()), Some(HTML.as_bytes()), None)
+            .unwrap()
+            .expect("有正文");
+        assert_eq!(draft.text.as_deref(), Some("长段落"), "纯文本照常保留");
+        assert_eq!(draft.rtf, None, "超阈值 RTF 不落库");
+        assert_eq!(draft.html.as_deref(), Some(HTML), "阈值内的 HTML 仍保留");
+        assert!(draft.rtf_dropped, "要记录降级标记");
+    }
+
+    #[test]
+    fn invalid_utf8_rtf_is_dropped_not_stored() {
+        let draft = text_draft("正文", Some(&[0xff, 0xfe, 0xfd]), None, None)
+            .unwrap()
+            .expect("有正文");
+        assert_eq!(draft.rtf, None);
+        assert!(draft.rtf_dropped);
+    }
+
+    #[test]
+    fn blank_text_never_becomes_an_item() {
+        assert!(text_draft("   \n", Some(RTF.as_bytes()), None, None)
+            .unwrap()
+            .is_none());
+    }
+}

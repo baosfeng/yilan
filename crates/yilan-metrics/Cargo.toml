@@ -8,3 +8,6 @@ license.workspace = true
 yilan-core = { path = "../yilan-core" }
 yilan-platform = { path = "../yilan-platform" }
 sysinfo = "0.40"
+# 仅验收 dump 测试用（YILAN_DUMP_SENSORS / YILAN_DUMP_TREE）
+[dev-dependencies]
+serde_json.workspace = true

@@ -2,8 +2,8 @@
 //!
 //! 全部按像素中心采样，alpha 走 source-over；坐标越界自动夹到图内。
 
-use yilan_core::snip::annotation::Rgba;
-use yilan_core::snip::geometry::{Point, Rect};
+use yilan_core::snip::annotation::{Rgba, WatermarkAnchor};
+use yilan_core::snip::geometry::{Point, Rect, Size};
 use yilan_core::snip::render::{self, DrawCmd};
 
 use super::text;
@@ -84,7 +84,36 @@ fn apply_one(bitmap: &mut Bitmap, command: &DrawCmd) {
         }
         DrawCmd::Mosaic { rect, block } => bitmap.mosaic(*rect, *block),
         DrawCmd::Blur { rect, radius } => bitmap.blur(*rect, *radius),
+        DrawCmd::Spotlight { rect, feather, dim } => bitmap.spotlight(*rect, *feather, *dim),
+        DrawCmd::Watermark {
+            anchor,
+            text: content,
+            color,
+            size,
+            bold,
+            rotation,
+            margin,
+        } => bitmap.watermark(WatermarkSpec {
+            anchor: *anchor,
+            content,
+            color: *color,
+            size: *size,
+            bold: *bold,
+            rotation: *rotation,
+            margin: *margin,
+        }),
     }
+}
+
+/// 水印绘制参数（字段多，打包传入以免参数列表过长）。
+struct WatermarkSpec<'a> {
+    anchor: WatermarkAnchor,
+    content: &'a str,
+    color: Rgba,
+    size: f64,
+    bold: bool,
+    rotation: f64,
+    margin: f64,
 }
 
 impl Bitmap {
@@ -284,6 +313,58 @@ impl Bitmap {
             }
             block_y = block_bottom;
         }
+    }
+
+    /// 聚光灯：区域外整幅压暗，靠近区域的 `feather` 带内线性过渡；
+    /// 覆盖率取自 core 的纯函数（与预览口径一致）。
+    fn spotlight(&mut self, rect: Rect, feather: f64, dim: Rgba) {
+        let feather = if feather.is_finite() {
+            feather.max(0.0)
+        } else {
+            0.0
+        };
+        let full = Rect::new(0.0, 0.0, self.width as f64, self.height as f64);
+        let Some((x0, y0, x1, y1)) = self.bounds(full) else {
+            return;
+        };
+        for y in y0..y1 {
+            let row_outside = y as f64 + 1.0 <= rect.y || y as f64 >= rect.max_y();
+            let row_far =
+                y as f64 + 0.5 < rect.y - feather || y as f64 + 0.5 > rect.max_y() + feather;
+            if row_outside && row_far {
+                // 整行都远离选区：等值满压暗，不必逐像素算距离。
+                for x in x0..x1 {
+                    self.blend(x, y, dim);
+                }
+                continue;
+            }
+            for x in x0..x1 {
+                let point = Point::new(x as f64 + 0.5, y as f64 + 0.5);
+                let coverage = render::spotlight_alpha(rect, feather, point);
+                if coverage <= 0.0 {
+                    continue;
+                }
+                let mut shaded = dim;
+                shaded.a = (dim.a as f64 * coverage).round().clamp(0.0, 255.0) as u8;
+                self.blend(x, y, shaded);
+            }
+        }
+    }
+
+    /// 水印：九宫格锚点 + 与文字相同的点阵度量，保证烧入位置与字号自洽。
+    fn watermark(&mut self, spec: WatermarkSpec<'_>) {
+        let (width, height) = text::measure(spec.content, spec.size);
+        let viewport = Rect::new(0.0, 0.0, self.width as f64, self.height as f64);
+        let origin =
+            render::watermark_origin(spec.anchor, viewport, Size::new(width, height), spec.margin);
+        self.text(
+            origin,
+            spec.content,
+            spec.color,
+            spec.size,
+            spec.bold,
+            spec.rotation,
+        );
     }
 
     /// 模糊：区域内两轮盒式模糊（横 + 纵），窗口在区域内夹边。

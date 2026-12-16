@@ -3,6 +3,7 @@
   import { formatBytesShort, formatLoad, formatPercent } from "../format";
   import type { MetricsSnapshot, ProcessLoad } from "../types";
   import DetailShell from "./DetailShell.svelte";
+  import ProcessTree from "./ProcessTree.svelte";
   import { rankProcesses, type RankMetric } from "./shared";
 
   let { snap, onBack }: { snap: MetricsSnapshot | null; onBack: () => void } = $props();
@@ -66,6 +67,11 @@
         {/each}
       </div>
     {/if}
+  </Card>
+
+  <Card title="进程树" accent="blue">
+    {#snippet right()}<span class="muted">默认折叠 · 点进程看详情</span>{/snippet}
+    <ProcessTree />
   </Card>
 </DetailShell>
 

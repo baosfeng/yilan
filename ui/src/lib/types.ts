@@ -15,6 +15,12 @@ export interface MetricsSnapshot {
   battery?: BatteryStats | null;
   memory?: MemoryBreakdown | null;
   load?: LoadAverage | null;
+  /// M13.6：电池健康（设计容量 / 循环 / 健康度 / 电压电流）；无电池为 null。
+  battery_health?: BatteryHealth | null;
+  /// M13.6：逐路传感器与风扇；探针不可用（私有 API 缺失）为 null。
+  sensors?: SensorSnapshot | null;
+  /// M13.6：分区级容量（每个用户可见卷一行）。
+  volumes?: VolumeStats[] | null;
   /// 契约未冻结的补充字段：压力页进程榜。cpu 为 0..1 比值，mem 为字节。
   top_cpu?: ProcessLoad[] | null;
   top_mem?: ProcessLoad[] | null;
@@ -97,4 +103,89 @@ export interface WifiLink {
   rssi: number;
   channel: number;
   tx_rate_mbps: number;
+}
+/* ---- M13.6 传感器 / 风扇 / 电池健康 / 分区容量 ---- */
+
+export type SensorKind = "temperature" | "voltage" | "current" | "power";
+
+export type SensorCategory = "cpu" | "gpu" | "battery" | "storage" | "other";
+
+export interface SensorReading {
+  /// 唯一键：同名传感器加 #2、#3
+  key: string;
+  /// 平台原始名称（PMU tdie3 / gas gauge battery / NAND CH0 temp）
+  name: string;
+  category: SensorCategory;
+  kind: SensorKind;
+  /// 已校验读数；越界或未标定为 null（UI 显示「—」）
+  value: number | null;
+}
+
+export interface FanReading {
+  index: number;
+  rpm: number | null;
+  min_rpm: number | null;
+  max_rpm: number | null;
+}
+
+export interface SensorSnapshot {
+  sampled_at_ms: number;
+  sensors: SensorReading[];
+  fans: FanReading[];
+}
+
+export interface BatteryHealth {
+  design_capacity_mah: number | null;
+  max_capacity_mah: number | null;
+  cycle_count: number | null;
+  health_percent: number | null;
+  voltage_mv: number | null;
+  amperage_ma: number | null;
+  power_w: number | null;
+  time_remaining_min: number | null;
+}
+
+export interface VolumeStats {
+  name: string;
+  mount_point: string;
+  fs_type: string;
+  /// 字节
+  used: number;
+  /// 字节
+  total: number;
+}
+
+export type SmartStatus = "verified" | "failing" | "unsupported" | "unknown";
+
+export interface DiskSmart {
+  status: SmartStatus;
+  /// 被查询的整盘设备名（disk3）
+  device: string;
+}
+
+/* ---- M13.7 进程树 / 单进程详情 ---- */
+
+export interface ProcessTreeNode {
+  pid: number;
+  ppid: number;
+  name: string;
+  /// 0..=1
+  cpu: number | null;
+  /// 字节
+  mem: number | null;
+  children: ProcessTreeNode[];
+}
+
+export interface ProcessDetail {
+  pid: number;
+  ppid: number;
+  name: string;
+  cpu: number | null;
+  mem: number | null;
+  threads: number | null;
+  open_files: number | null;
+  /// 启动时刻（Unix 毫秒）
+  start_ms: number | null;
+  exe: string | null;
+  cmd: string | null;
 }

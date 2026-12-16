@@ -49,7 +49,7 @@
     {#each FAMILY as family (family.key)}
       <span class="key"><i style:background={family.color}></i>{family.label}</span>
     {/each}
-    <span class="hint">空列 = 该小时无会话</span>
+    <span class="foot-hint">空列 = 该小时无会话</span>
   </div>
 </div>
 
@@ -81,7 +81,8 @@
   .legend { display: flex; align-items: center; gap: 10px; margin-top: 4px; font-size: 8.5px; color: var(--ink-3); }
   .key { display: inline-flex; align-items: center; gap: 3px; }
   .key i { width: 6px; height: 6px; border-radius: 2px; display: inline-block; }
-  .hint { margin-left: auto; }
+  /* 不叫 .hint：避免与 snip/overlay.css 的全局顶部浮条同名。 */
+  .foot-hint { margin-left: auto; }
 
   .chart { padding: 6px 8px 2px; }
 

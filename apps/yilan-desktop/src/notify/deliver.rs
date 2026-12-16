@@ -14,6 +14,7 @@ use tauri_plugin_notification::{NotificationExt, PermissionState};
 use yilan_core::billing::notice::percent_text;
 use yilan_core::billing::{AlertEvent, AlertKind};
 use yilan_core::settings2::notify::NotificationEvent;
+use yilan_core::system_alert::AlertHit;
 
 use crate::settings::SettingsStore;
 
@@ -171,6 +172,29 @@ pub fn deliver_preview<R: Runtime>(app: &AppHandle<R>, event: NotificationEvent)
     post(app, "一览 · 通知预览", event.as_str())
 }
 
+/// 系统指标阈值告警投递（M13.5）：与额度提醒共用同一条通道（偏好合并 + 节流 + 未授权日志）。
+///
+/// 节流键按指标细分，避免 CPU 告警把磁盘告警挤掉；真正的「5 分钟内只提醒一次」
+/// 由 core 的 `system_alert` 冷却期执行，这一层的 60s / 20 次每小时只兜底洪水。
+pub fn deliver_alert<R: Runtime>(app: &AppHandle<R>, hit: &AlertHit) -> bool {
+    let title = format!("一览 · {}", hit.title());
+    deliver_keyed(
+        app,
+        NotificationEvent::SystemAlert,
+        &alert_key(hit),
+        &title,
+        &hit.body(),
+    )
+}
+
+fn alert_key(hit: &AlertHit) -> String {
+    format!(
+        "{}:{}",
+        NotificationEvent::SystemAlert.as_str(),
+        hit.metric.as_str()
+    )
+}
+
 /// 额度提醒投递：折叠 → 按类别与实例分键节流 → 逐条系统通知。
 pub fn deliver<R: Runtime>(app: &AppHandle<R>, events: &[AlertEvent]) -> usize {
     if events.is_empty() {
@@ -279,5 +303,24 @@ mod tests {
             notifier.allow(NotificationEvent::PanelToggle, "k", start + 3_600_001),
             "下一个小时窗口重新计数"
         );
+    }
+
+    #[test]
+    fn system_alert_throttle_key_is_per_metric() {
+        let cpu = AlertHit {
+            metric: yilan_core::system_alert::AlertMetric::Cpu,
+            value: 95.0,
+            threshold: 90.0,
+            sustain_ms: 10_000,
+        };
+        let disk = AlertHit {
+            metric: yilan_core::system_alert::AlertMetric::DiskFree,
+            value: 4.0,
+            threshold: 10.0,
+            sustain_ms: 10_000,
+        };
+        assert_eq!(alert_key(&cpu), "systemAlert:cpu");
+        assert_eq!(alert_key(&disk), "systemAlert:diskFree");
+        assert_ne!(alert_key(&cpu), alert_key(&disk), "不同指标各记各的账");
     }
 }

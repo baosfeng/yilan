@@ -23,7 +23,8 @@
     file: `<svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M3 1.6h4L9.4 4v6.4H3z" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/><path d="M6.8 1.8v2.4h2.4" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round"/></svg>`,
   };
 
-  const source = $derived(item.source_app_name?.trim() || KIND_LABEL[item.kind]);
+  /// 来源缺失显示「—」：不隐藏整块，也不拿类型名冒充满来源（类型由左侧图形与详情区交代）。
+  const source = $derived(item.source_app_name?.trim() || "—");
   const thumb = $derived(thumbnailSrc(item.thumb_path));
   let thumbFailed = $state(false);
 
@@ -48,6 +49,11 @@
       <span class="glyph">{@html ICONS[item.kind]}</span>
     {/if}
     <span class="preview" title={item.text ?? item.preview}>{item.preview || "—"}</span>
+    {#if item.has_rich}
+      <span class="rich" title="保留了 RTF / HTML，粘贴默认带格式（⇧↵ 粘纯文本）">富文本</span>
+    {:else if item.rtf_dropped}
+      <span class="rich dropped" title="富格式超阈值或无法解码，已降级为纯文本">格式降级</span>
+    {/if}
     {#if item.truncated}<span class="trunc" title="正文超过 1 MiB，已截断">截断</span>{/if}
     <span class="hits">×{item.copy_count}</span>
   </div>
@@ -106,6 +112,23 @@
     border: 1px solid var(--line);
     border-radius: 4px;
     padding: 0 3px;
+  }
+
+  /* 富文本标记要在列表里一眼看到，不能只靠详情区。 */
+  .rich {
+    flex: 0 0 auto;
+    font-size: 9px;
+    line-height: 13px;
+    padding: 0 4px;
+    border-radius: 4px;
+    color: color-mix(in srgb, var(--blue) 78%, var(--ink));
+    background: color-mix(in srgb, var(--blue) 12%, transparent);
+    white-space: nowrap;
+  }
+
+  .rich.dropped {
+    color: var(--ink-3);
+    background: rgba(15, 23, 42, 0.06);
   }
 
   .time { font-size: 10px; color: var(--ink-3); white-space: nowrap; }

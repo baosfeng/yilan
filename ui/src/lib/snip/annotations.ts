@@ -1,5 +1,6 @@
 /** 10 种标注的 Canvas 绘制 + 选区压平导出。屏幕与导出共用同一套绘制，保证所见即所得。 */
 
+import { watermarkOrigin } from "./geometry";
 import type { Annotation, Point, Rect } from "./types";
 
 export interface RenderOptions {
@@ -7,6 +8,8 @@ export interface RenderOptions {
   backdrop: HTMLImageElement | null;
   /** 底图像素 ÷ 屏幕点（= 覆盖层 URL 里的 scale）。 */
   imageScale: number;
+  /** 输出区域（本坐标系）：水印九宫格相对它定位。 */
+  area: Rect;
 }
 
 export function normRect(a: Point, b: Point): Rect {
@@ -28,12 +31,18 @@ export function isDegenerate(annotation: Annotation): boolean {
     case "freehand":
     case "highlight":
       return annotation.points.length < 2;
+    case "watermark":
+      return annotation.text.trim().length === 0;
     case "line":
     case "arrow":
       return Math.hypot(
         annotation.end.x - annotation.start.x,
         annotation.end.y - annotation.start.y,
       ) < 2;
+    case "spotlight": {
+      const rect = normRect(annotation.start, annotation.end);
+      return rect.w < 2 || rect.h < 2;
+    }
     default: {
       const rect = normRect(annotation.start, annotation.end);
       return rect.w < 2 || rect.h < 2;
@@ -107,6 +116,15 @@ export function drawAnnotation(
       break;
     case "blur":
       drawBlur(ctx, annotation, options);
+      break;
+    case "spotlight":
+      drawSpotlight(ctx, annotation, options);
+      break;
+    case "watermark":
+      drawWatermark(ctx, annotation, options);
+      break;
+    case "crop":
+      // 裁剪是选区操作，不是图元。
       break;
   }
   ctx.restore();
@@ -266,6 +284,76 @@ function drawBlur(
 }
 
 /**
+ * 聚光灯：区域外压暗、区域边缘按羽化软化。
+ * 做法：离屏画布铺一层暗色，再用 destination-out + blur 把区域「擦」出来，
+ * 最后按输出区域贴回；区域外的压暗量与 core 光栅化同口径（0.55）。
+ */
+function drawSpotlight(
+  ctx: CanvasRenderingContext2D,
+  annotation: Annotation,
+  options: RenderOptions,
+): void {
+  const rect = normRect(annotation.start, annotation.end);
+  if (rect.w < 2 || rect.h < 2) return;
+  const area = options.area;
+  const width = Math.max(1, Math.ceil(area.w));
+  const height = Math.max(1, Math.ceil(area.h));
+  const surface = effectCanvas();
+  surface.width = width;
+  surface.height = height;
+  const effect = surface.getContext("2d");
+  if (!effect) return;
+  effect.setTransform(1, 0, 0, 1, 0, 0);
+  effect.clearRect(0, 0, width, height);
+  effect.globalCompositeOperation = "source-over";
+  effect.filter = "none";
+  effect.fillStyle = `rgba(0, 0, 0, ${SPOTLIGHT_DIM})`;
+  effect.fillRect(0, 0, width, height);
+  const feather = Number.isFinite(annotation.style.feather)
+    ? Math.max(0, annotation.style.feather)
+    : 0;
+  effect.globalCompositeOperation = "destination-out";
+  if (feather > 0) effect.filter = `blur(${feather}px)`;
+  effect.fillStyle = "#000";
+  effect.fillRect(rect.x - area.x, rect.y - area.y, rect.w, rect.h);
+  effect.filter = "none";
+  effect.globalCompositeOperation = "source-over";
+  ctx.drawImage(surface, area.x, area.y);
+}
+
+/** 水印：九宫格定位 + 透明度；位置算法与 core `watermark_origin` 一致。 */
+function drawWatermark(
+  ctx: CanvasRenderingContext2D,
+  annotation: Annotation,
+  options: RenderOptions,
+): void {
+  const style = annotation.style;
+  const size = Math.max(8, style.fontSize);
+  ctx.font = `${style.bold ? "600 " : ""}${size}px -apple-system, "PingFang SC", sans-serif`;
+  ctx.textAlign = "left";
+  ctx.textBaseline = "top";
+  const measured = ctx.measureText(annotation.text);
+  const origin = watermarkOrigin(annotation.anchor ?? "bottomRight", options.area, {
+    w: measured.width,
+    h: size * 1.2,
+  });
+  const opacity = Number.isFinite(style.opacity) ? Math.min(1, Math.max(0, style.opacity)) : 0.32;
+  ctx.save();
+  ctx.setLineDash([]);
+  ctx.globalAlpha = opacity;
+  ctx.shadowColor = "rgba(0, 0, 0, 0.35)";
+  ctx.shadowBlur = Math.max(1, size / 10);
+  ctx.translate(origin.x, origin.y);
+  if (annotation.rotation) ctx.rotate((annotation.rotation * Math.PI) / 180);
+  ctx.fillStyle = style.color;
+  ctx.fillText(annotation.text, 0, 0);
+  ctx.restore();
+}
+
+/** 聚光灯压暗强度（与 core `SPOTLIGHT_DIM_ALPHA` = 140/255 对齐）。 */
+const SPOTLIGHT_DIM = (140 / 255).toFixed(3);
+
+/**
  * 把选区按 scale 压平成 PNG（含标注），返回 base64（不带 data URL 前缀）。
  * 画布尺寸 = 选区像素尺寸，绘制坐标系 = 屏本地点，标注按 scale 放大，全分辨率。
  */
@@ -296,7 +384,11 @@ export function flattenSelection(
     );
   }
   ctx.translate(-rect.x, -rect.y);
-  drawAnnotations(ctx, annotations, { backdrop: image, imageScale: ratio });
+  drawAnnotations(ctx, annotations, {
+    backdrop: image,
+    imageScale: ratio,
+    area: { x: 0, y: 0, w: rect.w, h: rect.h },
+  });
   const url = surface.toDataURL("image/png");
   const index = url.indexOf(",");
   return index >= 0 ? url.slice(index + 1) : null;

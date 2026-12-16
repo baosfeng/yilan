@@ -9,6 +9,7 @@
     canPaste,
     oncopy,
     onpaste,
+    onplainpaste,
     onpush,
     ondelete,
   }: {
@@ -16,6 +17,8 @@
     canPaste: boolean;
     oncopy: (item: ClipItem) => void;
     onpaste: (item: ClipItem) => void;
+    /// 粘贴为纯文本（⇧↵ 的按钮版，M12.4）。
+    onplainpaste: (item: ClipItem) => void;
     onpush: (item: ClipItem) => void;
     ondelete: (item: ClipItem) => void;
   } = $props();
@@ -78,12 +81,16 @@
       <span>{KIND_LABEL[item.kind]}</span>
       <span class="sep">·</span>
       <span>{formatRelativeTime(item.created_at)}</span>
-      {#if item.source_app_name?.trim()}
-        <span class="sep">·</span>
-        <span class="src">{item.source_app_name}</span>
-      {/if}
+      <span class="sep">·</span>
+      <span class="src" title={item.source_bundle_id ?? "拿不到来源 App"}>{item.source_app_name?.trim() || "—"}</span>
       {#if item.stack_position}<span class="tag">栈 {item.stack_position}</span>{/if}
       {#if item.truncated}<span class="tag">已截断</span>{/if}
+      {#if item.has_rich}
+        <span class="tag rich" title="保留了 RTF / HTML 原文，粘贴默认带格式">富文本</span>
+      {/if}
+      {#if item.rtf_dropped}
+        <span class="tag" title="富格式超阈值或无法解码，已降级为纯文本">格式已降级</span>
+      {/if}
     </div>
 
     <div class="body" bind:this={bodyEl} data-testid="clip-detail-body">
@@ -120,6 +127,13 @@
         onclick={() => onpaste(item)}
         title={canPaste ? "粘贴到前台 App" : "需要辅助功能权限，当前仅能复制"}
       >{canPaste ? "粘贴" : "仅复制"}</button>
+      <button
+        type="button"
+        onclick={() => onplainpaste(item)}
+        title="⇧↵ 同效：只粘纯文本，丢掉加粗与链接"
+        disabled={item.kind !== "text"}
+        class:disabled={item.kind !== "text"}
+      >纯文本</button>
       <button type="button" onclick={() => onpush(item)}>入栈</button>
       <button type="button" class="danger" onclick={() => ondelete(item)}>删除</button>
     </div>
@@ -175,6 +189,11 @@
   }
 
   .tag + .tag { margin-left: 4px; }
+
+  .tag.rich {
+    background: color-mix(in srgb, var(--blue) 12%, transparent);
+    color: color-mix(in srgb, var(--blue) 78%, var(--ink));
+  }
 
   .body {
     flex: 1 1 auto;
@@ -283,6 +302,16 @@
   .actions button:hover {
     color: var(--blue);
     border-color: color-mix(in srgb, var(--blue) 36%, var(--line));
+  }
+
+  .actions button:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+
+  .actions button:disabled:hover {
+    color: var(--ink-2);
+    border-color: var(--line);
   }
 
   .actions button.primary {

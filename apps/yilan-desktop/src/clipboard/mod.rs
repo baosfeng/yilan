@@ -1,5 +1,6 @@
 //! 剪贴板业务编排：状态、采集线程、图片落盘与回收、命令与事件。
 
+pub mod backup;
 pub mod capture;
 pub mod commands;
 pub mod hotkey;
@@ -14,7 +15,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use tauri::{AppHandle, Emitter, Manager};
 use yilan_core::clipboard::{
-    text_kind, ClipChangedEvent, ClipItem, ClipKind, ClipRow, ClipSettings, ClipStatus,
+    is_rich, text_kind, ClipChangedEvent, ClipItem, ClipKind, ClipRow, ClipSettings, ClipStatus,
     ClipboardAccess,
 };
 use yilan_platform::clipboard::{backend, ClipboardPort, SourceApp};
@@ -116,6 +117,8 @@ impl ClipboardState {
             pinned_at: row.pinned_at,
             stack_position: row.stack_position,
             truncated: row.truncated,
+            has_rich: is_rich(row.rtf.as_deref(), row.html.as_deref()),
+            rtf_dropped: row.rtf_dropped,
         }
     }
 

@@ -23,7 +23,7 @@
     <span>合计 <b>{formatTokensShort(total)}</b></span>
     <span>请求 <b>{formatCount(requests)}</b></span>
     <span>命中率 <b>{formatRate(overallRate)}</b></span>
-    <span class="hint">最多展示 33 天</span>
+    <span class="foot-hint">最多展示 33 天</span>
   </div>
 </div>
 
@@ -69,7 +69,8 @@
 
   .kpis { display: flex; align-items: baseline; gap: 12px; margin-top: 4px; font-size: 8.5px; color: var(--ink-3); }
   .kpis b { font-size: 10px; color: var(--ink); font-weight: 620; font-variant-numeric: tabular-nums; }
-  .hint { margin-left: auto; }
+  /* 不叫 .hint：避免与 snip/overlay.css 的全局顶部浮条同名。 */
+  .foot-hint { margin-left: auto; }
 
   .table { padding: 3px 8px 5px; }
 

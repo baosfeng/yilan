@@ -34,6 +34,7 @@ export const EVENTS: EventMeta[] = [
   { id: "clipboardAction", label: "剪贴板动作", source: "M3 已有触发点", connected: true, systemNotification: false, defaults: base(false, "standard") },
   { id: "transferFinished", label: "传输完成", source: "等 M7", connected: false, systemNotification: true, defaults: base(true) },
   { id: "panelToggle", label: "面板展开收起", source: "M8 可接", connected: true, systemNotification: false, defaults: base(false) },
+  { id: "systemAlert", label: "系统告警", source: "M13.5 已接", connected: true, systemNotification: true, defaults: base(false) },
 ];
 
 export function eventById(id: string): EventMeta | undefined {

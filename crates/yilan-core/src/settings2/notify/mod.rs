@@ -1,13 +1,19 @@
 //! 通知事件表与偏好合并（契约 §5）。
 //!
-//! 7 类事件是唯一真源：默认开关 / 声音 / 方式 / 触觉都从这里出，
+//! 8 类事件是唯一真源：默认开关 / 声音 / 方式 / 触觉都从这里出，
 //! 界面与投递层不得另写一份清单。事件缺键逐个回落事件默认（合并语义）。
+//! 第 8 类 `systemAlert` 由 M13.5 引入（系统指标阈值告警），阈值在
+//! [`SystemAlertRules`]（`notify.systemAlertRules.*`）。
 
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
 use super::{clamp_f64, one_of, Normalize};
+
+mod system_alert;
+
+pub use system_alert::{AlertThreshold, SystemAlertRules};
 
 pub const SOUNDS: [&str; 2] = ["builtin", "custom"];
 pub const PRESENTATIONS: [&str; 4] = ["banner", "bannerSound", "sound", "none"];
@@ -23,10 +29,11 @@ pub enum NotificationEvent {
     ClipboardAction,
     TransferFinished,
     PanelToggle,
+    SystemAlert,
 }
 
 /// 老仓事件 rawValue 原样保留（改名必须附迁移）。
-pub const EVENT_IDS: [&str; 7] = [
+pub const EVENT_IDS: [&str; 8] = [
     "billingAlert",
     "billingWindowReset",
     "billingRecovery",
@@ -34,10 +41,11 @@ pub const EVENT_IDS: [&str; 7] = [
     "clipboardAction",
     "transferFinished",
     "panelToggle",
+    "systemAlert",
 ];
 
 impl NotificationEvent {
-    pub const ALL: [NotificationEvent; 7] = [
+    pub const ALL: [NotificationEvent; 8] = [
         NotificationEvent::BillingAlert,
         NotificationEvent::BillingWindowReset,
         NotificationEvent::BillingRecovery,
@@ -45,6 +53,7 @@ impl NotificationEvent {
         NotificationEvent::ClipboardAction,
         NotificationEvent::TransferFinished,
         NotificationEvent::PanelToggle,
+        NotificationEvent::SystemAlert,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -56,6 +65,7 @@ impl NotificationEvent {
             NotificationEvent::ClipboardAction => "clipboardAction",
             NotificationEvent::TransferFinished => "transferFinished",
             NotificationEvent::PanelToggle => "panelToggle",
+            NotificationEvent::SystemAlert => "systemAlert",
         }
     }
 
@@ -63,7 +73,7 @@ impl NotificationEvent {
         Self::ALL.iter().copied().find(|event| event.as_str() == id)
     }
 
-    /// 是否支持系统通知投递；只有 4 类（契约 §5），其余事件只能应用内提示。
+    /// 是否支持系统通知投递；契约 §5 的 4 类 + M13.5 的系统告警（共 5 类）。
     pub fn posts_system_notification(self) -> bool {
         matches!(
             self,
@@ -71,6 +81,7 @@ impl NotificationEvent {
                 | NotificationEvent::BillingWindowReset
                 | NotificationEvent::BillingRecovery
                 | NotificationEvent::TransferFinished
+                | NotificationEvent::SystemAlert
         )
     }
 
@@ -107,6 +118,9 @@ impl NotificationEvent {
             NotificationEvent::ClipboardAction => Throttle::new(0, 60, false),
             NotificationEvent::TransferFinished => Throttle::new(0, 30, true),
             NotificationEvent::PanelToggle => Throttle::new(0, 120, false),
+            // 与引擎侧冷却（默认 300s）是两层，互不替代：这层只兜底洪水
+            // （同一指标 60s 内不重复、每小时最多 20 条），冷却由 system_alert 执行。
+            NotificationEvent::SystemAlert => Throttle::new(60_000, 20, true),
         }
     }
 }
@@ -211,6 +225,8 @@ pub struct NotifySettings {
     /// 事件 rawValue -> 配置；`flatten` 让 JSON 路径就是 `notify.<event>.<field>`。
     #[serde(flatten)]
     pub events: BTreeMap<String, EventConfig>,
+    /// `notify.systemAlertRules.*`：阈值 / 持续时长 / 冷却期（M13.5）。
+    pub system_alert_rules: SystemAlertRules,
 }
 
 impl Default for NotifySettings {
@@ -222,6 +238,7 @@ impl Default for NotifySettings {
         Self {
             in_app_volume: 1.0,
             events,
+            system_alert_rules: SystemAlertRules::default(),
         }
     }
 }
@@ -274,6 +291,7 @@ impl NotifySettings {
 impl Normalize for NotifySettings {
     fn normalize(&mut self) {
         self.in_app_volume = clamp_f64(self.in_app_volume, 0.0, 1.0, 1.0);
+        self.system_alert_rules.normalize();
         // 事件表是唯一真源：已知事件即使文件里缺，也补回默认条目。
         for event in NotificationEvent::ALL {
             let entry = self
@@ -301,6 +319,7 @@ impl Normalize for NotifySettings {
 
 /// M8 明确不新增的事件候选（契约 §5「M8 不新增事件类型」）。
 /// 表先落在这里，默认关 + 节流规则已定，后续里程碑接事件源时直接启用。
+/// `diskFull` / `cpuSustainedHigh` 已由 M13.5 的 `systemAlert`（阈值可配）覆盖并移出本表。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DeferredEvent {
     pub id: &'static str,
@@ -310,27 +329,13 @@ pub struct DeferredEvent {
     pub reason: &'static str,
 }
 
-pub const DEFERRED_EVENTS: [DeferredEvent; 4] = [
-    DeferredEvent {
-        id: "diskFull",
-        title: "磁盘不足",
-        default_enabled: false,
-        throttle: Throttle::new(1_800_000, 2, true),
-        reason: "契约 §5：阈值无依据，易误报；M8 不新增",
-    },
+pub const DEFERRED_EVENTS: [DeferredEvent; 2] = [
     DeferredEvent {
         id: "networkDisconnected",
         title: "网络断连",
         default_enabled: false,
         throttle: Throttle::new(60_000, 10, true),
         reason: "契约 §5：面板已有链路表达，系统通知噪音大",
-    },
-    DeferredEvent {
-        id: "cpuSustainedHigh",
-        title: "CPU 持续高",
-        default_enabled: false,
-        throttle: Throttle::new(300_000, 6, true),
-        reason: "契约 §5：与菜单栏超限告警语义不同，M8 只做后者",
     },
     DeferredEvent {
         id: "snipSaveFailed",

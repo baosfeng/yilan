@@ -6,7 +6,7 @@
 //! 越界策略：区域图元与文字/序号按包围盒与视口求交，完全在外则不出指令；
 //! 轨迹图元只看包围盒，部分可见时整条保留（光栅化阶段按像素裁剪）。
 
-use crate::snip::annotation::{Annotation, AnnotationKind, Rgba};
+use crate::snip::annotation::{Annotation, AnnotationKind, Rgba, WatermarkAnchor};
 use crate::snip::geometry::{compose_point, Point, Rect, Size};
 
 /// 未显式设置字号时的默认值（pt）。
@@ -23,6 +23,10 @@ pub const DASH_ON_FACTOR: f64 = 2.0;
 pub const DASH_OFF_FACTOR: f64 = 1.5;
 /// 虚线节拍下限（px）。
 pub const DASH_MIN: f64 = 2.0;
+/// 聚光灯区域外压暗强度（alpha，约 0.55）。
+pub const SPOTLIGHT_DIM_ALPHA: u8 = 140;
+/// 水印到输出图边缘的最小留白（pt）。
+pub const WATERMARK_MARGIN: f64 = 24.0;
 
 /// 一次合成的视图：选区原点、缩放比、输出位图像素尺寸。
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -154,6 +158,22 @@ pub enum DrawCmd {
     Blur {
         rect: Rect,
         radius: f64,
+    },
+    /// 聚光灯：`rect` 内保持原样，外部按 `feather` 线性压暗到 `dim`。
+    Spotlight {
+        rect: Rect,
+        feather: f64,
+        dim: Rgba,
+    },
+    /// 水印：九宫格锚点定位的文字，实际原点由光栅化阶段的字形度量算。
+    Watermark {
+        anchor: WatermarkAnchor,
+        text: String,
+        color: Rgba,
+        size: f64,
+        bold: bool,
+        rotation: f64,
+        margin: f64,
     },
 }
 
@@ -325,7 +345,66 @@ pub fn plan_one(annotation: &Annotation, view: ComposeView) -> Vec<DrawCmd> {
                 radius: view.effect(annotation.style.effect.blur_radius),
             }]
         }
+        AnnotationKind::Spotlight => {
+            let Some(rect) = view.clip(view.rect_to_pixel(annotation.rect())) else {
+                return Vec::new();
+            };
+            vec![DrawCmd::Spotlight {
+                rect,
+                feather: view.effect(annotation.style.feather),
+                dim: Rgba::new(0, 0, 0, SPOTLIGHT_DIM_ALPHA),
+            }]
+        }
+        AnnotationKind::Watermark => {
+            let opacity = annotation.style.opacity.clamp(0.0, 1.0);
+            vec![DrawCmd::Watermark {
+                anchor: annotation.anchor,
+                text: annotation.text.clone(),
+                color: Rgba::new(color.r, color.g, color.b, (opacity * 255.0).round() as u8),
+                size: view.font_size(annotation.style.text.size),
+                bold: annotation.style.text.bold,
+                rotation: normalize_rotation(annotation.rotation),
+                margin: view.effect(WATERMARK_MARGIN),
+            }]
+        }
     }
+}
+
+/// 聚光灯的压暗覆盖率：区域内 0，区域外随 `feather` 线性升到 1（硬边时一步到 1）。
+///
+/// `point` 是像素坐标；`feather` 为 0 或非有限值时按硬边处理。
+pub fn spotlight_alpha(rect: Rect, feather: f64, point: Point) -> f64 {
+    let dx = (rect.x - point.x).max(point.x - rect.max_x()).max(0.0);
+    let dy = (rect.y - point.y).max(point.y - rect.max_y()).max(0.0);
+    if dx <= 0.0 && dy <= 0.0 {
+        return 0.0;
+    }
+    if !feather.is_finite() || feather <= 0.0 {
+        return 1.0;
+    }
+    ((dx * dx + dy * dy).sqrt() / feather).min(1.0)
+}
+
+/// 水印九宫格摆放：`viewport` 是输出图矩形（像素），`text` 是文本像素尺寸。
+///
+/// 边距非有限或为负按 0 处理；越界不做钳制（由光栅化阶段按位图裁剪）。
+pub fn watermark_origin(anchor: WatermarkAnchor, viewport: Rect, text: Size, margin: f64) -> Point {
+    let margin = if margin.is_finite() {
+        margin.max(0.0)
+    } else {
+        0.0
+    };
+    let x = match anchor.column() {
+        0 => viewport.x + margin,
+        1 => viewport.x + (viewport.w - text.w) / 2.0,
+        _ => viewport.max_x() - margin - text.w,
+    };
+    let y = match anchor.row() {
+        0 => viewport.y + margin,
+        1 => viewport.y + (viewport.h - text.h) / 2.0,
+        _ => viewport.max_y() - margin - text.h,
+    };
+    Point::new(x, y)
 }
 
 /// 箭头两翼端点（像素坐标）：头长随线宽放大，最短 10px，张角约 48°。

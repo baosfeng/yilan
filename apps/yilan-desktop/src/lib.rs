@@ -8,6 +8,7 @@ mod panel;
 mod settings;
 mod snip;
 mod state;
+mod system_info;
 mod token;
 mod tray;
 
@@ -58,6 +59,12 @@ pub fn run() {
             clipboard::commands::clipboard_settings_get,
             clipboard::commands::clipboard_settings_set,
             clipboard::commands::clipboard_thumbnail,
+            clipboard::commands::clipboard_search_mode,
+            clipboard::commands::clipboard_export,
+            clipboard::commands::clipboard_import_preview,
+            clipboard::commands::clipboard_import,
+            clipboard::commands::clipboard_reveal,
+            clipboard::commands::clipboard_sources,
             token::commands::token_status,
             token::commands::token_snapshot,
             token::commands::token_detail,
@@ -84,6 +91,7 @@ pub fn run() {
             snip::commands::snip_displays,
             snip::commands::snip_overlay_backdrop,
             snip::commands::snip_commit,
+            snip::commands::snip_overlay_copy_text,
             snip::commands::snip_compose_preview,
             snip::pin_commands::snip_pin_create,
             snip::pin_commands::snip_pin_close,
@@ -91,7 +99,14 @@ pub fn run() {
             snip::pin_commands::snip_pin_action,
             snip::pin_commands::snip_pin_hide_all,
             snip::pin_commands::snip_pin_restore,
-            snip::pin_commands::snip_pin_key
+            snip::pin_commands::snip_pin_key,
+            snip::hotkey::snip_hotkeys_status,
+            snip::hotkey::snip_hotkeys_sync,
+            snip::commands::snip_scroll_capture,
+            snip::commands::snip_scroll_stop,
+            system_info::system_process_tree,
+            system_info::system_process_detail,
+            system_info::system_disk_smart
         ])
         .setup(|app| {
             #[cfg(target_os = "macos")]
@@ -113,7 +128,7 @@ pub fn run() {
                 });
             }
             let clipboard_state = clipboard::init(app.handle(), settings.clone());
-            snip::init(app.handle(), clipboard_state.port.clone());
+            snip::init(app.handle(), clipboard_state.port.clone(), settings.clone());
             token::init(app.handle(), clipboard_state.store.clone());
             billing::BillingState::init(app.handle(), clipboard_state.store.clone());
             state::start_sampling(app.handle().clone(), settings);

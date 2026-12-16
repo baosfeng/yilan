@@ -128,6 +128,38 @@ function nextSnapshot(): MetricsSnapshot {
       gpu_power_w: 1.2 + wave(9, 0.9) * 2.4,
     },
     battery: { percent: 86, charging: false, on_ac: true },
+    battery_health: {
+      design_capacity_mah: 6075,
+      max_capacity_mah: 5640,
+      cycle_count: 89,
+      health_percent: 92.8,
+      voltage_mv: 12716,
+      amperage_ma: -812,
+      power_w: -10.3,
+      time_remaining_min: 312,
+    },
+    sensors: {
+      sampled_at_ms: Date.now(),
+      sensors: [
+        { key: "PMU tdie0", name: "PMU tdie0", category: "cpu", kind: "temperature", value: 49.4 + wave(8, 0.5) * 6 },
+        { key: "PMU tdie1", name: "PMU tdie1", category: "cpu", kind: "temperature", value: 50.2 + wave(8, 0.7) * 6 },
+        { key: "PMU tdie2", name: "PMU tdie2", category: "cpu", kind: "temperature", value: 48.8 + wave(8, 0.9) * 5 },
+        { key: "PMU TP0s", name: "PMU TP0s", category: "cpu", kind: "temperature", value: 50.1 + wave(7, 0.3) * 5 },
+        { key: "gas gauge battery", name: "gas gauge battery", category: "battery", kind: "temperature", value: 30.4 },
+        { key: "NAND CH0 temp", name: "NAND CH0 temp", category: "storage", kind: "temperature", value: 42.1 },
+        { key: "PMU vbuck7", name: "PMU vbuck7", category: "other", kind: "voltage", value: 16.21 },
+        { key: "PMU vldo4", name: "PMU vldo4", category: "other", kind: "voltage", value: 3.3 },
+        { key: "PMU ibuck8", name: "PMU ibuck8", category: "other", kind: "current", value: null },
+      ],
+      fans: [
+        { index: 0, rpm: 2334, min_rpm: 1200, max_rpm: 5779 },
+        { index: 1, rpm: 2506, min_rpm: 1200, max_rpm: 6241 },
+      ],
+    },
+    volumes: [
+      { name: "Macintosh HD", mount_point: "/", fs_type: "apfs", used: 13756903424, total: 994662584320 },
+      { name: "Macintosh HD - Data", mount_point: "/System/Volumes/Data", fs_type: "apfs", used: 508037591040, total: 994662584320 },
+    ],
     memory: {
       wired: wiredMem,
       compressed: compressedMem,

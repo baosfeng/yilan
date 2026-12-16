@@ -1,7 +1,18 @@
-import type { MemoryBreakdown, PressureLevel, ProcessLoad, WifiLink } from "../types";
+import type {
+  FanReading,
+  MemoryBreakdown,
+  PressureLevel,
+  ProcessLoad,
+  ProcessTreeNode,
+  SensorCategory,
+  SensorKind,
+  SensorReading,
+  SmartStatus,
+  WifiLink,
+} from "../types";
 
-/// 系统页的五个二级详情页。
-export type SubView = "cpu" | "gpu" | "memory" | "disk" | "pressure";
+/// 系统页的二级详情页（M13.6 增加 sensors）。
+export type SubView = "cpu" | "gpu" | "memory" | "disk" | "pressure" | "sensors";
 
 /// 历史点上限：48 点 ≈ 48s，与网络页 sparkline 同口径。
 const HISTORY_LIMIT = 48;
@@ -95,4 +106,145 @@ export function displaySsid(link: WifiLink | null | undefined): string {
 export function wifiLabel(link: WifiLink | null | undefined): string {
   if (!link) return "—";
   return `${displaySsid(link)} ${link.rssi} dBm`;
+}
+/* ---- M13.6 传感器 ---- */
+
+/// 单位由 kind 唯一决定（与 Rust 侧 SensorKind::unit 同口径）。
+export const SENSOR_UNIT: Record<SensorKind, string> = {
+  temperature: "°C",
+  voltage: "V",
+  current: "A",
+  power: "W",
+};
+
+export const SENSOR_CATEGORY_LABEL: Record<SensorCategory, string> = {
+  cpu: "CPU",
+  gpu: "GPU",
+  battery: "电池",
+  storage: "SSD",
+  other: "主板 / 电源轨",
+};
+
+/// 读数文案：温度取整、其余两位小数；没有值一律「—」。
+export function sensorValueText(sensor: SensorReading): string {
+  if (sensor.value === null || sensor.value === undefined) return "—";
+  if (sensor.kind === "temperature") return `${Math.round(sensor.value)}${SENSOR_UNIT[sensor.kind]}`;
+  return `${sensor.value.toFixed(2)}${SENSOR_UNIT[sensor.kind]}`;
+}
+
+export interface SensorGroupView {
+  category: SensorCategory;
+  label: string;
+  sensors: SensorReading[];
+  /// 有读数的路数（其余是「—」）
+  available: number;
+}
+
+/// 按分类分组（顺序固定），组内按名称；不丢任何一路，没读数的也列出来。
+export function groupSensors(list: SensorReading[] | null | undefined): SensorGroupView[] {
+  const order: SensorCategory[] = ["cpu", "gpu", "battery", "storage", "other"];
+  const groups = new Map<SensorCategory, SensorReading[]>();
+  for (const sensor of list ?? []) {
+    const bucket = groups.get(sensor.category) ?? [];
+    bucket.push(sensor);
+    groups.set(sensor.category, bucket);
+  }
+  return order
+    .filter((category) => (groups.get(category)?.length ?? 0) > 0)
+    .map((category) => {
+      const sensors = [...(groups.get(category) ?? [])].sort((a, b) =>
+        a.name.localeCompare(b.name, "zh-CN"),
+      );
+      const available = sensors.filter((sensor) => sensor.value !== null && sensor.value !== undefined).length;
+      return { category, label: SENSOR_CATEGORY_LABEL[category], sensors, available };
+    });
+}
+
+/// 风扇文案：无风扇 / 平台不暴露 / 有转速三种。
+export function fanSummary(fans: FanReading[] | null | undefined): string {
+  if (!fans || fans.length === 0) return "—";
+  const running = fans.filter((fan) => fan.rpm !== null && fan.rpm !== undefined);
+  if (running.length === 0) return "—";
+  return running.map((fan) => `${Math.round(fan.rpm ?? 0)} RPM`).join(" · ");
+}
+
+/* ---- M13.6 电池 / 磁盘 ---- */
+
+/// 剩余时间（分钟）→ 「3 小时 12 分」；不可得「—」。
+export function formatMinutes(minutes: number | null | undefined): string {
+  if (minutes === null || minutes === undefined || minutes <= 0) return "—";
+  const hours = Math.floor(minutes / 60);
+  const rest = Math.round(minutes % 60);
+  if (hours === 0) return `${rest} 分钟`;
+  return rest === 0 ? `${hours} 小时` : `${hours} 小时 ${rest} 分`;
+}
+
+/// 健康度：一位小数 + %；缺值「—」。
+export function formatHealth(percent: number | null | undefined): string {
+  if (percent === null || percent === undefined) return "—";
+  return `${percent.toFixed(1)}%`;
+}
+
+export function smartLabel(status: SmartStatus | null | undefined): {
+  text: string;
+  tone: "green" | "amber" | "red" | "neutral";
+} {
+  switch (status) {
+    case "verified":
+      return { text: "Verified", tone: "green" };
+    case "failing":
+      return { text: "Failing", tone: "red" };
+    case "unsupported":
+      return { text: "不支持", tone: "neutral" };
+    default:
+      return { text: "—", tone: "neutral" };
+  }
+}
+
+/// 进程启动时刻：当年只显示月-日 时:分。
+export function formatStartTime(ms: number | null | undefined): string {
+  if (!ms || ms <= 0) return "—";
+  const date = new Date(ms);
+  const pad = (value: number) => String(value).padStart(2, "0");
+  const stamp = `${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  return date.getFullYear() === new Date().getFullYear() ? stamp : `${date.getFullYear()}-${stamp}`;
+}
+
+/* ---- M13.7 进程树 ---- */
+
+export interface FlatTreeNode {
+  node: ProcessTreeNode;
+  depth: number;
+  hasChildren: boolean;
+}
+
+/// 树 → 可见平表：只展开 `expanded` 里的 pid；搜索时整棵保留命中的分支。
+export function flattenTree(
+  nodes: ProcessTreeNode[],
+  expanded: Set<number>,
+  query = "",
+): FlatTreeNode[] {
+  const out: FlatTreeNode[] = [];
+  const keyword = query.trim().toLowerCase();
+
+  function keep(node: ProcessTreeNode): boolean {
+    if (!keyword) return true;
+    if (node.name.toLowerCase().includes(keyword) || String(node.pid) === keyword) return true;
+    return node.children.some(keep);
+  }
+
+  function walk(list: ProcessTreeNode[], depth: number) {
+    for (const node of list) {
+      if (!keep(node)) continue;
+      const hasChildren = node.children.length > 0;
+      out.push({ node, depth, hasChildren });
+      // 搜索时自动展开命中分支；否则按用户展开状态
+      if (hasChildren && (keyword ? true : expanded.has(node.pid))) {
+        walk(node.children, depth + 1);
+      }
+    }
+  }
+
+  walk(nodes, 0);
+  return out;
 }

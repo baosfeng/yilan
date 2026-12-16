@@ -1,10 +1,14 @@
 <script lang="ts">
   import type { TokenBucket, TokenSnapshot } from "./types";
-  import { RANGE_LABEL, usageTotal } from "./types";
+  import { RANGE_LABEL, costValue, usageTotal } from "./types";
   import {
     deltaText,
+    formatCost,
+    formatCostRate,
     formatCount,
+    formatDuration,
     formatRate,
+    formatRatePerMin,
     formatShare,
     formatTokensShort,
   } from "./format";
@@ -92,6 +96,19 @@
     if (usage.cache_read <= 0 || usage.uncached_in <= 0) return null;
     return usage.cache_read / usage.uncached_in;
   });
+
+  /// 成本口径：金额取自后端定价表；币种默认 USD（本轮不做切换）。
+  const currency = $derived(snapshot.cost_currency || "USD");
+  const cost = $derived(costValue(snapshot.cost));
+  const cacheSaved = $derived(snapshot.cost ? snapshot.cost.cache_saved : null);
+  const unpriced = $derived(snapshot.unpriced_models);
+
+  /// 5 小时滚动窗口：已用 / burn rate / 块结束预测 + 块内逐小时。
+  const block = $derived(snapshot.blocks);
+  const blockHasData = $derived(block.totals.requests > 0);
+  const blockMax = $derived(
+    Math.max(1, ...block.hours.map((hour) => (hour.usage ? usageTotal(hour.usage) : 0))),
+  );
 </script>
 
 <div class="screen" data-screen="overview" data-testid="token-overview">
@@ -105,7 +122,7 @@
         较上一周期 {totalDelta.text}
       </span>
       <span class="hero-sub">
-        {hasData ? formatCount(snapshot.totals.requests) : "—"} 请求 · {formatRate(cacheRate)} 命中
+        成本 {formatCost(cost, currency)} · {hasData ? formatCount(snapshot.totals.requests) : "—"} 请求 · {formatRate(cacheRate)} 命中
       </span>
     </div>
   </div>
@@ -135,12 +152,50 @@
     <span class="cache-parts">
       缓存读 <b>{hasData ? formatTokensShort(snapshot.totals.usage.cache_read) : "—"}</b>
       · 未缓存 <b>{hasData ? formatTokensShort(snapshot.totals.usage.uncached_in) : "—"}</b>
-      · 节省 <b>{savedRatio == null ? "—" : `${savedRatio.toFixed(1)}×`}</b>
+      · 节省 <b>{formatCost(cacheSaved, currency)}</b>
+      {#if savedRatio != null}<span class="ratio">{savedRatio.toFixed(1)}×</span>{/if}
     </span>
     <svg class="chev" viewBox="0 0 16 16" aria-hidden="true">
       <path d="m6.5 4 4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
     </svg>
   </button>
+
+  <div class="block card" data-testid="token-block">
+    <div class="bk-head">
+      <span class="bk-title">5h 窗口</span>
+      <span class="bk-range">{block.label}</span>
+      <span class="bk-remain">剩 {formatDuration(block.remaining_ms)}</span>
+      <div class="bk-stats">
+        <span class="bk-stat">
+          <i>已用</i>
+          <b>{blockHasData ? formatTokensShort(usageTotal(block.totals.usage)) : "—"}</b>
+          <em>{block.totals.cost == null ? "—" : formatCost(block.totals.cost, currency)}</em>
+        </span>
+        <span class="bk-stat">
+          <i>burn</i>
+          <b>{formatRatePerMin(block.burn_tokens_per_min)}/min</b>
+          <em>{formatCostRate(block.burn_cost_per_hour, currency)}</em>
+        </span>
+        <span class="bk-stat">
+          <i>预测</i>
+          <b>{block.projected_tokens == null ? "—" : formatTokensShort(block.projected_tokens)}</b>
+          <em>{block.projected_cost == null ? "—" : formatCost(block.projected_cost, currency)}</em>
+        </span>
+      </div>
+    </div>
+    <div class="bk-hours" aria-hidden="true">
+      {#each block.hours as hour (hour.start_ms)}
+        {@const value = hour.usage ? usageTotal(hour.usage) : 0}
+        <span class="bk-cell" title={`${hour.label} · ${hour.usage ? `${formatTokensShort(value)} tok` : "无数据"}`}>
+          <i
+            class:empty={!hour.usage}
+            style:height={`${hour.usage ? Math.max(3, Math.round((value / blockMax) * 16)) : 2}px`}
+          ></i>
+          <em>{hour.label.slice(0, 2)}</em>
+        </span>
+      {/each}
+    </div>
+  </div>
 
   <div class="chart-card card">
     <div class="chart-head">
@@ -163,7 +218,8 @@
       <button type="button" class="link trend" onclick={onOpenTrend}>14 天 ›</button>
     </div>
     <div class="chart-body">
-      <TokenBars buckets={chartBuckets} {mode} {metric} height={96} onbar={onOpenBucket} />
+      <!-- 5h 卡占 50px，主图压到 64：svg = TOP3 + 64 + AXIS13 = 80，正好落在 84px 的 body 里 -->
+      <TokenBars buckets={chartBuckets} {mode} {metric} height={64} onbar={onOpenBucket} />
     </div>
     <div class="chart-foot">
       {#if mode === "compare"}
@@ -174,7 +230,10 @@
           <span class="key"><i class="dot" style:background={family.color}></i>{family.label}</span>
         {/each}
       {/if}
-      <span class="hint">每柱可点开明细</span>
+      <span class="foot-hint">每柱可点开明细</span>
+      {#if unpriced.length > 0}
+        <span class="warn" title={unpriced.join(" / ")}>未定价 {unpriced.length} 个模型</span>
+      {/if}
     </div>
   </div>
 </div>
@@ -184,7 +243,7 @@
     height: 385px;
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: 3px;
   }
 
   .card {
@@ -255,7 +314,7 @@
   }
 
   .families {
-    flex: 0 0 122px;
+    flex: 0 0 112px;
     display: grid;
     grid-template-columns: 1fr 1fr;
     grid-template-rows: 1fr 1fr;
@@ -296,7 +355,7 @@
   }
 
   .cache-strip {
-    flex: 0 0 42px;
+    flex: 0 0 40px;
     display: flex;
     align-items: center;
     gap: 8px;
@@ -342,6 +401,113 @@
   .cache-parts b {
     font-weight: 600;
     color: var(--ink);
+  }
+
+  .cache-parts .ratio {
+    color: var(--ink-3);
+    margin-left: 2px;
+  }
+
+  .block {
+    flex: 0 0 50px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 3px;
+    padding: 4px 10px 3px;
+  }
+
+  .bk-head {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .bk-title {
+    font-size: 9.5px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  .bk-range {
+    font-size: 9px;
+    color: var(--ink-2);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .bk-remain {
+    font-size: 8.5px;
+    color: var(--ink-3);
+    white-space: nowrap;
+  }
+
+  .bk-stats {
+    margin-left: auto;
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    min-width: 0;
+  }
+
+  .bk-stat {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 3px;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .bk-stat i {
+    font-style: normal;
+    font-size: 8.5px;
+    color: var(--ink-3);
+  }
+
+  .bk-stat b {
+    font-size: 10px;
+    font-weight: 620;
+    color: var(--ink);
+  }
+
+  .bk-stat em {
+    font-style: normal;
+    font-size: 9px;
+    color: var(--ink-2);
+  }
+
+  .bk-hours {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 4px;
+    height: 20px;
+    align-items: end;
+  }
+
+  .bk-cell {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 1px;
+    height: 100%;
+  }
+
+  .bk-cell i {
+    width: 58%;
+    border-radius: 2px;
+    background: color-mix(in srgb, var(--blue) 55%, transparent);
+  }
+
+  .bk-cell i.empty {
+    background: color-mix(in srgb, var(--ink-3) 16%, transparent);
+  }
+
+  .bk-cell em {
+    font-style: normal;
+    font-size: 7.5px;
+    color: var(--ink-3);
   }
 
   .chev {
@@ -445,5 +611,11 @@
   .dot.cur { background: var(--blue); }
   .dot.prev { background: var(--ink-3); opacity: 0.55; }
 
-  .hint { margin-left: auto; }
+  /* 不叫 .hint：snip/overlay.css 是全局样式，.hint 是顶部浮条（absolute 深色药丸），会串到面板里。 */
+  .foot-hint { margin-left: auto; }
+
+  .warn {
+    color: var(--amber);
+    white-space: nowrap;
+  }
 </style>

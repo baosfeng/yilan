@@ -3,6 +3,7 @@
 //! 四种形状与前端 `ui/src/lib/token/types.ts` 的联合类型逐字对齐。
 
 use crate::token::aggregate::{distro, totals_in};
+use crate::token::cost;
 use crate::token::model::{
     TokenBucketDetail, TokenCacheDetail, TokenDetail, TokenDimension, TokenEvent, TokenHourRow,
     TokenHourlyDetail, TokenModelRow, TokenRange, TokenTrendDay, TokenTrendDetail,
@@ -125,7 +126,7 @@ fn bucket_detail(
     };
     let total = totals_in(events, window);
     let previous = totals_in(events, previous_window);
-    let (models, _) = distro(events, window, TokenDimension::Model);
+    let (models, _) = distro(events, window, TokenDimension::Model, cost::table());
     let label = grid.labels.get(index).cloned().unwrap_or_default();
     let previous_label = if grid.unit_ms == HOUR_MS {
         format!("昨日 {label}:00")

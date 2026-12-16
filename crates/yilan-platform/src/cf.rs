@@ -56,6 +56,7 @@ extern "C" {
     fn CFBooleanGetTypeID() -> usize;
     fn CFNumberGetTypeID() -> usize;
     fn CFStringGetTypeID() -> usize;
+    fn CFDictionaryGetTypeID() -> usize;
     #[link_name = "kCFTypeDictionaryKeyCallBacks"]
     static KEY_CALLBACKS: DictionaryCallbacks;
     #[link_name = "kCFTypeDictionaryValueCallBacks"]
@@ -131,6 +132,11 @@ pub fn number_f64(value: CFTypeRef) -> Option<f64> {
         }
         Some(out)
     }
+}
+
+/// 是否为 CFDictionary（对非字典调 CFDictionaryGetValue 会崩）。
+pub fn is_dictionary(value: CFTypeRef) -> bool {
+    !value.is_null() && unsafe { CFGetTypeID(value) == CFDictionaryGetTypeID() }
 }
 
 /// CFBoolean → bool；非布尔返回 None。

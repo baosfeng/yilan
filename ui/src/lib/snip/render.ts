@@ -15,15 +15,21 @@ export interface SceneOptions {
   backdrop: HTMLImageElement | null;
   /** 抓屏像素 ÷ 屏幕点。 */
   scale: number;
+  /** 悬停高亮的窗口 frame（本地点）；无选区时绘制。 */
+  hover: Rect | null;
+  /** 悬停窗口的归属文案（owner / title）。 */
+  hoverLabel: string;
 }
 
 export function renderScene(ctx: CanvasRenderingContext2D, options: SceneOptions): void {
-  const { dpr, width, height, selection, annotations, draft, backdrop, scale } = options;
+  const { dpr, width, height, selection, annotations, draft, backdrop, scale, hover, hoverLabel } =
+    options;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, width, height);
   ctx.fillStyle = "rgba(6, 8, 12, 0.45)";
   if (!selection) {
     ctx.fillRect(0, 0, width, height);
+    if (hover) drawHover(ctx, hover, width, height, scale, hoverLabel);
     return;
   }
   ctx.fillRect(0, 0, width, Math.max(0, selection.y));
@@ -44,10 +50,47 @@ export function renderScene(ctx: CanvasRenderingContext2D, options: SceneOptions
   ctx.beginPath();
   ctx.rect(selection.x, selection.y, selection.w, selection.h);
   ctx.clip();
-  drawAnnotations(ctx, annotations, { backdrop, imageScale: scale });
-  if (draft) drawAnnotations(ctx, [draft], { backdrop, imageScale: scale });
+  const area = selection;
+  drawAnnotations(ctx, annotations, { backdrop, imageScale: scale, area });
+  if (draft) drawAnnotations(ctx, [draft], { backdrop, imageScale: scale, area });
   ctx.restore();
   drawSelectionChrome(ctx, selection, width, height, scale);
+}
+
+/** 悬停窗口：蓝色内描边 + 半透明填充 + 尺寸/归属标签（尺寸按输出像素算）。 */
+function drawHover(
+  ctx: CanvasRenderingContext2D,
+  hover: Rect,
+  width: number,
+  height: number,
+  scale: number,
+  labelText: string,
+): void {
+  ctx.save();
+  ctx.setLineDash([]);
+  ctx.fillStyle = "rgba(10, 132, 255, 0.12)";
+  ctx.fillRect(hover.x, hover.y, hover.w, hover.h);
+  ctx.strokeStyle = "#0A84FF";
+  ctx.lineWidth = 2;
+  ctx.strokeRect(hover.x + 1, hover.y + 1, Math.max(0, hover.w - 2), Math.max(0, hover.h - 2));
+
+  const size = formatSize(hover, scale);
+  const label = labelText ? `${size}  ${labelText}` : size;
+  ctx.font = '600 11px -apple-system, "PingFang SC", sans-serif';
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  const boxWidth = Math.min(ctx.measureText(label).width + 14, Math.max(60, width - 8));
+  const boxHeight = 22;
+  let boxX = hover.x;
+  let boxY = hover.y - boxHeight - 6;
+  if (boxY < 4) boxY = hover.y + 6;
+  boxY = Math.min(Math.max(4, boxY), height - boxHeight - 4);
+  boxX = Math.min(Math.max(4, boxX), width - boxWidth - 4);
+  ctx.fillStyle = "rgba(10, 132, 255, 0.92)";
+  roundRect(ctx, boxX, boxY, boxWidth, boxHeight, 5);
+  ctx.fillStyle = "#ffffff";
+  ctx.fillText(label, boxX + 7, boxY + boxHeight / 2 + 0.5, boxWidth - 14);
+  ctx.restore();
 }
 
 function drawSelectionChrome(

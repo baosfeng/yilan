@@ -24,18 +24,18 @@
   const TABS = [
     { id: "network", label: "网络" },
     { id: "clipboard", label: "剪贴板" },
-    { id: "transfer", label: "传送" },
     { id: "billing", label: "额度" },
     { id: "token", label: "Token" },
     { id: "system", label: "系统" },
   ] as const;
 
-  const INITIAL_TABS = ["network", "clipboard", "transfer", "billing", "token", "system"];
-const params = new URLSearchParams(location.search);
-const queryTab = params.get("tab");
-const queryDetail = params.get("detail");
-const DETAILS = ["cpu", "gpu", "memory", "disk", "pressure"];
-let tab = $state<string>(queryTab && INITIAL_TABS.includes(queryTab) ? queryTab : "network");
+  /// 页签即面板入口全集：transfer（局域网互传）M7 已取消，不再进面板。
+  const TAB_IDS: string[] = TABS.map((item) => item.id);
+  const params = new URLSearchParams(location.search);
+  const queryTab = params.get("tab");
+  const queryDetail = params.get("detail");
+  const DETAILS = ["cpu", "gpu", "memory", "disk", "pressure", "sensors"];
+  let tab = $state<string>(queryTab && TAB_IDS.includes(queryTab) ? queryTab : "network");
   let snap = $state<MetricsSnapshot | null>(null);
   let cpuHistory = $state<number[]>([]);
   let rxHistory = $state<number[]>([]);
@@ -72,7 +72,6 @@ let tab = $state<string>(queryTab && INITIAL_TABS.includes(queryTab) ? queryTab 
   });
 
   const memRatio = $derived(snap && snap.mem_total > 0 ? snap.mem_used / snap.mem_total : 0);
-  const currentTab = $derived(TABS.find((t) => t.id === tab));
 </script>
 
 {#if isSettingsWindow}
@@ -106,11 +105,6 @@ let tab = $state<string>(queryTab && INITIAL_TABS.includes(queryTab) ? queryTab 
       <BillingPage />
     {:else if tab === "token"}
       <TokenPage />
-    {:else}
-      <div class="placeholder">
-        <h2>{currentTab?.label}</h2>
-        <p>该页正在从 Swift 版本迁移。系统页已接通真实采样，可作为后续页面的骨架参照。</p>
-      </div>
     {/if}
   </main>
 
@@ -178,15 +172,6 @@ let tab = $state<string>(queryTab && INITIAL_TABS.includes(queryTab) ? queryTab 
   }
 
   .muted { color: var(--ink-3); font-size: 11px; }
-
-  .placeholder {
-    padding: 40px 12px;
-    text-align: center;
-    color: var(--ink-2);
-  }
-
-  .placeholder h2 { font-size: 14px; margin: 0 0 6px; }
-  .placeholder p { font-size: 12px; color: var(--ink-3); margin: 0; line-height: 1.6; }
 
   .band {
     flex: 0 0 auto;

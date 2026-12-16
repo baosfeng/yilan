@@ -8,7 +8,7 @@ use serde::Serialize;
 use tauri::State;
 use yilan_platform::snip::{permission, DisplayInfo, SnipRect};
 
-use super::{base64, export, RectDto, SnipState};
+use super::{base64, export, scroll, RectDto, SnipState};
 
 #[derive(Clone, Debug, Serialize)]
 pub struct DisplayDto {
@@ -42,6 +42,28 @@ pub struct SnipBeginDto {
     pub session_id: String,
     pub permission: bool,
     pub displays: Vec<DisplayDto>,
+}
+/// 覆盖层窗口候选（本屏本地点、已裁到屏内；dock = 整屏 Dock 容器）。
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WindowViewDto {
+    pub id: u32,
+    pub x: f64,
+    pub y: f64,
+    pub w: f64,
+    pub h: f64,
+    pub owner: String,
+    pub title: String,
+    pub layer: i32,
+    pub dock: bool,
+}
+
+/// 覆盖层启动载荷：整屏底图（data URL）+ 该屏窗口候选。
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OverlayBackdropDto {
+    pub image: String,
+    pub windows: Vec<WindowViewDto>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -90,6 +112,10 @@ pub struct StyleDto {
     pub bold: bool,
     pub block: f64,
     pub blur_radius: f64,
+    /// 聚光灯羽化（pt）。
+    pub feather: f64,
+    /// 水印透明度（0–1）。
+    pub opacity: f64,
 }
 
 impl Default for StyleDto {
@@ -103,6 +129,8 @@ impl Default for StyleDto {
             bold: false,
             block: 14.0,
             blur_radius: 14.0,
+            feather: 24.0,
+            opacity: 0.32,
         }
     }
 }
@@ -128,15 +156,24 @@ pub struct AnnotationDto {
     pub rotation: f64,
     #[serde(default)]
     pub style: StyleDto,
+    /// 仅水印使用：九宫格锚点 slug（如 `bottomRight`）。
+    #[serde(default)]
+    pub anchor: String,
     #[serde(default)]
     pub z: i32,
 }
 
 /// 开始一次会话：返回所有屏的几何并挂覆盖层；未授权返回 `permission_denied`。
+///
+/// `delay_ms` 是延时截图入口：>0 时先挂倒计时 HUD，到点收 HUD 再抓屏（3/5/10s 都用它）。
 #[tauri::command]
-pub fn snip_begin(state: State<'_, Arc<SnipState>>) -> Result<SnipBeginDto, String> {
+pub fn snip_begin(
+    state: State<'_, Arc<SnipState>>,
+    delay_ms: Option<u64>,
+) -> Result<SnipBeginDto, String> {
     let state = state.inner().clone();
-    match state.begin() {
+    let delay = delay_ms.unwrap_or(0).min(60_000);
+    match state.begin_with_delay(delay) {
         Ok((session_id, displays)) => Ok(SnipBeginDto {
             session_id,
             permission: true,
@@ -148,8 +185,11 @@ pub fn snip_begin(state: State<'_, Arc<SnipState>>) -> Result<SnipBeginDto, Stri
 
 /// 契约 §4 的命令名（与 `snip_begin` 同义，保留兼容）。
 #[tauri::command]
-pub fn snip_capture_begin(state: State<'_, Arc<SnipState>>) -> Result<SnipBeginDto, String> {
-    snip_begin(state)
+pub fn snip_capture_begin(
+    state: State<'_, Arc<SnipState>>,
+    delay_ms: Option<u64>,
+) -> Result<SnipBeginDto, String> {
+    snip_begin(state, delay_ms)
 }
 
 /// 抓取指定屏幕上的区域：落盘 + 复制剪贴板，标注留空。
@@ -175,6 +215,69 @@ pub async fn snip_capture_region(
         bytes: outcome.bytes,
     })
     .map_err(|error| error.code().to_string())
+}
+
+/// 滚动截图结果（覆盖层卡片显示「已拼接 N 段 / 高度 H px」）。
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ScrollCaptureDto {
+    pub segments: usize,
+    pub pixel_w: u32,
+    pub pixel_h: u32,
+    /// 输出高度（点）。
+    pub height_pt: f64,
+    pub path: String,
+    pub bytes: usize,
+    /// no_scroll / no_change / jump / too_small / full / cancelled。
+    pub reason: String,
+    pub message: String,
+    pub log: Vec<String>,
+}
+
+/// 滚动截图：逐段抓取选区 + 自动发滚轮 + 拼接 → 剪贴板 + 落盘。
+///
+/// 覆盖层侧在调用前会把自己变成透明内容（窗口保留），本命令负责鼠标穿透、
+/// 抓取节奏与停止判定；Esc 走 `snip_scroll_stop`。
+#[tauri::command]
+pub async fn snip_scroll_capture(
+    state: State<'_, Arc<SnipState>>,
+    session_id: String,
+    display_id: u32,
+    rect: RectDto,
+) -> Result<ScrollCaptureDto, String> {
+    let state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let (display, _backdrop) = state
+            .commit_target(&session_id, display_id)
+            .map_err(|error| error.code().to_string())?;
+        let global = SnipRect::new(
+            display.frame.x + rect.x,
+            display.frame.y + rect.y,
+            rect.w,
+            rect.h,
+        );
+        let outcome = scroll::capture(Some(state.app()), &display, global, state.port.as_ref())?;
+        Ok::<ScrollCaptureDto, String>(ScrollCaptureDto {
+            segments: outcome.segments,
+            pixel_w: outcome.pixel_w,
+            pixel_h: outcome.pixel_h,
+            height_pt: outcome.height_pt,
+            path: outcome.path.to_string_lossy().into_owned(),
+            bytes: outcome.bytes,
+            reason: outcome.reason.to_string(),
+            message: outcome.message,
+            log: outcome.log,
+        })
+    })
+    .await
+    .map_err(|error| format!("滚动截图任务失败：{error}"))?
+}
+
+/// Esc：请求停止滚动截图（保留已抓到的段，照常落盘）。
+#[tauri::command]
+pub fn snip_scroll_stop() -> bool {
+    scroll::request_stop();
+    true
 }
 
 /// 取消会话（覆盖层随之撤下）。
@@ -214,7 +317,7 @@ pub fn snip_displays() -> Vec<DisplayDto> {
         .collect()
 }
 
-/// 覆盖层背景图：该屏的整屏截图，data URL（PNG）直接给 webview 当底图。
+/// 覆盖层启动载荷：该屏整屏截图（data URL）+ 窗口候选（悬停 / 点选 / Tab 循环用）。
 ///
 /// 选 data URL 而不是临时文件路径：无需给 asset 协议开临时目录作用域；
 /// 单屏 2x PNG 约 1.4MB（base64 约 1.9MB），一次 IPC 可以接受。
@@ -223,9 +326,26 @@ pub fn snip_overlay_backdrop(
     state: State<'_, Arc<SnipState>>,
     session_id: String,
     display_id: u32,
-) -> Result<String, String> {
+) -> Result<OverlayBackdropDto, String> {
     let png = state.backdrop_png(&session_id, display_id)?;
-    Ok(format!("data:image/png;base64,{}", base64::encode(&png)))
+    let windows = state.overlay_windows(&session_id, display_id)?;
+    Ok(OverlayBackdropDto {
+        image: format!("data:image/png;base64,{}", base64::encode(&png)),
+        windows: windows
+            .into_iter()
+            .map(|window| WindowViewDto {
+                id: window.id,
+                x: window.frame.x,
+                y: window.frame.y,
+                w: window.frame.w,
+                h: window.frame.h,
+                owner: window.owner,
+                title: window.title,
+                layer: window.layer,
+                dock: window.layer == yilan_core::snip::window_hit::DOCK_LAYER,
+            })
+            .collect(),
+    })
 }
 
 /// 确认：合成 → 落盘 → 复制 → 关覆盖层。
@@ -259,6 +379,16 @@ pub async fn snip_commit(
     })
     .await
     .map_err(|error| format!("确认截图任务失败：{error}"))?
+}
+
+/// 取色后把色值写入剪贴板；覆盖层保持打开（用户可连续取色）。
+#[tauri::command]
+pub fn snip_overlay_copy_text(
+    state: State<'_, Arc<SnipState>>,
+    text: String,
+) -> Result<(), String> {
+    let state = state.inner().clone();
+    state.copy_text(&text)
 }
 
 /// 只合成返回预览（data URL），不落盘、不复制、不关窗口。
@@ -371,6 +501,8 @@ fn to_core_annotations(annotations: &[AnnotationDto]) -> Vec<yilan_core::snip::A
                     block: dto.style.block,
                     blur_radius: dto.style.blur_radius,
                 },
+                feather: dto.style.feather,
+                opacity: dto.style.opacity,
             };
             if highlight {
                 style.color.a = 128;
@@ -385,6 +517,8 @@ fn to_core_annotations(annotations: &[AnnotationDto]) -> Vec<yilan_core::snip::A
                 text: dto.text.clone(),
                 rotation: dto.rotation,
                 style,
+                anchor: yilan_core::snip::WatermarkAnchor::from_slug(&dto.anchor)
+                    .unwrap_or_default(),
                 z: dto.z,
             })
         })

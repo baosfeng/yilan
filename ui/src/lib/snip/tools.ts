@@ -1,6 +1,6 @@
 /** 工具条元数据：10 种标注 + 颜色 / 线宽 / 字号 + 三档提示。 */
 
-import type { ToolKind } from "./types";
+import type { ToolKind, WatermarkAnchor } from "./types";
 
 export interface ToolMeta {
   kind: ToolKind;
@@ -22,6 +22,10 @@ export const TOOLS: ToolMeta[] = [
   { kind: "mosaic", label: "马赛克", key: "m", icon: "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z" },
   { kind: "blur", label: "模糊", key: "b", icon: "M5 12h14M8 8h8M10 16h4" },
   { kind: "highlight", label: "高亮", key: "h", icon: "M4 18h16M7 14l6-6 4 4-6 6H7z" },
+  { kind: "spotlight", label: "聚光", key: "s", icon: "M4 5h16v14H4zM9 9h6v6H9z" },
+  { kind: "watermark", label: "水印", key: "w", icon: "M5 6h14M12 6v13M8 19h8" },
+  { kind: "crop", label: "裁剪", key: "x", icon: "M7 3v14h14M3 7h14v14" },
+  { kind: "pick", label: "取色", key: "c", icon: "M5 19l3-1 9-9-2-2-9 9zM15 5l4 4M14 4l2-2 4 4-2 2z" },
 ];
 
 export const TOOL_BY_KEY: Record<string, ToolKind> = Object.fromEntries(
@@ -41,6 +45,24 @@ export const COLORS = [
 
 export const LINE_WIDTHS = [2, 4, 8];
 export const FONT_SIZES = [14, 18, 24];
+/** 聚光灯羽化三档（点）；0 = 硬边。 */
+export const SPOTLIGHT_FEATHERS = [0, 16, 40];
+/** 水印透明度三档。 */
+export const WATERMARK_OPACITIES = [0.15, 0.3, 0.5];
+/** 水印九宫格（行优先），label 给按钮无障碍名。 */
+export const WATERMARK_ANCHORS: { anchor: WatermarkAnchor; label: string }[] = [
+  { anchor: "topLeft", label: "左上" },
+  { anchor: "topCenter", label: "上中" },
+  { anchor: "topRight", label: "右上" },
+  { anchor: "middleLeft", label: "左中" },
+  { anchor: "center", label: "居中" },
+  { anchor: "middleRight", label: "右中" },
+  { anchor: "bottomLeft", label: "左下" },
+  { anchor: "bottomCenter", label: "下中" },
+  { anchor: "bottomRight", label: "右下" },
+];
+/** 水印默认文字（ASCII：合成端只用内置点阵字形，中文会画占位框）。 */
+export const DEFAULT_WATERMARK = "Yilan";
 
 /** 三档提示：0 = 图标 + 常驻文字，1 = 仅图标 + 悬停提示，2 = 仅图标。 */
 export const HINT_TIERS = 3;
@@ -68,5 +90,7 @@ export function nextHintTier(tier: number): number {
 }
 
 export function toolLabel(kind: ToolKind | null): string {
+  if (kind === null) return "移动";
+  if (kind === "pick") return "取色";
   return TOOLS.find((tool) => tool.kind === kind)?.label ?? "移动";
 }

@@ -10,7 +10,23 @@ export type ToolKind =
   | "number"
   | "mosaic"
   | "blur"
-  | "highlight";
+  | "highlight"
+  | "spotlight"
+  | "watermark"
+  | "pick"
+  | "crop";
+
+/** 水印九宫格锚点（与 core `WatermarkAnchor::slug` 同口径）。 */
+export type WatermarkAnchor =
+  | "topLeft"
+  | "topCenter"
+  | "topRight"
+  | "middleLeft"
+  | "center"
+  | "middleRight"
+  | "bottomLeft"
+  | "bottomCenter"
+  | "bottomRight";
 
 export type Handle = "nw" | "n" | "ne" | "e" | "se" | "s" | "sw" | "w";
 
@@ -38,6 +54,10 @@ export interface AnnotationStyle {
   block: number;
   /** 高斯模糊半径（像素）。 */
   blurRadius: number;
+  /** 聚光灯羽化（点）：0 = 硬边。 */
+  feather: number;
+  /** 水印透明度（0–1）。 */
+  opacity: number;
 }
 
 /** 一条标注；坐标是屏本地点（左上原点），合成时减选区原点再乘 scale。 */
@@ -50,7 +70,23 @@ export interface Annotation {
   text: string;
   rotation: number;
   style: AnnotationStyle;
+  /** 仅水印使用：九宫格锚点（缺省按右下角）。 */
+  anchor?: WatermarkAnchor;
   z: number;
+}
+
+/** 覆盖层窗口候选：Rust core 已过滤、裁到屏内、转本地点，顺序 = 前后序。 */
+export interface WindowView {
+  id: number;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  owner: string;
+  title: string;
+  layer: number;
+  /** 整屏 Dock 容器：只在 96pt 贴边带内命中。 */
+  dock: boolean;
 }
 
 /** 覆盖层窗口 URL 参数（Rust `overlay.rs` 拼的）。 */

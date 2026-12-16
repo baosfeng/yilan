@@ -23,7 +23,7 @@ const fn row(
     }
 }
 
-/// 契约 §2 逐行表：76 行，含「无键」行。
+/// 契约 §2 逐行表：76 行 + M13.5 追加的第 77 行（系统告警），含「无键」行。
 pub const CONTRACT_ROWS: &[ContractRow] = &[
     row(1, Section::General, "开机自启动", &["launchAtStartup"]),
     row(
@@ -361,5 +361,11 @@ pub const CONTRACT_ROWS: &[ContractRow] = &[
         Section::About,
         "检查更新 / 自动安装",
         &["update.autoInstall", "update.lastCheckAt"],
+    ),
+    row(
+        77,
+        Section::Notify,
+        "系统告警事件行与阈值",
+        &["notify.systemAlert.*", "notify.systemAlertRules.*"],
     ),
 ];

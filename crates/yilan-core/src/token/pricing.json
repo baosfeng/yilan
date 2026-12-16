@@ -1,0 +1,75 @@
+{
+  "$comment": "内嵌定价表的精简子集：只保留本机出现过的模型（2026-12-16 实测 ~/.dsh/sessions 出现过的 9 个 id）。四段价（未缓存输入 / 输出 / 缓存读 / 缓存写）单位 USD / 百万 token，与 LiteLLM model_prices_and_context_window.json 的 per-token 口径同义（×1e6）。裸 id 在 LiteLLM 里常只有带厂商前缀的条目，取值规则：优先取「官方 / 与 ccusage 实测一致」的那条，source 字段逐条写明出处。详见 docs/m13-token/pricing.md。",
+  "currency": "USD",
+  "unit": "usd_per_million_tokens",
+  "captured_at": "2026-12-16",
+  "sources": [
+    {
+      "id": "litellm",
+      "url": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json",
+      "captured_at": "2026-12-16",
+      "note": "字段形态与厂商前缀条目来源"
+    },
+    {
+      "id": "models.dev",
+      "url": "https://models.dev/api.json",
+      "captured_at": "2026-12-16",
+      "note": "ccusage v20.1.3 的实际取价源；只在这条与 LiteLLM 不一致且 ccusage 实测站在它那边时采用"
+    }
+  ],
+  "models": {
+    "deepseek-v4.1-flash": {
+      "provider": "dashscope",
+      "source": "litellm:dashscope/deepseek-v4.1-flash / models.dev#dashscope（两者一致）",
+      "input": 0.3,
+      "output": 1.2,
+      "cache_read": 0.006,
+      "cache_write": null
+    },
+    "deepseek-flash": {
+      "provider": "deepseek",
+      "source": "models.dev#deepseek（ccusage 实测取此值；LiteLLM 裸条目 deepseek-flash 为 0.3/1.2/0.006）",
+      "input": 0.15,
+      "output": 0.6,
+      "cache_read": 0.003,
+      "cache_write": null
+    },
+    "deepseek-v4-flash": {
+      "provider": "deepseek",
+      "source": "models.dev#deepseek（本机 30 天外，未取到 ccusage 对照，按官方条目落；可被覆盖表改写）",
+      "input": 0.15,
+      "output": 0.6,
+      "cache_read": 0.003,
+      "cache_write": null
+    },
+    "deepseek-v4-flash-vision-exp": {
+      "provider": "deepseek",
+      "source": "models.dev#deepseek（本机 30 天外，未取到 ccusage 对照）",
+      "input": 0.15,
+      "output": 0.6,
+      "cache_read": 0.003,
+      "cache_write": null
+    },
+    "mimo-v2.5-pro": {
+      "provider": "adzuki",
+      "source": "models.dev#adzuki（ccusage 实测取此值；LiteLLM 仅有 novita/xiaomimimo/mimo-v2.5-pro = 0.522/1.044/0.0043）",
+      "input": 0.8571,
+      "output": 1.7143,
+      "cache_read": 0.0071,
+      "cache_write": null
+    },
+    "beam": {
+      "provider": "edenai",
+      "source": "models.dev#edenai（LiteLLM 仅有 nebius/reflection/beam = 0.25/1.0/0.05，同值）",
+      "input": 0.25,
+      "output": 1.0,
+      "cache_read": 0.05,
+      "cache_write": null
+    }
+  },
+  "unpriced": [
+    "deepseek-v4.1-flash-eco",
+    "deepseek-v4.1-flash:cloud",
+    "deepseek-v4.1-flash-expires-on-0910"
+  ]
+}

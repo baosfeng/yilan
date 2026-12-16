@@ -6,18 +6,22 @@ pub mod annotation;
 pub mod budget;
 pub mod format;
 pub mod geometry;
+pub mod hotkey;
 pub mod key_command;
+pub mod magnifier;
 pub mod naming;
 pub mod pin;
 pub mod pin_image;
 pub mod pin_keys;
 pub mod render;
+pub mod scroll;
 pub mod selection;
 pub mod stack;
 pub mod window_hit;
 
 pub use annotation::{
     next_number, next_z, Annotation, AnnotationKind, EffectStyle, Rgba, Style, TextStyle,
+    WatermarkAnchor,
 };
 pub use budget::{
     decide, decide_from_sizes, BudgetTier, PasteboardChoice, PASTEBOARD_BUDGET_BYTES,
@@ -28,14 +32,28 @@ pub use geometry::{
     point_to_pixel, primary_display, to_pixel, AssignError, Assignment, DisplayGeometry, Edge,
     PixelRect, Point, Rect, Size,
 };
+pub use hotkey::{Chord, Issue, Modifier, Plan, SnipAction};
 pub use key_command::{resolve, resolve_char, Key, KeyCommand, KeyInput, Modifiers};
+pub use magnifier::{
+    format_hex, format_rgb, pixel_index, plan as magnifier_plan, sample_at_point, sample_rgba,
+    MagnifierPlan, MAGNIFIER_GAP, MAGNIFIER_MARGIN, MAGNIFIER_READOUT_HEIGHT, MAGNIFIER_SIZE,
+    MAGNIFIER_SPAN, MAGNIFIER_ZOOM,
+};
 pub use naming::{file_name, timestamp, unique_file_name, unique_file_name_with};
 pub use pin::{ClosedPin, PinRegistry, PinState};
 pub use pin_image::{zoom_around, PinTransform, RgbaBuffer, PIN_KEY_ZOOM_STEP};
 pub use pin_keys::PinCommand;
-pub use render::{arrow_head, plan, plan_one, ComposeView, DrawCmd};
+pub use render::{
+    arrow_head, plan, plan_one, spotlight_alpha, watermark_origin, ComposeView, DrawCmd,
+    SPOTLIGHT_DIM_ALPHA, WATERMARK_MARGIN,
+};
+pub use scroll::{
+    find_overlap, find_overlap_min, row_hash, Frame, Overlap, StitchOutcome, Stitcher, MAX_HEIGHT,
+    MAX_SEGMENTS, MIN_MATCH_ROWS, MIN_OVERLAP_ROWS,
+};
 pub use selection::{hit_handle, Handle, SelectionPhase, SelectionState};
 pub use stack::{AnnotationStack, MAX_HISTORY};
 pub use window_hit::{
-    accepts, dock_band, hit_test, layer_allowed, selection_for_point, WindowCandidate,
+    accepts, clip_to_display, cycle, display_candidates, dock_band, hit_test, layer_allowed,
+    pick_local, selection_for_point, to_local, WindowCandidate, WindowPick,
 };

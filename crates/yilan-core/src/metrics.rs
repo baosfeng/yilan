@@ -3,8 +3,10 @@ use serde::{Deserialize, Serialize};
 use crate::network::NetworkSnapshot;
 use crate::process::ProcessLoad;
 use crate::system::{
-    BatteryStats, DiskStats, GpuStats, LoadAverage, MemoryBreakdown, ThermalStats,
+    BatteryHealth, BatteryStats, DiskStats, GpuStats, LoadAverage, MemoryBreakdown, ThermalStats,
+    VolumeStats,
 };
+use crate::system_sensors::SensorSnapshot;
 
 /// 面板与菜单栏共用的一次系统采样。
 ///
@@ -30,6 +32,12 @@ pub struct MetricsSnapshot {
     pub thermal: Option<ThermalStats>,
     /// 电量；没有电池（台式机）为 None
     pub battery: Option<BatteryStats>,
+    /// 电池健康（设计容量 / 循环 / 健康度 / 电压电流）；无电池为 None
+    pub battery_health: Option<BatteryHealth>,
+    /// 逐路传感器与风扇；探针打不开（非 macOS / 私有 API 缺失）为 None
+    pub sensors: Option<SensorSnapshot>,
+    /// 分区级容量；不支持的平台为空
+    pub volumes: Vec<VolumeStats>,
     /// 内存四段与压力等级
     pub memory: MemoryBreakdown,
     /// 系统负载三值

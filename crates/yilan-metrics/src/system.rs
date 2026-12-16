@@ -1,26 +1,31 @@
 //! 系统页指标装配：把平台读数变成快照字段，含节流、首帧丢弃与降级。
 //!
 //! 单次采样只碰「快」的数据源（GPU / 磁盘 / 内存 / 负载，合计 < 5ms）；
-//! 温度走独立线程（IOHID 单次约 20ms），5s 刷新一次缓存，1s 节拍只读缓存。
+//! 温度与逐路传感器走独立线程（IOHID 单次约 20ms），5s 刷新一次缓存，1s 节拍只读缓存。
 
-use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use yilan_core::{
-    disk_rates, disk_stats, load_from_raw, thermal_stats, BatteryStats, DiskCounters, DiskStats,
-    GpuGate, GpuStats, LoadAverage, MemoryBreakdown, ThermalStats,
+    disk_rates, disk_stats, load_from_raw, thermal_stats, BatteryHealth, BatteryStats,
+    DiskCounters, DiskStats, GpuGate, GpuStats, LoadAverage, MemoryBreakdown, SensorSnapshot,
+    ThermalStats, VolumeStats,
 };
-use yilan_platform::{battery, disk, gpu, memory};
+use yilan_platform::{battery, disk, gpu, memory, sensors};
 
 /// 温度缓存：独立线程写，1s 节拍读。
 pub type ThermalCache = Arc<Mutex<Option<f32>>>;
+/// 逐路传感器缓存：独立线程写，1s 节拍读。
+pub type SensorCache = Arc<Mutex<Option<SensorSnapshot>>>;
 
-/// 温度刷新间隔。
+/// 温度 / 传感器刷新间隔。
 const THERMAL_INTERVAL: Duration = Duration::from_secs(5);
-/// 电量刷新间隔（IOPowerSources 不必每秒问）。
+/// 电量与电池健康刷新间隔（IOPowerSources 不必每秒问）。
 const BATTERY_INTERVAL_MS: u64 = 5_000;
 /// 容量刷新间隔（挂载变化很慢）。
 const CAPACITY_INTERVAL_MS: u64 = 10_000;
+/// 卷列表刷新间隔（与容量同源，稍慢一拍）。
+const VOLUME_INTERVAL_MS: u64 = 10_000;
 
 /// 一次采样产出的系统页字段。
 #[derive(Debug, Clone, Default)]
@@ -29,6 +34,9 @@ pub struct SystemParts {
     pub disk: Option<DiskStats>,
     pub thermal: Option<ThermalStats>,
     pub battery: Option<BatteryStats>,
+    pub battery_health: Option<BatteryHealth>,
+    pub sensors: Option<SensorSnapshot>,
+    pub volumes: Vec<VolumeStats>,
     pub memory: MemoryBreakdown,
     /// 平台给不出负载时为 None（由上层用 sysinfo 兜底）
     pub load: Option<LoadAverage>,
@@ -40,10 +48,14 @@ pub struct SystemSampler {
     prev_disk: Option<Vec<DiskCounters>>,
     prev_disk_ms: u64,
     thermal: ThermalCache,
+    sensors: SensorCache,
     battery: Option<BatteryStats>,
+    battery_health: Option<BatteryHealth>,
     battery_ms: u64,
     capacity: Option<(u64, u64)>,
     capacity_ms: u64,
+    volumes: Vec<VolumeStats>,
+    volumes_ms: u64,
 }
 
 impl SystemSampler {
@@ -53,10 +65,14 @@ impl SystemSampler {
             prev_disk: None,
             prev_disk_ms: 0,
             thermal,
+            sensors: sensor_cache(),
             battery: None,
+            battery_health: None,
             battery_ms: 0,
             capacity: None,
             capacity_ms: 0,
+            volumes: Vec::new(),
+            volumes_ms: 0,
         }
     }
 
@@ -67,6 +83,9 @@ impl SystemSampler {
             disk: self.sample_disk(now_ms),
             thermal: self.sample_thermal(),
             battery: self.sample_battery(now_ms),
+            battery_health: self.sample_battery_health(now_ms),
+            sensors: self.sample_sensors(),
+            volumes: self.sample_volumes(now_ms),
             memory: self.sample_memory(mem_used, mem_total),
             load: memory::load_average().map(|raw| load_from_raw(Some(raw))),
         }
@@ -113,12 +132,36 @@ impl SystemSampler {
         thermal_stats(temp, None)
     }
 
+    /// 逐路传感器只读缓存（5s 一更），1s 节拍不重读 IOHID。
+    fn sample_sensors(&self) -> Option<SensorSnapshot> {
+        self.sensors.lock().ok().and_then(|slot| slot.clone())
+    }
+
+    /// 分区容量 10s 刷新一次。
+    fn sample_volumes(&mut self, now_ms: u64) -> Vec<VolumeStats> {
+        if self.volumes.is_empty() || now_ms.saturating_sub(self.volumes_ms) >= VOLUME_INTERVAL_MS {
+            self.volumes = disk::volumes();
+            self.volumes_ms = now_ms;
+        }
+        self.volumes.clone()
+    }
+
     fn sample_battery(&mut self, now_ms: u64) -> Option<BatteryStats> {
         if self.battery.is_none() || now_ms.saturating_sub(self.battery_ms) >= BATTERY_INTERVAL_MS {
             self.battery = battery::read();
             self.battery_ms = now_ms;
         }
         self.battery
+    }
+
+    /// 电池健康与电量同一节拍刷新（同源 IOKit，5s 足够）。
+    fn sample_battery_health(&mut self, now_ms: u64) -> Option<BatteryHealth> {
+        if self.battery_health.is_none()
+            || now_ms.saturating_sub(self.battery_ms) >= BATTERY_INTERVAL_MS
+        {
+            self.battery_health = battery::read_health();
+        }
+        self.battery_health
     }
 
     /// 四段优先用平台页统计；拿不到时用 sysinfo 的 used/total 近似（其余段为 0）。
@@ -150,4 +193,101 @@ pub fn spawn_thermal_probe() -> ThermalCache {
         }
     });
     cache
+}
+
+/// 逐路传感器线程：进程内只起一个（多处 `SystemSampler::new` 共享同一份缓存）。
+pub fn sensor_cache() -> SensorCache {
+    static CACHE: OnceLock<SensorCache> = OnceLock::new();
+    CACHE
+        .get_or_init(|| {
+            let cache: SensorCache = Arc::new(Mutex::new(None));
+            let slot = Arc::clone(&cache);
+            std::thread::spawn(move || loop {
+                match sensors::SensorProbe::open() {
+                    Some(probe) => loop {
+                        let snapshot = probe.read(now_ms());
+                        if let Ok(mut slot) = slot.lock() {
+                            *slot = Some(snapshot);
+                        }
+                        std::thread::sleep(THERMAL_INTERVAL);
+                    },
+                    None => std::thread::sleep(Duration::from_secs(60)),
+                }
+            });
+            cache
+        })
+        .clone()
+}
+
+fn now_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|duration| duration.as_millis() as u64)
+        .unwrap_or(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 真机自检：传感器线程跑起来后，缓存里应有温度读数；没有探针的机器允许为空。
+    #[test]
+    fn sensor_cache_fills_temperatures() {
+        let cache = sensor_cache();
+        let mut waited = 0;
+        while waited < 40 {
+            if cache.lock().map(|slot| slot.is_some()).unwrap_or(false) {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(100));
+            waited += 1;
+        }
+        let snapshot = cache.lock().ok().and_then(|slot| slot.clone());
+        if let Some(snapshot) = snapshot {
+            assert!(!snapshot.sensors.is_empty(), "探针可用时应有逐路读数");
+            for sensor in &snapshot.sensors {
+                if let Some(value) = sensor.value {
+                    let (low, high) = sensor.kind.range();
+                    assert!(
+                        (low..=high).contains(&value),
+                        "{} 越界: {value}",
+                        sensor.name
+                    );
+                }
+            }
+        }
+    }
+
+    /// 验收取证：`YILAN_DUMP_SENSORS=1 cargo t -p yilan-metrics -- --nocapture` 打印
+    /// 本机真实读数（传感器 / 风扇 / 电池健康 / 分区），供与 `ioreg` / `df -h` 逐项对照。
+    #[test]
+    fn dump_acceptance_readings() {
+        if std::env::var("YILAN_DUMP_SENSORS").is_err() {
+            return;
+        }
+        let mut sampler = SystemSampler::new(spawn_thermal_probe());
+        // 等传感器线程填第一帧
+        std::thread::sleep(Duration::from_millis(600));
+        let parts = sampler.sample(now_ms(), 0, 0);
+        println!(
+            "SENSORS {}",
+            serde_json::to_string(&parts.sensors).unwrap_or_default()
+        );
+        println!(
+            "VOLUMES {}",
+            serde_json::to_string(&parts.volumes).unwrap_or_default()
+        );
+        println!(
+            "BATTERY_HEALTH {}",
+            serde_json::to_string(&parts.battery_health).unwrap_or_default()
+        );
+        println!(
+            "BATTERY {}",
+            serde_json::to_string(&parts.battery).unwrap_or_default()
+        );
+        println!(
+            "SMART {}",
+            serde_json::to_string(&yilan_platform::disk::smart_status()).unwrap_or_default()
+        );
+    }
 }

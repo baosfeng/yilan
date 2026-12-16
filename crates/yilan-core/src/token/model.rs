@@ -3,6 +3,8 @@
 use serde::{Deserialize, Serialize};
 
 use crate::clipboard::hash::sha256_hex;
+use crate::token::blocks::TokenBlockReport;
+use crate::token::cost::TokenCostTotals;
 
 /// provider 缺失时的落值。
 pub const UNKNOWN_PROVIDER: &str = "unknown";
@@ -135,6 +137,7 @@ pub enum TokenDimension {
     #[default]
     Project,
     Model,
+    Session,
 }
 
 impl TokenDimension {
@@ -146,6 +149,7 @@ impl TokenDimension {
             .as_str()
         {
             "model" => Self::Model,
+            "session" | "sessions" => Self::Session,
             _ => Self::Project,
         }
     }
@@ -154,6 +158,7 @@ impl TokenDimension {
         match self {
             Self::Project => "project",
             Self::Model => "model",
+            Self::Session => "session",
         }
     }
 }
@@ -189,6 +194,8 @@ pub struct TokenDistroRow {
     pub sessions: u64,
     /// usage.total / 窗口内该维度全部合计（不是 TopN 求和）。
     pub share: f64,
+    /// 该行已定价事件的金额；全部未定价 → `None`（不按 0 报）。
+    pub cost: Option<f64>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -220,6 +227,14 @@ pub struct TokenSnapshot {
     pub distro: Vec<TokenDistroRow>,
     pub summary: TokenDistroSummary,
     pub sparklines: TokenSparklines,
+    /// 窗口成本（USD 或定价表声明的币种）；窗口无事件 → `None`。
+    pub cost: Option<TokenCostTotals>,
+    pub cost_previous: Option<TokenCostTotals>,
+    pub cost_currency: String,
+    /// 窗口内没有定价的模型名（UI 单列提示，金额不计入 `cost`）。
+    pub unpriced_models: Vec<String>,
+    /// 当前 5 小时滚动窗口（含 burn rate 与预测）。
+    pub blocks: TokenBlockReport,
 }
 
 /// 二级页载荷：`kind` 区分四种形状（与前端 TS 联合类型逐字对齐）。

@@ -3,7 +3,9 @@
 import type {
   TokenBucket,
   TokenBucketDetail,
+  TokenBlockReport,
   TokenCacheDetail,
+  TokenCostTotals,
   TokenDetail,
   TokenDetailKind,
   TokenDimension,
@@ -21,6 +23,9 @@ const SHANGHAI_OFFSET = 8 * 3600 * 1000;
 const DAY_MS = 86400000;
 const HOUR_MS = 3600000;
 const SPARK_DAYS = 14;
+const BLOCK_MS = 5 * HOUR_MS;
+/// 与后端内嵌定价表同源（USD / 百万 token，deepseek-v4.1-flash）。
+const MOCK_PRICE = { input: 0.3, output: 1.2, cache_read: 0.006 };
 
 /// 今日无会话的小时 / 无会话的日期（相对今天的天数）。
 const GAP_DAYS = new Set([3, 9, 10, 11, 17, 18, 19, 20, 21]);
@@ -48,6 +53,127 @@ function shanghaiHour(ms: number): number {
 
 function zero(): TokenUsage {
   return { uncached_in: 0, output: 0, cache_read: 0, cache_write: 0 };
+}
+
+/// 金额：四段价分别乘（USD）；与 `yilan-core::token::cost` 同一口径。
+function costOf(usage: TokenUsage): number {
+  return (
+    (usage.uncached_in * MOCK_PRICE.input +
+      usage.output * MOCK_PRICE.output +
+      usage.cache_read * MOCK_PRICE.cache_read +
+      usage.cache_write * MOCK_PRICE.input) /
+    1_000_000
+  );
+}
+
+function costTotalsOf(usage: TokenUsage, events: number): TokenCostTotals {
+  return {
+    input: (usage.uncached_in * MOCK_PRICE.input) / 1_000_000,
+    output: (usage.output * MOCK_PRICE.output) / 1_000_000,
+    cache_read: (usage.cache_read * MOCK_PRICE.cache_read) / 1_000_000,
+    cache_write: (usage.cache_write * MOCK_PRICE.input) / 1_000_000,
+    total: costOf(usage),
+    cache_saved:
+      (usage.cache_read * Math.max(0, MOCK_PRICE.input - MOCK_PRICE.cache_read)) / 1_000_000,
+    priced_events: events,
+    unpriced_events: 0,
+  };
+}
+
+/// 5 小时块起点：本地时间整点对齐（与后端 `blocks::block_start_ms` 同口径）。
+function blockStartMs(ms: number): number {
+  const local = ms + SHANGHAI_OFFSET;
+  return Math.floor(local / BLOCK_MS) * BLOCK_MS - SHANGHAI_OFFSET;
+}
+
+function slotLabel(ms: number): string {
+  return `${String(shanghaiHour(ms)).padStart(2, "0")}:00`;
+}
+
+function blockRangeLabel(start: number): string {
+  const next = start + BLOCK_MS;
+  const crosses = shanghaiDayStart(start) !== shanghaiDayStart(next - 1);
+  return `${slotLabel(start)}–${crosses ? "次日 " : ""}${slotLabel(next)}`;
+}
+
+/// 5 小时块 mock：块内逐小时按噪声切分，burn rate 取最近 30 分钟的合成值。
+function mockBlocks(now: number): TokenBlockReport {
+  const start = blockStartMs(now);
+  const end = start + BLOCK_MS;
+  const hours = Array.from({ length: 5 }, (_, index) => {
+    const hourStart = start + index * HOUR_MS;
+    const live = hourStart <= now && noise(index, 131) > 0.22;
+    const scale = 0.04 + noise(index, 137) * 0.09;
+    const usage: TokenUsage | null = live
+      ? {
+          uncached_in: Math.round(330_000 * scale),
+          output: Math.round(118_000 * scale),
+          cache_read: Math.round(8_400_000 * scale),
+          cache_write: 0,
+        }
+      : null;
+    return {
+      label: slotLabel(hourStart),
+      start_ms: hourStart,
+      usage,
+      cost: usage ? costOf(usage) : null,
+    };
+  });
+  const used = zero();
+  let requests = 0;
+  for (const hour of hours) {
+    if (!hour.usage) continue;
+    addInto(used, hour.usage);
+    requests += Math.round(usageTotal(hour.usage) / 46_000);
+  }
+  const blockCost = costOf(used);
+  const elapsedMs = Math.max(1, now - start);
+  const remainingMs = Math.max(0, end - now);
+  const recentTokens = used && usageTotal(used) > 0 ? usageTotal(used) * 0.19 : 0;
+  const burnTokensPerMin = recentTokens > 0 ? recentTokens / 30 : null;
+  const burnCostPerHour = recentTokens > 0 ? (blockCost * 0.19) / 0.5 : null;
+  const previousTokens = Math.round(usageTotal(used) * 0.72);
+  const previousUsage: TokenUsage = {
+    uncached_in: Math.round(previousTokens * 0.021),
+    output: Math.round(previousTokens * 0.012),
+    cache_read: Math.round(previousTokens * 0.967),
+    cache_write: 0,
+  };
+  return {
+    start_ms: start,
+    end_ms: end,
+    label: blockRangeLabel(start),
+    elapsed_ms: elapsedMs,
+    remaining_ms: remainingMs,
+    totals: {
+      usage: used,
+      requests,
+      sessions: 4,
+      cost: requests > 0 ? blockCost : null,
+    },
+    previous:
+      previousTokens > 0
+        ? {
+            usage: previousUsage,
+            requests: Math.round(previousTokens / 46_000),
+            sessions: 3,
+            cost: costOf(previousUsage),
+          }
+        : null,
+    hours,
+    burn_window_ms: Math.min(30 * 60_000, elapsedMs),
+    burn_tokens_per_min: burnTokensPerMin,
+    burn_cost_per_hour: burnCostPerHour,
+    projected_tokens:
+      burnTokensPerMin == null
+        ? null
+        : usageTotal(used) + burnTokensPerMin * (remainingMs / 60_000),
+    projected_cost:
+      burnCostPerHour == null
+        ? null
+        : blockCost + (burnCostPerHour * remainingMs) / HOUR_MS,
+    unpriced_events: 0,
+  };
 }
 
 /// 某「天前」的一日用量：命中率 97.5%–99.2%，与未缓存输入自洽（缓存读由此反推）。
@@ -211,6 +337,18 @@ const MODELS: Profile[] = [
   { key: "open-design/gpt-5", label: "open-design/gpt-5", share: 0.027, sessions: 28 },
 ];
 
+/// 会话维度：标签 = 「项目名 · 会话 id 前 8 位」（与后端 `session_label` 一致）。
+const SESSIONS: Profile[] = [
+  { key: "0e95a01f-f4c0-4e00-8385-1c5ed2d13751", label: "look · 0e95a01f", share: 0.284, sessions: 1 },
+  { key: "bc0defc1-53ef-49e2-9e03-026bac23b92d", label: "look · bc0defc1", share: 0.196, sessions: 1 },
+  { key: "7c31aa4e-2b18-4a6f-9d10-5f3c8e2a4107", label: "my-dsh-plugins · 7c31aa4e", share: 0.152, sessions: 1 },
+  { key: "2b6588c7-d4b0-46bd-98d8-d33efa5bf67e", label: "dsh-game · 2b6588c7", share: 0.118, sessions: 1 },
+  { key: "91d5f003-8a2b-4d55-b0e7-1c9a2f6d4471", label: "android-monitor · 91d5f003", share: 0.087, sessions: 1 },
+  { key: "4a7e2c19-6d34-49c1-8b02-e7a1f5c93b60", label: "skills · 4a7e2c19", share: 0.061, sessions: 1 },
+  { key: "c08b6a72-1f47-42de-a9b5-36e8d20714cc", label: "open-design · c08b6a72", share: 0.048, sessions: 1 },
+  { key: "ff2d9301-5c68-4b3a-9e72-8d4062b1af35", label: "toolbar · ff2d9301", share: 0.035, sessions: 1 },
+];
+
 function distroRows(profiles: Profile[], totals: TokenUsage, totalRequests: number, seed: number, gapCount: number): TokenDistroRow[] {
   const whole = usageTotal(totals);
   return profiles.map((profile, index) => {
@@ -221,6 +359,12 @@ function distroRows(profiles: Profile[], totals: TokenUsage, totalRequests: numb
       cache_read: Math.round(totals.cache_read * profile.share * jitter),
       cache_write: 0,
     };
+    /// 命名里带 :cloud / kimi / qwen / gpt 的模型在我们定价表里没有条目 → 成本 null。
+    const priced =
+      !profile.key.includes(":cloud") &&
+      !profile.key.includes("kimi") &&
+      !profile.key.includes("qwen") &&
+      !profile.key.includes("gpt-5");
     return {
       key: profile.key,
       label: profile.label,
@@ -229,6 +373,7 @@ function distroRows(profiles: Profile[], totals: TokenUsage, totalRequests: numb
       requests: Math.round(totalRequests * profile.share * jitter),
       sessions: Math.max(1, Math.round((profile.sessions / 30) * ((30 - gapCount) / 30))),
       share: ratio(usageTotal(usage), whole),
+      cost: priced ? costOf(usage) : null,
     };
   });
 }
@@ -279,6 +424,11 @@ function emptySnapshot(range: TokenRange, dimension: TokenDimension): TokenSnaps
     distro: dimension === "project" ? [] : [],
     summary: { usage: zero(), requests: 0, sessions: 0 },
     sparklines: { uncached_in: [], output: [], cache_read: [], requests: [] },
+    cost: null,
+    cost_previous: null,
+    cost_currency: "USD",
+    unpriced_models: [],
+    blocks: mockBlocks(now),
   };
 }
 
@@ -292,8 +442,27 @@ export async function mockSnapshot(range: TokenRange, dimension: TokenDimension)
   const previousTotals = sumSeries(previous);
   const requests = sumRequests(series);
   const previousRequests = sumRequests(previous);
-  const profiles = dimension === "project" ? PROJECTS : MODELS;
+  const profiles = dimension === "project" ? PROJECTS : dimension === "model" ? MODELS : SESSIONS;
   const gapCount = series.filter((bucket) => !bucket.usage).length;
+  const unpricedModels =
+    dimension === "model"
+      ? ["opencode-go/kimi-k2", "ollama/qwen3-coder", "open-design/gpt-5"]
+      : dimension === "project"
+        ? ["ollama-flash/deepseek-v4.1-flash:cloud"]
+        : [];
+  /// 成本按 96% 可定价（余下是未定价模型），与行级 cost 的口径一致。
+  const pricedUsage: TokenUsage = {
+    uncached_in: Math.round(totals.uncached_in * 0.96),
+    output: Math.round(totals.output * 0.96),
+    cache_read: Math.round(totals.cache_read * 0.96),
+    cache_write: totals.cache_write,
+  };
+  const previousPriced: TokenUsage = {
+    uncached_in: Math.round(previousTotals.uncached_in * 0.96),
+    output: Math.round(previousTotals.output * 0.96),
+    cache_read: Math.round(previousTotals.cache_read * 0.96),
+    cache_write: previousTotals.cache_write,
+  };
   return {
     range,
     generated_ms: now,
@@ -303,7 +472,7 @@ export async function mockSnapshot(range: TokenRange, dimension: TokenDimension)
     cache_hit_rate_previous: hitRate(previousTotals),
     series,
     previous_series: previous,
-    distro: distroRows(profiles, totals, requests, dimension === "project" ? 101 : 211, gapCount),
+    distro: distroRows(profiles, totals, requests, dimension === "project" ? 101 : dimension === "model" ? 211 : 307, gapCount),
     summary: { usage: totals, requests, sessions: 2548 - gapCount * 12 },
     sparklines: {
       uncached_in: sparkline(0),
@@ -311,6 +480,11 @@ export async function mockSnapshot(range: TokenRange, dimension: TokenDimension)
       cache_read: sparkline(2),
       requests: sparkline(3),
     },
+    cost: requests > 0 ? costTotalsOf(pricedUsage, requests) : null,
+    cost_previous: previousRequests > 0 ? costTotalsOf(previousPriced, previousRequests) : null,
+    cost_currency: "USD",
+    unpriced_models: unpricedModels,
+    blocks: mockBlocks(now),
   };
 }
 

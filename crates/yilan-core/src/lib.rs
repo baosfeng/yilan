@@ -8,11 +8,15 @@ pub mod clipboard;
 pub mod menubar;
 pub mod metrics;
 pub mod network;
+pub mod ocr;
 pub mod process;
 pub mod settings;
 pub mod settings2;
 pub mod snip;
 pub mod system;
+pub mod system_alert;
+pub mod system_proctree;
+pub mod system_sensors;
 pub mod token;
 pub mod transfer;
 pub mod units;
@@ -24,6 +28,13 @@ pub use process::{top_by_cpu, top_by_mem, ProcessLoad};
 pub use settings::Settings;
 pub use system::{
     battery_from_capacity, disk_rates, disk_stats, load_from_raw, pages_to_bytes,
-    pressure_from_level, thermal_stats, BatteryStats, DiskCounters, DiskRates, DiskStats, GpuGate,
-    GpuStats, LoadAverage, MemoryBreakdown, MemoryPages, PressureLevel, ThermalStats,
+    pressure_from_level, thermal_stats, BatteryHealth, BatteryStats, DiskCounters, DiskRates,
+    DiskStats, GpuGate, GpuStats, LoadAverage, MemoryBreakdown, MemoryPages, PressureLevel,
+    ThermalStats, VolumeStats,
+};
+pub use system_proctree::{build_tree, matches_query, ProcessDetail, ProcessNode, ProcessTreeNode};
+pub use system_sensors::{
+    battery_health_percent, battery_power_w, checked_value, is_user_volume, parse_smart_status,
+    plist_value, sensor_category, sort_sensors, time_remaining_min, unique_key, DiskSmart,
+    FanReading, SensorCategory, SensorKind, SensorReading, SensorSnapshot, SmartStatus,
 };

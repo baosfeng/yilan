@@ -14,6 +14,8 @@ use yilan_platform::snip::DisplayInfo;
 
 /// 覆盖层窗口标签前缀，多屏按 display id 区分。
 pub const LABEL_PREFIX: &str = "snip-overlay-";
+/// 倒计时 HUD 用独立前缀：到点重建覆盖层时不会和旧标签撞车。
+pub const COUNTDOWN_PREFIX: &str = "snip-countdown-";
 
 pub fn label(display_id: u32) -> String {
     format!("{LABEL_PREFIX}{display_id}")
@@ -50,9 +52,27 @@ fn build(
         "index.html?overlay={session_id}&display={}&scale={scale}",
         display.id
     );
-    // 开发/自检逃生口：YILAN_SNIP_AUTOTEST 让第一块屏的覆盖层自己跑一遍演示（不抢键盘）。
-    if autotest && std::env::var("YILAN_SNIP_AUTOTEST").is_ok() {
-        url.push_str("&autotest=1");
+    // 开发/自检逃生口：YILAN_SNIP_AUTOTEST 让第一块屏的覆盖层自己跑一遍场景。
+    // 值 = 1（十标注演示）/ hover / selectall / magnifier / pick；
+    // YILAN_SNIP_AUTOTEST_POINT="x,y" 给放大镜与取色场景定点。
+    if autotest {
+        if let Ok(scenario) = std::env::var("YILAN_SNIP_AUTOTEST") {
+            let scenario = scenario.trim().to_ascii_lowercase();
+            if scenario.chars().all(|value| value.is_ascii_alphanumeric()) && !scenario.is_empty() {
+                url.push_str("&autotest=");
+                url.push_str(&scenario);
+            }
+        }
+    }
+    if let Ok(point) = std::env::var("YILAN_SNIP_AUTOTEST_POINT") {
+        let point = point.trim();
+        if point
+            .chars()
+            .all(|value| value.is_ascii_digit() || value == ',' || value == '.' || value == '-')
+        {
+            url.push_str("&point=");
+            url.push_str(point);
+        }
     }
     let window = WebviewWindowBuilder::new(app, label(display.id), WebviewUrl::App(url.into()))
         .title("一览截图")
@@ -75,11 +95,94 @@ fn build(
     Ok(())
 }
 
-/// 关闭全部覆盖层（任一窗口确认或取消都走这里）。
+/// 延时截图的倒计时 HUD：每屏一个透明窗口，只画倒计时。
+/// 不抢焦点（focused:false）+ 不拦鼠标（ignore_cursor_events），保证用户能继续操作菜单。
+pub fn present_countdown(
+    app: &AppHandle,
+    session_id: &str,
+    displays: &[DisplayInfo],
+    delay_ms: u64,
+) -> Result<(), String> {
+    close_all(app);
+    let mut built = 0;
+    for display in displays {
+        match build_countdown(app, session_id, display, delay_ms) {
+            Ok(()) => built += 1,
+            Err(error) => eprintln!("yilan: 倒计时窗口创建失败（屏 {}）：{error}", display.id),
+        }
+    }
+    if built == 0 {
+        return Err("没有可用的倒计时窗口".to_string());
+    }
+    Ok(())
+}
+
+fn build_countdown(
+    app: &AppHandle,
+    session_id: &str,
+    display: &DisplayInfo,
+    delay_ms: u64,
+) -> tauri::Result<()> {
+    let scale = display.scale();
+    let url = format!(
+        "index.html?overlay={session_id}&display={}&scale={scale}&countdown={delay_ms}",
+        display.id
+    );
+    let countdown_label = format!("{COUNTDOWN_PREFIX}{}", display.id);
+    let window = WebviewWindowBuilder::new(app, countdown_label, WebviewUrl::App(url.into()))
+        .title("一览截图倒计时")
+        .position(display.frame.x, display.frame.y)
+        .inner_size(display.frame.w, display.frame.h)
+        .decorations(false)
+        .transparent(true)
+        .shadow(false)
+        .always_on_top(true)
+        .skip_taskbar(true)
+        .visible_on_all_workspaces(true)
+        .resizable(false)
+        .background_color(Color(0, 0, 0, 0))
+        .visible(false)
+        .focused(false)
+        .build()?;
+    // 鼠标穿透：用户可继续开菜单 / 点应用，倒计时只是看得见。
+    window.set_ignore_cursor_events(true)?;
+    window.show()?;
+    Ok(())
+}
+
+/// 滚动截图期间设置覆盖层鼠标穿透：窗口保留（Esc 仍可响应），滚轮交给下面的真实窗口。
+pub fn set_click_through(app: &AppHandle, enabled: bool) {
+    for (label, window) in app.webview_windows() {
+        if !label.starts_with(LABEL_PREFIX) {
+            continue;
+        }
+        if let Err(error) = window.set_ignore_cursor_events(enabled) {
+            eprintln!("yilan: 覆盖层鼠标穿透设置失败（{label}）：{error}");
+        }
+    }
+}
+
+/// 关闭全部覆盖层与倒计时 HUD（任一窗口确认或取消都走这里）。
 pub fn close_all(app: &AppHandle) {
     for (label, window) in app.webview_windows() {
-        if label.starts_with(LABEL_PREFIX) {
+        if label.starts_with(LABEL_PREFIX) || label.starts_with(COUNTDOWN_PREFIX) {
             let _ = window.close();
         }
+    }
+}
+
+/// 关闭并等窗口真正消失（延时截图抓屏前必须等，否则 HUD 会被截进去）。
+pub fn close_all_blocking(app: &AppHandle) {
+    close_all(app);
+    for _ in 0..40 {
+        let remaining = app
+            .webview_windows()
+            .keys()
+            .filter(|label| label.starts_with(LABEL_PREFIX) || label.starts_with(COUNTDOWN_PREFIX))
+            .count();
+        if remaining == 0 {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
     }
 }

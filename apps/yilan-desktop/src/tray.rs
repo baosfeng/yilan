@@ -1,10 +1,39 @@
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{App, Manager, PhysicalPosition};
+use tauri::{App, AppHandle, Manager};
 
 pub const TRAY_ID: &str = "main";
+
+/// 右键菜单项 id：菜单构建与事件分发共用这一套常量，改名只改一处。
+pub const MENU_SNIP: &str = "snip";
+pub const MENU_CLIPBOARD: &str = "clipboard";
+pub const MENU_SETTINGS: &str = "settings";
+pub const MENU_QUIT: &str = "quit";
+
+/// 托盘右键菜单动作（事件 id → 动作）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TrayAction {
+    Snip,
+    Clipboard,
+    Settings,
+    Quit,
+}
+
+impl TrayAction {
+    /// 未知 id 返回 `None`：菜单里以后加分隔符 / 子菜单也不会误触发动作。
+    pub fn parse(id: &str) -> Option<Self> {
+        match id {
+            MENU_SNIP => Some(Self::Snip),
+            MENU_CLIPBOARD => Some(Self::Clipboard),
+            MENU_SETTINGS => Some(Self::Settings),
+            MENU_QUIT => Some(Self::Quit),
+            _ => None,
+        }
+    }
+}
 
 /// 窗口失焦到下一次托盘点击之间的静默期：
 /// 先 blur 后 click，若不做窗口判断，点击托盘想把面板收起来会被重新弹开。
@@ -38,22 +67,27 @@ pub fn install(app: &App) -> tauri::Result<()> {
 
     // 右键菜单：左键仍走「开关面板」，菜单只在右键出现（show_menu_on_left_click(false)），
     // 否则 macOS 上左键会被菜单接管，M1 的托盘交互会失效。
-    let settings_item = tauri::menu::MenuItemBuilder::with_id("settings", "设置…").build(app)?;
-    let quit_item = tauri::menu::MenuItemBuilder::with_id("quit", "退出").build(app)?;
+    let snip_item = tauri::menu::MenuItemBuilder::with_id(MENU_SNIP, "截图…").build(app)?;
+    let clipboard_item =
+        tauri::menu::MenuItemBuilder::with_id(MENU_CLIPBOARD, "剪贴板…").build(app)?;
+    let settings_item = tauri::menu::MenuItemBuilder::with_id(MENU_SETTINGS, "设置…").build(app)?;
+    let quit_item = tauri::menu::MenuItemBuilder::with_id(MENU_QUIT, "退出").build(app)?;
     let menu = tauri::menu::MenuBuilder::new(app)
-        .items(&[&settings_item, &quit_item])
+        .items(&[&snip_item, &clipboard_item, &settings_item, &quit_item])
         .build()?;
 
     builder
         .tooltip("一览")
         .menu(&menu)
         .show_menu_on_left_click(false)
-        .on_menu_event(|app, event| match event.id().as_ref() {
-            "settings" => {
+        .on_menu_event(|app, event| match TrayAction::parse(event.id().as_ref()) {
+            Some(TrayAction::Snip) => start_snip(app),
+            Some(TrayAction::Clipboard) => open_clipboard_panel(app),
+            Some(TrayAction::Settings) => {
                 let _ = crate::settings::window::open(app);
             }
-            "quit" => app.exit(0),
-            _ => {}
+            Some(TrayAction::Quit) => app.exit(0),
+            None => {}
         })
         .title("--")
         .on_tray_icon_event(|tray, event| {
@@ -72,7 +106,21 @@ pub fn install(app: &App) -> tauri::Result<()> {
     Ok(())
 }
 
-fn toggle_panel(app: &tauri::AppHandle, rect: tauri::Rect) {
+/// 「截图…」：复用 ⌃⇧S 的同一条启动入口（未授权时由它开系统设置深链，行为不改）。
+fn start_snip(app: &AppHandle) {
+    let Some(state) = app.try_state::<Arc<crate::snip::SnipState>>() else {
+        return;
+    };
+    let state = Arc::clone(state.inner());
+    crate::snip::hotkey::start(&state);
+}
+
+/// 「剪贴板…」：打开面板并切到剪贴板页（页签写进 URL query，首帧即目标页）。
+fn open_clipboard_panel(app: &AppHandle) {
+    crate::panel::show(app, None, Some("clipboard"));
+}
+
+fn toggle_panel(app: &AppHandle, rect: tauri::Rect) {
     let Some(win) = app.get_webview_window(crate::panel::PANEL_LABEL) else {
         return;
     };
@@ -86,35 +134,29 @@ fn toggle_panel(app: &tauri::AppHandle, rect: tauri::Rect) {
         return;
     }
 
-    // 面板成为 key window 前记录目标 App（粘贴栈 / 合成粘贴要用）。
-    if let Some(state) = app.try_state::<std::sync::Arc<crate::clipboard::ClipboardState>>() {
-        state.record_target();
-    }
-
-    let scale = win.scale_factor().unwrap_or(1.0);
-    let (rx, ry, rw, rh) = rect_physical(&rect, scale);
-    let width = win
-        .outer_size()
-        .map(|s| s.width as f64)
-        .unwrap_or(crate::panel::PANEL_WIDTH * scale);
-    let x = rx + rw / 2.0 - width / 2.0;
-    let y = ry + rh + 6.0;
-    let _ = win.set_position(PhysicalPosition::new(x, y));
-
-    let _ = win.show();
-    let _ = win.set_focus();
+    crate::panel::show(app, Some(rect), None);
 }
 
-/// tray 事件里的 rect 可能是物理或逻辑坐标，统一换算到物理像素。
-fn rect_physical(rect: &tauri::Rect, scale: f64) -> (f64, f64, f64, f64) {
-    use tauri::{Position, Size};
-    let (x, y) = match rect.position {
-        Position::Physical(p) => (p.x as f64, p.y as f64),
-        Position::Logical(l) => (l.x * scale, l.y * scale),
-    };
-    let (w, h) = match rect.size {
-        Size::Physical(s) => (s.width as f64, s.height as f64),
-        Size::Logical(l) => (l.width * scale, l.height * scale),
-    };
-    (x, y, w, h)
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn menu_ids_map_to_actions() {
+        assert_eq!(TrayAction::parse(MENU_SNIP), Some(TrayAction::Snip));
+        assert_eq!(
+            TrayAction::parse(MENU_CLIPBOARD),
+            Some(TrayAction::Clipboard)
+        );
+        assert_eq!(TrayAction::parse(MENU_SETTINGS), Some(TrayAction::Settings));
+        assert_eq!(TrayAction::parse(MENU_QUIT), Some(TrayAction::Quit));
+    }
+
+    #[test]
+    fn unknown_menu_id_is_ignored() {
+        // 菜单里以后加分隔符 / 子菜单：未知 id 不能触发任何动作。
+        assert_eq!(TrayAction::parse(""), None);
+        assert_eq!(TrayAction::parse("transfer"), None);
+        assert_eq!(TrayAction::parse("Snip"), None);
+    }
 }

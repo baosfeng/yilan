@@ -62,7 +62,18 @@ export const TOKEN_SOURCES = [
 ];
 
 function defaultNotify(): NotifySettings {
-  const notify = { inAppVolume: 1 } as NotifySettings;
+  const notify = {
+    inAppVolume: 1,
+    /// core 的 SystemAlertRules::default()：CPU 90% / 内存 90% / 磁盘剩余 10% / 温度 95℃，
+    /// 持续 10s，冷却 300s。
+    systemAlertRules: {
+      cpu: { threshold: 90, sustain: 10_000 },
+      memory: { threshold: 90, sustain: 10_000 },
+      diskFree: { threshold: 10, sustain: 10_000 },
+      thermal: { threshold: 95, sustain: 10_000 },
+      cooldown: 300_000,
+    },
+  } as NotifySettings;
   for (const event of EVENTS) notify[event.id] = { ...event.defaults };
   return notify;
 }

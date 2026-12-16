@@ -1,13 +1,20 @@
 /// DEV 模式内存 mock：只在 Vite dev 且非 Tauri 宿主时启用（见 ../mock.ts 的 isMockMode）。
 /// 覆盖 5 条文本（url/code/json/plain/command）、2 条图片、1 条文件、1 条收藏、栈 3 条。
 /// URL 开关：?clip=empty 空态；?clip=noax 无辅助功能权限（粘贴降级为「仅复制」）。
+import { matchesSource } from "./source";
 import type {
   ClipItem,
+  ClipExportResult,
+  ClipImportPreview,
+  ClipImportResult,
   ClipPasteResult,
+  ClipSearchResult,
   ClipSettings,
+  ClipSource,
   ClipStack,
   ClipStatus,
   ClipboardPort,
+  SearchMode,
 } from "./types";
 
 const params = new URLSearchParams(typeof location === "undefined" ? "" : location.search);
@@ -78,6 +85,8 @@ const seed: ClipItem[] = [
     content_hash: "e7b402", source_bundle_id: "com.apple.Notes", source_app_name: "备忘录",
     copy_count: 3, is_pinned: false, created_at: NOW - 1800, pinned_at: null,
     stack_position: null, truncated: false,
+    /// 备忘录富文本复制：粘贴默认保留格式，⇧↵ 粘纯文本。
+    has_rich: true, rtf_dropped: false,
   },
   {
     id: "clip-06", kind: "file", text_kind: null,
@@ -116,6 +125,19 @@ let rows: ClipItem[] = EMPTY ? [] : seed.map((item) => ({ ...item }));
 /// 栈顺序：队首为 1，与 stack_position 一一对应。
 let stackIds: string[] = EMPTY ? [] : ["clip-01", "clip-02", "clip-03"];
 
+/// DEV 导出/导入的假根目录（真机走 ~/Downloads/yilan-clipboard/）。
+const EXPORT_ROOT = "/Users/bsfeng/Downloads/yilan-clipboard";
+/// 最近一次「导出」的快照：导入预检与导入都基于它，模拟真实备份包。
+let lastExport: { dir: string; items: ClipItem[] } | null = null;
+
+function mockStamp(date: Date): string {
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return (
+    `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}` +
+    `-${pad(date.getHours())}${pad(date.getMinutes())}${pad(date.getSeconds())}`
+  );
+}
+
 const SETTINGS: ClipSettings = {
   capture_mode: "polling",
   max_items: 500,
@@ -147,31 +169,113 @@ function sorted(items: ClipItem[]): ClipItem[] {
   });
 }
 
-function matches(item: ClipItem, query: string): boolean {
-  const needle = query.trim().toLowerCase();
-  if (needle === "") return true;
-  const haystack = [item.preview, item.text, item.source_app_name]
-    .filter((part): part is string => typeof part === "string")
-    .join("\n")
-    .toLowerCase();
-  return haystack.includes(needle);
+/// 模糊命中（mock 简化版）：子串优先，其次顺序子序列；与后端分档口径一致到「命中/不命中」。
+function fuzzyHit(haystack: string, needle: string): boolean {
+  const value = haystack.toLowerCase();
+  const want = needle.toLowerCase();
+  if (value.includes(want)) return true;
+  let index = 0;
+  for (const ch of want) {
+    index = value.indexOf(ch, index);
+    if (index < 0) return false;
+    index += 1;
+  }
+  return true;
+}
+
+function targets(item: ClipItem): string[] {
+  return [item.preview, item.text ?? "", item.source_app_name ?? ""];
+}
+
+function compileRegex(needle: string): { regex: RegExp | null; error: string | null } {
+  try {
+    return { regex: new RegExp(needle, "iu"), error: null };
+  } catch (err) {
+    return { regex: null, error: `正则表达式无效：${(err as Error).message}` };
+  }
+}
+
+/// 与后端同口径的四种模式（mock 只保证命中集合一致，排序简化）。
+function searchRows(query: string, list: ClipItem[], mode: SearchMode): ClipSearchResult {
+  const needle = query.trim();
+  if (!needle) return { items: list, error: null, mode };
+  const { regex, error } = mode === "regex" || mode === "mixed"
+    ? compileRegex(needle)
+    : { regex: null, error: null };
+  // 正则模式：非法就报错、不返回半截结果；混合模式退化为纯模糊。
+  if (mode === "regex" && error) return { items: [], error, mode };
+  const hits = list.filter((item) => {
+    const hay = targets(item);
+    switch (mode) {
+      case "exact":
+        return hay.some((part) => part.trim().toLowerCase() === needle.toLowerCase());
+      case "fuzzy":
+        return hay.some((part) => fuzzyHit(part, needle));
+      case "regex":
+        return hay.some((part) => !!regex && regex.test(part));
+      default:
+        return hay.some((part) => fuzzyHit(part, needle)) || hay.some((part) => !!regex && regex.test(part));
+    }
+  });
+  return { items: hits, error: null, mode };
 }
 
 function stackSnapshot(): ClipStack {
   return { ordered_ids: [...stackIds], total: stackIds.length };
 }
 
+/// 来源过滤：与后端同一条口径（共享 `matchesSource`）。
+function bySource(list: ClipItem[], source: string | null): ClipItem[] {
+  if (!source) return list;
+  return list.filter((item) => matchesSource(item, source));
+}
+
+/// 最近来源：按最后一次出现时间倒序，空来源排在它该在的位置（名字显示「—」）。
+function sourceFacets(limit: number): ClipSource[] {
+  const grouped = new Map<string, ClipSource & { at: number }>();
+  for (const item of rows) {
+    const key = item.source_bundle_id ?? "";
+    const current = grouped.get(key);
+    if (current) {
+      current.count += 1;
+      current.at = Math.max(current.at, item.created_at);
+    } else {
+      grouped.set(key, {
+        bundle_id: item.source_bundle_id,
+        app_name: item.source_app_name,
+        count: 1,
+        at: item.created_at,
+      });
+    }
+  }
+  return [...grouped.values()]
+    .sort((a, b) => b.at - a.at)
+    .slice(0, Math.max(0, limit))
+    .map(({ at: _at, ...rest }) => rest);
+}
+
 export const mockClipboard: ClipboardPort = {
-  async list(kind, limit, offset) {
+  async list(kind, source, limit, offset) {
     await delay();
-    const kindRows = kind === "all" ? rows : rows.filter((item) => item.kind === kind);
+    const kindRows = bySource(
+      kind === "all" ? rows : rows.filter((item) => item.kind === kind),
+      source,
+    );
     return sorted(kindRows).slice(Math.max(0, offset), Math.max(0, offset) + Math.max(0, limit)).map(decorate);
   },
 
-  async search(query, kind, limit) {
+  async search(query, kind, source, limit, mode) {
     await delay(80);
-    const kindRows = kind === "all" ? rows : rows.filter((item) => item.kind === kind);
-    return sorted(kindRows.filter((item) => matches(item, query))).slice(0, Math.max(0, limit)).map(decorate);
+    const kindRows = sorted(
+      bySource(kind === "all" ? rows : rows.filter((item) => item.kind === kind), source),
+    );
+    const result = searchRows(query, kindRows, mode);
+    return { ...result, items: result.items.slice(0, Math.max(0, limit)).map(decorate) };
+  },
+
+  async sources(limit) {
+    await delay(20);
+    return sourceFacets(limit);
   },
 
   async remove(id) {
@@ -207,7 +311,7 @@ export const mockClipboard: ClipboardPort = {
     return stackSnapshot();
   },
 
-  async paste(id, mode): Promise<ClipPasteResult> {
+  async paste(id, mode, plainText = false): Promise<ClipPasteResult> {
     await delay(80);
     const item = rows.find((row) => row.id === id);
     if (!item) return { outcome: "failed", message: "条目已不存在", target_bundle_id: null };
@@ -215,7 +319,12 @@ export const mockClipboard: ClipboardPort = {
     if (NO_AX) {
       return { outcome: "copied_only", message: "内容已复制，请手动粘贴", target_bundle_id: null };
     }
-    return { outcome: "pasted", message: "已粘贴到 TextEdit", target_bundle_id: "com.apple.TextEdit" };
+    const suffix = plainText ? "（纯文本）" : item.has_rich ? "（保留格式）" : "";
+    return {
+      outcome: "pasted",
+      message: `已粘贴到 TextEdit${suffix}`,
+      target_bundle_id: "com.apple.TextEdit",
+    };
   },
 
   async status(): Promise<ClipStatus> {
@@ -242,5 +351,75 @@ export const mockClipboard: ClipboardPort = {
   async thumbnail(id) {
     await delay(10);
     return rows.find((item) => item.id === id)?.thumb_path ?? null;
+  },
+
+  async exportBackup(): Promise<ClipExportResult> {
+    await delay(120);
+    const stamp = mockStamp(new Date());
+    const dir = `${EXPORT_ROOT}/yilan-clipboard-${stamp}`;
+    lastExport = { dir, items: rows.map((item) => ({ ...item })) };
+    const images = rows.filter((item) => item.kind === "image").length;
+    return {
+      ok: true,
+      dir,
+      items: rows.length,
+      images,
+      message: `已导出 ${rows.length} 条（图片 ${images} 张）`,
+    };
+  },
+
+  async importPreview(): Promise<ClipImportPreview> {
+    await delay(60);
+    if (!lastExport) {
+      return {
+        ok: false,
+        dir: "",
+        items: 0,
+        images: 0,
+        backup_path: "",
+        message: `${EXPORT_ROOT} 下没有可导入的 yilan-clipboard-* 备份包`,
+      };
+    }
+    const images = lastExport.items.filter((item) => item.kind === "image").length;
+    return {
+      ok: true,
+      dir: lastExport.dir,
+      items: lastExport.items.length,
+      images,
+      backup_path: `/Users/bsfeng/Library/Application Support/yilan/backup-${mockStamp(new Date())}.db`,
+      message: `将导入 ${lastExport.items.length} 条（图片 ${images} 张）`,
+    };
+  },
+
+  async importBackup(dir): Promise<ClipImportResult> {
+    await delay(140);
+    if (!lastExport || lastExport.dir !== dir) {
+      return {
+        ok: false,
+        dir,
+        imported: 0,
+        skipped: 0,
+        images: 0,
+        backup_path: null,
+        message: "找不到该备份包，已取消导入",
+      };
+    }
+    const known = new Set(rows.map((item) => item.id));
+    const restored = lastExport.items.filter((item) => !known.has(item.id));
+    rows = [...rows, ...restored.map((item) => ({ ...item }))];
+    return {
+      ok: true,
+      dir,
+      imported: restored.length,
+      skipped: lastExport.items.length - restored.length,
+      images: restored.filter((item) => item.kind === "image").length,
+      backup_path: `/Users/bsfeng/Library/Application Support/yilan/backup-${mockStamp(new Date())}.db`,
+      message: `已导入 ${restored.length} 条（跳过 ${lastExport.items.length - restored.length} 条重复）`,
+    };
+  },
+
+  async reveal(path) {
+    await delay(20);
+    return path.length > 0;
   },
 };

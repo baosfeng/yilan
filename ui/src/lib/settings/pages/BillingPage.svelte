@@ -109,7 +109,7 @@
     {/each}
   </Card>
 
-  <Card title="额度通知" meta="7 类事件中的 3 类">
+  <Card title="额度通知" meta="8 类事件中的 3 类">
     {#each NOTIFY_EVENTS as id (id)}
       {#if eventById(id)}
         <EventRow

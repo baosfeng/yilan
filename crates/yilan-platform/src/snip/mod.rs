@@ -9,6 +9,7 @@ pub mod compose;
 pub mod display;
 pub mod geometry;
 pub mod permission;
+pub mod scroll;
 pub mod window_filter;
 pub mod window_list;
 
@@ -16,5 +17,6 @@ pub use capture::{capture_region, CaptureError, CapturedImage};
 pub use compose::{base64_encode, compose, compose_rgba, Bitmap, ComposeError};
 pub use display::{list_displays, primary_display_height, DisplayInfo};
 pub use geometry::SnipRect;
+pub use scroll::{scroll_at, scroll_at_inverted, wheel_steps, ScrollError};
 pub use window_filter::{hit_test, WindowSelection};
 pub use window_list::{list_windows, WindowInfo};

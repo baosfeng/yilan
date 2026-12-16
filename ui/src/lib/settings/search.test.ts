@@ -39,7 +39,7 @@ test("11 分类齐全，互传在表里但不进侧栏", () => {
   assert.equal(visibleSections().length, 10);
 });
 
-test("76 行设置项全部登记，每条都归属一个分类", () => {
-  assert.equal(ITEMS.length, 76);
+test("77 行设置项全部登记（契约 76 行 + M13.5 系统告警），每条都归属一个分类", () => {
+  assert.equal(ITEMS.length, 77);
   for (const item of ITEMS) assert.ok(SECTIONS.some((section) => section.id === item.section));
 });

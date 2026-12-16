@@ -11,6 +11,9 @@ export type KeyAction =
   | { type: "commit" }
   | { type: "delete" }
   | { type: "move" }
+  | { type: "selectAll" }
+  | { type: "fullScreen" }
+  | { type: "windowCycle" }
   | { type: "tool"; tool: ToolKind };
 
 /**
@@ -27,10 +30,16 @@ export function resolveKey(input: {
   if (input.meta) {
     if (key === "z") return input.shift ? { type: "clear" } : { type: "undo" };
     if (key === "y") return { type: "redo" };
+    // ⌘A 全选整屏 / ⌘F 立即全屏提交；必须先于裸字母分支。
+    if (key === "a") return { type: "selectAll" };
+    if (key === "f") return { type: "fullScreen" };
+    // ⌘S / ⌘⇧S 在 core 契约里是另存 / 快速保存，不占用给滚动截图（入口在工具条）。
     return null;
   }
   if (input.key === "Escape") return { type: "cancel" };
   if (input.key === "Enter") return { type: "commit" };
+  // Tab 进入窗口检测并循环切换（Snipaste 风格）。
+  if (input.key === "Tab") return { type: "windowCycle" };
   if (input.key === "Backspace" || input.key === "Delete") return { type: "delete" };
   if (input.key === " ") return { type: "move" };
   const tool = TOOL_BY_KEY[key];

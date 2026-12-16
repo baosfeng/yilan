@@ -3,6 +3,7 @@
 //! 规则：不建窗口、不启动 Tauri 事件循环、结果写 stdout 后由调用方退出。
 //! 数据只读本地 JSON 与 SQLite 缓存；读不到时对应字段为 `null`，不伪造 0。
 
+mod ocr;
 mod report;
 #[cfg(test)]
 mod tests;
@@ -19,9 +20,9 @@ pub const APP_NAME: &str = "yilan";
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// 子命令白名单：只在这里登记，未知命令直接报错。
-pub const COMMANDS: [&str; 4] = ["status", "token", "billing", "version"];
+pub const COMMANDS: [&str; 5] = ["status", "token", "billing", "version", "ocr"];
 
-pub const USAGE: &str = "用法：yilan-desktop --cli <status|token|billing|version>";
+pub const USAGE: &str = "用法：yilan-desktop --cli <status|token|billing|version|ocr> [--json|--csv]\n      yilan-desktop --cli ocr [--privacy] <png>";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Command {
@@ -29,6 +30,7 @@ pub enum Command {
     Token,
     Billing,
     Version,
+    Ocr,
     Help,
 }
 
@@ -39,6 +41,7 @@ impl Command {
             "token" => Some(Self::Token),
             "billing" => Some(Self::Billing),
             "version" => Some(Self::Version),
+            "ocr" => Some(Self::Ocr),
             "help" | "-h" | "--help" => Some(Self::Help),
             _ => None,
         }
@@ -50,14 +53,27 @@ impl Command {
             Self::Token => "token",
             Self::Billing => "billing",
             Self::Version => "version",
+            Self::Ocr => "ocr",
             Self::Help => "help",
         }
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Invocation {
     pub command: Command,
+    pub format: OutputFormat,
+    /// 只给 `ocr` 用：定位参数（图片路径）与它独有的 flag（`--privacy`）。
+    /// 其余子命令保持「多一个参数就是用法错误」的既有语义。
+    pub args: Vec<String>,
+}
+
+/// 输出形态：JSON（默认）与 CSV（只有 `token` 有会话级 CSV）。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum OutputFormat {
+    #[default]
+    Json,
+    Csv,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -107,10 +123,21 @@ where
     I: Iterator<Item = String>,
 {
     let command = Command::parse(raw).ok_or_else(|| CliError::UnknownCommand(raw.to_string()))?;
-    if let Some(extra) = rest.next() {
-        return Err(CliError::ExtraArgument(extra));
+    let mut format = OutputFormat::Json;
+    let mut args: Vec<String> = Vec::new();
+    for arg in rest.by_ref() {
+        match arg.as_str() {
+            "--json" => format = OutputFormat::Json,
+            "--csv" => format = OutputFormat::Csv,
+            _ if command == Command::Ocr => args.push(arg),
+            _ => return Err(CliError::ExtraArgument(arg)),
+        }
     }
-    Ok(Some(Invocation { command }))
+    Ok(Some(Invocation {
+        command,
+        format,
+        args,
+    }))
 }
 
 /// 执行一个子命令，返回进程退出码；输出只走 stdout / stderr。
@@ -118,6 +145,11 @@ pub fn execute(invocation: Invocation) -> i32 {
     if invocation.command == Command::Help {
         println!("{USAGE}");
         return 0;
+    }
+    // `ocr` 自己序列化（文本块 / 隐私候选两种载荷），不走下面的 report 分支；
+    // `--json` / `--csv` 对它都按 JSON 输出，与其它子命令的默认形态一致。
+    if invocation.command == Command::Ocr {
+        return ocr::execute(&invocation.args);
     }
     let now = now_ms();
     let dir = config_dir();
@@ -128,8 +160,15 @@ pub fn execute(invocation: Invocation) -> i32 {
             version: VERSION,
         }),
         Command::Status => to_json(&status_report(now, dir.as_deref())),
-        Command::Token => to_json(&token_report(now, db.as_deref())),
+        Command::Token => {
+            let report = token_report(now, db.as_deref());
+            match invocation.format {
+                OutputFormat::Csv => Ok(token_csv(&report)),
+                OutputFormat::Json => to_json(&report),
+            }
+        }
         Command::Billing => to_json(&billing_report(now, db.as_deref())),
+        Command::Ocr => unreachable!("ocr 已在上方返回"),
         Command::Help => unreachable!("help 已在上方返回"),
     };
     match rendered {

@@ -1,6 +1,6 @@
 /// Token 命令契约（docs/10-M4契约.md「领域模型」节），字段一律 snake_case。
 export type TokenRange = "today" | "days7" | "days30";
-export type TokenDimension = "project" | "model";
+export type TokenDimension = "project" | "model" | "session";
 export type TokenDetailKind = "cache" | "bucket" | "hourly" | "trend";
 
 /// 四桶互斥：inputTokens = 未缓存输入（不含缓存命中），cacheWrite 当前恒 0。
@@ -34,6 +34,8 @@ export interface TokenDistroRow {
   sessions: number;
   /// usage.total / 窗口全部合计（不是 TopN 求和）。
   share: number;
+  /// 该行已定价事件的金额；全部未定价 → null（不按 0 报）。
+  cost: number | null;
 }
 
 export interface TokenDistroSummary {
@@ -49,6 +51,52 @@ export interface TokenSparklines {
   requests: number[];
 }
 
+/// 窗口成本合计：`unpriced_events > 0` 时金额只覆盖已定价事件。
+export interface TokenCostTotals {
+  input: number;
+  output: number;
+  cache_read: number;
+  cache_write: number;
+  total: number;
+  /// 缓存节省金额 = 缓存读 token × (未缓存价 − 缓存读价)。
+  cache_saved: number;
+  priced_events: number;
+  unpriced_events: number;
+}
+
+/// 5 小时块内的单个小时格。
+export interface TokenBlockHour {
+  label: string;
+  start_ms: number;
+  usage: TokenUsage | null;
+  cost: number | null;
+}
+
+export interface TokenBlockTotals {
+  usage: TokenUsage;
+  requests: number;
+  sessions: number;
+  cost: number | null;
+}
+
+/// 当前 5 小时滚动窗口（整点对齐、每块 5h）。
+export interface TokenBlockReport {
+  start_ms: number;
+  end_ms: number;
+  label: string;
+  elapsed_ms: number;
+  remaining_ms: number;
+  totals: TokenBlockTotals;
+  previous: TokenBlockTotals | null;
+  hours: TokenBlockHour[];
+  burn_window_ms: number;
+  burn_tokens_per_min: number | null;
+  burn_cost_per_hour: number | null;
+  projected_tokens: number | null;
+  projected_cost: number | null;
+  unpriced_events: number;
+}
+
 export interface TokenSnapshot {
   range: string;
   generated_ms: number;
@@ -61,6 +109,15 @@ export interface TokenSnapshot {
   distro: TokenDistroRow[];
   summary: TokenDistroSummary;
   sparklines: TokenSparklines;
+  /// 窗口成本；窗口无事件 → null。
+  cost: TokenCostTotals | null;
+  cost_previous: TokenCostTotals | null;
+  /// 定价表声明的币种（默认 USD）。
+  cost_currency: string;
+  /// 窗口内没有定价的模型名（金额不计入 cost）。
+  unpriced_models: string[];
+  /// 当前 5 小时滚动窗口。
+  blocks: TokenBlockReport;
 }
 
 export interface TokenStatus {
@@ -168,6 +225,13 @@ export function hitRate(usage: TokenUsage | null | undefined): number | null {
   return denom > 0 ? usage.cache_read / denom : null;
 }
 
+/// 成本可用值：没有事件 / 一条都没定价 → null（显示「—」，绝不显示 $0.00）。
+export function costValue(totals: TokenCostTotals | null | undefined): number | null {
+  if (!totals) return null;
+  if (totals.priced_events === 0 && totals.unpriced_events > 0) return null;
+  return totals.total;
+}
+
 export const RANGE_LABEL: Record<TokenRange, string> = {
   today: "今日",
   days7: "近 7 天",
@@ -177,4 +241,5 @@ export const RANGE_LABEL: Record<TokenRange, string> = {
 export const DIMENSION_LABEL: Record<TokenDimension, string> = {
   project: "项目",
   model: "模型",
+  session: "会话",
 };

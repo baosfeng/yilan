@@ -154,6 +154,8 @@ pub enum KeyCommand {
     Clear,
     RotateText,
     Ocr,
+    /// ⌘F：立即以整屏为选区提交（全屏截图）。
+    FullScreen,
     /// `-` / `=`：按当前工具解释为线宽或字号步进；`true` = 增大。
     StepSize(bool),
     /// `[` / `]`：线宽步进；`true` = 加粗。
@@ -211,6 +213,7 @@ fn resolve_command_channel(input: KeyInput) -> Option<KeyCommand> {
         'y' => KeyCommand::Redo,
         'r' => KeyCommand::RotateText,
         'o' => KeyCommand::Ocr,
+        'f' => KeyCommand::FullScreen,
         _ => return None,
     };
     Some(command)

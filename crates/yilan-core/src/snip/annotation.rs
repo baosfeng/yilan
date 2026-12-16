@@ -5,7 +5,7 @@
 
 use crate::snip::geometry::{Point, Rect, DEGENERATE_SIDE};
 
-/// 契约 §1.6 的十种可绘制图元。
+/// 契约 §1.6 的十种可绘制图元 + M11.4 补的聚光灯 / 水印。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AnnotationKind {
     Rectangle,
@@ -18,10 +18,14 @@ pub enum AnnotationKind {
     Blur,
     Text,
     Number,
+    /// 聚光灯：区域内保持原样，区域外压暗（羽化可调）。
+    Spotlight,
+    /// 水印：九宫格定位的文字，透明度取自 `Style::opacity`。
+    Watermark,
 }
 
 impl AnnotationKind {
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 12] = [
         Self::Rectangle,
         Self::Ellipse,
         Self::Line,
@@ -32,6 +36,8 @@ impl AnnotationKind {
         Self::Blur,
         Self::Text,
         Self::Number,
+        Self::Spotlight,
+        Self::Watermark,
     ];
 
     pub fn label(self) -> &'static str {
@@ -46,6 +52,8 @@ impl AnnotationKind {
             Self::Blur => "模糊",
             Self::Text => "文字",
             Self::Number => "序号",
+            Self::Spotlight => "聚光",
+            Self::Watermark => "水印",
         }
     }
 
@@ -62,6 +70,8 @@ impl AnnotationKind {
             Self::Blur => "blur",
             Self::Text => "text",
             Self::Number => "number",
+            Self::Spotlight => "spotlight",
+            Self::Watermark => "watermark",
         }
     }
 
@@ -78,7 +88,7 @@ impl AnnotationKind {
     pub fn is_region(self) -> bool {
         matches!(
             self,
-            Self::Rectangle | Self::Ellipse | Self::Mosaic | Self::Blur
+            Self::Rectangle | Self::Ellipse | Self::Mosaic | Self::Blur | Self::Spotlight
         )
     }
 }
@@ -160,6 +170,10 @@ pub struct Style {
     pub dashed: bool,
     pub text: TextStyle,
     pub effect: EffectStyle,
+    /// 聚光灯羽化（pt）：0 = 硬边。
+    pub feather: f64,
+    /// 水印透明度（0–1）；其它图元不使用。
+    pub opacity: f64,
 }
 
 impl Default for Style {
@@ -171,6 +185,8 @@ impl Default for Style {
             dashed: false,
             text: TextStyle::default(),
             effect: EffectStyle::default(),
+            feather: 24.0,
+            opacity: 0.32,
         }
     }
 }
@@ -189,6 +205,71 @@ impl Style {
     }
 }
 
+/// 水印九宫格锚点（slug 走 IPC，不随文案变）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum WatermarkAnchor {
+    TopLeft,
+    TopCenter,
+    TopRight,
+    MiddleLeft,
+    Center,
+    MiddleRight,
+    BottomLeft,
+    BottomCenter,
+    #[default]
+    BottomRight,
+}
+
+impl WatermarkAnchor {
+    pub const ALL: [Self; 9] = [
+        Self::TopLeft,
+        Self::TopCenter,
+        Self::TopRight,
+        Self::MiddleLeft,
+        Self::Center,
+        Self::MiddleRight,
+        Self::BottomLeft,
+        Self::BottomCenter,
+        Self::BottomRight,
+    ];
+
+    pub fn slug(self) -> &'static str {
+        match self {
+            Self::TopLeft => "topLeft",
+            Self::TopCenter => "topCenter",
+            Self::TopRight => "topRight",
+            Self::MiddleLeft => "middleLeft",
+            Self::Center => "center",
+            Self::MiddleRight => "middleRight",
+            Self::BottomLeft => "bottomLeft",
+            Self::BottomCenter => "bottomCenter",
+            Self::BottomRight => "bottomRight",
+        }
+    }
+
+    pub fn from_slug(slug: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|anchor| anchor.slug() == slug)
+    }
+
+    /// 0 = 左 / 1 = 中 / 2 = 右。
+    pub fn column(self) -> u8 {
+        match self {
+            Self::TopLeft | Self::MiddleLeft | Self::BottomLeft => 0,
+            Self::TopCenter | Self::Center | Self::BottomCenter => 1,
+            Self::TopRight | Self::MiddleRight | Self::BottomRight => 2,
+        }
+    }
+
+    /// 0 = 上 / 1 = 中 / 2 = 下。
+    pub fn row(self) -> u8 {
+        match self {
+            Self::TopLeft | Self::TopCenter | Self::TopRight => 0,
+            Self::MiddleLeft | Self::Center | Self::MiddleRight => 1,
+            Self::BottomLeft | Self::BottomCenter | Self::BottomRight => 2,
+        }
+    }
+}
+
 /// 一条标注。`start`/`end` 为区域与线段端点，`points` 为轨迹；两者按 `kind` 取用。
 #[derive(Clone, Debug, PartialEq)]
 pub struct Annotation {
@@ -201,6 +282,8 @@ pub struct Annotation {
     /// 仅文字使用（⌘R 旋转 90°）。
     pub rotation: f64,
     pub style: Style,
+    /// 仅水印使用：九宫格锚点。
+    pub anchor: WatermarkAnchor,
     /// 同屏叠放次序，大者在上。
     pub z: i32,
 }
@@ -216,6 +299,7 @@ impl Annotation {
             text: String::new(),
             rotation: 0.0,
             style: Style::default(),
+            anchor: WatermarkAnchor::default(),
             z: 0,
         }
     }
@@ -262,7 +346,7 @@ impl Annotation {
     /// 退化判定：文字空串、轨迹少于 2 点、区域/线段短于 2pt 都丢弃。
     pub fn is_degenerate(&self) -> bool {
         match self.kind {
-            AnnotationKind::Text => self.text.trim().is_empty(),
+            AnnotationKind::Text | AnnotationKind::Watermark => self.text.trim().is_empty(),
             AnnotationKind::Number => !matches!(self.text.trim().parse::<u32>(), Ok(n) if n > 0),
             AnnotationKind::Polyline | AnnotationKind::Freehand => self.points.len() < 2,
             AnnotationKind::Line | AnnotationKind::Arrow => {
@@ -271,7 +355,8 @@ impl Annotation {
             AnnotationKind::Rectangle
             | AnnotationKind::Ellipse
             | AnnotationKind::Mosaic
-            | AnnotationKind::Blur => {
+            | AnnotationKind::Blur
+            | AnnotationKind::Spotlight => {
                 let rect = self.rect();
                 rect.w < DEGENERATE_SIDE || rect.h < DEGENERATE_SIDE
             }
@@ -308,8 +393,9 @@ mod tests {
     }
 
     #[test]
-    fn ten_kinds_have_stable_slugs_and_labels() {
-        assert_eq!(AnnotationKind::ALL.len(), 10);
+    fn all_kinds_have_stable_slugs_and_labels() {
+        // M6 的十种 + M11.4 的聚光灯 / 水印。
+        assert_eq!(AnnotationKind::ALL.len(), 12);
         for kind in AnnotationKind::ALL {
             assert_eq!(AnnotationKind::from_slug(kind.slug()), Some(kind));
             assert!(!kind.label().is_empty());
@@ -318,6 +404,16 @@ mod tests {
         assert!(AnnotationKind::Freehand.uses_points());
         assert!(!AnnotationKind::Rectangle.uses_points());
         assert!(AnnotationKind::Mosaic.is_region());
+        assert!(AnnotationKind::Spotlight.is_region());
+        assert!(!AnnotationKind::Watermark.is_region());
+        // 九宫格锚点 slug 稳定且全覆盖。
+        assert_eq!(WatermarkAnchor::ALL.len(), 9);
+        for anchor in WatermarkAnchor::ALL {
+            assert_eq!(WatermarkAnchor::from_slug(anchor.slug()), Some(anchor));
+        }
+        assert_eq!(WatermarkAnchor::from_slug("nope"), None);
+        assert_eq!(WatermarkAnchor::Center.column(), 1);
+        assert_eq!(WatermarkAnchor::BottomLeft.row(), 2);
     }
 
     #[test]

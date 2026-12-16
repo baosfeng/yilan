@@ -183,7 +183,8 @@ export type NotifyEventId =
   | "snipCaptured"
   | "clipboardAction"
   | "transferFinished"
-  | "panelToggle";
+  | "panelToggle"
+  | "systemAlert";
 
 /// 事件偏好：字段缺省表示「跟随事件默认」（core 的 EventConfig 是 Option）。
 export interface NotifyEventConfig {
@@ -191,6 +192,22 @@ export interface NotifyEventConfig {
   sound?: string;
   presentation?: string;
   haptic?: string;
+}
+
+/// 单条系统告警规则：阈值（百分比或摄氏度）+ 持续时长（毫秒）。
+export interface AlertThreshold {
+  threshold: number;
+  sustain: number;
+}
+
+/// `notify.systemAlertRules.*`（core 的 SystemAlertRules）。
+export interface SystemAlertRules {
+  cpu: AlertThreshold;
+  memory: AlertThreshold;
+  diskFree: AlertThreshold;
+  thermal: AlertThreshold;
+  /// 两条告警的最小间隔（毫秒）
+  cooldown: number;
 }
 
 /// 事件键在 JSON 里就摊在 notify 根上（core 用 `#[serde(flatten)]`）。
@@ -203,6 +220,8 @@ export interface NotifySettings {
   clipboardAction?: NotifyEventConfig;
   transferFinished?: NotifyEventConfig;
   panelToggle?: NotifyEventConfig;
+  systemAlert?: NotifyEventConfig;
+  systemAlertRules: SystemAlertRules;
 }
 
 export interface SystemMonitorSettings {

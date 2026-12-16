@@ -162,3 +162,208 @@ fn token_report_sums_events_inside_window() {
     assert_eq!(report.totals.days7.usage.uncached_in, 5);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn token_flags_parse_json_and_csv() {
+    let plain = parse_args(args(&["--cli", "token"])).unwrap().unwrap();
+    assert_eq!(plain.command, Command::Token);
+    assert_eq!(plain.format, OutputFormat::Json);
+    let json = parse_args(args(&["--cli", "token", "--json"]))
+        .unwrap()
+        .unwrap();
+    assert_eq!(json.format, OutputFormat::Json);
+    let csv = parse_args(args(&["--cli", "token", "--csv"]))
+        .unwrap()
+        .unwrap();
+    assert_eq!(csv.command, Command::Token);
+    assert_eq!(csv.format, OutputFormat::Csv);
+    // 未知 flag 仍是用法错误（退出码 2）
+    let unknown = parse_args(args(&["--cli", "token", "--xml"])).unwrap_err();
+    assert_eq!(unknown, CliError::ExtraArgument("--xml".to_string()));
+    assert_eq!(unknown.exit_code(), 2);
+}
+
+/// 造一个只含指定事件的最小库，返回 (目录, 库路径)。
+fn token_db(tag: &str, now: i64, events: &[(&str, &str, &str, u64)]) -> (PathBuf, PathBuf) {
+    let dir = temp_dir(tag);
+    let db = dir.join(paths::CLIPBOARD_DB);
+    let store = Store::open(&db).unwrap();
+    let rows: Vec<yilan_core::token::TokenEvent> = events
+        .iter()
+        .map(
+            |(model, cwd, session, uncached_in)| yilan_core::token::TokenEvent {
+                session_id: session.to_string(),
+                cwd: cwd.to_string(),
+                provider: "deepseek-account".to_string(),
+                model: model.to_string(),
+                ts_ms: now - 1_000,
+                usage: yilan_core::token::TokenUsage {
+                    uncached_in: *uncached_in,
+                    output: 0,
+                    cache_read: 0,
+                    cache_write: 0,
+                },
+            },
+        )
+        .collect();
+    store.insert_token_events(&rows).unwrap();
+    drop(store);
+    (dir, db)
+}
+
+#[test]
+fn token_report_carries_cost_blocks_and_sessions() {
+    let now = 1_700_000_000_000i64;
+    let (dir, db) = token_db(
+        "token-cost",
+        now,
+        &[
+            ("deepseek-flash", "/w/alpha", "s-alpha", 1_000_000),
+            ("deepseek-v4.1-flash-eco", "/w/beta", "s-beta", 500_000),
+        ],
+    );
+    let report = token_report_with(now, Some(&db), None);
+    let value = serde_json::to_value(&report).unwrap();
+    // 定价表口径
+    assert_eq!(value["cost"]["currency"], "USD");
+    assert_eq!(value["cost"]["captured_at"], "2026-12-16");
+    assert_eq!(value["cost"]["today"]["priced_events"], 1);
+    assert_eq!(value["cost"]["today"]["unpriced_events"], 1);
+    let total = value["cost"]["today"]["total"].as_f64().unwrap();
+    assert!(
+        (total - 0.15).abs() < 1e-12,
+        "1M × 0.15/M = 0.15，实际 {total}"
+    );
+    // 未定价模型单列，且不进金额
+    let unpriced: Vec<&str> = value["cost"]["unpriced_models"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|item| item.as_str().unwrap())
+        .collect();
+    assert_eq!(unpriced, vec!["deepseek-v4.1-flash-eco"]);
+    // 5 小时块
+    assert_eq!(value["blocks"]["hours"].as_array().unwrap().len(), 5);
+    assert_eq!(value["blocks"]["totals"]["requests"], 2);
+    assert!(value["blocks"]["label"].as_str().unwrap().contains(":00"));
+    // 会话维度（近 30 天，按用量降序）
+    let sessions = value["sessions"].as_array().unwrap();
+    assert_eq!(sessions.len(), 2);
+    assert_eq!(sessions[0]["session_id"], "s-alpha");
+    assert_eq!(sessions[0]["project"], "alpha");
+    assert_eq!(sessions[1]["cost"], serde_json::Value::Null);
+    assert_eq!(sessions[1]["unpriced_requests"], 1);
+    // 逐日：今天一行有成本
+    let daily = value["daily"].as_array().unwrap();
+    assert_eq!(daily.len(), 30);
+    let today = daily.last().unwrap();
+    assert_eq!(today["requests"], 2);
+    assert!(today["cost"].as_f64().unwrap() > 0.0);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn token_csv_has_stable_header_and_escapes_fields() {
+    let now = 1_700_000_000_000i64;
+    let (dir, db) = token_db(
+        "token-csv",
+        now,
+        &[("deepseek-flash", "/w/a,b", "s1", 2_000_000)],
+    );
+    let report = token_report_with(now, Some(&db), None);
+    let csv = token_csv(&report);
+    let mut lines = csv.lines();
+    assert_eq!(lines.next().unwrap(), TOKEN_CSV_HEADER);
+    let row = lines.next().unwrap();
+    assert!(row.starts_with("s1,"));
+    // 含逗号的 cwd 必须加引号
+    assert!(row.contains("\"/w/a,b\""), "含逗号字段未转义：{row}");
+    assert!(row.contains(",2000000,"));
+    assert_eq!(lines.count(), 0);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn token_report_override_file_shadows_embedded_price() {
+    let now = 1_700_000_000_000i64;
+    let (dir, db) = token_db(
+        "token-override",
+        now,
+        &[("deepseek-flash", "/w/a", "s1", 1_000_000)],
+    );
+    let base = token_report_with(now, Some(&db), None);
+    assert!((base.cost.today.total - 0.15).abs() < 1e-12);
+
+    let override_path = dir.join("token-pricing.json");
+    std::fs::write(
+        &override_path,
+        r#"{"models":{"deepseek-flash":{"input":1.0,"output":2.0,"cache_read":0.003}}}"#,
+    )
+    .unwrap();
+    let overridden = token_report_with(now, Some(&db), Some(&override_path));
+    assert!(
+        (overridden.cost.today.total - 1.0).abs() < 1e-12,
+        "覆盖表应把单价改成 1.0/M，实际 {}",
+        overridden.cost.today.total
+    );
+    assert_eq!(overridden.cost.override_error, None);
+
+    std::fs::write(&override_path, "{broken").unwrap();
+    let broken = token_report_with(now, Some(&db), Some(&override_path));
+    assert!(broken.cost.override_error.is_some());
+    // 覆盖表坏掉时回落内嵌表，不把成本算成 0
+    assert!((broken.cost.today.total - 0.15).abs() < 1e-12);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn ocr_command_takes_path_and_privacy_flag() {
+    let invocation = parse_args(args(&["--cli", "ocr", "/tmp/a.png"]))
+        .unwrap()
+        .unwrap();
+    assert_eq!(invocation.command, Command::Ocr);
+    assert_eq!(invocation.args, vec!["/tmp/a.png".to_string()]);
+    assert_eq!(invocation.format, OutputFormat::Json);
+
+    let privacy = parse_args(args(&["--cli", "ocr", "--privacy", "/tmp/a.png"]))
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        privacy.args,
+        vec!["--privacy".to_string(), "/tmp/a.png".to_string()]
+    );
+
+    // --csv 对非 token 命令仍按 JSON 输出（既有语义，ocr 不另开分支）。
+    let csv = parse_args(args(&["--cli", "ocr", "--csv", "/tmp/b.png"]))
+        .unwrap()
+        .unwrap();
+    assert_eq!(csv.format, OutputFormat::Csv);
+    assert_eq!(csv.args, vec!["/tmp/b.png".to_string()]);
+
+    // 其它子命令依旧不接受多余参数。
+    let extra = parse_args(args(&["--cli", "status", "x.png"])).unwrap_err();
+    assert_eq!(extra, CliError::ExtraArgument("x.png".to_string()));
+}
+
+#[test]
+fn ocr_argument_parsing_rejects_bad_input() {
+    let missing = ocr::parse(&[]).unwrap_err();
+    assert_eq!(missing, ocr::OcrArgError::MissingPath);
+    assert_eq!(missing.exit_code(), 2);
+    assert!(missing.message().contains("--cli ocr"));
+
+    let multiple = ocr::parse(&args(&["a.png", "b.png"])).unwrap_err();
+    assert_eq!(
+        multiple,
+        ocr::OcrArgError::MultiplePaths("b.png".to_string())
+    );
+
+    let unknown = ocr::parse(&args(&["--nope", "a.png"])).unwrap_err();
+    assert_eq!(unknown, ocr::OcrArgError::UnknownFlag("--nope".to_string()));
+}
+
+#[test]
+fn ocr_missing_file_exits_one_without_panicking() {
+    let code = ocr::execute(&args(&["/tmp/yilan-cli-ocr-definitely-missing.png"]));
+    assert_eq!(code, 1);
+}

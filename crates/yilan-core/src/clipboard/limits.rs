@@ -1,6 +1,8 @@
 //! 剪贴板容量、查询与采集上限常量。
 
 pub const TEXT_MAX_BYTES: usize = 1024 * 1024;
+/// 单份富格式（RTF / HTML）原文上限：超了只留纯文本并记 `rtf_dropped`。
+pub const RICH_MAX_BYTES: usize = 1024 * 1024;
 pub const IMAGE_MAX_BYTES: usize = 20 * 1024 * 1024;
 pub const IMAGE_MAX_PIXELS: u64 = 64_000_000;
 pub const IMAGE_MAX_SIDE: u32 = 32_768;

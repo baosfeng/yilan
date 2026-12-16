@@ -1,5 +1,9 @@
 <script lang="ts">
   /// 截图与贴图：六个快捷键（core 存 accelerator 字符串）、输出与目录、标注默认、贴图默认、工具条、事件行。
+  /// 热键注册状态由后端回传（ok / invalid / duplicate / occupied / unsupported）：被占用或非法**不静默**。
+  import { onMount } from "svelte";
+  import { invoke } from "@tauri-apps/api/core";
+  import { listen } from "@tauri-apps/api/event";
   import Card from "../Card.svelte";
   import ColorField from "../controls/ColorField.svelte";
   import EventRow from "../controls/EventRow.svelte";
@@ -15,9 +19,30 @@
   import { eventById, eventPatch, resolveEvent } from "../events";
   import { formatChord, parseChord } from "../hotkey";
   import { pickDirectory } from "../api";
+  import { isMockMode } from "../../mock";
   import type { DeepPartial, Hotkey, NotifyEventConfig, SaveFormat, Settings, ToolbarPosition } from "../types";
 
   let { settings, patch }: { settings: Settings; patch: (value: DeepPartial<Settings>) => void } = $props();
+
+  /// 后端 `HotkeyStatus`（camelCase）：state 取值见 apps/yilan-desktop/src/snip/hotkey.rs。
+  interface HotkeyStatus {
+    action: string;
+    label: string;
+    chord: string;
+    display: string;
+    state: string;
+    detail?: string | null;
+    implemented: boolean;
+    note?: string | null;
+  }
+
+  /// 已注册但行为要等 M11 的动作：提示写明「按下会给提示」，不假装能用。
+  const PENDING_NOTES: Record<string, string> = {
+    scroll: "热键已注册；滚动截图随 M11.3 落地，按下时给提示",
+    ocr: "热键已注册；识别文字随 M11.1 落地，按下时给提示",
+  };
+
+  let statuses = $state<Record<string, HotkeyStatus>>({});
 
   const HOTKEYS = [
     { field: "region", label: "区域截图" },
@@ -43,9 +68,70 @@
   const meta = eventById("snipCaptured")!;
   const quality = $derived(settings.snip.saveFormat.toUpperCase() + " · 质量 " + settings.snip.jpegQuality.toFixed(2));
 
+  /// 未生效的键（被占用 / 非法 / 重复 / 不支持）：一行汇总 + 每行 hint。
+  const brokenHotkeys = $derived(
+    HOTKEYS.map((item) => ({ item, status: statuses[item.field] })).filter(
+      (entry) => !!entry.status && entry.status.state !== "ok",
+    ),
+  );
+  const hotkeyMeta = $derived(
+    brokenHotkeys.length === 0 ? "6 个 · 已注册" : `6 个 · ${brokenHotkeys.length} 个未生效`,
+  );
+
+  function hintOf(field: (typeof HOTKEYS)[number]["field"]): string {
+    const status = statuses[field];
+    if (status && status.state !== "ok") {
+      if (status.state === "occupied") return `快捷键被占用：${status.detail ?? "可能被其他 App 占用，未注册"}`;
+      if (status.state === "duplicate") return status.detail ?? "与其它截图快捷键重复，未注册";
+      if (status.state === "invalid") return status.detail ?? "键位无效，未注册";
+      if (status.state === "unsupported") return status.detail ?? "该按键不受支持，未注册";
+      return status.detail ?? "未注册";
+    }
+    return PENDING_NOTES[field] ?? "";
+  }
+
+  function applyStatuses(list: HotkeyStatus[]) {
+    statuses = Object.fromEntries(list.map((item) => [item.action, item])) as Record<string, HotkeyStatus>;
+  }
+
+  async function refreshHotkeys() {
+    if (isMockMode) return;
+    try {
+      applyStatuses(await invoke<HotkeyStatus[]>("snip_hotkeys_status"));
+    } catch (error) {
+      console.warn("[settings] 读取截图热键状态失败", error);
+    }
+  }
+
+  /// 保存后立即重注册：patch 落盘是异步的，稍等再让后端按新配置同步（幂等）。
+  function resyncHotkeys() {
+    if (isMockMode) return;
+    window.setTimeout(() => {
+      invoke<HotkeyStatus[]>("snip_hotkeys_sync")
+        .then(applyStatuses)
+        .catch((error) => console.warn("[settings] 重注册截图热键失败", error));
+    }, 320);
+  }
+
   function setHotkey(field: (typeof HOTKEYS)[number]["field"], hotkey: Hotkey) {
     patch({ snip: { hotkey: { [field]: formatChord(hotkey) } } });
+    resyncHotkeys();
   }
+
+  onMount(() => {
+    void refreshHotkeys();
+    let unlisten: (() => void) | undefined;
+    if (!isMockMode) {
+      try {
+        listen<HotkeyStatus[]>("yilan://snip-hotkeys", (event) => applyStatuses(event.payload ?? []))
+          .then((off) => (unlisten = off))
+          .catch(() => {});
+      } catch {
+        // 非 Tauri 预览没有事件总线：只靠 snip_hotkeys_status / snip_hotkeys_sync 两条命令。
+      }
+    }
+    return () => unlisten?.();
+  });
 
   async function chooseDirectory() {
     const path = await pickDirectory();
@@ -58,15 +144,22 @@
 </PageHeader>
 
 <div class="set-stack">
-  <Card title="快捷键" meta="6 个">
+  <Card title="快捷键" meta={hotkeyMeta} tone={brokenHotkeys.length > 0 ? "danger" : ""}>
     {#each HOTKEYS as item, index (item.field)}
-      <Row title={item.label} anchor={index === 0 ? "snipHotkeys" : ""}>
+      <Row title={item.label} hint={hintOf(item.field)} anchor={index === 0 ? "snipHotkeys" : ""}>
         <HotkeyRecorder
           value={parseChord(settings.snip.hotkey[item.field])}
           onchange={(hotkey: Hotkey) => setHotkey(item.field, hotkey)}
         />
       </Row>
     {/each}
+    {#if brokenHotkeys.length > 0}
+      <p class="set-note hotkey-warn">
+        {brokenHotkeys
+          .map((entry) => `${entry.item.label}：${entry.status?.detail ?? "未注册"}`)
+          .join(" · ")}
+      </p>
+    {/if}
   </Card>
 
   <Card title="输出">
@@ -235,7 +328,16 @@
   </Card>
 
   <p class="set-note">
-    六个快捷键在 core 里存 accelerator 字符串（如 ctrl+shift+s），录制控件做双向转换。
-    截图完成事件的系统通知开关随 M6 收尾一起打开。
+    六个快捷键在 core 里存 accelerator 字符串（如 ctrl+shift+s），后端按同一份配置注册成全局热键；
+    改键即时生效（旧键立刻失效，无需重启）。被占用或非法的键会在上方标红且不注册。
+    滚动截图 / 识别文字已占键位，行为随 M11 落地，按下时给系统通知提示。
   </p>
 </div>
+
+<style>
+  .hotkey-warn {
+    margin: 6px 10px 8px;
+    color: var(--red);
+    line-height: 1.55;
+  }
+</style>

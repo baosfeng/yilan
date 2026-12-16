@@ -20,6 +20,7 @@ use super::{
 /// 纯文本 UTI。
 const PLAIN_TEXT: &str = "public.utf8-plain-text";
 const RTF: &str = "public.rtf";
+const HTML: &str = "public.html";
 const FILE_URL: &str = "public.file-url";
 
 /// 虚拟键码 V。
@@ -85,6 +86,13 @@ impl MacClipboard {
     fn item_string(item: &NSPasteboardItem, uti: &str) -> Option<String> {
         item.stringForType(&NSString::from_str(uti))
             .map(|value| value.to_string())
+    }
+
+    /// 原始字节（RTF / HTML 都是按 Data 存的，不能当字符串读）。
+    fn item_bytes(item: &NSPasteboardItem, uti: &str) -> Option<Vec<u8>> {
+        item.dataForType(&NSString::from_str(uti))
+            .map(|data| data.to_vec())
+            .filter(|bytes| !bytes.is_empty())
     }
 
     fn rtf_plain_text(item: &NSPasteboardItem) -> Option<String> {
@@ -195,8 +203,17 @@ impl ClipboardPort for MacClipboard {
                 source,
             });
         }
+        // 富格式只在单 item 时采集：多段复选各自格式归属不清，宁可只留纯文本。
+        let (rtf, html) = match items.as_slice() {
+            [item] => (Self::item_bytes(item, RTF), Self::item_bytes(item, HTML)),
+            _ => (None, None),
+        };
         Ok(ClipboardRead {
-            content: Some(ClipboardContent::Text(segments.join("\n"))),
+            content: Some(ClipboardContent::Text {
+                text: segments.join("\n"),
+                rtf,
+                html,
+            }),
             hidden: false,
             source,
         })
@@ -207,6 +224,31 @@ impl ClipboardPort for MacClipboard {
         Self::write_common(&pasteboard, || {
             pasteboard.setString_forType(&NSString::from_str(text), &NSString::from_str(PLAIN_TEXT))
         })
+    }
+
+    /// 富文本写回：RTF / HTML / 纯文本三类写进同一个 pasteboard item。
+    ///
+    /// 目标 App 按自己最认的格式取（TextEdit 取 RTF、浏览器取 HTML、输入框取纯文本），
+    /// 所以三类都要写：只写一类会让不认该格式的 App 贴不进。
+    fn write_rich(&self, text: &str, rtf: Option<&str>, html: Option<&str>) -> Result<(), String> {
+        let pasteboard = Self::pasteboard();
+        pasteboard.clearContents();
+        let mut written = false;
+        if let Some(value) = rtf.filter(|value| !value.is_empty()) {
+            let data = NSData::with_bytes(value.as_bytes());
+            written |= pasteboard.setData_forType(Some(&data), &NSString::from_str(RTF));
+        }
+        if let Some(value) = html.filter(|value| !value.is_empty()) {
+            let data = NSData::with_bytes(value.as_bytes());
+            written |= pasteboard.setData_forType(Some(&data), &NSString::from_str(HTML));
+        }
+        written |= pasteboard
+            .setString_forType(&NSString::from_str(text), &NSString::from_str(PLAIN_TEXT));
+        if !written {
+            return Err("写入剪贴板失败".to_string());
+        }
+        Self::mark_internal(&pasteboard);
+        Ok(())
     }
 
     fn write_image(&self, bytes: &[u8], uti: &str) -> Result<(), String> {

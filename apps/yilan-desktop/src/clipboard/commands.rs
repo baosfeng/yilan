@@ -1,18 +1,24 @@
 //! Tauri 命令：失败一律返回 null / 空数组 / outcome，不 panic、不抛字符串错误。
 
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use tauri::{AppHandle, State};
 use yilan_core::clipboard::{
-    clamp_list_limit, clamp_offset, clamp_search_limit, model::reason, rank_rows, ClipFilter,
-    ClipItem, ClipPasteResult, ClipSettings, ClipStack, ClipStatus, SEARCH_CANDIDATES,
+    clamp_list_limit, clamp_offset, clamp_search_limit, model::reason, ClipExportResult,
+    ClipFilter, ClipImportPreview, ClipImportResult, ClipItem, ClipPasteResult, ClipSearchResult,
+    ClipSettings, ClipSource, ClipStack, ClipStatus, SearchMode, SourceFilter, SEARCH_CANDIDATES,
 };
 
+use super::backup::{self, BackupEnv};
 use super::{capture, emit_changed, emit_status, images, now_secs, paste, ClipboardState};
 
+/// 列表：类型 + 来源双过滤（M12.3）。`source` 为 bundle id，空来源用哨兵 `__none__`。
 #[tauri::command]
 pub fn clipboard_list(
     kind: Option<String>,
+    source: Option<String>,
     limit: Option<i64>,
     offset: Option<i64>,
     state: State<'_, Arc<ClipboardState>>,
@@ -22,10 +28,16 @@ pub fn clipboard_list(
         return Vec::new();
     }
     let filter = ClipFilter::parse(kind.as_deref());
+    let source = SourceFilter::parse(source.as_deref());
     let Some(store) = state.store.as_ref() else {
         return Vec::new();
     };
-    match store.list(filter.kind(), limit, clamp_offset(offset)) {
+    match store.list(
+        filter.kind(),
+        source.sql_param(),
+        limit,
+        clamp_offset(offset),
+    ) {
         Ok(rows) => rows.iter().map(|row| state.item(row)).collect(),
         Err(err) => {
             eprintln!("yilan: 列表查询失败 {err}");
@@ -46,39 +58,128 @@ pub fn clipboard_get(id: String, state: State<'_, Arc<ClipboardState>>) -> Optio
     }
 }
 
+/// 老契约：返回 `ClipItem[]`，等价混合模式（未知 mode 归一 mixed）。
 #[tauri::command]
 pub fn clipboard_search(
     query: String,
     kind: Option<String>,
+    source: Option<String>,
     limit: Option<i64>,
     state: State<'_, Arc<ClipboardState>>,
 ) -> Vec<ClipItem> {
-    let limit = clamp_search_limit(limit);
-    if limit <= 0 {
-        return Vec::new();
-    }
-    let filter = ClipFilter::parse(kind.as_deref());
+    search_with(
+        &state,
+        &query,
+        kind.as_deref(),
+        source.as_deref(),
+        limit,
+        SearchMode::Mixed,
+    )
+    .items
+}
+
+/// 搜索（M12.2 + M12.3）：带模式、来源过滤与可恢复错误（非法正则 → `error` 非空、`items` 为空数组）。
+#[tauri::command]
+pub fn clipboard_search_mode(
+    query: String,
+    kind: Option<String>,
+    source: Option<String>,
+    limit: Option<i64>,
+    mode: Option<String>,
+    state: State<'_, Arc<ClipboardState>>,
+) -> ClipSearchResult {
+    let mode = SearchMode::parse(mode.as_deref());
+    search_with(
+        &state,
+        &query,
+        kind.as_deref(),
+        source.as_deref(),
+        limit,
+        mode,
+    )
+}
+
+/// 最近来源（M12.3）：条数 + 名字，按最后一次出现时间倒序；空来源也在列表里（显示「—」）。
+#[tauri::command]
+pub fn clipboard_sources(
+    limit: Option<i64>,
+    state: State<'_, Arc<ClipboardState>>,
+) -> Vec<ClipSource> {
+    let limit = limit.unwrap_or(8).clamp(1, 30);
     let Some(store) = state.store.as_ref() else {
         return Vec::new();
     };
+    match store.source_facets(limit) {
+        Ok(sources) => sources,
+        Err(err) => {
+            eprintln!("yilan: 来源聚合失败 {err}");
+            Vec::new()
+        }
+    }
+}
+
+fn search_with(
+    state: &ClipboardState,
+    query: &str,
+    kind: Option<&str>,
+    source: Option<&str>,
+    limit: Option<i64>,
+    mode: SearchMode,
+) -> ClipSearchResult {
+    let limit = clamp_search_limit(limit);
+    if limit <= 0 {
+        return ClipSearchResult::ok(Vec::new(), mode.as_str());
+    }
+    let filter = ClipFilter::parse(kind);
+    let source = SourceFilter::parse(source);
+    let Some(store) = state.store.as_ref() else {
+        return ClipSearchResult::failed("历史暂不可用", mode.as_str());
+    };
     if query.trim().is_empty() {
-        return store
-            .list(filter.kind(), limit, 0)
+        let items = store
+            .list(filter.kind(), source.sql_param(), limit, 0)
             .map(|rows| rows.iter().map(|row| state.item(row)).collect())
             .unwrap_or_default();
+        return ClipSearchResult::ok(items, mode.as_str());
     }
-    let candidates = match store.search_candidates(&query, filter.kind(), SEARCH_CANDIDATES) {
+
+    // 精确 / 模糊用 LIKE 预筛；正则（含混合）并上最近 500 条，否则正则命中的条目会被 LIKE 筛掉。
+    let mut candidates = match store.search_candidates(
+        query,
+        filter.kind(),
+        source.sql_param(),
+        SEARCH_CANDIDATES,
+    ) {
         Ok(rows) => rows,
         Err(err) => {
             eprintln!("yilan: 搜索预筛失败，退回全量 {err}");
             store
-                .list(filter.kind(), SEARCH_CANDIDATES, 0)
+                .list(filter.kind(), source.sql_param(), SEARCH_CANDIDATES, 0)
                 .unwrap_or_default()
         }
     };
-    let mut ranked = rank_rows(&query, candidates);
-    ranked.truncate(limit as usize);
-    ranked.iter().map(|row| state.item(row)).collect()
+    if matches!(mode, SearchMode::Regex | SearchMode::Mixed) {
+        let recent = store
+            .list(filter.kind(), source.sql_param(), SEARCH_CANDIDATES, 0)
+            .unwrap_or_default();
+        let mut known: HashSet<String> = candidates.iter().map(|row| row.id.clone()).collect();
+        for row in recent {
+            if known.insert(row.id.clone()) {
+                candidates.push(row);
+            }
+        }
+    }
+
+    match yilan_core::clipboard::search_rows(query, mode, candidates) {
+        Ok(mut rows) => {
+            rows.truncate(limit as usize);
+            ClipSearchResult::ok(
+                rows.iter().map(|row| state.item(row)).collect(),
+                mode.as_str(),
+            )
+        }
+        Err(err) => ClipSearchResult::failed(err.message(), mode.as_str()),
+    }
 }
 
 #[tauri::command]
@@ -256,6 +357,89 @@ pub fn clipboard_thumbnail(id: String, state: State<'_, Arc<ClipboardState>>) ->
         return None;
     }
     Some(thumb.to_string_lossy().into_owned())
+}
+
+/// 导出整库：默认 `~/Downloads/yilan-clipboard/yilan-clipboard-<stamp>/`，返回包目录路径。
+#[tauri::command]
+pub fn clipboard_export(
+    target_dir: Option<String>,
+    state: State<'_, Arc<ClipboardState>>,
+) -> ClipExportResult {
+    let Some(store) = state.store.as_ref() else {
+        return ClipExportResult::failed("历史暂不可用");
+    };
+    let parent = match explicit_dir(target_dir) {
+        Some(path) => path,
+        None => match backup::default_root() {
+            Some(path) => path,
+            None => return ClipExportResult::failed("找不到下载目录，无法导出"),
+        },
+    };
+    let db_path = yilan_platform::paths::clipboard_db_path();
+    let env = BackupEnv {
+        store,
+        images_dir: state.images_dir.as_deref(),
+        db_path: db_path.as_deref(),
+    };
+    backup::export(&env, &parent, now_secs())
+}
+
+/// 导入预检：只读清单，给用户确认「哪个包 / 多少条 / 备份落哪」。
+#[tauri::command]
+pub fn clipboard_import_preview(
+    dir: Option<String>,
+    state: State<'_, Arc<ClipboardState>>,
+) -> ClipImportPreview {
+    let Some(store) = state.store.as_ref() else {
+        return ClipImportPreview::failed("历史暂不可用");
+    };
+    let db_path = yilan_platform::paths::clipboard_db_path();
+    let env = BackupEnv {
+        store,
+        images_dir: state.images_dir.as_deref(),
+        db_path: db_path.as_deref(),
+    };
+    backup::preview(&env, explicit_dir(dir), now_secs())
+}
+
+/// 合并导入：先备份现有库，再单事务写入；失败整批回滚。
+#[tauri::command]
+pub fn clipboard_import(
+    dir: Option<String>,
+    app: AppHandle,
+    state: State<'_, Arc<ClipboardState>>,
+) -> ClipImportResult {
+    let Some(store) = state.store.as_ref() else {
+        return ClipImportResult::failed("历史暂不可用", "", None);
+    };
+    let target = match backup::resolve_bundle_dir(explicit_dir(dir)) {
+        Ok(path) => path,
+        Err(message) => return ClipImportResult::failed(message, "", None),
+    };
+    let db_path = yilan_platform::paths::clipboard_db_path();
+    let env = BackupEnv {
+        store,
+        images_dir: state.images_dir.as_deref(),
+        db_path: db_path.as_deref(),
+    };
+    let result = backup::import(&env, &target, now_secs());
+    if result.ok {
+        emit_changed(&app, reason::IMPORTED, store.count().unwrap_or(0));
+    }
+    result
+}
+
+/// 在访达中显示已导出的包目录（macOS `open -R`）。
+#[tauri::command]
+pub fn clipboard_reveal(path: String) -> bool {
+    backup::reveal(Path::new(&path))
+}
+
+fn explicit_dir(value: Option<String>) -> Option<PathBuf> {
+    value
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty())
+        .map(PathBuf::from)
 }
 
 fn stack_snapshot(state: &ClipboardState) -> ClipStack {

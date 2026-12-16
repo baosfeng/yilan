@@ -30,8 +30,16 @@ pub struct SourceApp {
 /// 一次粘贴板读取的内容。
 #[derive(Clone, Debug, PartialEq)]
 pub enum ClipboardContent {
-    Text(String),
-    Image { bytes: Vec<u8>, uti: String },
+    /// 文本：`rtf` / `html` 是同一粘贴板项的格式原文（多 item 复选时为 None，只留纯文本）。
+    Text {
+        text: String,
+        rtf: Option<Vec<u8>>,
+        html: Option<Vec<u8>>,
+    },
+    Image {
+        bytes: Vec<u8>,
+        uti: String,
+    },
     Files(Vec<PathBuf>),
 }
 
@@ -136,6 +144,17 @@ pub trait ClipboardPort: Send + Sync {
     fn change_count(&self) -> Option<i64>;
     fn read(&self, ignored_bundle_ids: &[String]) -> Result<ClipboardRead, String>;
     fn write_text(&self, text: &str) -> Result<(), String>;
+    /// 写回富文本：RTF / HTML 与纯文本一起写同一个 item，目标 App 自选能认的格式。
+    ///
+    /// 默认退化为纯文本：没有富格式能力的平台不假装成功，行为与 M3 一致。
+    fn write_rich(
+        &self,
+        text: &str,
+        _rtf: Option<&str>,
+        _html: Option<&str>,
+    ) -> Result<(), String> {
+        self.write_text(text)
+    }
     fn write_image(&self, bytes: &[u8], uti: &str) -> Result<(), String>;
     fn write_files(&self, paths: &[PathBuf]) -> Result<(), String>;
     fn accessibility_trusted(&self) -> bool;

@@ -1,6 +1,6 @@
 /** 覆盖层纯几何：选区归一 / 八向手柄 / 像素换算。无 DOM、无 Tauri，可直接单测。 */
 
-import type { Handle, Point, Rect } from "./types";
+import type { Handle, Point, Rect, WatermarkAnchor } from "./types";
 
 /** 手柄命中半径（点），与 core `HANDLE_ANCHOR` 一致。 */
 export const HANDLE_ANCHOR = 8;
@@ -111,6 +111,35 @@ export function composePoint(p: Point, selectionOrigin: Point, scale: number): P
     x: (p.x - selectionOrigin.x) * safe,
     y: (p.y - selectionOrigin.y) * safe,
   };
+}
+
+/** 水印到输出图边缘的留白（点），与 core `WATERMARK_MARGIN` 同口径。 */
+export const WATERMARK_MARGIN = 24;
+
+/**
+ * 水印九宫格原点：`area` 是输出区域（与本轮绘制同坐标系），`text` 是文本尺寸。
+ * 与 core `render::watermark_origin` 同一算法（边距为负按 0）。
+ */
+export function watermarkOrigin(
+  anchor: WatermarkAnchor,
+  area: Rect,
+  text: { w: number; h: number },
+  margin: number = WATERMARK_MARGIN,
+): Point {
+  const gap = Number.isFinite(margin) ? Math.max(0, margin) : 0;
+  const column = anchor === "topLeft" || anchor === "middleLeft" || anchor === "bottomLeft" ? 0
+    : anchor === "topCenter" || anchor === "center" || anchor === "bottomCenter" ? 1
+      : 2;
+  const row = anchor === "topLeft" || anchor === "topCenter" || anchor === "topRight" ? 0
+    : anchor === "middleLeft" || anchor === "center" || anchor === "middleRight" ? 1
+      : 2;
+  const x = column === 0 ? area.x + gap
+    : column === 1 ? area.x + (area.w - text.w) / 2
+      : area.x + area.w - gap - text.w;
+  const y = row === 0 ? area.y + gap
+    : row === 1 ? area.y + (area.h - text.h) / 2
+      : area.y + area.h - gap - text.h;
+  return { x, y };
 }
 
 /** 序列号 = 已有最大值 + 1（删中间号不重排）。 */

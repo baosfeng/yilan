@@ -1,6 +1,14 @@
 <script lang="ts">
-  import type { ToolKind } from "./types";
-  import { COLORS, FONT_SIZES, LINE_WIDTHS, TOOLS } from "./tools";
+  import type { ToolKind, WatermarkAnchor } from "./types";
+  import {
+    COLORS,
+    FONT_SIZES,
+    LINE_WIDTHS,
+    SPOTLIGHT_FEATHERS,
+    TOOLS,
+    WATERMARK_ANCHORS,
+    WATERMARK_OPACITIES,
+  } from "./tools";
 
   interface Props {
     tool: ToolKind | null;
@@ -10,6 +18,12 @@
     hintTier: number;
     canUndo: boolean;
     canRedo: boolean;
+    /** 聚光灯羽化（点）。 */
+    feather: number;
+    /** 水印透明度。 */
+    opacity: number;
+    watermarkText: string;
+    anchor: WatermarkAnchor;
     onTool: (kind: ToolKind | null) => void;
     onColor: (color: string) => void;
     onLineWidth: (width: number) => void;
@@ -20,6 +34,11 @@
     onCancel: () => void;
     onCommit: () => void;
     onCycleHint: () => void;
+    onFeather: (value: number) => void;
+    onOpacity: (value: number) => void;
+    onWatermarkText: (value: string) => void;
+    onAnchor: (value: WatermarkAnchor) => void;
+    onScroll: () => void;
   }
 
   let {
@@ -40,6 +59,15 @@
     onCancel,
     onCommit,
     onCycleHint,
+    feather,
+    opacity,
+    watermarkText,
+    anchor,
+    onFeather,
+    onOpacity,
+    onWatermarkText,
+    onAnchor,
+    onScroll,
   }: Props = $props();
 
   const showLabels = $derived(hintTier === 0);
@@ -90,6 +118,17 @@
           onclick={() => onColor(swatch)}
         ></button>
       {/each}
+      {#if !COLORS.some((swatch) => swatch.toLowerCase() === color.toLowerCase())}
+        <!-- 取色器写入的任意色：不在预设色板里也要能看见当前默认色 -->
+        <button
+          type="button"
+          class="swatch active current"
+          style:background={color}
+          title={`当前取色 ${color}`}
+          aria-label={`当前取色 ${color}`}
+          onclick={() => onColor(color)}
+        ></button>
+      {/if}
     </div>
     <div class="divider"></div>
     <div class="group">
@@ -119,10 +158,74 @@
     </div>
     <div class="divider"></div>
     <div class="group actions">
+      <button type="button" class="action wide" title="滚动截图（长截图）" onclick={onScroll}>长截图</button>
       <button type="button" class="action" title="撤销（⌘Z）" disabled={!canUndo} onclick={onUndo}>↶</button>
       <button type="button" class="action" title="重做（⌘Y）" disabled={!canRedo} onclick={onRedo}>↷</button>
       <button type="button" class="action" title="清空标注（⌘⇧Z）" disabled={!canUndo && !canRedo} onclick={onClear}>⌫</button>
     </div>
+    <div class="spacer"></div>
+  </div>
+
+  {#if tool === "spotlight"}
+    <div class="row options">
+      <span class="opt-label">羽化</span>
+      {#each SPOTLIGHT_FEATHERS as value (value)}
+        <button
+          type="button"
+          class="opt"
+          class:active={feather === value}
+          title={`羽化 ${value === 0 ? "关" : `${value}pt`}`}
+          onclick={() => onFeather(value)}
+        >{value === 0 ? "关" : value}</button>
+      {/each}
+      <span class="opt-hint">区域外压暗</span>
+    </div>
+  {:else if tool === "watermark"}
+    <div class="row options">
+      <input
+        class="opt-input"
+        value={watermarkText}
+        placeholder="水印文字"
+        aria-label="水印文字"
+        onpointerdown={(event) => event.stopPropagation()}
+        onkeydown={(event) => event.stopPropagation()}
+        oninput={(event) => onWatermarkText(event.currentTarget.value)}
+      />
+    </div>
+    <div class="row options">
+      <span class="opt-label">透明度</span>
+      {#each WATERMARK_OPACITIES as value (value)}
+        <button
+          type="button"
+          class="opt"
+          class:active={Math.abs(opacity - value) < 0.001}
+          title={`透明度 ${Math.round(value * 100)}%`}
+          onclick={() => onOpacity(value)}
+        >{Math.round(value * 100)}%</button>
+      {/each}
+    </div>
+    <div class="row options">
+      <span class="opt-label">位置</span>
+      <div class="grid" role="group" aria-label="水印九宫格位置">
+        {#each WATERMARK_ANCHORS as item (item.anchor)}
+          <button
+            type="button"
+            class="cell"
+            class:active={anchor === item.anchor}
+            title={item.label}
+            aria-label={item.label}
+            onclick={() => onAnchor(item.anchor)}
+          ></button>
+        {/each}
+      </div>
+    </div>
+  {:else if tool === "crop"}
+    <div class="row options">
+      <span class="opt-hint">拖动选区边框裁剪，标注随之平移</span>
+    </div>
+  {/if}
+
+  <div class="row footer">
     <div class="spacer"></div>
     <button type="button" class="text-btn cancel" onclick={onCancel}>取消</button>
     <button type="button" class="text-btn confirm" onclick={onCommit}>完成</button>
@@ -243,4 +346,51 @@
 
   .cancel { background: rgba(255, 255, 255, 0.12); color: #f5f5f7; }
   .confirm { background: #0a84ff; color: #fff; }
+
+  .action.wide { width: auto; padding: 0 7px; font-size: 10px; }
+  .footer { gap: 4px; }
+  .options { gap: 4px; padding-top: 2px; }
+  .opt-label { min-width: 34px; font-size: 10px; color: rgba(255, 255, 255, 0.55); }
+  .opt-hint { font-size: 10px; color: rgba(255, 255, 255, 0.45); }
+
+  .opt {
+    min-width: 26px;
+    height: 20px;
+    padding: 0 6px;
+    border: 0;
+    border-radius: 5px;
+    background: rgba(255, 255, 255, 0.08);
+    color: inherit;
+    font: inherit;
+    cursor: default;
+  }
+
+  .opt:hover { background: rgba(255, 255, 255, 0.16); }
+  .opt.active { background: #0a84ff; color: #fff; }
+
+  .opt-input {
+    width: 130px;
+    height: 20px;
+    padding: 0 6px;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    border-radius: 5px;
+    background: rgba(0, 0, 0, 0.35);
+    color: inherit;
+    font: inherit;
+    outline: none;
+  }
+
+  .grid { display: grid; grid-template-columns: repeat(3, 14px); gap: 2px; }
+
+  .cell {
+    width: 14px;
+    height: 11px;
+    padding: 0;
+    border: 1px solid rgba(255, 255, 255, 0.35);
+    border-radius: 2px;
+    background: transparent;
+    cursor: default;
+  }
+
+  .cell.active { background: #0a84ff; border-color: #0a84ff; }
 </style>

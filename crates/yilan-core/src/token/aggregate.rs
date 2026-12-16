@@ -4,6 +4,8 @@
 
 use std::collections::{BTreeMap, HashSet};
 
+use crate::token::blocks;
+use crate::token::cost::{self, PriceTable, TokenCostTotals};
 use crate::token::model::{
     TokenBucket, TokenDimension, TokenDistroRow, TokenDistroSummary, TokenEvent, TokenRange,
     TokenSnapshot, TokenSparklines, TokenTotals, TokenUsage,
@@ -115,6 +117,7 @@ struct Group {
     usage: TokenUsage,
     requests: u64,
     sessions: HashSet<String>,
+    cost: TokenCostTotals,
 }
 
 /// 维度分布：Top 8 + 窗口全量汇总。
@@ -124,6 +127,7 @@ pub fn distro(
     events: &[TokenEvent],
     window: Window,
     dimension: TokenDimension,
+    table: &PriceTable,
 ) -> (Vec<TokenDistroRow>, TokenDistroSummary) {
     let mut groups: BTreeMap<String, Group> = BTreeMap::new();
     let mut summary = TokenDistroSummary::default();
@@ -139,10 +143,15 @@ pub fn distro(
             usage: TokenUsage::default(),
             requests: 0,
             sessions: HashSet::new(),
+            cost: TokenCostTotals::default(),
         });
         group.usage.add(&event.usage);
         group.requests = group.requests.saturating_add(1);
         group.sessions.insert(event.session_id.clone());
+        match table.cost(&event.model, &event.usage) {
+            Some(amounts) => group.cost.add_amounts(amounts),
+            None => group.cost.miss(),
+        }
         summary.usage.add(&event.usage);
         summary.requests = summary.requests.saturating_add(1);
         sessions.insert(event.session_id.as_str());
@@ -162,6 +171,7 @@ pub fn distro(
                 requests: group.requests,
                 sessions: group.sessions.len() as u64,
                 share: share_of(total, grand_total),
+                cost: (group.cost.priced_events > 0).then_some(group.cost.total),
             }
         })
         .collect();
@@ -206,6 +216,27 @@ fn dimension_key(event: &TokenEvent, dimension: TokenDimension) -> (String, Stri
             format!("{}:{}", event.provider, event.model),
             event.model.clone(),
         ),
+        // 会话维度：键 = 完整 session_id，标签 = 「项目名 · 8 位会话 id」。
+        TokenDimension::Session => (event.session_id.clone(), session_label(event)),
+    }
+}
+
+/// 会话行的展示名：项目名 + 会话 id 前 8 位；缺 cwd 时只留 id。
+fn session_label(event: &TokenEvent) -> String {
+    let short: String = event.session_id.chars().take(8).collect();
+    let project = event
+        .cwd
+        .rsplit('/')
+        .find(|part| !part.is_empty())
+        .unwrap_or_default();
+    if project.is_empty() {
+        if short.is_empty() {
+            "—".to_string()
+        } else {
+            short
+        }
+    } else {
+        format!("{project} · {short}")
     }
 }
 
@@ -216,11 +247,24 @@ pub fn snapshot(
     now_ms: i64,
     events: &[TokenEvent],
 ) -> TokenSnapshot {
+    snapshot_with(range, dimension, now_ms, events, cost::table())
+}
+
+/// 指定定价表的快照（单测与 CLI 用；GUI 走 `snapshot` 的进程内表）。
+pub fn snapshot_with(
+    range: TokenRange,
+    dimension: TokenDimension,
+    now_ms: i64,
+    events: &[TokenEvent],
+    table: &PriceTable,
+) -> TokenSnapshot {
     let current = windows::window(range, now_ms);
     let previous_window = windows::previous_window(range, now_ms);
     let totals = totals_in(events, current);
     let previous = totals_in(events, previous_window);
-    let (distro, summary) = distro(events, current, dimension);
+    let (distro, summary) = distro(events, current, dimension, table);
+    let cost_current = cost::totals_in(table, events, current);
+    let cost_previous = cost::totals_in(table, events, previous_window);
     TokenSnapshot {
         range: range.as_str().to_string(),
         dimension: dimension.as_str().to_string(),
@@ -234,6 +278,11 @@ pub fn snapshot(
         distro,
         summary,
         sparklines: sparklines(now_ms, events),
+        cost: (!cost_current.is_idle()).then_some(cost_current),
+        cost_previous: (!cost_previous.is_idle()).then_some(cost_previous),
+        cost_currency: table.currency().to_string(),
+        unpriced_models: cost::unpriced_models(table, events, current),
+        blocks: blocks::report(table, now_ms, events),
     }
 }
 
@@ -394,6 +443,7 @@ mod tests {
             &events,
             windows::window(TokenRange::Today, NOW),
             TokenDimension::Project,
+            &crate::token::cost::PriceTable::embedded(),
         );
         assert_eq!(rows.len(), 8);
         assert_eq!(summary.usage.total(), 900);
@@ -419,6 +469,7 @@ mod tests {
             &events,
             windows::window(TokenRange::Today, NOW),
             TokenDimension::Model,
+            &crate::token::cost::PriceTable::embedded(),
         );
         assert_eq!(rows[0].label, "deepseek-pro");
         assert_eq!(rows[1].label, "deepseek-flash");

@@ -1,6 +1,7 @@
 //! 截图会话编排：平台能力（yilan-platform::snip）之上的一次「框选 → 保存/复制」。
 //!
-//! 覆盖层是原生 NSPanel（见 `overlay.rs`），不走 Tauri 窗口；标注合成下一轮做。
+//! 覆盖层是 Tauri 透明窗口（见 overlay.rs），绘制与交互在 ui 侧；本模块负责
+//! 会话生命周期、抓屏时机（含延时倒计时）、窗口候选与背景图下发。
 
 pub mod base64;
 pub mod commands;
@@ -15,12 +16,15 @@ pub mod pin_commands;
 pub mod pin_geometry;
 #[cfg(target_os = "macos")]
 pub mod pin_window;
+pub mod scroll;
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
-use std::time::{SystemTime, UNIX_EPOCH};
-use yilan_core::snip::PinRegistry;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use yilan_core::snip::geometry::{Point as CorePoint, Rect as CoreRect};
+use yilan_core::snip::magnifier;
+use yilan_core::snip::{PinRegistry, WindowCandidate};
 
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
@@ -58,8 +62,8 @@ pub struct Session {
     pub id: String,
     pub phase: Phase,
     pub displays: Vec<DisplayInfo>,
-    /// 覆盖层创建前取的窗口列表；窗口悬停高亮（下一轮）用，本轮只取不读。
-    #[allow(dead_code)]
+    /// 覆盖层创建前取的窗口列表（全局 frame，前后序 = CGWindowList 顶到底）。
+    /// 覆盖层按屏裁剪转本地点后下发给前端做悬停 / 点选 / Tab 循环。
     pub windows: Vec<WindowInfo>,
     /// 覆盖层背景图：每屏一张整屏 PNG（会话开始时抓，确认时直接裁它，不再抓一次）。
     pub backdrops: Vec<DisplayBackdrop>,
@@ -166,17 +170,16 @@ impl SnipState {
 
     /// 开始一次会话：取屏幕 + 窗口列表（在覆盖层创建之前），再挂覆盖层。
     pub fn begin(self: &Arc<Self>) -> Result<(String, Vec<DisplayInfo>), CaptureError> {
-        if !self.permission_granted() {
-            // 未授权：给路径，不崩；深链由前端/热键路径决定是否打开。
-            self.emit(
-                String::new(),
-                Phase::Cancelled,
-                Some("permission_denied".to_string()),
-                None,
-                None,
-            );
-            return Err(CaptureError::PermissionDenied);
-        }
+        self.begin_with_delay(0)
+    }
+
+    /// 带延时的会话：先挂倒计时 HUD（透明、不抢焦点、不拦鼠标），到点收 HUD 再抓屏
+    /// 进覆盖层——只有这样才能截到用户刚打开的菜单 / 悬浮层。
+    pub fn begin_with_delay(
+        self: &Arc<Self>,
+        delay_ms: u64,
+    ) -> Result<(String, Vec<DisplayInfo>), CaptureError> {
+        self.ensure_ready()?;
         let displays = list_displays();
         if displays.is_empty() {
             self.emit(
@@ -188,30 +191,115 @@ impl SnipState {
             );
             return Err(CaptureError::NoDisplays);
         }
-        // 契约 §1.4：窗口列表必须在覆盖层创建之前取，否则会把自己算进去。
+        let id = self.next_session_id();
+        if delay_ms == 0 {
+            self.capture_and_present(id.clone(), displays.clone())?;
+        } else {
+            self.start_countdown(id.clone(), displays.clone(), delay_ms)?;
+        }
+        Ok((id, displays))
+    }
+
+    fn ensure_ready(&self) -> Result<(), CaptureError> {
+        if self.permission_granted() {
+            return Ok(());
+        }
+        // 未授权：给路径，不崩；深链由前端/热键路径决定是否打开。
+        self.emit(
+            String::new(),
+            Phase::Cancelled,
+            Some("permission_denied".to_string()),
+            None,
+            None,
+        );
+        Err(CaptureError::PermissionDenied)
+    }
+
+    /// 倒计时会话：先把 HUD 挂上，抓屏交给倒计时线程（可被取消中断）。
+    fn start_countdown(
+        self: &Arc<Self>,
+        id: String,
+        displays: Vec<DisplayInfo>,
+        delay_ms: u64,
+    ) -> Result<(), CaptureError> {
+        {
+            let Ok(mut slot) = self.inner.lock() else {
+                return Err(CaptureError::Failed("会话状态锁失效".to_string()));
+            };
+            *slot = Some(Session {
+                id: id.clone(),
+                phase: Phase::Capturing,
+                displays: displays.clone(),
+                windows: Vec::new(),
+                backdrops: Vec::new(),
+            });
+        }
+        self.emit(
+            id.clone(),
+            Phase::Capturing,
+            Some("countdown".to_string()),
+            None,
+            None,
+        );
+        if let Err(error) = self.present_countdown(&id, &displays, delay_ms) {
+            self.fail_session(&id, &CaptureError::Failed(error.clone()));
+            return Err(CaptureError::Failed(error));
+        }
+        let state = Arc::clone(self);
+        std::thread::spawn(move || state.run_countdown(id, displays, delay_ms));
+        Ok(())
+    }
+
+    /// 倒计时线程：到点先收 HUD（留 100ms 给窗口服务器），再抓屏进覆盖层。
+    fn run_countdown(self: Arc<Self>, id: String, displays: Vec<DisplayInfo>, delay_ms: u64) {
+        std::thread::sleep(Duration::from_millis(delay_ms));
+        if !self.session_active(&id) {
+            eprintln!("yilan: 延时截图会话已被取消（倒计时结束）");
+            return;
+        }
+        self.close_overlays_blocking();
+        std::thread::sleep(Duration::from_millis(100));
+        if !self.session_active(&id) {
+            eprintln!("yilan: 延时截图会话已被取消（收 HUD 后）");
+            return;
+        }
+        match self.capture_and_present(id, displays) {
+            Ok(()) => eprintln!("yilan: 延时截图抓屏完成，覆盖层已上屏"),
+            Err(error) => eprintln!("yilan: 延时截图失败（{}）{error}", error.code()),
+        }
+    }
+
+    fn session_active(&self, id: &str) -> bool {
+        self.inner
+            .lock()
+            .map(|slot| slot.as_ref().is_some_and(|session| session.id == id))
+            .unwrap_or(false)
+    }
+
+    /// 抓窗口列表 + 背景图（契约 §1.4：都在覆盖层出现之前取），再挂覆盖层。
+    fn capture_and_present(
+        self: &Arc<Self>,
+        id: String,
+        displays: Vec<DisplayInfo>,
+    ) -> Result<(), CaptureError> {
         let windows = list_windows();
-        // 背景图同样要在覆盖层出现之前抓，否则会把覆盖层自己截进去（单屏约 0.2s）。
         let backdrops = capture_backdrops(&displays);
         if backdrops.is_empty() {
-            self.emit(
-                String::new(),
-                Phase::Cancelled,
-                Some("backdrop_failed".to_string()),
-                None,
-                None,
-            );
-            return Err(CaptureError::Failed("整屏背景抓取失败".to_string()));
+            let error = CaptureError::Failed("整屏背景抓取失败".to_string());
+            self.fail_session(&id, &error);
+            return Err(error);
         }
-        let id = self.next_session_id();
-        let session = Session {
-            id: id.clone(),
-            phase: Phase::Capturing,
-            displays: displays.clone(),
-            windows,
-            backdrops,
-        };
-        if let Ok(mut slot) = self.inner.lock() {
-            *slot = Some(session);
+        {
+            let Ok(mut slot) = self.inner.lock() else {
+                return Err(CaptureError::Failed("会话状态锁失效".to_string()));
+            };
+            *slot = Some(Session {
+                id: id.clone(),
+                phase: Phase::Capturing,
+                displays: displays.clone(),
+                windows,
+                backdrops,
+            });
         }
         self.emit(id.clone(), Phase::Capturing, None, None, None);
         if let Err(error) = self.present_overlays(&id, &displays) {
@@ -221,10 +309,12 @@ impl SnipState {
         // 覆盖层上屏后进入 editing（前端挂载与背景图加载都是异步的）。
         if let Ok(mut slot) = self.inner.lock() {
             if let Some(session) = slot.as_mut() {
-                session.phase = Phase::Editing;
+                if session.id == id {
+                    session.phase = Phase::Editing;
+                }
             }
         }
-        Ok((id, displays))
+        Ok(())
     }
 
     /// 覆盖层背景图（整屏截图 PNG）；IPC 直接给 data URL。
@@ -245,6 +335,82 @@ impl SnipState {
             .find(|backdrop| backdrop.display_id == display_id)
             .map(|backdrop| backdrop.png.clone())
             .ok_or_else(|| format!("屏幕 {display_id} 没有背景图"))
+    }
+
+    /// 本屏窗口候选（本地点、裁到屏内、保持前后序）：覆盖层启动时取一次。
+    /// 命中算法在 yilan-core::snip::window_hit，这里只做平台类型映射。
+    pub fn overlay_windows(
+        &self,
+        session_id: &str,
+        display_id: u32,
+    ) -> Result<Vec<WindowCandidate>, String> {
+        let guard = self
+            .inner
+            .lock()
+            .map_err(|_| "会话状态锁失效".to_string())?;
+        let session = guard
+            .as_ref()
+            .ok_or_else(|| "没有进行中的截图会话".to_string())?;
+        if session.id != session_id {
+            return Err("截图会话已失效".to_string());
+        }
+        let display = session
+            .displays
+            .iter()
+            .find(|display| display.id == display_id)
+            .copied()
+            .ok_or_else(|| format!("屏幕 {display_id} 不可用"))?;
+        let display_rect = CoreRect::new(
+            display.frame.x,
+            display.frame.y,
+            display.frame.w,
+            display.frame.h,
+        );
+        let windows: Vec<WindowCandidate> = session
+            .windows
+            .iter()
+            .map(|window| WindowCandidate {
+                id: window.id,
+                frame: CoreRect::new(
+                    window.frame.x,
+                    window.frame.y,
+                    window.frame.w,
+                    window.frame.h,
+                ),
+                pid: window.pid,
+                owner: window.owner.clone(),
+                title: window.title.clone(),
+                layer: window.layer,
+            })
+            .collect();
+        Ok(yilan_core::snip::window_hit::display_candidates(
+            &windows,
+            std::process::id() as i32,
+            display_rect,
+        ))
+    }
+
+    /// 从该屏已抓取的底图采样颜色（取色精度对账 / 自检用，走 core 纯函数）。
+    pub fn sample_backdrop(
+        &self,
+        session_id: &str,
+        display_id: u32,
+        point: CorePoint,
+    ) -> Result<(String, String), String> {
+        let (display, png) = self
+            .commit_target(session_id, display_id)
+            .map_err(|error| error.code().to_string())?;
+        let bitmap = yilan_platform::snip::compose::Bitmap::from_png(&png)
+            .map_err(|error| error.message())?;
+        let color = magnifier::sample_at_point(
+            bitmap.rgba(),
+            bitmap.width() as usize,
+            bitmap.height() as usize,
+            point,
+            display.scale(),
+        )
+        .ok_or_else(|| "采样点超出底图".to_string())?;
+        Ok((magnifier::format_hex(color), magnifier::format_rgb(color)))
     }
 
     /// 确认所需的两件东西：屏几何 + 背景 PNG。
@@ -284,6 +450,11 @@ impl SnipState {
         if let Err(error) = self.port.write_image(png, export::PNG_UTI) {
             eprintln!("yilan: 截图复制到剪贴板失败 {error}");
         }
+    }
+
+    /// 取色结果写剪贴板（覆盖层 webview 没有 key 状态，走不了 navigator.clipboard）。
+    pub fn copy_text(&self, text: &str) -> Result<(), String> {
+        self.port.write_text(text)
     }
 
     /// 确认成功后的收尾：关覆盖层 → 结束会话 → 广播 done。
@@ -562,15 +733,34 @@ impl SnipState {
     }
 
     #[cfg(target_os = "macos")]
+    fn present_countdown(
+        &self,
+        session_id: &str,
+        displays: &[DisplayInfo],
+        delay_ms: u64,
+    ) -> Result<(), String> {
+        overlay::present_countdown(&self.app, session_id, displays, delay_ms)
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    fn present_countdown(
+        &self,
+        _session_id: &str,
+        _displays: &[DisplayInfo],
+        _delay_ms: u64,
+    ) -> Result<(), String> {
+        Err("当前平台没有覆盖层".to_string())
+    }
+
+    #[cfg(target_os = "macos")]
     pub fn close_overlays(&self) {
         overlay::close_all(&self.app);
     }
 
     #[cfg(target_os = "macos")]
     pub fn close_overlays_blocking(&self) {
-        // 覆盖层是 Tauri 窗口：close 同步发起，留一帧给窗口服务器收尾即可，
-        // 抓屏前另有 60ms 等待（见 capture_region）。
-        overlay::close_all(&self.app);
+        // 等窗口真的从窗口服务器消失再抓屏；否则倒计时 HUD / 覆盖层会被截进去。
+        overlay::close_all_blocking(&self.app);
     }
 
     #[cfg(not(target_os = "macos"))]
@@ -581,23 +771,47 @@ impl SnipState {
 }
 
 /// 进程内唯一状态：注册到 Tauri 并启动全局快捷键。
-pub fn init(app: &AppHandle, port: Arc<dyn ClipboardPort>) -> Arc<SnipState> {
+pub fn init(
+    app: &AppHandle,
+    port: Arc<dyn ClipboardPort>,
+    settings: Arc<crate::settings::SettingsStore>,
+) -> Arc<SnipState> {
     let state = SnipState::new(app.clone(), Arc::clone(&port));
     app.manage(Arc::clone(&state));
-    if !hotkey::install(app, Arc::clone(&state)) {
-        eprintln!("yilan: 截图快捷键 ⌃⇧S 注册失败");
-    }
+    // 六个全局热键按设置注册；注册失败的键在设置页回显「被占用」，不静默。
+    hotkey::install(app, Arc::clone(&state), settings);
     // 开发/自检逃生口：YILAN_SNIP_AUTOSTART=<ms> 启动后自动开一次截图会话（免按热键）。
+    // 叠加 YILAN_SNIP_AUTOSTART_DELAY=<ms> 则走延时截图（验证倒计时 HUD）。
     if let Ok(delay) = std::env::var("YILAN_SNIP_AUTOSTART") {
         let state = Arc::clone(&state);
         std::thread::spawn(move || {
             let delay = delay.parse::<u64>().unwrap_or(1200);
-            std::thread::sleep(std::time::Duration::from_millis(delay));
-            hotkey::start(&state);
+            std::thread::sleep(Duration::from_millis(delay));
+            let countdown = std::env::var("YILAN_SNIP_AUTOSTART_DELAY")
+                .ok()
+                .and_then(|value| value.parse::<u64>().ok())
+                .unwrap_or(0);
+            if countdown == 0 {
+                hotkey::start(&state);
+                return;
+            }
+            if !state.permission_granted() {
+                eprintln!("yilan: 延时截图自检需要屏幕录制权限");
+                return;
+            }
+            if let Err(error) = state.begin_with_delay(countdown) {
+                eprintln!("yilan: 延时截图自检失败（{}）", error.code());
+            }
         });
     }
+    // 取色精度对账：YILAN_SNIP_SAMPLE_SELFTEST="x,y;x,y"（本屏本地点）在会话就绪后
+    // 从已抓底图逐点采样并打印 hex，用于和独立 screencapture + PIL 的像素值对照。
+    if let Ok(spec) = std::env::var("YILAN_SNIP_SAMPLE_SELFTEST") {
+        let state = Arc::clone(&state);
+        std::thread::spawn(move || sample_selftest(state, &spec));
+    }
     #[cfg(target_os = "macos")]
-    pin_window::install_clipboard(port);
+    pin_window::install_clipboard(port.clone());
     // 开发/自检逃生口：YILAN_PIN_SELFTEST="a.png,b.png" 贴两张图并常驻，供真机截图验收。
     #[cfg(target_os = "macos")]
     if let Ok(spec) = std::env::var("YILAN_PIN_SELFTEST") {
@@ -609,6 +823,12 @@ pub fn init(app: &AppHandle, port: Arc<dyn ClipboardPort>) -> Arc<SnipState> {
     if let Ok(spec) = std::env::var("YILAN_SNIP_SELFTEST") {
         let state = Arc::clone(&state);
         std::thread::spawn(move || selftest(state, &spec));
+    }
+    // 开发/自检逃生口：YILAN_SCROLL_SELFTEST="[delayMs,]x,y,w,h" 直接跑一次滚动截图，
+    // 真机验收拼接质量用（覆盖层点击链路之外的同一条抓取 / 拼接 / 落盘路径）。
+    if let Ok(spec) = std::env::var("YILAN_SCROLL_SELFTEST") {
+        let port = Arc::clone(&port);
+        std::thread::spawn(move || scroll::selftest(&spec, port.as_ref()));
     }
     state
 }
@@ -667,6 +887,55 @@ fn capture_backdrops(displays: &[DisplayInfo]) -> Vec<DisplayBackdrop> {
         .into_iter()
         .filter_map(|handle| handle.join().ok().flatten())
         .collect()
+}
+
+/// 取色自检：会话就绪后从已抓底图逐点采样，打印 hex / rgb（不经过前端）。
+fn sample_selftest(state: Arc<SnipState>, spec: &str) {
+    // 等会话就绪（延时会话会先跑倒计时），最多 15s。
+    let deadline = std::time::Instant::now() + Duration::from_secs(15);
+    let target = loop {
+        let ready = {
+            let Ok(slot) = state.inner.lock() else {
+                return;
+            };
+            slot.as_ref()
+                .filter(|session| !session.backdrops.is_empty())
+                .and_then(|session| {
+                    session
+                        .displays
+                        .first()
+                        .map(|display| (session.id.clone(), display.id))
+                })
+        };
+        if let Some(target) = ready {
+            break target;
+        }
+        if std::time::Instant::now() >= deadline {
+            eprintln!("yilan: 取色自检没有进行中的会话");
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    };
+    let (session_id, display_id) = target;
+    for (index, part) in spec.split(';').enumerate() {
+        let numbers: Vec<f64> = part
+            .split(',')
+            .filter_map(|value| value.trim().parse::<f64>().ok())
+            .collect();
+        if numbers.len() != 2 {
+            continue;
+        }
+        let point = CorePoint::new(numbers[0], numbers[1]);
+        match state.sample_backdrop(&session_id, display_id, point) {
+            Ok((hex, rgb)) => eprintln!(
+                "yilan: 取色自检 点{} ({}, {}) = {hex} / {rgb}",
+                index + 1,
+                numbers[0],
+                numbers[1]
+            ),
+            Err(error) => eprintln!("yilan: 取色自检 点{} 失败：{error}", index + 1),
+        }
+    }
 }
 
 fn selftest(state: Arc<SnipState>, spec: &str) {

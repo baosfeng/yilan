@@ -1,6 +1,7 @@
 //! 电量：macOS 走 IOKit `IOPowerSources`，其余平台返回 None（台式机同样 None）。
+//! 电池健康（设计容量 / 循环 / 电压 / 电流）走 `AppleSmartBattery` 注册表项。
 
-use yilan_core::BatteryStats;
+use yilan_core::{BatteryHealth, BatteryStats};
 
 #[cfg(target_os = "macos")]
 pub fn read() -> Option<BatteryStats> {
@@ -12,11 +13,26 @@ pub fn read() -> Option<BatteryStats> {
     None
 }
 
+/// 电池健康与电气读数；没有电池 / 读不到返回 None。
+#[cfg(target_os = "macos")]
+pub fn read_health() -> Option<BatteryHealth> {
+    macos::read_health()
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn read_health() -> Option<BatteryHealth> {
+    None
+}
+
 #[cfg(target_os = "macos")]
 mod macos {
-    use yilan_core::{battery_from_capacity, BatteryStats};
+    use yilan_core::{
+        battery_from_capacity, battery_health_percent, battery_power_w, time_remaining_min,
+        BatteryHealth, BatteryStats,
+    };
 
     use crate::cf::{self, CFTypeRef};
+    use crate::iokit;
 
     #[link(name = "IOKit", kind = "framework")]
     extern "C" {
@@ -62,5 +78,76 @@ mod macos {
             cf::release(blob);
             result
         }
+    }
+
+    pub fn read_health() -> Option<BatteryHealth> {
+        {
+            let mut services = iokit::ServiceIterator::new("AppleSmartBattery")?;
+            let service = services.next()?;
+            // 容量相关键在 `BatteryData` 子字典里（顶层没有），其余在顶层。
+            let data = dictionary(service, "BatteryData");
+            let design = data.and_then(|dict| positive(dict, "DesignCapacity"));
+            // `NominalChargeCapacity` 与「关于本机 / 系统信息」的最大容量一致；
+            // `AppleRawMaxCapacity` 是含损耗的原始满充值，作为退路。
+            let max = data
+                .and_then(|dict| positive(dict, "NominalChargeCapacity"))
+                .or_else(|| data.and_then(|dict| positive(dict, "AppleRawMaxCapacity")));
+            let cycle = top_positive(service, "CycleCount");
+            let voltage = top_positive(service, "Voltage");
+            // 电流可以为 0（满电 / 充满停在电源上）或负值（放电），不能按「> 0」过滤。
+            let amperage =
+                top_signed(service, "Amperage").or_else(|| top_signed(service, "InstantAmperage"));
+            let remaining = top_positive(service, "AvgTimeToEmpty")
+                .or_else(|| top_positive(service, "TimeRemaining"));
+            if let Some(dict) = data {
+                cf::release(dict);
+            }
+            iokit::release_object(service);
+
+            let health = BatteryHealth {
+                design_capacity_mah: design,
+                max_capacity_mah: max,
+                cycle_count: cycle,
+                health_percent: battery_health_percent(design, max),
+                voltage_mv: voltage,
+                amperage_ma: amperage.map(|value| value as i32),
+                power_w: battery_power_w(voltage, amperage.map(|value| value as i32)),
+                time_remaining_min: time_remaining_min(remaining),
+            };
+            // 全空说明这台机器没有内置电池。
+            (health.design_capacity_mah.is_some() || health.voltage_mv.is_some()).then_some(health)
+        }
+    }
+
+    /// 读一个子字典属性（+1 引用，调用方释放）。
+    fn dictionary(service: iokit::IoObject, key: &str) -> Option<CFTypeRef> {
+        let value = iokit::copy_property(service, key)?;
+        if !cf::is_dictionary(value) {
+            cf::release(value);
+            return None;
+        }
+        Some(value)
+    }
+
+    /// 正数键（容量 / 循环 / 电压 / 时间）；0 视为缺失。
+    fn positive(node: CFTypeRef, key: &str) -> Option<u32> {
+        let value = cf::dict_get(node, key)?;
+        let number = cf::number_i64(value);
+        number.filter(|value| *value > 0).map(|value| value as u32)
+    }
+
+    /// 顶层正数键（拷贝属性后再取数，不能直接对 IoObject 调字典接口）。
+    fn top_positive(service: iokit::IoObject, key: &str) -> Option<u32> {
+        top_signed(service, key)
+            .filter(|value| *value > 0)
+            .map(|value| value as u32)
+    }
+
+    /// 顶层有符号键（电流，可为 0 或负）。
+    fn top_signed(service: iokit::IoObject, key: &str) -> Option<i64> {
+        let value = iokit::copy_property(service, key)?;
+        let number = cf::number_i64(value);
+        cf::release(value);
+        number
     }
 }

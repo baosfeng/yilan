@@ -49,6 +49,44 @@ pub struct BatteryStats {
     pub on_ac: bool,
 }
 
+/// 电池健康与电气读数（AppleSmartBattery）；台式机整块 None。
+///
+/// 健康度 = 当前最大容量 / 设计容量 × 100，见 [`battery_health_percent`]。
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Default)]
+pub struct BatteryHealth {
+    /// 设计容量（mAh）
+    pub design_capacity_mah: Option<u32>,
+    /// 当前最大容量（mAh）
+    pub max_capacity_mah: Option<u32>,
+    /// 循环次数
+    pub cycle_count: Option<u32>,
+    /// 健康度 %（一位小数）
+    pub health_percent: Option<f32>,
+    /// 电池电压（mV）
+    pub voltage_mv: Option<u32>,
+    /// 电池电流（mA，负为放电）
+    pub amperage_ma: Option<i32>,
+    /// 电池功耗（W）
+    pub power_w: Option<f32>,
+    /// 放电剩余时间（分钟）
+    pub time_remaining_min: Option<u32>,
+}
+
+/// 一个挂载卷的容量（分区级，替代「全挂载聚合」口径）。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub struct VolumeStats {
+    /// 卷名；拿不到时用挂载点
+    pub name: String,
+    /// 挂载点，如 `/`、`/System/Volumes/Data`
+    pub mount_point: String,
+    /// 文件系统类型，如 `apfs`
+    pub fs_type: String,
+    /// 已用字节
+    pub used: u64,
+    /// 总容量字节
+    pub total: u64,
+}
+
 /// 内存压力等级。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "lowercase")]

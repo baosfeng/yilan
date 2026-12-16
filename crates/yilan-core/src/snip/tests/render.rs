@@ -312,3 +312,92 @@ fn invalid_scale_falls_back_to_one() {
         1.0
     ));
 }
+#[test]
+fn spotlight_alpha_is_clear_inside_and_saturates_outside() {
+    let rect = Rect::new(100.0, 100.0, 200.0, 100.0);
+    let inside = spotlight_alpha(rect, 20.0, Point::new(150.0, 140.0));
+    assert_eq!(inside, 0.0);
+    // 硬边：一出边界就全暗。
+    assert_eq!(spotlight_alpha(rect, 0.0, Point::new(99.0, 140.0)), 1.0);
+    // 羽化：距边界 10px / 羽化 20px = 0.5。
+    let half = spotlight_alpha(rect, 20.0, Point::new(90.0, 140.0));
+    assert!((half - 0.5).abs() < 1e-9, "实际 {half}");
+    // 超过羽化距离后保持全暗。
+    assert_eq!(spotlight_alpha(rect, 20.0, Point::new(10.0, 140.0)), 1.0);
+    // 角落按距离算，不会超过 1。
+    let corner = spotlight_alpha(rect, 20.0, Point::new(0.0, 0.0));
+    assert_eq!(corner, 1.0);
+}
+
+#[test]
+fn spotlight_plan_clips_to_viewport_and_scales_feather() {
+    let mut annotation = region(AnnotationKind::Spotlight, 20.0, 20.0, 120.0, 90.0);
+    annotation.style.feather = 10.0;
+    let commands = plan_one(&annotation, view(2.0));
+    assert_eq!(commands.len(), 1);
+    match &commands[0] {
+        DrawCmd::Spotlight { rect, feather, dim } => {
+            assert_eq!(*rect, Rect::new(40.0, 40.0, 200.0, 140.0));
+            assert_eq!(*feather, 20.0);
+            assert_eq!(*dim, Rgba::new(0, 0, 0, SPOTLIGHT_DIM_ALPHA));
+        }
+        other => panic!("应为 Spotlight：{other:?}"),
+    }
+}
+
+#[test]
+fn watermark_plan_carries_anchor_and_opacity() {
+    let mut annotation = Annotation::text_at(1, Point::new(0.0, 0.0), "Yilan");
+    annotation.kind = AnnotationKind::Watermark;
+    annotation.anchor = WatermarkAnchor::BottomRight;
+    annotation.style.opacity = 0.5;
+    annotation.style.text.size = Some(20.0);
+    let commands = plan_one(&annotation, view(2.0));
+    assert_eq!(commands.len(), 1);
+    match &commands[0] {
+        DrawCmd::Watermark {
+            anchor,
+            text,
+            color,
+            size,
+            margin,
+            ..
+        } => {
+            assert_eq!(*anchor, WatermarkAnchor::BottomRight);
+            assert_eq!(text, "Yilan");
+            assert_eq!(color.a, 128);
+            assert_eq!(*size, 40.0);
+            // 24pt × scale 2 = 48px 边距。
+            assert_eq!(*margin, 48.0);
+        }
+        other => panic!("应为 Watermark：{other:?}"),
+    }
+}
+
+#[test]
+fn watermark_origin_follows_nine_grid() {
+    let viewport = Rect::new(0.0, 0.0, 400.0, 300.0);
+    let text = Size::new(100.0, 20.0);
+    let at = |anchor| watermark_origin(anchor, viewport, text, 10.0);
+    assert_eq!(at(WatermarkAnchor::TopLeft), Point::new(10.0, 10.0));
+    assert_eq!(at(WatermarkAnchor::TopCenter), Point::new(150.0, 10.0));
+    assert_eq!(at(WatermarkAnchor::TopRight), Point::new(290.0, 10.0));
+    assert_eq!(at(WatermarkAnchor::MiddleLeft), Point::new(10.0, 140.0));
+    assert_eq!(at(WatermarkAnchor::Center), Point::new(150.0, 140.0));
+    assert_eq!(at(WatermarkAnchor::BottomRight), Point::new(290.0, 270.0));
+    // 非零原点（多屏 / 裁剪后的局部坐标）也要成立。
+    let offset = Rect::new(50.0, 60.0, 400.0, 300.0);
+    assert_eq!(
+        watermark_origin(WatermarkAnchor::BottomRight, offset, text, 10.0),
+        Point::new(340.0, 330.0)
+    );
+    // 负边距 / NaN 归零，不产生 NaN 坐标。
+    assert_eq!(
+        watermark_origin(WatermarkAnchor::TopLeft, viewport, text, f64::NAN),
+        Point::new(0.0, 0.0)
+    );
+    assert_eq!(
+        watermark_origin(WatermarkAnchor::TopLeft, viewport, text, -5.0),
+        Point::new(0.0, 0.0)
+    );
+}

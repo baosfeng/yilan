@@ -12,6 +12,7 @@ use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, SystemTime};
 
 use tauri::{AppHandle, Emitter, Manager};
+use yilan_core::token::cost::{self, PriceTable};
 use yilan_core::token::{
     TokenDetail, TokenDimension, TokenEvent, TokenRange, TokenSnapshot, TokenStatus,
 };
@@ -38,6 +39,8 @@ pub struct TokenState {
     root: Option<PathBuf>,
     status: Mutex<TokenStatus>,
     events: RwLock<Arc<Vec<TokenEvent>>>,
+    /// 定价表：内嵌子集 + 本地覆盖（`<config_dir>/yilan/token-pricing.json`），启动时读一次。
+    pricing: PriceTable,
     request: Sender<IndexRequest>,
     rebuild: AtomicBool,
 }
@@ -69,11 +72,13 @@ impl TokenState {
 
     pub fn snapshot(&self, range: Option<&str>, dimension: Option<&str>) -> TokenSnapshot {
         let events = self.events_snapshot();
-        yilan_core::token::snapshot(
+        // 显式传定价表：让「覆盖表」在面板里真的生效（不依赖进程内全局表）。
+        yilan_core::token::snapshot_with(
             TokenRange::parse(range.unwrap_or("today")),
             TokenDimension::parse(dimension),
             now_ms(),
             &events,
+            &self.pricing,
         )
     }
 
@@ -121,6 +126,7 @@ pub fn init(app: &AppHandle, store: Option<Arc<Store>>) -> Arc<TokenState> {
         root,
         status: Mutex::new(initial),
         events: RwLock::new(Arc::new(Vec::new())),
+        pricing: load_pricing(),
         request: sender,
         rebuild: AtomicBool::new(false),
     });
@@ -324,9 +330,132 @@ fn sessions_root() -> Option<PathBuf> {
     Some(PathBuf::from(home).join(".dsh").join("sessions"))
 }
 
+/// 覆盖表路径：与 settings.json 同目录（`<config_dir>/yilan/token-pricing.json`）。
+fn pricing_path() -> Option<PathBuf> {
+    yilan_platform::paths::settings_path()?
+        .parent()
+        .map(|dir| dir.join(cost::OVERRIDE_FILE))
+}
+
+/// 启动时读一次定价表：覆盖文件存在则逐模型覆盖内嵌值，缺失 / 损坏都回落内嵌表。
+fn load_pricing() -> PriceTable {
+    load_pricing_from(pricing_path().as_deref())
+}
+
+fn load_pricing_from(path: Option<&std::path::Path>) -> PriceTable {
+    let table = PriceTable::load(path);
+    if let Some(error) = table.override_error() {
+        eprintln!("yilan: 定价覆盖表未生效 {error}");
+    }
+    table
+}
+
 pub fn now_ms() -> i64 {
     SystemTime::now()
         .duration_since(SystemTime::UNIX_EPOCH)
         .map(|duration| duration.as_millis() as i64)
         .unwrap_or(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use yilan_core::token::model::TokenUsage;
+    use yilan_core::token::{snapshot_with, TokenDimension, TokenRange};
+
+    /// 2026-12-13 20:08:58 +08:00
+    const NOW: i64 = 1_797_163_738_000;
+
+    fn one_million_input() -> Vec<TokenEvent> {
+        vec![TokenEvent {
+            session_id: "s".to_string(),
+            cwd: "/w/a".to_string(),
+            provider: "deepseek-account".to_string(),
+            model: "deepseek-flash".to_string(),
+            ts_ms: NOW - 1_000,
+            usage: TokenUsage {
+                uncached_in: 1_000_000,
+                output: 0,
+                cache_read: 0,
+                cache_write: 0,
+            },
+        }]
+    }
+
+    fn temp_override(tag: &str, body: &str) -> std::path::PathBuf {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|value| value.as_nanos())
+            .unwrap_or(0);
+        let dir = std::env::temp_dir().join(format!("yilan-gui-pricing-{tag}-{nanos}"));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("token-pricing.json");
+        std::fs::write(&path, body).unwrap();
+        path
+    }
+
+    /// 面板取数走 `TokenState::snapshot` → `snapshot_with(&self.pricing)`；
+    /// 这里用同一对函数证明「覆盖表把单价翻倍 → 面板成本翻倍」。
+    #[test]
+    fn override_file_doubles_snapshot_cost() {
+        let events = one_million_input();
+        let embedded = load_pricing_from(None);
+        let base = snapshot_with(
+            TokenRange::Today,
+            TokenDimension::Project,
+            NOW,
+            &events,
+            &embedded,
+        );
+        let base_cost = base.cost.expect("内嵌表能定价").total;
+        assert!(
+            (base_cost - 0.15).abs() < 1e-12,
+            "1M × 0.15/M，实际 {base_cost}"
+        );
+
+        let path = temp_override(
+            "double",
+            r#"{"models":{"deepseek-flash":{"input":0.3,"output":1.2,"cache_read":0.006}}}"#,
+        );
+        let table = load_pricing_from(Some(&path));
+        assert_eq!(table.override_error(), None);
+        let doubled = snapshot_with(
+            TokenRange::Today,
+            TokenDimension::Project,
+            NOW,
+            &events,
+            &table,
+        );
+        let doubled_cost = doubled.cost.expect("覆盖表能定价").total;
+        assert!(
+            (doubled_cost - base_cost * 2.0).abs() < 1e-12,
+            "覆盖表翻倍后成本应翻倍：{base_cost} → {doubled_cost}"
+        );
+        let _ = std::fs::remove_dir_all(path.parent().unwrap());
+    }
+
+    #[test]
+    fn corrupt_override_falls_back_to_embedded() {
+        let path = temp_override("broken", "{oops");
+        let table = load_pricing_from(Some(&path));
+        assert!(table.override_error().is_some());
+        assert!(
+            (table
+                .cost(
+                    "deepseek-flash",
+                    &TokenUsage {
+                        uncached_in: 1_000_000,
+                        output: 0,
+                        cache_read: 0,
+                        cache_write: 0
+                    }
+                )
+                .unwrap()
+                .total
+                - 0.15)
+                .abs()
+                < 1e-12
+        );
+        let _ = std::fs::remove_dir_all(path.parent().unwrap());
+    }
 }

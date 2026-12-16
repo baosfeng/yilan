@@ -15,7 +15,8 @@ fn covers(pattern: &str, path: &str) -> bool {
 
 #[test]
 fn key_table_size_is_stable() {
-    assert_eq!(KEYS.len(), 122, "契约 §2 展开后的具体键数");
+    // 契约 §2 的 122 键 + M13.5 系统告警的 13 键（事件四列 + 四条规则 × 2 + 冷却）。
+    assert_eq!(KEYS.len(), 135, "契约 §2 + M13.5 展开后的具体键数");
     assert_eq!(all_keys().len(), KEYS.len());
 }
 
@@ -88,8 +89,9 @@ fn wildcard_keys_are_only_dynamic_maps() {
 }
 
 #[test]
-fn every_contract_row_one_to_seventy_six_is_present() {
-    assert_eq!(CONTRACT_ROWS.len(), 76);
+fn every_contract_row_one_to_seventy_seven_is_present() {
+    // 第 77 行是 M13.5 追加的系统告警行；前 76 行保持契约原样。
+    assert_eq!(CONTRACT_ROWS.len(), 77);
     for (index, row) in CONTRACT_ROWS.iter().enumerate() {
         assert_eq!(row.row as usize, index + 1);
         assert!(!row.title.is_empty());
@@ -208,6 +210,11 @@ fn durations_use_millisecond_unit() {
         "scroll.smoothing.duration",
         "token.autoIndex.interval",
         "systemMonitor.sampleInterval",
+        "notify.systemAlertRules.cpu.sustain",
+        "notify.systemAlertRules.memory.sustain",
+        "notify.systemAlertRules.diskFree.sustain",
+        "notify.systemAlertRules.thermal.sustain",
+        "notify.systemAlertRules.cooldown",
     ] {
         let key = key_by_path(path).unwrap();
         assert_eq!(key.unit, Unit::Ms, "{path} 时长单位必须是 ms");

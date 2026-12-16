@@ -20,6 +20,7 @@ objc2-foundation = { version = "0.3", default-features = false, features = [
   "NSData",
   "NSDictionary",
   "NSEnumerator",
+  "NSError",
   "NSRange",
   "NSString",
   "NSURL",
@@ -30,6 +31,16 @@ objc2-app-kit = { version = "0.3", default-features = false, features = [
   "NSPasteboardItem",
   "NSRunningApplication",
   "NSWorkspace",
+] }
+# OCR：Vision 框架直调（本地识别，不上传）。
+objc2-vision = { version = "0.3", default-features = false, features = [
+  "std",
+  "VNRequestHandler",
+  "VNRequest",
+  "VNObservation",
+  "VNRecognizeTextRequest",
+  "VNTypes",
+  "objc2-core-foundation",
 ] }
 
 [target.'cfg(not(target_os = "macos"))'.dependencies]

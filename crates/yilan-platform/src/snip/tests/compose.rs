@@ -250,3 +250,70 @@ fn from_rgba_validates_length_and_dimensions() {
         Err(ComposeError::Empty)
     ));
 }
+#[test]
+fn spotlight_keeps_inside_and_dims_outside() {
+    let mut bitmap = white(120, 120);
+    bitmap.apply(&[DrawCmd::Spotlight {
+        rect: Rect::new(30.0, 30.0, 60.0, 60.0),
+        feather: 0.0,
+        dim: Rgba::new(0, 0, 0, 140),
+    }]);
+    // 区域外：白底叠 140/255 黑 → 255 × (1 − 140/255) ≈ 115。
+    let outside = pixel(&bitmap, 5, 5);
+    assert!(outside.r < 130 && outside.r > 100, "实际 {outside:?}");
+    assert_eq!(pixel(&bitmap, 60, 60), Rgba::new(255, 255, 255, 255));
+    // 靠边但仍在区内（像素中心 30.5 起）保持原色。
+    assert_eq!(pixel(&bitmap, 31, 31), Rgba::new(255, 255, 255, 255));
+}
+
+#[test]
+fn spotlight_feather_smoothly_darkens_toward_far_side() {
+    let mut bitmap = white(120, 120);
+    bitmap.apply(&[DrawCmd::Spotlight {
+        rect: Rect::new(40.0, 40.0, 40.0, 40.0),
+        feather: 20.0,
+        dim: Rgba::new(0, 0, 0, 255),
+    }]);
+    // 距左边界 10px 的像素：覆盖率 0.5 → 约 127；距 19px 处：约 0.95 → 接近全黑。
+    let near = pixel(&bitmap, 30, 60).r;
+    let far = pixel(&bitmap, 1, 60).r;
+    assert!(near > far, "近处应比远处亮：{near} vs {far}");
+    assert!((100..=160).contains(&near), "近处应在半暗附近：{near}");
+    assert!(far < 30, "远处应接近全暗：{far}");
+    assert_eq!(pixel(&bitmap, 60, 60), Rgba::new(255, 255, 255, 255));
+}
+
+#[test]
+fn watermark_burns_text_at_bottom_right() {
+    let mut bitmap = white(200, 100);
+    // 先用光栅化层的文字度量校准期望原点：size 14 → 高 14、宽 72；边距 24。
+    bitmap.apply(&[DrawCmd::Watermark {
+        anchor: yilan_core::snip::annotation::WatermarkAnchor::BottomRight,
+        text: "Yilan".to_string(),
+        color: Rgba::new(0, 0, 0, 128),
+        size: 14.0,
+        bold: false,
+        rotation: 0.0,
+        margin: 24.0,
+    }]);
+    let changed = (0..100)
+        .flat_map(|y| (0..200).map(move |x| (x, y)))
+        .filter(|(x, y)| pixel(&bitmap, *x, *y) != Rgba::new(255, 255, 255, 255))
+        .collect::<Vec<_>>();
+    assert!(!changed.is_empty(), "水印应画上像素");
+    assert!(
+        changed
+            .iter()
+            .all(|(x, y)| (104..=175).contains(x) && (62..=75).contains(y)),
+        "水印应落在右下角九宫格内：{:?}..{:?}",
+        changed.iter().min(),
+        changed.iter().max()
+    );
+    // 半透明：白底上的黑字 alpha 128 → 127 左右的灰。
+    let sample = changed
+        .iter()
+        .map(|(x, y)| pixel(&bitmap, *x, *y).r)
+        .min()
+        .unwrap();
+    assert!((120..=135).contains(&sample), "半透明应为中灰：{sample}");
+}

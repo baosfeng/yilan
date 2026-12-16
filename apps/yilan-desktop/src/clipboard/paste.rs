@@ -1,11 +1,12 @@
-//! 合成粘贴与降级：无辅助功能权限时只复制并如实提示。
+//! 合成粘贴与降级：默认保留原格式，`plain_text` 走纯文本；无辅助功能权限时只复制并如实提示。
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::thread;
 use std::time::Duration;
 
 use tauri::{AppHandle, Manager};
-use yilan_core::clipboard::{ClipPasteResult, ClipRow, PasteOutcome};
+use yilan_core::clipboard::{is_rich, ClipPasteResult, ClipRow, PasteOutcome};
+use yilan_platform::clipboard::ClipboardPort;
 
 use super::ClipboardState;
 
@@ -45,34 +46,69 @@ pub fn paste(
         thread::sleep(Duration::from_millis(150));
     }
     if state.port.synthesize_paste() {
-        ClipPasteResult::new(PasteOutcome::Pasted, "已粘贴", target)
+        ClipPasteResult::new(PasteOutcome::Pasted, paste_message(plain_text), target)
     } else {
         ClipPasteResult::new(PasteOutcome::CopiedOnly, "内容已复制，请手动粘贴", target)
     }
 }
 
+/// 纯文本粘贴与保留格式粘贴给不同的提示，用户能从 toast 看出走的是哪条路。
+fn paste_message(plain_text: bool) -> &'static str {
+    if plain_text {
+        "已粘贴为纯文本"
+    } else {
+        "已粘贴"
+    }
+}
+
 fn write_row(state: &ClipboardState, row: &ClipRow, plain_text: bool) -> Result<(), String> {
+    write_row_with(
+        state.port.as_ref(),
+        state.images_dir.as_deref(),
+        row,
+        plain_text,
+    )
+}
+
+/// 写回一条到剪贴板（可单测：端口与图片目录都是入参）。
+///
+/// 分支口径：
+/// - `plain_text = true`：一律纯文本（⇧↵ / 设置里的纯文本粘贴）；
+/// - 文本条有 RTF / HTML：按原格式写回（RTF + HTML + 纯文本三类同 item）；
+/// - 没有富格式（含采集时降级过）：纯文本，不假装有格式。
+pub(super) fn write_row_with(
+    port: &dyn ClipboardPort,
+    images_dir: Option<&Path>,
+    row: &ClipRow,
+    plain_text: bool,
+) -> Result<(), String> {
     if plain_text {
         if let Some(text) = row.text.as_deref() {
-            return state.port.write_text(text);
+            return port.write_text(text);
         }
     }
     match row.kind {
-        yilan_core::clipboard::ClipKind::Text => row
-            .text
-            .as_deref()
-            .ok_or_else(|| "正文已丢失".to_string())
-            .and_then(|text| state.port.write_text(text)),
+        yilan_core::clipboard::ClipKind::Text => {
+            let text = row
+                .text
+                .as_deref()
+                .ok_or_else(|| "正文已丢失".to_string())?;
+            if is_rich(row.rtf.as_deref(), row.html.as_deref()) {
+                port.write_rich(text, row.rtf.as_deref(), row.html.as_deref())
+            } else {
+                port.write_text(text)
+            }
+        }
         yilan_core::clipboard::ClipKind::Image => {
-            let dir = state.images_dir.as_deref().ok_or("图片目录不可用")?;
+            let dir = images_dir.ok_or("图片目录不可用")?;
             let file = row.image_file.as_deref().ok_or("原图已丢失")?;
             let bytes = std::fs::read(dir.join(file)).map_err(|err| format!("原图已丢失 {err}"))?;
-            let extension = std::path::Path::new(file)
+            let extension = Path::new(file)
                 .extension()
                 .and_then(|value| value.to_str())
                 .unwrap_or("png");
             let uti = yilan_platform::clipboard::uti_for_extension(extension);
-            state.port.write_image(&bytes, uti)
+            port.write_image(&bytes, uti)
         }
         yilan_core::clipboard::ClipKind::File => {
             let paths: Vec<PathBuf> = row
@@ -86,11 +122,143 @@ fn write_row(state: &ClipboardState, row: &ClipRow, plain_text: bool) -> Result<
             if paths.is_empty() {
                 return Err("路径已丢失".to_string());
             }
-            state.port.write_files(&paths)
+            port.write_files(&paths)
         }
     }
 }
 
 fn failed(message: &str) -> ClipPasteResult {
     ClipPasteResult::new(PasteOutcome::Failed, message, None)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::Mutex;
+    use yilan_core::clipboard::ClipKind;
+    use yilan_platform::clipboard::{ClipboardRead, SourceApp};
+
+    /// 记录写入调用的假端口：只关心「走了哪条分支、带了什么」。
+    #[derive(Default)]
+    struct FakePort {
+        calls: Mutex<Vec<String>>,
+    }
+
+    impl FakePort {
+        fn record(&self, call: String) {
+            self.calls.lock().unwrap().push(call);
+        }
+
+        fn take(&self) -> Vec<String> {
+            self.calls.lock().unwrap().clone()
+        }
+    }
+
+    impl ClipboardPort for FakePort {
+        fn change_count(&self) -> Option<i64> {
+            None
+        }
+        fn read(&self, _ignored: &[String]) -> Result<ClipboardRead, String> {
+            Ok(ClipboardRead::default())
+        }
+        fn write_text(&self, text: &str) -> Result<(), String> {
+            self.record(format!("text:{text}"));
+            Ok(())
+        }
+        fn write_rich(
+            &self,
+            text: &str,
+            rtf: Option<&str>,
+            html: Option<&str>,
+        ) -> Result<(), String> {
+            self.record(format!(
+                "rich:{}|{}|{}",
+                text,
+                rtf.unwrap_or(""),
+                html.unwrap_or("")
+            ));
+            Ok(())
+        }
+        fn write_image(&self, _bytes: &[u8], uti: &str) -> Result<(), String> {
+            self.record(format!("image:{uti}"));
+            Ok(())
+        }
+        fn write_files(&self, paths: &[PathBuf]) -> Result<(), String> {
+            self.record(format!("files:{}", paths.len()));
+            Ok(())
+        }
+        fn accessibility_trusted(&self) -> bool {
+            true
+        }
+        fn synthesize_paste(&self) -> bool {
+            true
+        }
+        fn frontmost(&self) -> Option<SourceApp> {
+            None
+        }
+        fn activate(&self, _bundle_id: &str) -> bool {
+            false
+        }
+        fn idle_seconds(&self) -> Option<f64> {
+            None
+        }
+    }
+
+    fn text_row(rtf: Option<&str>, html: Option<&str>) -> ClipRow {
+        ClipRow {
+            id: "id-1".to_string(),
+            kind: ClipKind::Text,
+            text: Some("加粗的段落".to_string()),
+            preview: "加粗的段落".to_string(),
+            image_file: None,
+            image_width: None,
+            image_height: None,
+            content_hash: "h1".to_string(),
+            source_bundle_id: Some("com.apple.Safari".to_string()),
+            source_app_name: Some("Safari".to_string()),
+            copy_count: 1,
+            is_pinned: false,
+            created_at: 1.0,
+            pinned_at: None,
+            stack_position: None,
+            truncated: false,
+            rtf: rtf.map(str::to_string),
+            html: html.map(str::to_string),
+            rtf_dropped: false,
+        }
+    }
+
+    #[test]
+    fn rich_row_writes_all_three_formats_by_default() {
+        let port = FakePort::default();
+        let row = text_row(Some(r"{\rtf1\b hello}"), Some("<b>hello</b>"));
+        write_row_with(&port, None, &row, false).unwrap();
+        let expected = format!("rich:加粗的段落|{}|<b>hello</b>", r"{\rtf1\b hello}");
+        assert_eq!(port.take(), [expected]);
+    }
+
+    #[test]
+    fn plain_text_flag_ignores_stored_formats() {
+        let port = FakePort::default();
+        let row = text_row(Some(r"{\rtf1\b hello}"), Some("<b>hello</b>"));
+        write_row_with(&port, None, &row, true).unwrap();
+        assert_eq!(port.take(), ["text:加粗的段落".to_string()]);
+    }
+
+    #[test]
+    fn row_without_formats_pastes_as_plain_text() {
+        let port = FakePort::default();
+        write_row_with(&port, None, &text_row(None, None), false).unwrap();
+        assert_eq!(port.take(), ["text:加粗的段落".to_string()]);
+    }
+
+    #[test]
+    fn missing_text_is_an_error_not_a_silent_success() {
+        let port = FakePort::default();
+        let mut row = text_row(None, None);
+        row.text = None;
+        assert!(write_row_with(&port, None, &row, false).is_err());
+        assert!(write_row_with(&port, None, &row, true).is_err());
+        assert!(port.take().is_empty());
+    }
 }

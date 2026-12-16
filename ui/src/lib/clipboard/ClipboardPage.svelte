@@ -1,11 +1,25 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { listen } from "@tauri-apps/api/event";
-  import type { ClipFilter, ClipItem, ClipSettings, ClipStack, ClipStatus } from "./types";
+  import type {
+    BackupNotice,
+    ClipFilter,
+    ClipImportPreview,
+    ClipItem,
+    ClipSettings,
+    ClipSource,
+    ClipStack,
+    ClipStatus,
+    SearchMode,
+  } from "./types";
   import * as api from "./api";
+  import { sourceFilterValue } from "./source";
+  import BackupBar from "./BackupBar.svelte";
   import ClipCard from "./ClipCard.svelte";
   import DetailStrip from "./DetailStrip.svelte";
   import FilterChips from "./FilterChips.svelte";
+  import ImportConfirm from "./ImportConfirm.svelte";
+  import SearchModeChip from "./SearchModeChip.svelte";
   import StackBar from "./StackBar.svelte";
   import { isMockMode } from "../mock";
 
@@ -15,12 +29,23 @@
   let settings = $state<ClipSettings | null>(null);
   let stack = $state<ClipStack>({ ordered_ids: [], total: 0 });
   let filter = $state<ClipFilter>("all");
+  /// 来源筛选（M12.3）：null = 不过滤，`__none__` = 只看空来源；与类型/搜索/收藏可叠加。
+  let source = $state<string | null>(null);
+  let sources = $state<ClipSource[]>([]);
   let query = $state("");
   let searchOpen = $state(false);
   let selectedId = $state<string | null>(null);
   let loading = $state(true);
   let failed = $state(false);
   let toast = $state<string | null>(null);
+  /// 搜索模式（M12.2）：默认混合，与老行为一致；不持久化（与类型过滤同口径）。
+  let mode = $state<SearchMode>("mixed");
+  let searchError = $state<string | null>(null);
+  /// 溢出菜单 / 导入确认浮层 / 导出导入结果条。
+  let menuOpen = $state(false);
+  let busy = $state(false);
+  let importPreview = $state<ClipImportPreview | null>(null);
+  let backupNotice = $state<BackupNotice | null>(null);
 
   let searchEl: HTMLInputElement | undefined = $state();
   let listEl: HTMLDivElement | undefined = $state();
@@ -31,7 +56,7 @@
   const kindParam = $derived(filter === "pinned" ? "all" : filter);
   const canPaste = $derived(status?.accessibility !== false);
   const countText = $derived(status ? `${status.item_count} / ${settings?.max_items ?? "—"}` : "— / —");
-  const filtering = $derived(filter !== "all" || query.trim() !== "");
+  const filtering = $derived(filter !== "all" || query.trim() !== "" || source !== null);
 
   const emptyText = $derived.by(() => {
     if (failed || status?.db_ready === false) return "历史暂不可用";
@@ -47,8 +72,18 @@
     const seq = ++loadSeq;
     const q = query.trim();
     const kind = kindParam;
-    const rows = q ? await api.clipboardSearch(q, kind, 100) : await api.clipboardList(kind, 200, 0);
+    let rows: ClipItem[];
+    let error: string | null = null;
+    if (q) {
+      // 带模式的搜索命令：非法正则只回 error，不抛异常、不返回半截结果。
+      const result = await api.clipboardSearch(q, kind, source, 100, mode);
+      rows = result.items;
+      error = result.error;
+    } else {
+      rows = await api.clipboardList(kind, source, 200, 0);
+    }
     if (seq !== loadSeq) return;
+    searchError = error;
     items = filter === "pinned" ? rows.filter((row) => row.is_pinned) : rows;
     if (!items.some((row) => row.id === selectedId)) selectedId = items[0]?.id ?? null;
   }
@@ -69,17 +104,32 @@
   /// 状态与设置只影响页头/按钮文案，拿不到不阻断列表。
   async function refreshMeta(): Promise<void> {
     try {
-      const [nextStatus, nextSettings, nextStack] = await Promise.all([
+      const [nextStatus, nextSettings, nextStack, nextSources] = await Promise.all([
         api.clipboardStatus(),
         api.clipboardSettings(),
         api.clipboardStackList(),
+        api.clipboardSources(8),
       ]);
       status = nextStatus;
       settings = nextSettings;
       stack = nextStack;
+      sources = nextSources;
+      // 选中的来源已经没有条目了：退回「全部来源」，不留一个空列表。
+      if (source && !nextSources.some((entry) => sourceFilterValue(entry) === source)) {
+        source = null;
+        void reload();
+      }
     } catch {
       /* 保持上一次的元信息，列表仍可用 */
     }
+  }
+
+  /// 来源筛选：再点同一个来源 = 取消筛选，避免用户被「卡」在某个 App 里。
+  function setSource(next: string | null): void {
+    const value = next === source ? null : next;
+    source = value;
+    selectedId = null;
+    void reload();
   }
 
   onMount(() => {
@@ -117,6 +167,86 @@
     if (filter === next) return;
     filter = next;
     void reload();
+  }
+
+  /// 搜索模式：混合（默认）→ 精确 → 模糊 → 正则，循环切换；改模式立即重查。
+  const MODE_ORDER: SearchMode[] = ["mixed", "exact", "fuzzy", "regex"];
+
+  function setMode(next: SearchMode): void {
+    if (mode === next) return;
+    mode = next;
+    if (query.trim()) void reload();
+  }
+
+  function cycleMode(): void {
+    const index = MODE_ORDER.indexOf(mode);
+    setMode(MODE_ORDER[(index + 1) % MODE_ORDER.length]);
+  }
+
+  async function exportBackup(): Promise<void> {
+    menuOpen = false;
+    busy = true;
+    try {
+      const result = await api.clipboardExport();
+      backupNotice = { kind: "export", ok: result.ok, text: result.message, path: result.dir };
+      showToast(result.ok ? `已导出 ${result.items} 条到 ${result.dir}` : result.message);
+    } catch {
+      showToast("导出失败");
+    }
+    busy = false;
+  }
+
+  /// 导入前先读清单并弹确认浮层：路径 / 条数 / 图片数 / 备份落哪都先给用户看。
+  async function startImport(): Promise<void> {
+    menuOpen = false;
+    busy = true;
+    try {
+      const preview = await api.clipboardImportPreview();
+      if (!preview.ok) {
+        backupNotice = { kind: "import", ok: false, text: preview.message, path: preview.dir };
+        showToast(preview.message || "没有可导入的备份");
+      } else {
+        importPreview = preview;
+      }
+    } catch {
+      showToast("读取备份失败");
+    }
+    busy = false;
+  }
+
+  async function confirmImport(): Promise<void> {
+    if (!importPreview) return;
+    busy = true;
+    try {
+      const result = await api.clipboardImport(importPreview.dir);
+      backupNotice = { kind: "import", ok: result.ok, text: result.message, path: result.dir };
+      if (result.ok) {
+        await Promise.all([reload(), refreshMeta()]);
+        showToast(`已导入 ${result.imported} 条`);
+      } else {
+        showToast(result.message || "导入失败");
+      }
+      importPreview = null;
+    } catch {
+      showToast("导入失败");
+    }
+    busy = false;
+  }
+
+  function cancelImport(): void {
+    if (busy) return;
+    importPreview = null;
+  }
+
+  async function revealBackup(): Promise<void> {
+    const path = backupNotice?.path;
+    if (!path) return;
+    try {
+      const ok = await api.clipboardReveal(path);
+      if (!ok) showToast("无法在访达中打开，路径已显示在提示条上");
+    } catch {
+      showToast("无法在访达中打开");
+    }
   }
 
   function cycleFilter(delta: number): void {
@@ -159,11 +289,6 @@
     selectedId = items[next].id;
   }
 
-  function selectAt(index: number): void {
-    const target = items[index];
-    if (target) selectedId = target.id;
-  }
-
   function selectEdge(which: "first" | "last"): void {
     const target = which === "first" ? items[0] : items[items.length - 1];
     if (target) selectedId = target.id;
@@ -178,17 +303,38 @@
     }
   }
 
-  async function pasteItem(item: ClipItem): Promise<void> {
+  /// 粘贴：默认保留原格式（有 RTF / HTML 的条目），`plainText` 时只写纯文本（⇧↵）。
+  async function pasteItem(item: ClipItem, plainText = false): Promise<void> {
     try {
-      const result = await api.clipboardPaste(item.id, "paste");
+      const result = await api.clipboardPaste(item.id, "paste", plainText);
       if (result.outcome === "pasted") {
-        showToast(result.message || "已粘贴");
+        showToast(result.message || (plainText ? "已粘贴为纯文本" : "已粘贴"));
         return;
       }
       showToast(result.message || (result.outcome === "copied_only" ? "内容已复制，请手动粘贴" : "粘贴失败"));
     } catch {
       showToast("粘贴失败");
     }
+  }
+
+  /// ⌘1–9 开关的短缓存：连按时不每条都走 IPC；500ms 内必失效（设置里关掉 1s 内不响应）。
+  let quickPasteGate = { value: false, at: 0 };
+
+  async function quickPasteEnabled(): Promise<boolean> {
+    if (Date.now() - quickPasteGate.at < 500) return quickPasteGate.value;
+    const value = await api.quickPasteEnabled();
+    quickPasteGate = { value, at: Date.now() };
+    return value;
+  }
+
+  /// ⌘1–9：把当前列表第 N 条直接贴到唤起前的目标 App（复用粘贴命令与降级路径）。
+  /// 开关关闭时没有任何响应：不选中、不提示、不粘贴。
+  async function quickPaste(index: number): Promise<void> {
+    const item = items[index - 1];
+    if (!item) return;
+    if (!(await quickPasteEnabled())) return;
+    selectedId = item.id;
+    await pasteItem(item);
   }
 
   async function togglePin(item: ClipItem): Promise<void> {
@@ -242,8 +388,16 @@
 
     if (event.key === "Escape") {
       event.preventDefault();
-      if (searchOpen) closeSearch();
+      // 先收浮层/菜单，再收搜索，最后才收面板：避免一次 Esc 全关掉。
+      if (importPreview) cancelImport();
+      else if (menuOpen) menuOpen = false;
+      else if (searchOpen) closeSearch();
       else void api.closePanel();
+      return;
+    }
+    if (mod && event.shiftKey && event.key.toLowerCase() === "m") {
+      event.preventDefault();
+      cycleMode();
       return;
     }
     if (mod && event.key.toLowerCase() === "f") {
@@ -253,7 +407,7 @@
     }
     if (mod && /^[1-9]$/.test(event.key)) {
       event.preventDefault();
-      selectAt(Number(event.key) - 1);
+      void quickPaste(Number(event.key));
       return;
     }
     if (mod && event.key.toLowerCase() === "v") {
@@ -263,6 +417,13 @@
       return;
     }
     if (typing) return;
+
+    // ⇧↵ = 粘贴为纯文本：与回车粘贴并排，不占用额外键位。
+    if (event.key === "Enter" && event.shiftKey) {
+      event.preventDefault();
+      if (selected) void pasteItem(selected, true);
+      return;
+    }
 
     switch (event.key) {
       case "ArrowDown":
@@ -322,23 +483,50 @@
   <header class="pagehead">
     <h1>剪贴板</h1>
     <span class="count" title="历史条数 / 上限">{countText}</span>
-    <button
-      type="button"
-      class="search-toggle"
-      class:active={searchOpen}
-      aria-label={searchOpen ? "收起搜索" : "搜索剪贴板"}
-      title="搜索（⌘F）"
-      onclick={() => (searchOpen ? closeSearch() : openSearch())}
-    >
-      <svg viewBox="0 0 14 14" aria-hidden="true">
-        <circle cx="6.2" cy="6.2" r="4" fill="none" stroke="currentColor" stroke-width="1.4" />
-        <path d="m9.4 9.4 3 3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />
-      </svg>
-    </button>
+    <div class="head-actions">
+      <button
+        type="button"
+        class="icon-btn"
+        class:active={menuOpen}
+        aria-label="导入导出备份"
+        aria-haspopup="menu"
+        aria-expanded={menuOpen}
+        title="导入 / 导出（整库备份）"
+        onclick={() => (menuOpen = !menuOpen)}
+      >
+        <svg viewBox="0 0 14 14" aria-hidden="true">
+          <circle cx="3" cy="7" r="1.15" fill="currentColor" />
+          <circle cx="7" cy="7" r="1.15" fill="currentColor" />
+          <circle cx="11" cy="7" r="1.15" fill="currentColor" />
+        </svg>
+      </button>
+      <button
+        type="button"
+        class="icon-btn"
+        class:active={searchOpen}
+        aria-label={searchOpen ? "收起搜索" : "搜索剪贴板"}
+        title="搜索（⌘F）"
+        onclick={() => (searchOpen ? closeSearch() : openSearch())}
+      >
+        <svg viewBox="0 0 14 14" aria-hidden="true">
+          <circle cx="6.2" cy="6.2" r="4" fill="none" stroke="currentColor" stroke-width="1.4" />
+          <path d="m9.4 9.4 3 3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />
+        </svg>
+      </button>
+    </div>
   </header>
 
+  {#if menuOpen}
+    <div class="menu-mask" role="presentation" onclick={() => (menuOpen = false)}></div>
+    <div class="menu" role="menu" aria-label="剪贴板操作">
+      <button type="button" role="menuitem" disabled={busy} onclick={exportBackup}>导出备份…</button>
+      <button type="button" role="menuitem" disabled={busy} onclick={startImport}>导入备份…</button>
+      <p class="menu-hint">默认目录 ~/Downloads/yilan-clipboard</p>
+    </div>
+  {/if}
+
   {#if searchOpen}
-    <div class="searchbar">
+    <div class="searchbar" class:invalid={!!searchError}>
       <svg viewBox="0 0 14 14" aria-hidden="true">
         <circle cx="6.2" cy="6.2" r="4" fill="none" stroke="currentColor" stroke-width="1.4" />
         <path d="m9.4 9.4 3 3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />
@@ -350,15 +538,33 @@
         type="search"
         placeholder="搜索文本、来源 App…"
         aria-label="搜索剪贴板"
+        aria-invalid={!!searchError}
         spellcheck="false"
       />
       {#if query}
         <button class="clear" type="button" aria-label="清除搜索" onclick={clearQuery}>×</button>
       {/if}
+      <SearchModeChip {mode} onchange={setMode} />
     </div>
+    {#if searchError}<p class="error-hint" role="alert">{searchError}</p>{/if}
   {/if}
 
-  <FilterChips value={filter} count={items.length} onchange={setFilter} />
+  <FilterChips
+    value={filter}
+    count={items.length}
+    onchange={setFilter}
+    {sources}
+    {source}
+    onsource={setSource}
+  />
+
+  {#if backupNotice}
+    <BackupBar
+      notice={backupNotice}
+      onreveal={revealBackup}
+      ondismiss={() => (backupNotice = null)}
+    />
+  {/if}
 
   <div class="list" bind:this={listEl} data-testid="clip-list">
     {#if loading && items.length === 0}
@@ -391,9 +597,19 @@
     {canPaste}
     oncopy={copyItem}
     onpaste={pasteItem}
+    onplainpaste={(item) => pasteItem(item, true)}
     onpush={pushItem}
     ondelete={deleteItem}
   />
+
+  {#if importPreview}
+    <ImportConfirm
+      preview={importPreview}
+      {busy}
+      onconfirm={confirmImport}
+      oncancel={cancelImport}
+    />
+  {/if}
 
   {#if toast}<div class="toast" role="status" aria-live="polite">{toast}</div>{/if}
 </div>
@@ -424,8 +640,14 @@
     font-variant-numeric: tabular-nums;
   }
 
-  .search-toggle {
+  .head-actions {
     margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+  }
+
+  .icon-btn {
     width: 24px;
     height: 24px;
     display: inline-flex;
@@ -439,24 +661,62 @@
     cursor: pointer;
   }
 
-  .search-toggle svg { width: 14px; height: 14px; display: block; }
+  .icon-btn svg { width: 14px; height: 14px; display: block; }
 
-  .search-toggle:hover {
+  .icon-btn:hover {
     background: var(--card);
     border-color: var(--line);
     color: var(--blue);
   }
 
-  .search-toggle.active {
+  .icon-btn.active {
     background: color-mix(in srgb, var(--blue) 8%, var(--card));
     border-color: color-mix(in srgb, var(--blue) 30%, var(--line));
     color: var(--blue);
   }
 
-  .search-toggle:focus-visible {
+  .icon-btn:focus-visible {
     outline: 2px solid color-mix(in srgb, var(--blue) 55%, transparent);
     outline-offset: 1px;
   }
+
+  .menu-mask { position: fixed; inset: 0; z-index: 18; }
+
+  .menu {
+    position: absolute;
+    top: 33px;
+    right: 12px;
+    z-index: 19;
+    min-width: 184px;
+    padding: 4px;
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    background: var(--card);
+    box-shadow: 0 10px 26px rgba(15, 23, 42, 0.18);
+  }
+
+  .menu button {
+    display: block;
+    width: 100%;
+    padding: 5px 8px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--ink);
+    font: inherit;
+    font-size: 11.5px;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .menu button:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--blue) 8%, var(--card));
+    color: var(--blue);
+  }
+
+  .menu button:disabled { opacity: 0.5; cursor: default; }
+
+  .menu-hint { margin: 2px 8px 4px; font-size: 9.5px; color: var(--ink-3); }
 
   .searchbar {
     flex: 0 0 auto;
@@ -470,6 +730,18 @@
     border-radius: 8px;
     background: var(--card);
     color: var(--ink-3);
+  }
+
+  .searchbar.invalid {
+    border-color: color-mix(in srgb, var(--red) 62%, var(--line));
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--red) 14%, transparent);
+  }
+
+  .error-hint {
+    flex: 0 0 auto;
+    margin: -3px 14px 5px;
+    font-size: 10px;
+    color: var(--red);
   }
 
   .searchbar svg { width: 13px; height: 13px; flex: 0 0 auto; display: block; }

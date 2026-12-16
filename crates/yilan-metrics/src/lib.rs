@@ -11,10 +11,12 @@ use yilan_core::{top_by_cpu, top_by_mem, LoadAverage, MetricsSnapshot, ProcessLo
 
 mod network;
 pub mod process;
+pub mod proctree;
 pub mod system;
 
 pub use network::NetworkSampler;
-pub use system::{spawn_thermal_probe, SystemParts, SystemSampler, ThermalCache};
+pub use proctree::{process_detail, process_tree};
+pub use system::{sensor_cache, spawn_thermal_probe, SystemParts, SystemSampler, ThermalCache};
 
 use process::TrafficCache;
 
@@ -110,6 +112,9 @@ impl Sampler {
             disk: parts.disk,
             thermal: parts.thermal,
             battery: parts.battery,
+            battery_health: parts.battery_health,
+            sensors: parts.sensors,
+            volumes: parts.volumes,
             memory: parts.memory,
             load: parts.load.unwrap_or_else(sysinfo_load_average),
             top_cpu: top_by_cpu(&loads),

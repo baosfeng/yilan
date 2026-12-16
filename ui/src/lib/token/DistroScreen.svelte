@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { TokenDimension, TokenSnapshot } from "./types";
-  import { DIMENSION_LABEL, RANGE_LABEL, usageTotal } from "./types";
-  import { deltaText, formatCount, formatShare, formatTokensShort } from "./format";
+  import { DIMENSION_LABEL, RANGE_LABEL, costValue, usageTotal } from "./types";
+  import { deltaText, formatCost, formatCount, formatShare, formatTokensShort } from "./format";
   import { distroColor } from "./charts/palette";
   import Segmented from "./Segmented.svelte";
 
@@ -27,6 +27,9 @@
   const previousTotal = $derived(usageTotal(snapshot.previous.usage));
   const totalDelta = $derived(deltaText(total, previousTotal));
   const maxCompare = $derived(Math.max(total, previousTotal, 1));
+  /// 成本：币种跟定价表走（默认 USD）；整窗无定价 → 「—」。
+  const currency = $derived(snapshot.cost_currency || "USD");
+  const cost = $derived(costValue(snapshot.cost));
 </script>
 
 <div class="screen" data-screen="distro" data-testid="token-distro">
@@ -34,10 +37,14 @@
     <div class="dc-head">
       <span class="dc-title">分布 · {rangeLabel}</span>
       <Segmented
-        options={[{ id: "project", label: "项目" }, { id: "model", label: "模型" }]}
+        options={[
+          { id: "project", label: "项目" },
+          { id: "model", label: "模型" },
+          { id: "session", label: "会话" },
+        ]}
         value={dimension}
         compact
-        ariaLabel="切换排行维度：项目 / 模型"
+        ariaLabel="切换排行维度：项目 / 模型 / 会话"
         onchange={onDimension}
       />
       <span class="dc-total">{hasData ? `${formatTokensShort(total)} tok` : "—"}</span>
@@ -60,6 +67,7 @@
               <i class="dot" style:background={distroColor(row.color_index)}></i>
               <span class="name">{row.label}</span>
               <span class="tok">{formatTokensShort(usageTotal(row.usage))}</span>
+              <span class="cost">{formatCost(row.cost, currency)}</span>
               <span class="share">{formatShare(row.share)}</span>
             </div>
             <div class="row-sub">
@@ -81,6 +89,7 @@
       <div class="cell"><span>缓存读</span><b>{hasData ? formatTokensShort(snapshot.summary.usage.cache_read) : "—"}</b></div>
       <div class="cell"><span>未缓存</span><b>{hasData ? formatTokensShort(snapshot.summary.usage.uncached_in) : "—"}</b></div>
       <div class="cell"><span>输出</span><b>{hasData ? formatTokensShort(snapshot.summary.usage.output) : "—"}</b></div>
+      <div class="cell"><span>成本</span><b>{formatCost(cost, currency)}</b></div>
       <div class="cell"><span>请求数</span><b>{hasData ? formatCount(snapshot.summary.requests) : "—"}</b></div>
     </div>
 
@@ -239,6 +248,14 @@
     text-align: right;
   }
 
+  .cost {
+    font-size: 9.5px;
+    color: var(--ink-2);
+    font-variant-numeric: tabular-nums;
+    flex: 0 0 52px;
+    text-align: right;
+  }
+
   .row-sub {
     display: flex;
     align-items: center;
@@ -272,7 +289,7 @@
   .summary {
     flex: 0 0 32px;
     display: grid;
-    grid-template-columns: repeat(5, 1fr);
+    grid-template-columns: repeat(6, 1fr);
     align-items: center;
     gap: 4px;
     margin-top: 4px;

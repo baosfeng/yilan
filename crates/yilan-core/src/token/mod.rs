@@ -4,14 +4,20 @@
 //! Tauri 命令与后台索引在 `yilan-desktop`。
 
 pub mod aggregate;
+pub mod blocks;
+pub mod cost;
 pub mod detail;
 pub mod model;
 pub mod parse;
 pub mod windows;
 
 pub use aggregate::{
-    distro, previous_series, series, sessions_in, snapshot, sparklines, totals_in,
+    distro, previous_series, series, sessions_in, snapshot, snapshot_with, sparklines, totals_in,
 };
+pub use blocks::{
+    block_end_ms, block_label, block_start_ms, TokenBlockHour, TokenBlockReport, TokenBlockTotals,
+};
+pub use cost::{CostAmounts, ModelPrice, PriceTable, TokenCostTotals};
 pub use detail::{detail, DetailKind};
 pub use model::{
     content_key, TokenBucket, TokenBucketDetail, TokenCacheDetail, TokenDetail, TokenDimension,

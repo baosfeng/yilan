@@ -55,6 +55,16 @@ fn shift_save_is_quick_save_not_save_as() {
 }
 
 #[test]
+fn full_screen_is_cmd_f_and_select_all_is_cmd_a() {
+    assert_eq!(cmd('f'), Some(KeyCommand::FullScreen));
+    assert_eq!(cmd_shift('f'), Some(KeyCommand::FullScreen));
+    assert_eq!(cmd('a'), Some(KeyCommand::SelectAll));
+    // 裸 f 是画笔工具，不能被全屏吃掉；裸 a 是微调
+    assert_eq!(bare('f'), None);
+    assert_eq!(cmd('q'), None);
+}
+
+#[test]
 fn command_arrow_expands_and_shift_arrow_shrinks() {
     assert_eq!(
         resolve(KeyInput::new(Key::Left, Modifiers::cmd())),

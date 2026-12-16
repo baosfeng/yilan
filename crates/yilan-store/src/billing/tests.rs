@@ -46,7 +46,8 @@ fn table_exists(store: &Store, table: &str) -> bool {
 fn fresh_database_lands_on_v4_with_all_billing_tables() {
     let store = Store::open_in_memory().expect("打开");
     assert_eq!(store.schema_version().unwrap(), LATEST_SCHEMA_VERSION);
-    assert_eq!(LATEST_SCHEMA_VERSION, 4);
+    // 里程碑每加一层迁移就跟着改这里：pin 住当前版本，防止悄悄多升一版。
+    assert_eq!(LATEST_SCHEMA_VERSION, 5);
     for table in [
         "billing_instance",
         "billing_credential",
@@ -90,7 +91,7 @@ fn v3_database_upgrades_to_v4_keeping_data() {
     let version: i64 = conn
         .pragma_query_value(None, "user_version", |row| row.get(0))
         .unwrap();
-    assert_eq!(version, 4);
+    assert_eq!(version, LATEST_SCHEMA_VERSION);
     // 剪贴板与 token 表必须完好
     let text: String = conn
         .query_row(

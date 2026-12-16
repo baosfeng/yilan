@@ -55,7 +55,11 @@ impl ClipboardPort for FallbackClipboard {
         if let Ok(text) = text {
             if !text.is_empty() {
                 return Ok(ClipboardRead {
-                    content: Some(ClipboardContent::Text(text)),
+                    content: Some(ClipboardContent::Text {
+                        text,
+                        rtf: None,
+                        html: None,
+                    }),
                     hidden: false,
                     source: None,
                 });

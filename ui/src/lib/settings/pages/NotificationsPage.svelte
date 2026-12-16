@@ -1,5 +1,5 @@
 <script lang="ts">
-  /// 通知与音效：系统权限、应用内音量、音效库、七类事件行、恢复默认。
+  /// 通知与音效：系统权限、应用内音量、音效库、八类事件行、系统告警阈值、恢复默认。
   /// 事件默认与白名单来自 core notify 模块，UI 只做合并展示。
   import Card from "../Card.svelte";
   import EventRow from "../controls/EventRow.svelte";
@@ -7,6 +7,7 @@
   import PageHeader from "../PageHeader.svelte";
   import Row from "../Row.svelte";
   import StatePill from "../StatePill.svelte";
+  import Stepper from "../controls/Stepper.svelte";
   import { EVENTS, eventPatch, resolveEvent } from "../events";
   import { systemPermissionOpen } from "../api";
   import type { DeepPartial, NotifyEventConfig, NotifyEventId, PermissionState, Settings, SoundEntry } from "../types";
@@ -34,6 +35,28 @@
   const volume = $derived(Math.round(settings.notify.inAppVolume * 100));
   const authorized = $derived(permission?.state === "granted");
   const pillText = $derived((authorized ? "已授权" : "未授权") + " · 音量 " + volume + "%");
+
+  type AlertRuleId = "cpu" | "memory" | "diskFree" | "thermal";
+
+  /// 四条规则的名字 / 量程 / 方向文案；阈值与持续时长的真值在 settings.notify.systemAlertRules。
+  const ALERT_RULES: { id: AlertRuleId; title: string; hint: string; unit: string; min: number; max: number }[] = [
+    { id: "cpu", title: "CPU 占用", hint: "连续高于阈值触发", unit: "%", min: 10, max: 100 },
+    { id: "memory", title: "内存占用", hint: "连续高于阈值触发", unit: "%", min: 10, max: 100 },
+    { id: "diskFree", title: "磁盘剩余", hint: "连续低于阈值触发", unit: "%", min: 1, max: 100 },
+    { id: "thermal", title: "SoC 温度", hint: "连续高于阈值触发；拿不到传感器时跳过", unit: "℃", min: 30, max: 120 },
+  ];
+
+  function alertRule(id: AlertRuleId) {
+    return settings.notify.systemAlertRules[id];
+  }
+
+  function setAlertThreshold(id: AlertRuleId, threshold: number) {
+    patch({ notify: { systemAlertRules: { [id]: { threshold } } } } as DeepPartial<Settings>);
+  }
+
+  function setAlertSustain(id: AlertRuleId, seconds: number) {
+    patch({ notify: { systemAlertRules: { [id]: { sustain: Math.round(seconds * 1000) } } } } as DeepPartial<Settings>);
+  }
 
   let fileInput = $state<HTMLInputElement | undefined>();
 
@@ -116,14 +139,54 @@
     {/each}
   </Card>
 
+  <Card title="系统告警阈值" meta="CPU / 内存 / 磁盘 / 温度">
+    {#each ALERT_RULES as rule (rule.id)}
+      <Row
+        title={rule.title}
+        hint={rule.hint}
+        anchor={rule.id === "cpu" ? "systemAlert" : `systemAlert-${rule.id}`}
+      >
+        <Slider
+          label={`${rule.title}阈值`}
+          min={rule.min}
+          max={rule.max}
+          step={1}
+          value={alertRule(rule.id).threshold}
+          format={(value) => `${value}${rule.unit}`}
+          onchange={(value) => setAlertThreshold(rule.id, value)}
+        />
+        <Stepper
+          label={`${rule.title}持续时长`}
+          value={alertRule(rule.id).sustain / 1000}
+          min={0}
+          max={600}
+          step={1}
+          suffix="秒"
+          onchange={(seconds) => setAlertSustain(rule.id, seconds)}
+        />
+      </Row>
+    {/each}
+    <Row title="冷却期" hint="两条告警的最小间隔；恢复后再次越线也要等满它" anchor="systemAlertCooldown">
+      <Stepper
+        label="冷却期"
+        value={settings.notify.systemAlertRules.cooldown / 1000}
+        min={0}
+        max={86_400}
+        step={10}
+        suffix="秒"
+        onchange={(seconds) => patch({ notify: { systemAlertRules: { cooldown: Math.round(seconds * 1000) } } })}
+      />
+    </Row>
+  </Card>
+
   <Card title="恢复默认">
-    <Row title="恢复七类事件与音量" hint="保留自定义音效文件，只重置偏好">
+    <Row title="恢复八类事件与音量" hint="保留自定义音效文件，只重置偏好">
       <button type="button" class="plain" onclick={onReset}>恢复默认</button>
     </Row>
   </Card>
 
   <p class="set-note">
-    「提醒方式」只对会投系统通知的四类可用（额度三类 + 传输完成），其余只走应用内；
+    「提醒方式」只对会投系统通知的五类可用（额度三类 + 传输完成 + 系统告警），其余只走应用内；
     白名单与默认值以 core 的 notify 模块为准，界面不另立清单。
   </p>
 </div>

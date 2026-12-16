@@ -14,6 +14,9 @@
   import {
     clamp01,
     displaySsid,
+    fanSummary,
+    formatHealth,
+    formatMinutes,
     memorySegments,
     pressureBadge,
     rankProcesses,
@@ -48,6 +51,26 @@
   );
   const diskUsedRatio = $derived(disk && disk.total > 0 ? disk.used / disk.total : 0);
   const topProc = $derived(rankProcesses(snap?.top_cpu, "cpu", 1)[0] ?? null);
+  const batteryHealth = $derived(snap?.battery_health ?? null);
+  const sensorSnap = $derived(snap?.sensors ?? null);
+  const sensorRows = $derived(sensorSnap?.sensors ?? []);
+  const sensorAvailable = $derived(
+    sensorRows.filter((row) => row.value !== null && row.value !== undefined).length,
+  );
+  /// 分类最高温：没有读数返回 null（UI「—」）。
+  function maxTempOf(category: string): number | null {
+    let value: number | null = null;
+    for (const row of sensorRows) {
+      if (row.category !== category || row.kind !== "temperature" || row.value == null) continue;
+      value = value === null ? row.value : Math.max(value, row.value);
+    }
+    return value;
+  }
+  const cpuMaxTemp = $derived(maxTempOf("cpu"));
+  const gpuMaxTemp = $derived(maxTempOf("gpu"));
+  const storageTemp = $derived(maxTempOf("storage"));
+  const batteryTemp = $derived(maxTempOf("battery"));
+  const fanText = $derived(fanSummary(sensorSnap?.fans));
 </script>
 
 <div class="stack" data-testid="system-stack">
@@ -171,6 +194,47 @@
       {/each}
     </div>
   </Card>
+
+  <div class="duo">
+    <Card title="电池" accent="green">
+      {#snippet right()}
+        <span class="badge {batteryHealth?.health_percent != null ? 'green' : 'neutral'}">
+          健康 {formatHealth(batteryHealth?.health_percent)}
+        </span>
+      {/snippet}
+      <strong class="mini-hero green">
+        {battery ? `${battery.percent}%` : "—"}{#if battery?.charging}<span class="bolt">⚡</span>{/if}
+      </strong>
+      <div class="kvline">
+        <span>设计 {batteryHealth?.design_capacity_mah != null ? `${batteryHealth.design_capacity_mah} mAh` : "—"}</span>
+        <span>满充 {batteryHealth?.max_capacity_mah != null ? `${batteryHealth.max_capacity_mah} mAh` : "—"}</span>
+      </div>
+      <div class="kvline">
+        <span>循环 {batteryHealth?.cycle_count ?? "—"}</span>
+        <span>剩余 {formatMinutes(batteryHealth?.time_remaining_min)}</span>
+      </div>
+      <div class="kvline">
+        <span>电压 {batteryHealth?.voltage_mv != null ? (batteryHealth.voltage_mv / 1000).toFixed(2) + " V" : "—"}</span>
+        <span>电流 {batteryHealth?.amperage_ma != null ? (batteryHealth.amperage_ma / 1000).toFixed(2) + " A" : "—"}</span>
+      </div>
+    </Card>
+
+    <Card title="传感器" accent="amber" onclick={() => onOpen("sensors")}>
+      {#snippet right()}
+        <span class="muted">{sensorAvailable} / {sensorRows.length} 路</span>
+      {/snippet}
+      <strong class="mini-hero amber">{cpuMaxTemp !== null ? formatTemp(cpuMaxTemp) : "—"}</strong>
+      <div class="kvline">
+        <span>GPU {gpuMaxTemp !== null ? formatTemp(gpuMaxTemp) : "—"}</span>
+        <span>SSD {storageTemp !== null ? formatTemp(storageTemp) : "—"}</span>
+      </div>
+      <div class="kvline">
+        <span>电池 {batteryTemp !== null ? formatTemp(batteryTemp) : "—"}</span>
+        <span>风扇 {fanText}</span>
+      </div>
+      <span class="meta">{sensorRows.length > 0 ? "点击查看逐路读数与风扇" : "传感器探针不可用"}</span>
+    </Card>
+  </div>
 
   <section class="status" data-testid="status-band">
     <div class="st">
@@ -428,4 +492,16 @@
   }
 
   .bolt { font-size: 10px; margin-left: 2px; }
+
+  .kvline {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 10px;
+    color: var(--ink-2);
+    font-variant-numeric: tabular-nums;
+    line-height: 1.4;
+    white-space: nowrap;
+    overflow: hidden;
+  }
 </style>

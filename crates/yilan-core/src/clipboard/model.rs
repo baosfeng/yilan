@@ -195,6 +195,12 @@ pub struct ClipDraft {
     pub source_bundle_id: Option<String>,
     pub source_app_name: Option<String>,
     pub truncated: bool,
+    /// 富文本原文（RTF），与正文同一条目（M12.4）。
+    pub rtf: Option<String>,
+    /// 富文本原文（HTML），与正文同一条目（M12.4）。
+    pub html: Option<String>,
+    /// 采集时本来有富格式但被丢弃（超阈值 / 非 UTF-8），粘贴退回纯文本。
+    pub rtf_dropped: bool,
 }
 
 /// 持久化行：图片路径存相对文件名，由上层拼绝对路径。
@@ -216,6 +222,9 @@ pub struct ClipRow {
     pub pinned_at: Option<f64>,
     pub stack_position: Option<i64>,
     pub truncated: bool,
+    pub rtf: Option<String>,
+    pub html: Option<String>,
+    pub rtf_dropped: bool,
 }
 
 /// 命令返回给前端的条目：图片路径为绝对路径。
@@ -242,6 +251,12 @@ pub struct ClipItem {
     pub pinned_at: Option<f64>,
     pub stack_position: Option<i64>,
     pub truncated: bool,
+    /// 有 RTF / HTML 原文（只下发标记，正文留在库里）。
+    #[serde(default)]
+    pub has_rich: bool,
+    /// 采集时富格式被降级丢弃。
+    #[serde(default)]
+    pub rtf_dropped: bool,
 }
 
 /// Paste Stack 快照。
@@ -304,6 +319,106 @@ pub struct ClipChangedEvent {
     pub item_count: i64,
 }
 
+/// 搜索命令返回：条目 + 可恢复错误（非法正则）。
+///
+/// `error` 有值时 `items` 一定为空数组，不会返回半截结果；`mode` 回显生效模式。
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct ClipSearchResult {
+    pub items: Vec<ClipItem>,
+    pub error: Option<String>,
+    pub mode: String,
+}
+
+impl ClipSearchResult {
+    pub fn ok(items: Vec<ClipItem>, mode: &str) -> Self {
+        Self {
+            items,
+            error: None,
+            mode: mode.to_string(),
+        }
+    }
+
+    pub fn failed(error: impl Into<String>, mode: &str) -> Self {
+        Self {
+            items: Vec::new(),
+            error: Some(error.into()),
+            mode: mode.to_string(),
+        }
+    }
+}
+
+/// 导出结果：`dir` 为包目录绝对路径，UI 直接展示并给「在访达中显示」。
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct ClipExportResult {
+    pub ok: bool,
+    pub dir: String,
+    pub items: i64,
+    pub images: i64,
+    pub message: String,
+}
+
+impl ClipExportResult {
+    pub fn failed(message: impl Into<String>) -> Self {
+        Self {
+            ok: false,
+            dir: String::new(),
+            items: 0,
+            images: 0,
+            message: message.into(),
+        }
+    }
+}
+
+/// 导入预检：先给用户看「将导入哪个包 / 多少条 / 多少张图」，确认后才真正写库。
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct ClipImportPreview {
+    pub ok: bool,
+    pub dir: String,
+    pub items: i64,
+    pub images: i64,
+    pub backup_path: String,
+    pub message: String,
+}
+
+impl ClipImportPreview {
+    pub fn failed(message: impl Into<String>) -> Self {
+        Self {
+            ok: false,
+            dir: String::new(),
+            items: 0,
+            images: 0,
+            backup_path: String::new(),
+            message: message.into(),
+        }
+    }
+}
+
+/// 导入结果：合并去重、图片恢复数、失败回滚与自动备份路径。
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct ClipImportResult {
+    pub ok: bool,
+    pub dir: String,
+    pub imported: i64,
+    pub skipped: i64,
+    pub images: i64,
+    pub backup_path: Option<String>,
+    pub message: String,
+}
+
+impl ClipImportResult {
+    pub fn failed(message: impl Into<String>, dir: &str, backup_path: Option<String>) -> Self {
+        Self {
+            ok: false,
+            dir: dir.to_string(),
+            imported: 0,
+            skipped: 0,
+            images: 0,
+            backup_path,
+            message: message.into(),
+        }
+    }
+}
+
 /// clipboard:changed 的 reason 取值。
 pub mod reason {
     pub const CAPTURED: &str = "captured";
@@ -313,4 +428,35 @@ pub mod reason {
     pub const PRUNED: &str = "pruned";
     pub const STACK: &str = "stack";
     pub const SWEEP: &str = "sweep";
+    pub const IMPORTED: &str = "imported";
+}
+
+/// 来源 App 的聚合项（M12.3 来源筛选列表）：bundle_id 为 None 表示拿不到来源。
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct ClipSource {
+    #[serde(default)]
+    pub bundle_id: Option<String>,
+    #[serde(default)]
+    pub app_name: Option<String>,
+    #[serde(default)]
+    pub count: i64,
+}
+
+impl ClipSource {
+    /// 下拉里显示的文案：有名字用名字，没名字用 bundle id，都没有就是「—」。
+    pub fn label(&self) -> String {
+        match (self.app_name.as_deref(), self.bundle_id.as_deref()) {
+            (Some(name), _) if !name.trim().is_empty() => name.trim().to_string(),
+            (_, Some(bundle)) if !bundle.trim().is_empty() => bundle.trim().to_string(),
+            _ => "—".to_string(),
+        }
+    }
+
+    /// 传给筛选命令的值：空来源用哨兵，其余用 bundle id。
+    pub fn filter_value(&self) -> String {
+        match self.bundle_id.as_deref().map(str::trim) {
+            Some(bundle) if !bundle.is_empty() => bundle.to_string(),
+            _ => crate::clipboard::source::UNKNOWN_SOURCE.to_string(),
+        }
+    }
 }

@@ -6,6 +6,7 @@
   import MemoryDetail from "./MemoryDetail.svelte";
   import DiskDetail from "./DiskDetail.svelte";
   import PressureDetail from "./PressureDetail.svelte";
+  import SensorsScreen from "./SensorsScreen.svelte";
   import { pushHistory, type SubView } from "./shared";
 
   let {
@@ -51,6 +52,8 @@
   <GpuDetail {snap} onBack={() => (view = null)} />
 {:else if view === "memory"}
   <MemoryDetail {snap} onBack={() => (view = null)} />
+{:else if view === "sensors"}
+  <SensorsScreen {snap} onBack={() => (view = null)} />
 {:else if view === "disk"}
   <DiskDetail {snap} readHistory={diskRead} writeHistory={diskWrite} onBack={() => (view = null)} />
 {:else}
