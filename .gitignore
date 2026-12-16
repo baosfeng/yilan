@@ -11,3 +11,15 @@ apps/*/gen/schemas/
 apps/*/gen/android
 apps/*/gen/apple
 **/.tauri/
+# 设备截图与原始证据不进仓库（可能含本机屏幕与个人数据）；本地留档在仓库同级 look-evidence/
+docs/**/*.png
+docs/**/*.jpg
+docs/**/*.jpeg
+docs/**/*.gif
+docs/**/*.webp
+docs/**/*.bmp
+docs/**/*.json
+docs/**/*.csv
+docs/**/*.html
+docs/**/*.txt
+ui/screenshots/
