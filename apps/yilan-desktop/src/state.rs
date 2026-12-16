@@ -3,21 +3,21 @@
 //! 设置本体（v2 读写、原子落盘、写入顺序）在 `crate::settings`；这里只保留
 //! 「采样线程 / 托盘」需要的那一层适配，避免两处各持一份设置。
 
+use std::sync::mpsc::RecvTimeoutError;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Emitter, Listener, Manager};
+use yilan_core::menubar::MetricId;
 use yilan_core::settings2::notify::SystemAlertRules;
 use yilan_core::system_alert::{AlertEngine, Reading};
-use yilan_core::WifiLink;
+use yilan_core::{MetricsSnapshot, WifiLink};
 use yilan_metrics::{NetworkSampler, Sampler};
 
 use crate::settings::SettingsStore;
 
 pub const METRICS_EVENT: &str = "metrics:tick";
 
-/// 采样节拍。
-const TICK: Duration = Duration::from_secs(1);
 /// Wi-Fi 探测命令本身约 1s 且可能拿不到，单独线程 + 10s 节流，不占 1s 节拍。
 const WIFI_PROBE_INTERVAL: Duration = Duration::from_secs(10);
 
@@ -40,21 +40,93 @@ pub fn start_sampling(app: AppHandle, settings: Arc<SettingsState>) {
     // 温度由独立线程 5s 刷新（IOHID 单次约 20ms），1s 节拍只读缓存。
     let thermal = yilan_metrics::spawn_thermal_probe();
 
+    // 设置变更即时唤醒：改密度 / 布局 / 采样周期后不等本次 sleep 结束。
+    // 只关心采样与菜单栏相关的段，剪贴板等高频 patch 不打断节拍。
+    let (wake_tx, wake_rx) = std::sync::mpsc::sync_channel::<()>(1);
+    let _ = app.listen(
+        crate::settings::commands::SETTINGS_CHANGED_EVENT,
+        move |event| {
+            let payload = event.payload();
+            if payload.contains("menuBar")
+                || payload.contains("general")
+                || payload.contains("systemMonitor")
+            {
+                let _ = wake_tx.try_send(());
+            }
+        },
+    );
+
     std::thread::spawn(move || {
         let mut sampler = Sampler::with_caches(wifi, traffic, thermal);
         // 阈值告警引擎：只在设置变化时重建，正常 tick 不读盘、也不清掉连续越线计时。
         let mut rules = SystemAlertRules::default();
         let mut engine = AlertEngine::new(rules.rules());
+        let mut histories = Histories::default();
+        let base_icon = tray_icon_rgba();
+        let mut icon_works = base_icon.is_some();
+        let mut showing_spark = false;
         #[cfg(debug_assertions)]
         let mut selftest = selftest::Selftest::from_env();
         loop {
+            while wake_rx.try_recv().is_ok() {}
             let snap = sampler.snapshot();
-            set_tray_title(
-                &app,
-                &yilan_core::menubar::render_title(&settings.menubar_config(), &snap),
-            );
-
             let current = settings.current();
+            histories.record(&snap);
+            let config = settings.menubar_config();
+            let mut title = yilan_core::menubar::render_title_styled(
+                &config,
+                &current.menu_bar.density,
+                &current.menu_bar.layout,
+                &snap,
+            );
+            // 托盘 sparkline：有历史就按配置选指标生成 RGBA 模板图标；
+            // 系统 / Tauri 拒绝时退化为标题里的趋势箭头（只退化一次，不反复尝试）。
+            let spark = yilan_core::menubar::sparkline_metric(&config)
+                .map(|metric| histories.series(metric))
+                .filter(|samples| samples.len() >= 2);
+            if let Some(samples) = spark {
+                if icon_works {
+                    if let Some((rgba, width, height)) = base_icon.as_ref() {
+                        let (image, image_w, image_h) = yilan_core::menubar::compose_sparkline_icon(
+                            rgba,
+                            *width,
+                            *height,
+                            samples,
+                            yilan_core::menubar::SPARKLINE_WIDTH,
+                            yilan_core::menubar::SPARKLINE_HEIGHT,
+                            2,
+                        );
+                        match apply_tray_icon(&app, image, image_w, image_h) {
+                            Ok(()) => showing_spark = true,
+                            Err(err) => {
+                                icon_works = false;
+                                eprintln!(
+                                    "yilan: 托盘 sparkline 图标设置失败，降级为标题趋势箭头：{err}"
+                                );
+                            }
+                        }
+                    } else {
+                        icon_works = false;
+                    }
+                }
+                if !icon_works && !title.is_empty() {
+                    title.push(' ');
+                    title.push_str(yilan_core::menubar::trend_arrow(samples));
+                }
+            } else if showing_spark {
+                // 指标被取消勾选 / 历史不足：恢复原托盘图标，不留上一轮的火花线。
+                if let Some((rgba, width, height)) = base_icon.as_ref() {
+                    match apply_tray_icon(&app, rgba.clone(), *width, *height) {
+                        Ok(()) => showing_spark = false,
+                        Err(err) => {
+                            icon_works = false;
+                            eprintln!("yilan: 恢复托盘原图标失败：{err}");
+                        }
+                    }
+                }
+            }
+            set_tray_title(&app, &title);
+
             if current.notify.system_alert_rules != rules {
                 rules = current.notify.system_alert_rules;
                 engine = AlertEngine::new(rules.rules());
@@ -83,9 +155,69 @@ pub fn start_sampling(app: AppHandle, settings: Arc<SettingsState>) {
             }
 
             let _ = app.emit(METRICS_EVENT, &snap);
-            std::thread::sleep(TICK);
+            let interval = Duration::from_millis(
+                current.system_monitor.sample_interval.clamp(500, 5_000) as u64,
+            );
+            match wake_rx.recv_timeout(interval) {
+                Ok(()) => {}
+                Err(RecvTimeoutError::Timeout) => {}
+                Err(RecvTimeoutError::Disconnected) => std::thread::sleep(interval),
+            }
         }
     });
+}
+
+/// 菜单栏趋势历史（最多 24 点）：CPU 比例 / 内存比例 / 下载速率（字节/秒）。
+#[derive(Default)]
+struct Histories {
+    cpu: Vec<f32>,
+    memory: Vec<f32>,
+    rx: Vec<f32>,
+}
+
+impl Histories {
+    fn record(&mut self, snap: &MetricsSnapshot) {
+        push_capped(&mut self.cpu, snap.cpu);
+        push_capped(&mut self.memory, snap.mem_ratio());
+        if let Some(network) = snap.network.as_ref() {
+            push_capped(&mut self.rx, network.rx_rate as f32);
+        }
+    }
+
+    fn series(&self, metric: MetricId) -> &[f32] {
+        match metric {
+            MetricId::Cpu => &self.cpu,
+            MetricId::Memory => &self.memory,
+            MetricId::Downlink => &self.rx,
+            _ => &[],
+        }
+    }
+}
+
+fn push_capped(samples: &mut Vec<f32>, value: f32) {
+    if !value.is_finite() {
+        return;
+    }
+    samples.push(value);
+    if samples.len() > yilan_core::menubar::HISTORY_LEN {
+        samples.remove(0);
+    }
+}
+
+/// 原托盘模板图标的 RGBA + 尺寸；读不到则不显示火花线（标题趋势箭头仍可用）。
+fn tray_icon_rgba() -> Option<(Vec<u8>, u32, u32)> {
+    let image = tauri::image::Image::from_bytes(include_bytes!("../icons/tray@2x.png")).ok()?;
+    Some((image.rgba().to_vec(), image.width(), image.height()))
+}
+
+/// 设置托盘模板图标；没有托盘实例或系统拒绝时返回 Err。
+fn apply_tray_icon(app: &AppHandle, rgba: Vec<u8>, width: u32, height: u32) -> Result<(), String> {
+    let tray = app
+        .tray_by_id(crate::tray::TRAY_ID)
+        .ok_or_else(|| "找不到托盘实例".to_string())?;
+    let image = tauri::image::Image::new_owned(rgba, width, height);
+    tray.set_icon_templated(Some(image))
+        .map_err(|err| err.to_string())
 }
 
 fn spawn_wifi_probe(cache: Arc<Mutex<Option<WifiLink>>>) {

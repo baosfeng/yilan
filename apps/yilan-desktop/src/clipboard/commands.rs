@@ -6,19 +6,69 @@ use std::sync::Arc;
 
 use tauri::{AppHandle, State};
 use yilan_core::clipboard::{
-    clamp_list_limit, clamp_offset, clamp_search_limit, model::reason, ClipExportResult,
-    ClipFilter, ClipImportPreview, ClipImportResult, ClipItem, ClipPasteResult, ClipSearchResult,
-    ClipSettings, ClipSource, ClipStack, ClipStatus, SearchMode, SourceFilter, SEARCH_CANDIDATES,
+    clamp_list_limit, clamp_offset, clamp_search_limit, model::reason, render_now, ClipCollection,
+    ClipEditResult, ClipExportResult, ClipFilter, ClipImportPreview, ClipImportResult, ClipItem,
+    ClipKind, ClipPasteResult, ClipSearchResult, ClipSettings, ClipSnippet, ClipSnippetInput,
+    ClipSource, ClipStack, ClipStatus, ClipTag, PasteOutcome, SearchMode, SourceFilter,
+    SEARCH_CANDIDATES,
 };
+use yilan_store::EditOutcome;
 
 use super::backup::{self, BackupEnv};
 use super::{capture, emit_changed, emit_status, images, now_secs, paste, ClipboardState};
 
-/// 列表：类型 + 来源双过滤（M12.3）。`source` 为 bundle id，空来源用哨兵 `__none__`。
+/// 列表 / 搜索共用的过滤条件（M12.5）：全部 AND 叠加，None = 不过滤。
+#[derive(Clone, Default)]
+struct ClipQuery {
+    kind: Option<ClipKind>,
+    source: Option<String>,
+    pinned: Option<bool>,
+    tag: Option<String>,
+    collection: Option<i64>,
+}
+
+impl ClipQuery {
+    fn new(
+        kind: Option<&str>,
+        source: Option<&str>,
+        pinned: Option<bool>,
+        tag: Option<&str>,
+        collection: Option<i64>,
+    ) -> Self {
+        let kind = ClipFilter::parse(kind).kind();
+        let source = SourceFilter::parse(source).sql_param().map(str::to_string);
+        let tag = tag
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(str::to_string);
+        Self {
+            kind,
+            source,
+            pinned,
+            tag,
+            collection,
+        }
+    }
+}
+
+fn count_of(state: &ClipboardState) -> i64 {
+    state
+        .store
+        .as_ref()
+        .and_then(|store| store.count().ok())
+        .unwrap_or(0)
+}
+
+/// 列表：类型 / 来源 / 收藏 / 标签 / 集合全部走后端过滤与排序（M12.5）。
+/// `source` 为 bundle id，空来源用哨兵 `__none__`；`pinned=true` 时先 SQL 过滤收藏再 LIMIT。
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub fn clipboard_list(
     kind: Option<String>,
     source: Option<String>,
+    pinned: Option<bool>,
+    tag: Option<String>,
+    collection: Option<i64>,
     limit: Option<i64>,
     offset: Option<i64>,
     state: State<'_, Arc<ClipboardState>>,
@@ -27,14 +77,22 @@ pub fn clipboard_list(
     if limit <= 0 {
         return Vec::new();
     }
-    let filter = ClipFilter::parse(kind.as_deref());
-    let source = SourceFilter::parse(source.as_deref());
+    let query = ClipQuery::new(
+        kind.as_deref(),
+        source.as_deref(),
+        pinned,
+        tag.as_deref(),
+        collection,
+    );
     let Some(store) = state.store.as_ref() else {
         return Vec::new();
     };
     match store.list(
-        filter.kind(),
-        source.sql_param(),
+        query.kind,
+        query.source.as_deref(),
+        query.pinned,
+        query.tag.as_deref(),
+        query.collection,
         limit,
         clamp_offset(offset),
     ) {
@@ -70,8 +128,7 @@ pub fn clipboard_search(
     search_with(
         &state,
         &query,
-        kind.as_deref(),
-        source.as_deref(),
+        &ClipQuery::new(kind.as_deref(), source.as_deref(), None, None, None),
         limit,
         SearchMode::Mixed,
     )
@@ -80,10 +137,14 @@ pub fn clipboard_search(
 
 /// 搜索（M12.2 + M12.3）：带模式、来源过滤与可恢复错误（非法正则 → `error` 非空、`items` 为空数组）。
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub fn clipboard_search_mode(
     query: String,
     kind: Option<String>,
     source: Option<String>,
+    pinned: Option<bool>,
+    tag: Option<String>,
+    collection: Option<i64>,
     limit: Option<i64>,
     mode: Option<String>,
     state: State<'_, Arc<ClipboardState>>,
@@ -92,8 +153,13 @@ pub fn clipboard_search_mode(
     search_with(
         &state,
         &query,
-        kind.as_deref(),
-        source.as_deref(),
+        &ClipQuery::new(
+            kind.as_deref(),
+            source.as_deref(),
+            pinned,
+            tag.as_deref(),
+            collection,
+        ),
         limit,
         mode,
     )
@@ -121,8 +187,7 @@ pub fn clipboard_sources(
 fn search_with(
     state: &ClipboardState,
     query: &str,
-    kind: Option<&str>,
-    source: Option<&str>,
+    filter: &ClipQuery,
     limit: Option<i64>,
     mode: SearchMode,
 ) -> ClipSearchResult {
@@ -130,38 +195,46 @@ fn search_with(
     if limit <= 0 {
         return ClipSearchResult::ok(Vec::new(), mode.as_str());
     }
-    let filter = ClipFilter::parse(kind);
-    let source = SourceFilter::parse(source);
     let Some(store) = state.store.as_ref() else {
         return ClipSearchResult::failed("历史暂不可用", mode.as_str());
     };
+    let list = |limit: i64| {
+        store.list(
+            filter.kind,
+            filter.source.as_deref(),
+            filter.pinned,
+            filter.tag.as_deref(),
+            filter.collection,
+            limit,
+            0,
+        )
+    };
     if query.trim().is_empty() {
-        let items = store
-            .list(filter.kind(), source.sql_param(), limit, 0)
+        let items = list(limit)
             .map(|rows| rows.iter().map(|row| state.item(row)).collect())
             .unwrap_or_default();
         return ClipSearchResult::ok(items, mode.as_str());
     }
 
     // 精确 / 模糊用 LIKE 预筛；正则（含混合）并上最近 500 条，否则正则命中的条目会被 LIKE 筛掉。
+    // 预筛与候选并集都带 pinned / tag / collection 条件（M12.5）。
     let mut candidates = match store.search_candidates(
         query,
-        filter.kind(),
-        source.sql_param(),
+        filter.kind,
+        filter.source.as_deref(),
+        filter.pinned,
+        filter.tag.as_deref(),
+        filter.collection,
         SEARCH_CANDIDATES,
     ) {
         Ok(rows) => rows,
         Err(err) => {
             eprintln!("yilan: 搜索预筛失败，退回全量 {err}");
-            store
-                .list(filter.kind(), source.sql_param(), SEARCH_CANDIDATES, 0)
-                .unwrap_or_default()
+            list(SEARCH_CANDIDATES).unwrap_or_default()
         }
     };
     if matches!(mode, SearchMode::Regex | SearchMode::Mixed) {
-        let recent = store
-            .list(filter.kind(), source.sql_param(), SEARCH_CANDIDATES, 0)
-            .unwrap_or_default();
+        let recent = list(SEARCH_CANDIDATES).unwrap_or_default();
         let mut known: HashSet<String> = candidates.iter().map(|row| row.id.clone()).collect();
         for row in recent {
             if known.insert(row.id.clone()) {
@@ -182,24 +255,23 @@ fn search_with(
     }
 }
 
+/// 单条删除 = 软删进最近删除（M12.7 起与批量删除同口径，7 天内可恢复；图片文件保留）。
 #[tauri::command]
 pub fn clipboard_delete(id: String, app: AppHandle, state: State<'_, Arc<ClipboardState>>) -> bool {
     let Some(store) = state.store.as_ref() else {
         return false;
     };
-    let row = match store.delete(&id) {
-        Ok(Some(row)) => row,
-        Ok(None) => return false,
+    match store.soft_delete(&[id], now_secs()) {
+        Ok(rows) if !rows.is_empty() => {
+            emit_changed(&app, reason::DELETED, count_of(&state));
+            true
+        }
+        Ok(_) => false,
         Err(err) => {
             eprintln!("yilan: 删除失败 {err}");
-            return false;
+            false
         }
-    };
-    if let Some(dir) = state.images_dir.as_deref() {
-        images::remove_image_files(dir, &row.content_hash);
     }
-    emit_changed(&app, reason::DELETED, store.count().unwrap_or(0));
-    true
 }
 
 #[tauri::command]
@@ -211,7 +283,7 @@ pub fn clipboard_clear(
     let Some(store) = state.store.as_ref() else {
         return 0;
     };
-    let rows = match store.clear(keep_pinned.unwrap_or(false)) {
+    let rows = match store.clear(keep_pinned.unwrap_or(false), now_secs()) {
         Ok(rows) => rows,
         Err(err) => {
             eprintln!("yilan: 清空失败 {err}");
@@ -219,8 +291,8 @@ pub fn clipboard_clear(
         }
     };
     let count = rows.len() as u32;
-    super::reclaim_rows(&state, &rows);
-    emit_changed(&app, reason::CLEARED, store.count().unwrap_or(0));
+    // 软删：图片文件保留在最近删除里，等物理清空时再回收。
+    emit_changed(&app, reason::CLEARED, count_of(&state));
     count
 }
 
@@ -340,7 +412,12 @@ pub fn clipboard_settings_set(
     // 暂停状态只由 clipboard_set_paused 管理，设置写入不误清。
     incoming.paused = current.paused;
     incoming.paused_until = current.paused_until;
+    let hotkey_changed = current.hotkey != incoming.hotkey;
     let saved = state.settings.update_clipboard(incoming);
+    if hotkey_changed {
+        // 先注销上一轮自己注册的键，再按新设置注册（M12.7）。
+        let _ = super::hotkey::apply(&app, state.inner());
+    }
     emit_status(&app, &state);
     saved
 }
@@ -433,6 +510,371 @@ pub fn clipboard_import(
 #[tauri::command]
 pub fn clipboard_reveal(path: String) -> bool {
     backup::reveal(Path::new(&path))
+}
+
+// ---- M12.5 标签 / 集合 ----
+
+/// 标签聚合（带未删除条目数），给筛选芯片与整理弹层用。
+#[tauri::command]
+pub fn clipboard_tags(state: State<'_, Arc<ClipboardState>>) -> Vec<ClipTag> {
+    state
+        .store
+        .as_ref()
+        .and_then(|store| store.tag_facets().ok())
+        .unwrap_or_default()
+}
+
+#[tauri::command]
+pub fn clipboard_collections(state: State<'_, Arc<ClipboardState>>) -> Vec<ClipCollection> {
+    state
+        .store
+        .as_ref()
+        .and_then(|store| store.collections().ok())
+        .unwrap_or_default()
+}
+
+/// 新建（id 不传）或改名集合；重名 / 非法名返回 null（命令层降级）。
+#[tauri::command]
+pub fn clipboard_collection_save(
+    id: Option<i64>,
+    name: String,
+    app: AppHandle,
+    state: State<'_, Arc<ClipboardState>>,
+) -> Option<ClipCollection> {
+    let store = state.store.as_ref()?;
+    match store.save_collection(id, &name, now_secs()) {
+        Ok(Some(collection)) => {
+            emit_changed(&app, reason::ORGANIZED, count_of(&state));
+            Some(collection)
+        }
+        Ok(None) => None,
+        Err(err) => {
+            eprintln!("yilan: 集合保存失败（可能重名）{err}");
+            None
+        }
+    }
+}
+
+/// 删除集合只删集合与关联，不删条目。
+#[tauri::command]
+pub fn clipboard_collection_delete(
+    id: i64,
+    app: AppHandle,
+    state: State<'_, Arc<ClipboardState>>,
+) -> bool {
+    let Some(store) = state.store.as_ref() else {
+        return false;
+    };
+    match store.delete_collection(id) {
+        Ok(true) => {
+            emit_changed(&app, reason::ORGANIZED, count_of(&state));
+            true
+        }
+        Ok(false) => false,
+        Err(err) => {
+            eprintln!("yilan: 删除集合失败 {err}");
+            false
+        }
+    }
+}
+
+/// 整组替换条目标签（归一 + 去重在 core 的 normalize_tags 里做）。
+#[tauri::command]
+pub fn clipboard_set_tags(
+    id: String,
+    tags: Vec<String>,
+    app: AppHandle,
+    state: State<'_, Arc<ClipboardState>>,
+) -> Option<ClipItem> {
+    let store = state.store.as_ref()?;
+    match store.set_tags(&id, &tags) {
+        Ok(Some(row)) => {
+            emit_changed(&app, reason::ORGANIZED, count_of(&state));
+            Some(state.item(&row))
+        }
+        Ok(None) => None,
+        Err(err) => {
+            eprintln!("yilan: 保存标签失败 {err}");
+            None
+        }
+    }
+}
+
+/// 整组替换条目所属集合。
+#[tauri::command]
+pub fn clipboard_set_collections(
+    id: String,
+    collection_ids: Vec<i64>,
+    app: AppHandle,
+    state: State<'_, Arc<ClipboardState>>,
+) -> Option<ClipItem> {
+    let store = state.store.as_ref()?;
+    match store.set_collections(&id, &collection_ids, now_secs()) {
+        Ok(Some(row)) => {
+            emit_changed(&app, reason::ORGANIZED, count_of(&state));
+            Some(state.item(&row))
+        }
+        Ok(None) => None,
+        Err(err) => {
+            eprintln!("yilan: 保存集合失败 {err}");
+            None
+        }
+    }
+}
+
+// ---- M12.7 编辑 / 排序 / 批量 / 最近删除 ----
+
+/// 编辑文本条目正文：重算 hash / preview，hash 变化时丢弃不再匹配的富格式。
+#[tauri::command]
+pub fn clipboard_edit_text(
+    id: String,
+    text: String,
+    app: AppHandle,
+    state: State<'_, Arc<ClipboardState>>,
+) -> ClipEditResult {
+    let Some(store) = state.store.as_ref() else {
+        return ClipEditResult::failed("历史暂不可用");
+    };
+    let outcome = match store.edit_text(&id, &text, now_secs()) {
+        Ok(outcome) => outcome,
+        Err(err) => {
+            eprintln!("yilan: 编辑保存失败 {err}");
+            return ClipEditResult::failed("保存失败");
+        }
+    };
+    match outcome {
+        EditOutcome::Edited(row) => {
+            let item = state.item(row.as_ref());
+            emit_changed(&app, reason::EDITED, count_of(&state));
+            ClipEditResult::ok(item, "已保存")
+        }
+        EditOutcome::NotFound => ClipEditResult::failed("条目已不存在"),
+        EditOutcome::NotText => ClipEditResult::failed("仅文本条目可编辑"),
+        EditOutcome::Empty => ClipEditResult::failed("正文不能为空"),
+        EditOutcome::Duplicate => ClipEditResult::failed("已存在相同内容的条目"),
+    }
+}
+
+/// 拖拽排序：按给定 id 顺序写 sort_order；返回是否落库成功。
+#[tauri::command]
+pub fn clipboard_reorder(
+    ids: Vec<String>,
+    app: AppHandle,
+    state: State<'_, Arc<ClipboardState>>,
+) -> bool {
+    let Some(store) = state.store.as_ref() else {
+        return false;
+    };
+    match store.reorder(&ids) {
+        Ok(_) => {
+            emit_changed(&app, reason::REORDERED, count_of(&state));
+            true
+        }
+        Err(err) => {
+            eprintln!("yilan: 排序保存失败 {err}");
+            false
+        }
+    }
+}
+
+/// 批量软删（进最近删除，7 天内可恢复）；返回实际删除条数。
+#[tauri::command]
+pub fn clipboard_delete_many(
+    ids: Vec<String>,
+    app: AppHandle,
+    state: State<'_, Arc<ClipboardState>>,
+) -> u32 {
+    let Some(store) = state.store.as_ref() else {
+        return 0;
+    };
+    match store.soft_delete(&ids, now_secs()) {
+        Ok(rows) => {
+            let count = rows.len() as u32;
+            if count > 0 {
+                emit_changed(&app, reason::DELETED, count_of(&state));
+            }
+            count
+        }
+        Err(err) => {
+            eprintln!("yilan: 批量删除失败 {err}");
+            0
+        }
+    }
+}
+
+#[tauri::command]
+pub fn clipboard_set_pinned_many(
+    ids: Vec<String>,
+    pinned: bool,
+    app: AppHandle,
+    state: State<'_, Arc<ClipboardState>>,
+) -> u32 {
+    let Some(store) = state.store.as_ref() else {
+        return 0;
+    };
+    match store.set_pinned_many(&ids, pinned, now_secs()) {
+        Ok(changed) => {
+            if changed > 0 {
+                emit_changed(&app, reason::PINNED, count_of(&state));
+            }
+            changed as u32
+        }
+        Err(err) => {
+            eprintln!("yilan: 批量收藏失败 {err}");
+            0
+        }
+    }
+}
+
+/// 最近删除列表（deleted_at 倒序）。
+#[tauri::command]
+pub fn clipboard_trash(limit: Option<i64>, state: State<'_, Arc<ClipboardState>>) -> Vec<ClipItem> {
+    let limit = limit.unwrap_or(100).clamp(1, 500);
+    let Some(store) = state.store.as_ref() else {
+        return Vec::new();
+    };
+    match store.trash_rows(limit) {
+        Ok(rows) => rows.iter().map(|row| state.item(row)).collect(),
+        Err(err) => {
+            eprintln!("yilan: 最近删除查询失败 {err}");
+            Vec::new()
+        }
+    }
+}
+
+#[tauri::command]
+pub fn clipboard_restore(
+    ids: Vec<String>,
+    app: AppHandle,
+    state: State<'_, Arc<ClipboardState>>,
+) -> u32 {
+    let Some(store) = state.store.as_ref() else {
+        return 0;
+    };
+    match store.restore(&ids) {
+        Ok(changed) => {
+            if changed > 0 {
+                emit_changed(&app, reason::RESTORED, count_of(&state));
+            }
+            changed as u32
+        }
+        Err(err) => {
+            eprintln!("yilan: 恢复失败 {err}");
+            0
+        }
+    }
+}
+
+/// 物理清空最近删除并回收图片文件（UI 必须先确认）。
+#[tauri::command]
+pub fn clipboard_purge_trash(app: AppHandle, state: State<'_, Arc<ClipboardState>>) -> u32 {
+    let Some(store) = state.store.as_ref() else {
+        return 0;
+    };
+    match store.purge_trash(None) {
+        Ok(rows) => {
+            let count = rows.len() as u32;
+            super::reclaim_rows(&state, &rows);
+            if count > 0 {
+                emit_changed(&app, reason::CLEARED, count_of(&state));
+            }
+            count
+        }
+        Err(err) => {
+            eprintln!("yilan: 清空最近删除失败 {err}");
+            0
+        }
+    }
+}
+
+// ---- M12.6 片段与模板 ----
+
+#[tauri::command]
+pub fn clipboard_snippets(state: State<'_, Arc<ClipboardState>>) -> Vec<ClipSnippet> {
+    state
+        .store
+        .as_ref()
+        .and_then(|store| store.snippets().ok())
+        .unwrap_or_default()
+}
+
+/// 保存片段：id 为 null 新建，否则更新；名称 / 正文非法返回 null。
+#[tauri::command]
+pub fn clipboard_snippet_save(
+    input: ClipSnippetInput,
+    app: AppHandle,
+    state: State<'_, Arc<ClipboardState>>,
+) -> Option<ClipSnippet> {
+    let store = state.store.as_ref()?;
+    match store.snippet_save(&input, now_secs()) {
+        Ok(saved) => {
+            if saved.is_some() {
+                emit_changed(&app, reason::SNIPPETS, count_of(&state));
+            }
+            saved
+        }
+        Err(err) => {
+            eprintln!("yilan: 片段保存失败 {err}");
+            None
+        }
+    }
+}
+
+#[tauri::command]
+pub fn clipboard_snippet_delete(
+    id: String,
+    app: AppHandle,
+    state: State<'_, Arc<ClipboardState>>,
+) -> bool {
+    let Some(store) = state.store.as_ref() else {
+        return false;
+    };
+    match store.snippet_delete(&id) {
+        Ok(true) => {
+            emit_changed(&app, reason::SNIPPETS, count_of(&state));
+            true
+        }
+        Ok(false) => false,
+        Err(err) => {
+            eprintln!("yilan: 片段删除失败 {err}");
+            false
+        }
+    }
+}
+
+/// 用当前时间 + 本地时区渲染占位符，供片段编辑器预览。
+#[tauri::command]
+pub fn clipboard_template_render(body: String) -> String {
+    let offset = yilan_platform::clock::utc_offset_secs()
+        .clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32;
+    render_now(&body, now_secs() as i64, offset)
+}
+
+/// 粘贴片段：先渲染占位符，再写剪贴板 / 粘贴；成功后累计使用次数。
+#[tauri::command]
+pub fn clipboard_snippet_paste(
+    id: String,
+    mode: String,
+    app: AppHandle,
+    state: State<'_, Arc<ClipboardState>>,
+) -> ClipPasteResult {
+    let Some(store) = state.store.as_ref() else {
+        return ClipPasteResult::new(PasteOutcome::Failed, "历史暂不可用", state.target_bundle());
+    };
+    let Some(snippet) = store.snippet_get(&id).ok().flatten() else {
+        return ClipPasteResult::new(PasteOutcome::Failed, "片段不存在", state.target_bundle());
+    };
+    let offset = yilan_platform::clock::utc_offset_secs()
+        .clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32;
+    let rendered = render_now(&snippet.body, now_secs() as i64, offset);
+    let result = paste::paste_text(&app, &state, &rendered, &mode);
+    if result.outcome != PasteOutcome::Failed {
+        if let Err(err) = store.snippet_mark_used(&id, now_secs()) {
+            eprintln!("yilan: 片段使用计数失败 {err}");
+        }
+        emit_changed(&app, reason::SNIPPETS, count_of(&state));
+    }
+    result
 }
 
 fn explicit_dir(value: Option<String>) -> Option<PathBuf> {

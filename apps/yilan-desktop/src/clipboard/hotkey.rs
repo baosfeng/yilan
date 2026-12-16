@@ -1,4 +1,7 @@
 //! 全局快捷键：⌥⌘V 唤起 / 收起面板，唤起前同步记录目标 App。
+//!
+//! M12.7：注册结果（ok / occupied / invalid）回传 `ClipStatus`；改键时先注销上一轮
+//! 成功注册的键再注册新键，不重复注册、不碰截图热键。
 
 use std::sync::Arc;
 
@@ -8,24 +11,95 @@ use yilan_platform::clipboard::hotkey::{HotkeyModifier, HotkeySpec};
 
 use super::ClipboardState;
 
+/// 热键运行态：上一轮注册成功的键 + 最近一次可用性结果。
+#[derive(Default)]
+pub struct HotkeyRuntime {
+    registered: Option<Shortcut>,
+    pub status: HotkeyStatus,
+}
+
+/// 可用性：state 取 ok / occupied / invalid；reason 是可展示的中文原因。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HotkeyStatus {
+    pub state: String,
+    pub reason: Option<String>,
+}
+
+impl Default for HotkeyStatus {
+    fn default() -> Self {
+        Self {
+            state: "invalid".to_string(),
+            reason: Some("快捷键尚未注册".to_string()),
+        }
+    }
+}
+
+/// 启动注册：返回是否可用（失败原因写入 state.hotkey，并由 ClipStatus 回传）。
 pub fn install(app: &AppHandle, state: Arc<ClipboardState>) -> bool {
-    let settings = state.clip_settings();
-    let Some(spec) = HotkeySpec::parse(&settings.hotkey) else {
-        eprintln!("yilan: 快捷键配置无效，使用默认值");
-        return false;
-    };
-    let Some(shortcut) = to_shortcut(&spec) else {
-        eprintln!("yilan: 不支持的快捷键 {:?}", spec.label());
-        return false;
-    };
-    let handler_state = Arc::clone(&state);
-    app.global_shortcut()
-        .on_shortcut(shortcut, move |app, _shortcut, event| {
-            if event.state() == ShortcutState::Pressed {
-                toggle_panel(app, &handler_state);
+    let status = apply(app, &state);
+    if status.state != "ok" {
+        eprintln!(
+            "yilan: 剪贴板快捷键不可用（{}）：{}",
+            status.state,
+            status.reason.as_deref().unwrap_or("—")
+        );
+    }
+    status.state == "ok"
+}
+
+/// 重注册：先注销上一轮自己注册的键，再按当前设置注册；失败不重试。
+pub fn apply(app: &AppHandle, state: &Arc<ClipboardState>) -> HotkeyStatus {
+    if let Ok(mut runtime) = state.hotkey.lock() {
+        if let Some(previous) = runtime.registered.take() {
+            if let Err(error) = app.global_shortcut().unregister(previous) {
+                eprintln!("yilan: 剪贴板热键注销失败（{error}）");
             }
-        })
-        .is_ok()
+        }
+    }
+    let settings = state.clip_settings();
+    let status = match HotkeySpec::parse(&settings.hotkey) {
+        None => HotkeyStatus {
+            state: "invalid".to_string(),
+            reason: Some("快捷键配置无效：按键为空".to_string()),
+        },
+        Some(spec) => match to_shortcut(&spec) {
+            None => HotkeyStatus {
+                state: "invalid".to_string(),
+                reason: Some(format!("不支持的按键：{}", spec.label())),
+            },
+            Some(shortcut) => {
+                let handler_state = Arc::clone(state);
+                match app
+                    .global_shortcut()
+                    .on_shortcut(shortcut, move |app, _key, event| {
+                        if event.state() == ShortcutState::Pressed {
+                            toggle_panel(app, &handler_state);
+                        }
+                    }) {
+                    Ok(()) => {
+                        if let Ok(mut runtime) = state.hotkey.lock() {
+                            runtime.registered = Some(shortcut);
+                        }
+                        HotkeyStatus {
+                            state: "ok".to_string(),
+                            reason: None,
+                        }
+                    }
+                    Err(error) => HotkeyStatus {
+                        state: "occupied".to_string(),
+                        reason: Some(format!(
+                            "快捷键 {} 注册失败，可能被其他应用占用：{error}",
+                            spec.label()
+                        )),
+                    },
+                }
+            }
+        },
+    };
+    if let Ok(mut runtime) = state.hotkey.lock() {
+        runtime.status = status.clone();
+    }
+    status
 }
 
 fn to_shortcut(spec: &HotkeySpec) -> Option<Shortcut> {

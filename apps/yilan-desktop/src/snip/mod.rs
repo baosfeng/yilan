@@ -15,8 +15,11 @@ pub mod pin_commands;
 #[cfg(target_os = "macos")]
 pub mod pin_geometry;
 #[cfg(target_os = "macos")]
+pub mod pin_store;
+#[cfg(target_os = "macos")]
 pub mod pin_window;
 pub mod scroll;
+pub mod upload;
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -53,6 +56,33 @@ impl Phase {
             Self::Editing => "editing",
             Self::Done => "done",
             Self::Cancelled => "cancelled",
+        }
+    }
+}
+
+/// 截图会话入口模式（覆盖层 URL `mode=` 与热键动作对应）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SnipMode {
+    Region,
+    Scroll,
+    Ocr,
+}
+
+impl SnipMode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Region => "region",
+            Self::Scroll => "scroll",
+            Self::Ocr => "ocr",
+        }
+    }
+
+    /// 命令 / 环境参数 → 模式；未知值回落 region（不静默变成错误功能）。
+    pub fn parse(value: Option<&str>) -> Self {
+        match value.map(str::trim) {
+            Some("scroll") => Self::Scroll,
+            Some("ocr") => Self::Ocr,
+            _ => Self::Region,
         }
     }
 }
@@ -170,13 +200,30 @@ impl SnipState {
 
     /// 开始一次会话：取屏幕 + 窗口列表（在覆盖层创建之前），再挂覆盖层。
     pub fn begin(self: &Arc<Self>) -> Result<(String, Vec<DisplayInfo>), CaptureError> {
-        self.begin_with_delay(0)
+        self.begin_with_mode(SnipMode::Region)
+    }
+
+    /// 按入口模式开始（热键 scroll / ocr 走这里）：覆盖层 URL 带 `mode=`。
+    pub fn begin_with_mode(
+        self: &Arc<Self>,
+        mode: SnipMode,
+    ) -> Result<(String, Vec<DisplayInfo>), CaptureError> {
+        self.begin_mode_with_delay(mode, 0)
     }
 
     /// 带延时的会话：先挂倒计时 HUD（透明、不抢焦点、不拦鼠标），到点收 HUD 再抓屏
     /// 进覆盖层——只有这样才能截到用户刚打开的菜单 / 悬浮层。
     pub fn begin_with_delay(
         self: &Arc<Self>,
+        delay_ms: u64,
+    ) -> Result<(String, Vec<DisplayInfo>), CaptureError> {
+        self.begin_mode_with_delay(SnipMode::Region, delay_ms)
+    }
+
+    /// 模式 + 延时；延时倒计时结束后仍以同一模式拉起覆盖层。
+    pub fn begin_mode_with_delay(
+        self: &Arc<Self>,
+        mode: SnipMode,
         delay_ms: u64,
     ) -> Result<(String, Vec<DisplayInfo>), CaptureError> {
         self.ensure_ready()?;
@@ -193,9 +240,9 @@ impl SnipState {
         }
         let id = self.next_session_id();
         if delay_ms == 0 {
-            self.capture_and_present(id.clone(), displays.clone())?;
+            self.capture_and_present(id.clone(), displays.clone(), mode)?;
         } else {
-            self.start_countdown(id.clone(), displays.clone(), delay_ms)?;
+            self.start_countdown(id.clone(), displays.clone(), delay_ms, mode)?;
         }
         Ok((id, displays))
     }
@@ -221,6 +268,7 @@ impl SnipState {
         id: String,
         displays: Vec<DisplayInfo>,
         delay_ms: u64,
+        mode: SnipMode,
     ) -> Result<(), CaptureError> {
         {
             let Ok(mut slot) = self.inner.lock() else {
@@ -246,12 +294,18 @@ impl SnipState {
             return Err(CaptureError::Failed(error));
         }
         let state = Arc::clone(self);
-        std::thread::spawn(move || state.run_countdown(id, displays, delay_ms));
+        std::thread::spawn(move || state.run_countdown(id, displays, delay_ms, mode));
         Ok(())
     }
 
     /// 倒计时线程：到点先收 HUD（留 100ms 给窗口服务器），再抓屏进覆盖层。
-    fn run_countdown(self: Arc<Self>, id: String, displays: Vec<DisplayInfo>, delay_ms: u64) {
+    fn run_countdown(
+        self: Arc<Self>,
+        id: String,
+        displays: Vec<DisplayInfo>,
+        delay_ms: u64,
+        mode: SnipMode,
+    ) {
         std::thread::sleep(Duration::from_millis(delay_ms));
         if !self.session_active(&id) {
             eprintln!("yilan: 延时截图会话已被取消（倒计时结束）");
@@ -263,7 +317,7 @@ impl SnipState {
             eprintln!("yilan: 延时截图会话已被取消（收 HUD 后）");
             return;
         }
-        match self.capture_and_present(id, displays) {
+        match self.capture_and_present(id, displays, mode) {
             Ok(()) => eprintln!("yilan: 延时截图抓屏完成，覆盖层已上屏"),
             Err(error) => eprintln!("yilan: 延时截图失败（{}）{error}", error.code()),
         }
@@ -281,6 +335,7 @@ impl SnipState {
         self: &Arc<Self>,
         id: String,
         displays: Vec<DisplayInfo>,
+        mode: SnipMode,
     ) -> Result<(), CaptureError> {
         let windows = list_windows();
         let backdrops = capture_backdrops(&displays);
@@ -302,7 +357,7 @@ impl SnipState {
             });
         }
         self.emit(id.clone(), Phase::Capturing, None, None, None);
-        if let Err(error) = self.present_overlays(&id, &displays) {
+        if let Err(error) = self.present_overlays(&id, &displays, mode) {
             self.fail_session(&id, &CaptureError::Failed(error));
             return Err(CaptureError::Failed("覆盖层窗口创建失败".to_string()));
         }
@@ -630,6 +685,158 @@ impl SnipState {
         result
     }
 
+    /// 启动恢复：按持久化清单重建贴图窗（M11.6）。
+    #[cfg(target_os = "macos")]
+    pub fn pin_restore_manifest(
+        &self,
+        manifest: yilan_core::snip::pin_store::PinManifest,
+        records: Vec<(yilan_core::snip::pin_store::PinRecord, Vec<u8>)>,
+    ) -> Result<usize, String> {
+        let registry = self.pin_registry();
+        let app = self.app().clone();
+        let (sender, receiver) = std::sync::mpsc::channel();
+        app.run_on_main_thread(move || {
+            let Some(mtm) = objc2::MainThreadMarker::new() else {
+                let _ = sender.send(Err("不在主线程".to_string()));
+                return;
+            };
+            let restored = pin_window::restore_manifest(mtm, registry, &manifest, records);
+            let _ = sender.send(Ok(restored));
+        })
+        .map_err(|error| format!("调度主线程失败：{error}"))?;
+        let result: Result<usize, String> = receiver
+            .recv_timeout(std::time::Duration::from_secs(8))
+            .map_err(|_| "等待主线程超时".to_string())?;
+        if let Ok(count) = &result {
+            eprintln!("yilan: 贴图重启恢复 {count} 张");
+        }
+        self.emit_pins();
+        result
+    }
+
+    /// 把所有鼠标穿透贴图找回普通态（⌃⇧V 热键先走这里）；返回找回张数。
+    #[cfg(target_os = "macos")]
+    pub fn pin_unlock_click_through(&self) -> Result<usize, String> {
+        let app = self.app().clone();
+        let (sender, receiver) = std::sync::mpsc::channel();
+        app.run_on_main_thread(move || {
+            let _ = sender.send(pin_window::release_click_through());
+        })
+        .map_err(|error| format!("调度主线程失败：{error}"))?;
+        let released = receiver
+            .recv_timeout(std::time::Duration::from_millis(1500))
+            .map_err(|_| "等待主线程超时".to_string())?;
+        if released > 0 {
+            eprintln!("yilan: 贴图热键找回 {released} 张鼠标穿透贴图为普通态");
+            self.emit_pins();
+        }
+        Ok(released)
+    }
+
+    /// 设置单张贴图的鼠标穿透态（命令面用；切换也走这里）。
+    #[cfg(target_os = "macos")]
+    pub fn pin_set_click_through(&self, id: u64, enabled: bool) -> Result<bool, String> {
+        let app = self.app().clone();
+        let (sender, receiver) = std::sync::mpsc::channel();
+        app.run_on_main_thread(move || {
+            let _ = sender.send(pin_window::set_click_through(id, enabled));
+        })
+        .map_err(|error| format!("调度主线程失败：{error}"))?;
+        let changed = receiver
+            .recv_timeout(std::time::Duration::from_millis(1500))
+            .map_err(|_| "等待主线程超时".to_string())?;
+        if changed {
+            self.emit_pins();
+        }
+        Ok(changed)
+    }
+
+    /// 分组动作：hide / show / toggle / close。返回是否有动作生效。
+    #[cfg(target_os = "macos")]
+    pub fn pin_group_action(&self, group: &str, action: &str) -> Result<bool, String> {
+        let group = group.trim().to_string();
+        let action = action.to_string();
+        if group.is_empty() {
+            return Ok(false);
+        }
+        let toggle_to = self
+            .pins
+            .lock()
+            .map(|pins| !pins.group_hidden(&group))
+            .unwrap_or(true);
+        let app = self.app().clone();
+        let (sender, receiver) = std::sync::mpsc::channel();
+        app.run_on_main_thread(move || {
+            let changed = match action.as_str() {
+                "hide" => pin_window::set_group_hidden(&group, true),
+                "show" => pin_window::set_group_hidden(&group, false),
+                "toggle" => pin_window::set_group_hidden(&group, toggle_to),
+                "close" => pin_window::close_group(&group) > 0,
+                _ => false,
+            };
+            let _ = sender.send(changed);
+        })
+        .map_err(|error| format!("调度主线程失败：{error}"))?;
+        let changed = receiver
+            .recv_timeout(std::time::Duration::from_millis(1500))
+            .map_err(|_| "等待主线程超时".to_string())?;
+        if changed {
+            self.emit_pins();
+        }
+        Ok(changed)
+    }
+
+    /// 贴图内再标注：取当前位图 PNG + 尺寸 + 像素/点比例。
+    #[cfg(target_os = "macos")]
+    pub fn pin_edit_backdrop(&self, id: u64) -> Result<(Vec<u8>, u32, u32, f64), String> {
+        let app = self.app().clone();
+        let (sender, receiver) = std::sync::mpsc::channel();
+        app.run_on_main_thread(move || {
+            let _ = sender.send(pin_window::edit_backdrop(id));
+        })
+        .map_err(|error| format!("调度主线程失败：{error}"))?;
+        receiver
+            .recv_timeout(std::time::Duration::from_millis(1500))
+            .map_err(|_| "等待主线程超时".to_string())?
+    }
+
+    /// 贴图内再标注：压平 PNG 写回贴图并关闭再标注窗。
+    #[cfg(target_os = "macos")]
+    pub fn pin_edit_commit(&self, id: u64, png: Vec<u8>) -> Result<(), String> {
+        let app = self.app().clone();
+        let window_app = app.clone();
+        let (sender, receiver) = std::sync::mpsc::channel();
+        app.run_on_main_thread(move || {
+            let result = pin_window::apply_edit(id, &png);
+            if result.is_ok() {
+                overlay::close_pin_edit(&window_app, id);
+            }
+            let _ = sender.send(result);
+        })
+        .map_err(|error| format!("调度主线程失败：{error}"))?;
+        let result: Result<(), String> = receiver
+            .recv_timeout(std::time::Duration::from_millis(1500))
+            .map_err(|_| "等待主线程超时".to_string())?;
+        if result.is_ok() {
+            self.emit_pins();
+        }
+        result
+    }
+
+    /// 贴图内再标注取消：恢复贴图显示并关闭再标注窗。
+    #[cfg(target_os = "macos")]
+    pub fn pin_edit_cancel(&self, id: u64) -> Result<(), String> {
+        let app = self.app().clone();
+        let window_app = app.clone();
+        app.run_on_main_thread(move || {
+            pin_window::end_edit(id);
+            overlay::close_pin_edit(&window_app, id);
+        })
+        .map_err(|error| format!("调度主线程失败：{error}"))?;
+        self.emit_pins();
+        Ok(())
+    }
+
     /// 取消会话（只改状态 + 发事件，不碰窗口）。
     pub fn cancel_session(&self, session_id: Option<&str>) -> bool {
         let id = {
@@ -723,12 +930,22 @@ impl SnipState {
     }
 
     #[cfg(target_os = "macos")]
-    fn present_overlays(&self, session_id: &str, displays: &[DisplayInfo]) -> Result<(), String> {
-        overlay::present(&self.app, session_id, displays).map(|_| ())
+    fn present_overlays(
+        &self,
+        session_id: &str,
+        displays: &[DisplayInfo],
+        mode: SnipMode,
+    ) -> Result<(), String> {
+        overlay::present(&self.app, session_id, displays, mode.as_str()).map(|_| ())
     }
 
     #[cfg(not(target_os = "macos"))]
-    fn present_overlays(&self, _session_id: &str, _displays: &[DisplayInfo]) -> Result<(), String> {
+    fn present_overlays(
+        &self,
+        _session_id: &str,
+        _displays: &[DisplayInfo],
+        _mode: SnipMode,
+    ) -> Result<(), String> {
         Err("当前平台没有覆盖层".to_string())
     }
 
@@ -811,7 +1028,28 @@ pub fn init(
         std::thread::spawn(move || sample_selftest(state, &spec));
     }
     #[cfg(target_os = "macos")]
-    pin_window::install_clipboard(port.clone());
+    {
+        pin_window::install_clipboard(port.clone());
+        // 贴图内再标注窗（Tauri 覆盖层风格）与启动恢复都需要 AppHandle。
+        pin_window::install_app(app.clone());
+    }
+    // M11.6 重启恢复：读 <config_dir>/yilan/pins.json + pins/*.png，按清单重建贴图窗。
+    // 不阻塞启动；留 900ms 给 NSApplication / 主线程就绪。
+    #[cfg(target_os = "macos")]
+    if let Some(store) = pin_store::install() {
+        let state = Arc::clone(&state);
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(900));
+            let (manifest, records) = store.load_restorable();
+            if records.is_empty() {
+                return;
+            }
+            match state.pin_restore_manifest(manifest, records) {
+                Ok(count) => eprintln!("yilan: 启动恢复贴图 {count} 张"),
+                Err(error) => eprintln!("yilan: 启动恢复贴图失败：{error}"),
+            }
+        });
+    }
     // 开发/自检逃生口：YILAN_PIN_SELFTEST="a.png,b.png" 贴两张图并常驻，供真机截图验收。
     #[cfg(target_os = "macos")]
     if let Ok(spec) = std::env::var("YILAN_PIN_SELFTEST") {
@@ -834,14 +1072,23 @@ pub fn init(
 }
 
 /// 贴图自检：按逗号分隔的图片路径各贴一张，常驻等真机截图。
+/// `YILAN_PIN_SELFTEST_GROUP` 给自建贴图分组；`YILAN_PIN_SELFTEST_ACTIONS` 逗号分隔：
+/// clickThrough / hideGroup / showGroup / destroyFirst / unlock（后两者含延时，给重启恢复用）。
 #[cfg(target_os = "macos")]
 fn pin_selftest(state: Arc<SnipState>, spec: &str) {
     std::thread::sleep(std::time::Duration::from_millis(700));
+    let group = std::env::var("YILAN_PIN_SELFTEST_GROUP")
+        .ok()
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty());
+    let actions = std::env::var("YILAN_PIN_SELFTEST_ACTIONS").unwrap_or_default();
+    let wants = |name: &str| actions.split(',').any(|item| item.trim() == name);
     let paths: Vec<&str> = spec
         .split(',')
         .map(str::trim)
         .filter(|p| !p.is_empty())
         .collect();
+    let mut created: Vec<u64> = Vec::new();
     for (index, path) in paths.iter().enumerate() {
         let bytes = match std::fs::read(path) {
             Ok(bytes) => bytes,
@@ -858,9 +1105,72 @@ fn pin_selftest(state: Arc<SnipState>, spec: &str) {
             x,
             y,
             source_text: Some(format!("贴图自检 {path}")),
+            group: group.clone(),
+            id: None,
+            frame: None,
+            scale: None,
+            alpha: None,
+            rotated: None,
+            click_through: None,
+            hidden: None,
         }) {
-            Ok(id) => eprintln!("yilan: 贴图自检创建 id={id} 图 {path}"),
+            Ok(id) => {
+                eprintln!("yilan: 贴图自检创建 id={id} 图 {path}");
+                created.push(id);
+            }
             Err(error) => eprintln!("yilan: 贴图自检失败 {error}"),
+        }
+    }
+    if wants("clickThrough") {
+        for id in &created {
+            match state.pin_set_click_through(*id, true) {
+                Ok(changed) => eprintln!("yilan: 贴图自检 clickThrough id={id} → {changed}"),
+                Err(error) => eprintln!("yilan: 贴图自检 clickThrough id={id} 失败 {error}"),
+            }
+        }
+        let ids = state
+            .pin_registry()
+            .lock()
+            .map(|pins| pins.click_through_ids())
+            .unwrap_or_default();
+        eprintln!("yilan: 贴图自检 穿透状态 {} 张 = {ids:?}", ids.len());
+    }
+    if wants("hideGroup") {
+        if let Some(group) = group.as_deref() {
+            match state.pin_group_action(group, "hide") {
+                Ok(changed) => eprintln!("yilan: 贴图自检 hideGroup {group} → {changed}"),
+                Err(error) => eprintln!("yilan: 贴图自检 hideGroup 失败 {error}"),
+            }
+        }
+    }
+    if wants("showGroup") {
+        if let Some(group) = group.as_deref() {
+            match state.pin_group_action(group, "show") {
+                Ok(changed) => eprintln!("yilan: 贴图自检 showGroup {group} → {changed}"),
+                Err(error) => eprintln!("yilan: 贴图自检 showGroup 失败 {error}"),
+            }
+        }
+    }
+    if wants("destroyFirst") {
+        // 等重启恢复线程（900ms + 主线程重建）完成后再销毁第一张，验证删除清理。
+        std::thread::sleep(std::time::Duration::from_millis(1500));
+        let first = state
+            .pin_registry()
+            .lock()
+            .ok()
+            .and_then(|pins| pins.pins().first().map(|pin| pin.id));
+        if let Some(id) = first {
+            match state.pin_close(id, true) {
+                Ok(()) => eprintln!("yilan: 贴图自检 destroyFirst id={id} 已销毁"),
+                Err(error) => eprintln!("yilan: 贴图自检 destroyFirst 失败 {error}"),
+            }
+        }
+    }
+    if wants("unlock") {
+        std::thread::sleep(std::time::Duration::from_millis(2200));
+        match state.pin_unlock_click_through() {
+            Ok(count) => eprintln!("yilan: 贴图自检 unlock 找回 {count} 张穿透贴图"),
+            Err(error) => eprintln!("yilan: 贴图自检 unlock 失败 {error}"),
         }
     }
 }

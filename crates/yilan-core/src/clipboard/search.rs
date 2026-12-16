@@ -273,6 +273,10 @@ mod tests {
             rtf: None,
             html: None,
             rtf_dropped: false,
+            sort_order: None,
+            edited_at: None,
+            tags: Vec::new(),
+            collection_ids: Vec::new(),
         }
     }
 

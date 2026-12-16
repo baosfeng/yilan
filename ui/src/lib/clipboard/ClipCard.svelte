@@ -1,6 +1,6 @@
 <script lang="ts">
   import Card from "../Card.svelte";
-  import type { ClipItem, ClipKind } from "./types";
+  import type { ClipCollection, ClipItem, ClipKind } from "./types";
   import { formatRelativeTime } from "../format";
   import { thumbnailSrc } from "./api";
 
@@ -8,7 +8,21 @@
     item,
     selected = false,
     onclick,
-  }: { item: ClipItem; selected?: boolean; onclick: () => void } = $props();
+    /// 多选态（M12.7）：右上角显示复选框，点击不触发卡片选中。
+    selecting = false,
+    checked = false,
+    oncheck,
+    /// 集合 id → 名称（卡片底部显示集合小标）。
+    collections = [],
+  }: {
+    item: ClipItem;
+    selected?: boolean;
+    onclick: () => void;
+    selecting?: boolean;
+    checked?: boolean;
+    oncheck?: () => void;
+    collections?: ClipCollection[];
+  } = $props();
 
   const KIND_LABEL: Record<ClipKind, string> = { text: "文本", image: "图片", file: "文件" };
   const ACCENT: Record<ClipKind, "blue" | "violet" | "amber"> = {
@@ -31,10 +45,26 @@
   const label = $derived(
     `${KIND_LABEL[item.kind]}，${item.preview}，${source}，${formatRelativeTime(item.created_at)}`,
   );
+  const collectionNames = $derived(
+    item.collection_ids
+      .map((id) => collections.find((entry) => entry.id === id)?.name)
+      .filter((name): name is string => !!name),
+  );
 </script>
 
 <Card title={source} accent={ACCENT[item.kind]} {selected} {onclick} ariaLabel={label}>
   {#snippet right()}
+    {#if selecting}
+      <button
+        type="button"
+        class="check"
+        class:on={checked}
+        role="checkbox"
+        aria-checked={checked}
+        aria-label="选择该条"
+        onclick={(event) => { event.stopPropagation(); oncheck?.(); }}
+      >{checked ? "✓" : ""}</button>
+    {/if}
     {#if item.stack_position}
       <span class="badge stack" title={`粘贴栈第 ${item.stack_position} 位`}>栈{item.stack_position}</span>
     {/if}
@@ -57,6 +87,19 @@
     {#if item.truncated}<span class="trunc" title="正文超过 1 MiB，已截断">截断</span>{/if}
     <span class="hits">×{item.copy_count}</span>
   </div>
+  {#if item.tags.length > 0 || collectionNames.length > 0}
+    <div class="meta-line">
+      {#each item.tags.slice(0, 2) as tag (tag)}
+        <span class="tag">#{tag}</span>
+      {/each}
+      {#if item.tags.length > 2}<span class="tag more">+{item.tags.length - 2}</span>{/if}
+      {#if collectionNames.length > 0}
+        <span class="collection" title={collectionNames.join(" · ")}>
+          ◇ {collectionNames[0]}{collectionNames.length > 1 ? ` +${collectionNames.length - 1}` : ""}
+        </span>
+      {/if}
+    </div>
+  {/if}
 </Card>
 
 <style>
@@ -147,4 +190,63 @@
   }
 
   .badge.pin { color: var(--amber); font-size: 10px; padding: 0 1px; }
+
+  .check {
+    width: 14px;
+    height: 14px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: 1px solid color-mix(in srgb, var(--ink) 26%, var(--line));
+    border-radius: 4px;
+    background: var(--card);
+    color: #fff;
+    font-size: 10px;
+    line-height: 1;
+    cursor: pointer;
+  }
+
+  .check.on {
+    border-color: var(--blue);
+    background: var(--blue);
+  }
+
+  .check:focus-visible { outline: 2px solid color-mix(in srgb, var(--blue) 55%, transparent); outline-offset: 1px; }
+
+  .meta-line {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-top: 4px;
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  .tag {
+    flex: 0 0 auto;
+    font-size: 9px;
+    line-height: 14px;
+    padding: 0 5px;
+    border-radius: 999px;
+    color: color-mix(in srgb, var(--blue) 78%, var(--ink));
+    background: color-mix(in srgb, var(--blue) 8%, transparent);
+    white-space: nowrap;
+  }
+
+  .tag.more { color: var(--ink-3); background: rgba(15, 23, 42, 0.05); }
+
+  .collection {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 9px;
+    line-height: 14px;
+    padding: 0 5px;
+    border-radius: 999px;
+    color: color-mix(in srgb, var(--violet) 78%, var(--ink));
+    background: color-mix(in srgb, var(--violet) 9%, transparent);
+  }
 </style>

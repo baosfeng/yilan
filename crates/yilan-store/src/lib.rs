@@ -8,7 +8,9 @@ use std::sync::Mutex;
 
 use rusqlite::{params, Connection, OptionalExtension, Row};
 use yilan_core::clipboard::{
-    CapacityEntry, ClipDraft, ClipKind, ClipRow, ClipSettings, ClipSource,
+    normalize_collection_name, normalize_tags, preview_text, sha256_hex, CapacityEntry,
+    ClipCollection, ClipDraft, ClipKind, ClipRow, ClipSettings, ClipSnippet, ClipSnippetInput,
+    ClipSource, ClipTag, TEXT_MAX_BYTES,
 };
 
 pub mod backup;
@@ -24,11 +26,27 @@ pub use token::ScanRecord;
 /// 用 COALESCE 把 NULL 与空串归一，避免历史行（NULL）与显式空串分裂成两组。
 const SOURCE_PREDICATE: &str = "(?2 IS NULL\n                 OR (?2 = '' AND COALESCE(source_bundle_id, '') = '')\n                 OR source_bundle_id = ?2)";
 
-pub const LATEST_SCHEMA_VERSION: i64 = 5;
+pub const LATEST_SCHEMA_VERSION: i64 = 6;
+
+/// 最近删除保留期：7 天（秒）。软删后 7 天内可恢复，之后由清扫线程物理删除。
+pub const TRASH_RETENTION_SECS: f64 = 7.0 * 24.0 * 3600.0;
 
 const COLUMNS: &str = "id, kind, text, preview, image_path, image_width, image_height, \
      content_hash, source_bundle_id, source_app_name, copy_count, is_pinned, created_at, \
-     pinned_at, stack_position, truncated, rtf, html, rtf_dropped";
+     pinned_at, stack_position, truncated, rtf, html, rtf_dropped, sort_order, edited_at";
+
+/// 列表 / 搜索统一排序（M12.5 / M12.7）：收藏优先 → 手动排序 → 时间倒序。
+const ORDER_BY: &str = "is_pinned DESC, (sort_order IS NULL) ASC, sort_order ASC, created_at DESC";
+
+/// 标签过滤：?6 = 标签名（大小写不敏感），NULL = 不过滤。
+const TAG_PREDICATE: &str =
+    "(?6 IS NULL OR EXISTS (SELECT 1 FROM clip_item_tags it JOIN clip_tags t \
+     ON t.id = it.tag_id WHERE it.item_id = clipboard_items.id \
+     AND t.name = ?6 COLLATE NOCASE))";
+
+/// 集合过滤：?7 = 集合 id，NULL = 不过滤。
+const COLLECTION_PREDICATE: &str = "(?7 IS NULL OR EXISTS (SELECT 1 FROM clip_collection_items ci \
+     WHERE ci.item_id = clipboard_items.id AND ci.collection_id = ?7))";
 
 const V1: &str = r#"
 CREATE TABLE IF NOT EXISTS clipboard_items (
@@ -53,8 +71,55 @@ CREATE INDEX IF NOT EXISTS idx_clipboard_order ON clipboard_items(is_pinned DESC
 CREATE UNIQUE INDEX IF NOT EXISTS idx_clipboard_stack ON clipboard_items(stack_position) WHERE stack_position IS NOT NULL;
 "#;
 
+const V6_TABLES: &str = r#"
+CREATE TABLE IF NOT EXISTS clip_tags (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL COLLATE NOCASE UNIQUE
+);
+CREATE TABLE IF NOT EXISTS clip_item_tags (
+  item_id TEXT NOT NULL REFERENCES clipboard_items(id) ON DELETE CASCADE,
+  tag_id INTEGER NOT NULL REFERENCES clip_tags(id) ON DELETE CASCADE,
+  PRIMARY KEY (item_id, tag_id)
+);
+CREATE INDEX IF NOT EXISTS idx_clip_item_tags_tag ON clip_item_tags(tag_id);
+CREATE TABLE IF NOT EXISTS clip_collections (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL COLLATE NOCASE UNIQUE,
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  created_at REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS clip_collection_items (
+  collection_id INTEGER NOT NULL REFERENCES clip_collections(id) ON DELETE CASCADE,
+  item_id TEXT NOT NULL REFERENCES clipboard_items(id) ON DELETE CASCADE,
+  added_at REAL NOT NULL,
+  PRIMARY KEY (collection_id, item_id)
+);
+CREATE INDEX IF NOT EXISTS idx_clip_collection_items_item ON clip_collection_items(item_id);
+CREATE TABLE IF NOT EXISTS clip_snippets (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  body TEXT NOT NULL,
+  created_at REAL NOT NULL,
+  updated_at REAL NOT NULL,
+  use_count INTEGER NOT NULL DEFAULT 0,
+  last_used_at REAL
+);
+CREATE INDEX IF NOT EXISTS idx_clipboard_sort ON clipboard_items(is_pinned DESC, sort_order, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_clipboard_deleted ON clipboard_items(deleted_at);
+"#;
+
 pub struct Store {
     conn: Mutex<Connection>,
+}
+
+/// 编辑文本条目的结果（M12.7）：命令层映射为 ClipEditResult，库层不拼 UI 错误。
+#[derive(Debug, PartialEq)]
+pub enum EditOutcome {
+    Edited(Box<ClipRow>),
+    NotFound,
+    NotText,
+    Empty,
+    Duplicate,
 }
 
 impl Store {
@@ -106,6 +171,7 @@ impl Store {
              ON CONFLICT(content_hash) DO UPDATE SET
                copy_count = clipboard_items.copy_count + 1,
                created_at = excluded.created_at,
+               deleted_at = NULL,
                preview = excluded.preview,
                text = excluded.text,
                image_path = COALESCE(excluded.image_path, clipboard_items.image_path),
@@ -140,49 +206,68 @@ impl Store {
             [&draft.content_hash],
             row_from,
         )?;
+        let row = hydrate_row(&tx, row)?;
         tx.commit()?;
         Ok(row)
     }
 
     pub fn get(&self, id: &str) -> rusqlite::Result<Option<ClipRow>> {
-        self.lock()?
+        let conn = self.lock()?;
+        let row = conn
             .query_row(
                 &format!("SELECT {COLUMNS} FROM clipboard_items WHERE id = ?1"),
                 [id],
                 row_from,
             )
-            .optional()
+            .optional()?;
+        row.map(|row| hydrate_row(&conn, row)).transpose()
     }
 
     pub fn get_by_hash(&self, hash: &str) -> rusqlite::Result<Option<ClipRow>> {
-        self.lock()?
+        let conn = self.lock()?;
+        let row = conn
             .query_row(
                 &format!("SELECT {COLUMNS} FROM clipboard_items WHERE content_hash = ?1"),
                 [hash],
                 row_from,
             )
-            .optional()
+            .optional()?;
+        row.map(|row| hydrate_row(&conn, row)).transpose()
     }
 
-    /// 列表：类型 + 来源双重过滤（来源为空串 = 只看拿不到来源的条目）。
+    /// 列表：类型 / 来源 / 收藏 / 标签 / 集合全部走后端 SQL，条件 AND 叠加。
+    /// 收藏优先 + 手动排序 + 时间倒序；先过滤再 LIMIT，收藏不受 200 条窗口影响。
+    #[allow(clippy::too_many_arguments)]
     pub fn list(
         &self,
         kind: Option<ClipKind>,
         source: Option<&str>,
+        pinned: Option<bool>,
+        tag: Option<&str>,
+        collection: Option<i64>,
         limit: i64,
         offset: i64,
     ) -> rusqlite::Result<Vec<ClipRow>> {
         let kind = kind.map(|value| value.as_str().to_string());
+        let pinned = pinned.map(|value| value as i64);
         let conn = self.lock()?;
         let mut stmt = conn.prepare(&format!(
             "SELECT {COLUMNS} FROM clipboard_items
              WHERE (?1 IS NULL OR kind = ?1)
                AND {SOURCE_PREDICATE}
-             ORDER BY is_pinned DESC, created_at DESC
+               AND deleted_at IS NULL
+               AND (?5 IS NULL OR is_pinned = ?5)
+               AND {TAG_PREDICATE}
+               AND {COLLECTION_PREDICATE}
+             ORDER BY {ORDER_BY}
              LIMIT ?3 OFFSET ?4"
         ))?;
-        let rows = stmt.query_map(params![kind, source, limit, offset], row_from)?;
-        rows.collect()
+        let mapped = stmt.query_map(
+            params![kind, source, limit, offset, pinned, tag, collection],
+            row_from,
+        )?;
+        let rows: Vec<ClipRow> = mapped.collect::<rusqlite::Result<Vec<_>>>()?;
+        hydrate_rows(&conn, rows)
     }
 
     /// 最近来源：按「最后一次出现时间」倒序，带条数（M12.3 筛选列表）。
@@ -194,6 +279,7 @@ impl Store {
         let mut stmt = conn.prepare(
             "SELECT source_bundle_id, MAX(source_app_name) AS app_name, COUNT(*) AS count
              FROM clipboard_items
+             WHERE deleted_at IS NULL
              GROUP BY COALESCE(source_bundle_id, '')
              ORDER BY MAX(created_at) DESC
              LIMIT ?1",
@@ -210,29 +296,42 @@ impl Store {
         rows.collect()
     }
 
-    /// SQL LIKE 预筛：摘要 / 正文 / 来源 App，收藏优先 + 时间倒序。
+    /// SQL LIKE 预筛：摘要 / 正文 / 来源 App + 与列表相同的过滤条件（收藏 / 标签 / 集合）。
+    #[allow(clippy::too_many_arguments)]
     pub fn search_candidates(
         &self,
         query: &str,
         kind: Option<ClipKind>,
         source: Option<&str>,
+        pinned: Option<bool>,
+        tag: Option<&str>,
+        collection: Option<i64>,
         limit: i64,
     ) -> rusqlite::Result<Vec<ClipRow>> {
         let kind = kind.map(|value| value.as_str().to_string());
+        let pinned = pinned.map(|value| value as i64);
         let pattern = yilan_core::clipboard::like_pattern(query);
         let conn = self.lock()?;
         let mut stmt = conn.prepare(&format!(
             "SELECT {COLUMNS} FROM clipboard_items
              WHERE (?1 IS NULL OR kind = ?1)
                AND {SOURCE_PREDICATE}
+               AND deleted_at IS NULL
+               AND (?5 IS NULL OR is_pinned = ?5)
+               AND {TAG_PREDICATE}
+               AND {COLLECTION_PREDICATE}
                AND (preview LIKE ?3 ESCAPE '\\'
                     OR COALESCE(text, '') LIKE ?3 ESCAPE '\\'
                     OR COALESCE(source_app_name, '') LIKE ?3 ESCAPE '\\')
-             ORDER BY is_pinned DESC, created_at DESC
+             ORDER BY {ORDER_BY}
              LIMIT ?4"
         ))?;
-        let rows = stmt.query_map(params![kind, source, pattern, limit], row_from)?;
-        rows.collect()
+        let mapped = stmt.query_map(
+            params![kind, source, pattern, limit, pinned, tag, collection],
+            row_from,
+        )?;
+        let rows: Vec<ClipRow> = mapped.collect::<rusqlite::Result<Vec<_>>>()?;
+        hydrate_rows(&conn, rows)
     }
 
     pub fn set_pinned(
@@ -242,10 +341,13 @@ impl Store {
         now: f64,
     ) -> rusqlite::Result<Option<ClipRow>> {
         let pinned_at = pinned.then_some(now);
-        self.lock()?.execute(
-            "UPDATE clipboard_items SET is_pinned = ?2, pinned_at = ?3 WHERE id = ?1",
+        let changed = self.lock()?.execute(
+            "UPDATE clipboard_items SET is_pinned = ?2, pinned_at = ?3 WHERE id = ?1 AND deleted_at IS NULL",
             params![id, pinned as i64, pinned_at],
         )?;
+        if changed == 0 {
+            return Ok(None);
+        }
         self.get(id)
     }
 
@@ -282,7 +384,9 @@ impl Store {
         Ok(deleted)
     }
 
-    pub fn clear(&self, keep_pinned: bool) -> rusqlite::Result<Vec<ClipRow>> {
+    /// 清空：软删未删除条目（M12.7），返回被移入最近删除的行。
+    /// 图片文件不在这里回收：最近删除期间仍可恢复，物理删除时才回收。
+    pub fn clear(&self, keep_pinned: bool, now: f64) -> rusqlite::Result<Vec<ClipRow>> {
         let mut conn = self.lock()?;
         let tx = conn.transaction()?;
         let filter = if keep_pinned {
@@ -293,21 +397,30 @@ impl Store {
         let mut rows = Vec::new();
         {
             let mut stmt = tx.prepare(&format!(
-                "SELECT {COLUMNS} FROM clipboard_items WHERE {filter}"
+                "SELECT {COLUMNS} FROM clipboard_items WHERE deleted_at IS NULL AND {filter}"
             ))?;
             let mapped = stmt.query_map([], row_from)?;
             for row in mapped {
                 rows.push(row?);
             }
         }
-        tx.execute(&format!("DELETE FROM clipboard_items WHERE {filter}"), [])?;
+        tx.execute(
+            &format!(
+                "UPDATE clipboard_items SET deleted_at = ?1, is_pinned = 0, pinned_at = NULL, \
+                 stack_position = NULL WHERE deleted_at IS NULL AND {filter}"
+            ),
+            [now],
+        )?;
         tx.commit()?;
         Ok(rows)
     }
 
     pub fn count(&self) -> rusqlite::Result<i64> {
-        self.lock()?
-            .query_row("SELECT COUNT(*) FROM clipboard_items", [], |row| row.get(0))
+        self.lock()?.query_row(
+            "SELECT COUNT(*) FROM clipboard_items WHERE deleted_at IS NULL",
+            [],
+            |row| row.get(0),
+        )
     }
 
     /// 非收藏条目（清理决策的输入）。
@@ -315,7 +428,7 @@ impl Store {
         let conn = self.lock()?;
         let mut stmt = conn.prepare(&format!(
             "SELECT {COLUMNS} FROM clipboard_items
-             WHERE is_pinned = 0 ORDER BY created_at DESC"
+             WHERE is_pinned = 0 AND deleted_at IS NULL ORDER BY created_at DESC"
         ))?;
         let rows = stmt.query_map([], row_from)?;
         rows.collect()
@@ -325,7 +438,7 @@ impl Store {
     pub fn text_bytes(&self) -> rusqlite::Result<i64> {
         self.lock()?.query_row(
             "SELECT COALESCE(SUM(LENGTH(CAST(text AS BLOB))), 0)
-             FROM clipboard_items WHERE text IS NOT NULL",
+             FROM clipboard_items WHERE text IS NOT NULL AND deleted_at IS NULL",
             [],
             |row| row.get(0),
         )
@@ -343,7 +456,7 @@ impl Store {
         let conn = self.lock()?;
         let mut stmt = conn.prepare(
             "SELECT id FROM clipboard_items
-             WHERE stack_position IS NOT NULL ORDER BY stack_position ASC",
+             WHERE stack_position IS NOT NULL AND deleted_at IS NULL ORDER BY stack_position ASC",
         )?;
         let rows = stmt.query_map([], |row| row.get(0))?;
         rows.collect()
@@ -355,7 +468,7 @@ impl Store {
         let tx = conn.transaction()?;
         let current: Option<Option<i64>> = tx
             .query_row(
-                "SELECT stack_position FROM clipboard_items WHERE id = ?1",
+                "SELECT stack_position FROM clipboard_items WHERE id = ?1 AND deleted_at IS NULL",
                 [id],
                 |row| row.get(0),
             )
@@ -396,7 +509,7 @@ impl Store {
         let head: Option<(String, i64)> = tx
             .query_row(
                 "SELECT id, stack_position FROM clipboard_items
-                 WHERE stack_position IS NOT NULL ORDER BY stack_position ASC LIMIT 1",
+                 WHERE stack_position IS NOT NULL AND deleted_at IS NULL ORDER BY stack_position ASC LIMIT 1",
                 [],
                 |row| Ok((row.get(0)?, row.get(1)?)),
             )
@@ -420,6 +533,465 @@ impl Store {
         )?;
         tx.commit()?;
         Ok(Some(row))
+    }
+
+    // ---- M12.5 标签 / 集合 ----
+
+    /// 整组替换标签：归一、去重、清掉没有任何关联的旧标签；只接受未删除条目。
+    pub fn set_tags(&self, id: &str, tags: &[String]) -> rusqlite::Result<Option<ClipRow>> {
+        let normalized = normalize_tags(tags.iter().map(String::as_str));
+        let mut conn = self.lock()?;
+        let tx = conn.transaction()?;
+        let exists: Option<i64> = tx
+            .query_row(
+                "SELECT 1 FROM clipboard_items WHERE id = ?1 AND deleted_at IS NULL",
+                [id],
+                |row| row.get(0),
+            )
+            .optional()?;
+        if exists.is_none() {
+            return Ok(None);
+        }
+        tx.execute("DELETE FROM clip_item_tags WHERE item_id = ?1", [id])?;
+        for tag in &normalized {
+            tx.execute("INSERT OR IGNORE INTO clip_tags(name) VALUES (?1)", [tag])?;
+            let tag_id: i64 = tx.query_row(
+                "SELECT id FROM clip_tags WHERE name = ?1 COLLATE NOCASE",
+                [tag],
+                |row| row.get(0),
+            )?;
+            tx.execute(
+                "INSERT OR IGNORE INTO clip_item_tags(item_id, tag_id) VALUES (?1, ?2)",
+                params![id, tag_id],
+            )?;
+        }
+        tx.execute(
+            "DELETE FROM clip_tags WHERE id NOT IN (SELECT tag_id FROM clip_item_tags)",
+            [],
+        )?;
+        tx.commit()?;
+        drop(conn);
+        self.get(id)
+    }
+
+    /// 标签聚合：只算未删除条目；按条数倒序、名字升序。
+    pub fn tag_facets(&self) -> rusqlite::Result<Vec<ClipTag>> {
+        let conn = self.lock()?;
+        let mut stmt = conn.prepare(
+            "SELECT t.name AS name, COUNT(*) AS count
+             FROM clip_tags t
+             JOIN clip_item_tags it ON it.tag_id = t.id
+             JOIN clipboard_items i ON i.id = it.item_id AND i.deleted_at IS NULL
+             GROUP BY t.id
+             ORDER BY count DESC, t.name COLLATE NOCASE ASC",
+        )?;
+        let rows = stmt.query_map([], |row| {
+            Ok(ClipTag {
+                name: row.get("name")?,
+                count: row.get("count")?,
+            })
+        })?;
+        rows.collect()
+    }
+
+    /// 集合列表（带未删除条目数）。
+    pub fn collections(&self) -> rusqlite::Result<Vec<ClipCollection>> {
+        let conn = self.lock()?;
+        let mut stmt = conn.prepare(
+            "SELECT c.id, c.name, c.created_at, COUNT(i.id) AS count
+             FROM clip_collections c
+             LEFT JOIN clip_collection_items ci ON ci.collection_id = c.id
+             LEFT JOIN clipboard_items i ON i.id = ci.item_id AND i.deleted_at IS NULL
+             GROUP BY c.id
+             ORDER BY c.sort_order ASC, c.id ASC",
+        )?;
+        let rows = stmt.query_map([], |row| {
+            Ok(ClipCollection {
+                id: row.get("id")?,
+                name: row.get("name")?,
+                count: row.get("count")?,
+                created_at: row.get("created_at")?,
+            })
+        })?;
+        rows.collect()
+    }
+
+    fn collection_by_id(conn: &Connection, id: i64) -> rusqlite::Result<Option<ClipCollection>> {
+        conn.query_row(
+            "SELECT c.id, c.name, c.created_at,
+                    (SELECT COUNT(*) FROM clip_collection_items ci
+                       JOIN clipboard_items i ON i.id = ci.item_id
+                      WHERE ci.collection_id = c.id AND i.deleted_at IS NULL) AS count
+             FROM clip_collections c WHERE c.id = ?1",
+            [id],
+            |row| {
+                Ok(ClipCollection {
+                    id: row.get("id")?,
+                    name: row.get("name")?,
+                    count: row.get("count")?,
+                    created_at: row.get("created_at")?,
+                })
+            },
+        )
+        .optional()
+    }
+
+    /// 新建（id=None）或改名（id=Some）；非法 / 不存在 / 重名返回 None（重名是 Err，命令层降级）。
+    pub fn save_collection(
+        &self,
+        id: Option<i64>,
+        name: &str,
+        now: f64,
+    ) -> rusqlite::Result<Option<ClipCollection>> {
+        let Some(name) = normalize_collection_name(name) else {
+            return Ok(None);
+        };
+        let conn = self.lock()?;
+        let target = match id {
+            Some(existing) => {
+                let changed = conn.execute(
+                    "UPDATE clip_collections SET name = ?2 WHERE id = ?1",
+                    params![existing, name],
+                )?;
+                if changed == 0 {
+                    return Ok(None);
+                }
+                existing
+            }
+            None => {
+                conn.execute(
+                    "INSERT INTO clip_collections(name, sort_order, created_at)
+                     VALUES (?1, COALESCE((SELECT MAX(sort_order) + 1 FROM clip_collections), 0), ?2)",
+                    params![name, now],
+                )?;
+                conn.last_insert_rowid()
+            }
+        };
+        Self::collection_by_id(&conn, target)
+    }
+
+    /// 删除集合只删集合与关联，不删条目。
+    pub fn delete_collection(&self, id: i64) -> rusqlite::Result<bool> {
+        let changed = self
+            .lock()?
+            .execute("DELETE FROM clip_collections WHERE id = ?1", [id])?;
+        Ok(changed > 0)
+    }
+
+    /// 整组替换条目所属集合；不存在的集合 id 忽略。
+    pub fn set_collections(
+        &self,
+        id: &str,
+        collection_ids: &[i64],
+        now: f64,
+    ) -> rusqlite::Result<Option<ClipRow>> {
+        let mut conn = self.lock()?;
+        let tx = conn.transaction()?;
+        let exists: Option<i64> = tx
+            .query_row(
+                "SELECT 1 FROM clipboard_items WHERE id = ?1 AND deleted_at IS NULL",
+                [id],
+                |row| row.get(0),
+            )
+            .optional()?;
+        if exists.is_none() {
+            return Ok(None);
+        }
+        tx.execute("DELETE FROM clip_collection_items WHERE item_id = ?1", [id])?;
+        for collection in collection_ids {
+            tx.execute(
+                "INSERT OR IGNORE INTO clip_collection_items(collection_id, item_id, added_at)
+                 SELECT id, ?1, ?2 FROM clip_collections WHERE id = ?3",
+                params![id, now, collection],
+            )?;
+        }
+        tx.commit()?;
+        drop(conn);
+        self.get(id)
+    }
+
+    // ---- M12.7 编辑 / 排序 / 批量 / 最近删除 ----
+
+    /// 编辑文本条目：重算 hash / preview；hash 变化时清掉与旧正文不匹配的富格式；
+    /// created_at / copy_count / 收藏 / 栈 / 标签 / 集合不变。
+    pub fn edit_text(&self, id: &str, raw: &str, now: f64) -> rusqlite::Result<EditOutcome> {
+        let Some(row) = self.get(id)? else {
+            return Ok(EditOutcome::NotFound);
+        };
+        if row.kind != ClipKind::Text {
+            return Ok(EditOutcome::NotText);
+        }
+        let (text, truncated) = yilan_core::clipboard::normalize_text(raw, TEXT_MAX_BYTES);
+        if text.trim().is_empty() {
+            return Ok(EditOutcome::Empty);
+        }
+        let hash = sha256_hex(text.as_bytes());
+        let preview = preview_text(&text);
+        let changed = hash != row.content_hash;
+        let mut conn = self.lock()?;
+        let tx = conn.transaction()?;
+        let active: Option<i64> = tx
+            .query_row(
+                "SELECT 1 FROM clipboard_items WHERE id = ?1 AND deleted_at IS NULL",
+                [id],
+                |row| row.get(0),
+            )
+            .optional()?;
+        if active.is_none() {
+            return Ok(EditOutcome::NotFound);
+        }
+        let duplicate: Option<String> = tx
+            .query_row(
+                "SELECT id FROM clipboard_items WHERE content_hash = ?1 AND id <> ?2",
+                params![hash, id],
+                |row| row.get(0),
+            )
+            .optional()?;
+        if duplicate.is_some() {
+            return Ok(EditOutcome::Duplicate);
+        }
+        if changed {
+            tx.execute(
+                "UPDATE clipboard_items SET text = ?2, preview = ?3, content_hash = ?4,
+                 truncated = ?5, rtf = NULL, html = NULL, rtf_dropped = 0, edited_at = ?6
+                 WHERE id = ?1",
+                params![id, text, preview, hash, truncated as i64, now],
+            )?;
+        } else {
+            tx.execute(
+                "UPDATE clipboard_items SET edited_at = ?2 WHERE id = ?1",
+                params![id, now],
+            )?;
+        }
+        tx.commit()?;
+        drop(conn);
+        match self.get(id)? {
+            Some(row) => Ok(EditOutcome::Edited(Box::new(row))),
+            None => Ok(EditOutcome::NotFound),
+        }
+    }
+
+    /// 拖拽排序：按给定 id 顺序写 sort_order = 0..n-1；忽略不存在 / 已删除的 id。
+    pub fn reorder(&self, ids: &[String]) -> rusqlite::Result<usize> {
+        let mut conn = self.lock()?;
+        let tx = conn.transaction()?;
+        let mut changed = 0usize;
+        for (index, id) in ids.iter().enumerate() {
+            changed += tx.execute(
+                "UPDATE clipboard_items SET sort_order = ?2 WHERE id = ?1 AND deleted_at IS NULL",
+                params![id, index as i64],
+            )?;
+        }
+        tx.commit()?;
+        Ok(changed)
+    }
+
+    /// 软删（多选 / 单条删除共用）：移入最近删除，清收藏与栈位，保留标签集合与图片文件。
+    pub fn soft_delete(&self, ids: &[String], now: f64) -> rusqlite::Result<Vec<ClipRow>> {
+        if ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut conn = self.lock()?;
+        let tx = conn.transaction()?;
+        let mut rows = Vec::new();
+        for id in ids {
+            let row: Option<ClipRow> = tx
+                .query_row(
+                    &format!(
+                        "SELECT {COLUMNS} FROM clipboard_items WHERE id = ?1 AND deleted_at IS NULL"
+                    ),
+                    [id],
+                    row_from,
+                )
+                .optional()?;
+            if let Some(row) = row {
+                tx.execute(
+                    "UPDATE clipboard_items SET deleted_at = ?2, is_pinned = 0, pinned_at = NULL, \
+                     stack_position = NULL WHERE id = ?1",
+                    params![id, now],
+                )?;
+                rows.push(row);
+            }
+        }
+        tx.commit()?;
+        Ok(rows)
+    }
+
+    /// 最近删除列表（deleted_at 倒序）。
+    pub fn trash_rows(&self, limit: i64) -> rusqlite::Result<Vec<ClipRow>> {
+        if limit <= 0 {
+            return Ok(Vec::new());
+        }
+        let conn = self.lock()?;
+        let mut stmt = conn.prepare(&format!(
+            "SELECT {COLUMNS} FROM clipboard_items WHERE deleted_at IS NOT NULL
+             ORDER BY deleted_at DESC LIMIT ?1"
+        ))?;
+        let mapped = stmt.query_map([limit], row_from)?;
+        let rows: Vec<ClipRow> = mapped.collect::<rusqlite::Result<Vec<_>>>()?;
+        hydrate_rows(&conn, rows)
+    }
+
+    /// 从最近删除恢复，返回恢复条数。
+    pub fn restore(&self, ids: &[String]) -> rusqlite::Result<usize> {
+        let mut conn = self.lock()?;
+        let tx = conn.transaction()?;
+        let mut changed = 0usize;
+        for id in ids {
+            changed += tx.execute(
+                "UPDATE clipboard_items SET deleted_at = NULL WHERE id = ?1 AND deleted_at IS NOT NULL",
+                [id],
+            )?;
+        }
+        tx.commit()?;
+        Ok(changed)
+    }
+
+    /// 物理清空最近删除：cutoff=None 清全部；Some(t) 只清 deleted_at < t 的行。
+    /// 返回被删的行，调用方据此回收图片文件。
+    pub fn purge_trash(&self, cutoff: Option<f64>) -> rusqlite::Result<Vec<ClipRow>> {
+        let mut conn = self.lock()?;
+        let tx = conn.transaction()?;
+        let mut rows = Vec::new();
+        {
+            let mut stmt = tx.prepare(&format!(
+                "SELECT {COLUMNS} FROM clipboard_items WHERE deleted_at IS NOT NULL
+                 AND (?1 IS NULL OR deleted_at < ?1)"
+            ))?;
+            let mapped = stmt.query_map([cutoff], row_from)?;
+            for row in mapped {
+                rows.push(row?);
+            }
+        }
+        tx.execute(
+            "DELETE FROM clipboard_items WHERE deleted_at IS NOT NULL AND (?1 IS NULL OR deleted_at < ?1)",
+            [cutoff],
+        )?;
+        tx.commit()?;
+        Ok(rows)
+    }
+
+    /// 批量收藏 / 取消收藏，返回实际变化条数。
+    pub fn set_pinned_many(
+        &self,
+        ids: &[String],
+        pinned: bool,
+        now: f64,
+    ) -> rusqlite::Result<usize> {
+        let mut conn = self.lock()?;
+        let tx = conn.transaction()?;
+        let mut changed = 0usize;
+        let pinned_at = pinned.then_some(now);
+        for id in ids {
+            changed += tx.execute(
+                "UPDATE clipboard_items SET is_pinned = ?2, pinned_at = ?3
+                 WHERE id = ?1 AND deleted_at IS NULL",
+                params![id, pinned as i64, pinned_at],
+            )?;
+        }
+        tx.commit()?;
+        Ok(changed)
+    }
+
+    // ---- M12.6 片段 ----
+
+    pub fn snippets(&self) -> rusqlite::Result<Vec<ClipSnippet>> {
+        let conn = self.lock()?;
+        let mut stmt = conn.prepare(
+            "SELECT id, name, body, created_at, updated_at, use_count
+             FROM clip_snippets ORDER BY created_at ASC, id ASC",
+        )?;
+        let rows = stmt.query_map([], snippet_from)?;
+        rows.collect()
+    }
+
+    pub fn snippet_get(&self, id: &str) -> rusqlite::Result<Option<ClipSnippet>> {
+        self.lock()?
+            .query_row(
+                "SELECT id, name, body, created_at, updated_at, use_count
+             FROM clip_snippets WHERE id = ?1",
+                [id],
+                snippet_from,
+            )
+            .optional()
+    }
+
+    pub fn snippet_save(
+        &self,
+        input: &ClipSnippetInput,
+        now: f64,
+    ) -> rusqlite::Result<Option<ClipSnippet>> {
+        let name = input.name.trim();
+        let body = input.body.as_str();
+        if name.is_empty()
+            || name.chars().count() > 60
+            || body.trim().is_empty()
+            || body.len() > TEXT_MAX_BYTES
+        {
+            return Ok(None);
+        }
+        let conn = self.lock()?;
+        if let Some(id) = input
+            .id
+            .as_deref()
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+        {
+            let changed = conn.execute(
+                "UPDATE clip_snippets SET name = ?2, body = ?3, updated_at = ?4 WHERE id = ?1",
+                params![id, name, body, now],
+            )?;
+            if changed == 0 {
+                return Ok(None);
+            }
+            return conn
+                .query_row(
+                    "SELECT id, name, body, created_at, updated_at, use_count
+                     FROM clip_snippets WHERE id = ?1",
+                    [id],
+                    snippet_from,
+                )
+                .optional();
+        }
+        let id = uuid::Uuid::new_v4().to_string();
+        conn.execute(
+            "INSERT INTO clip_snippets (id, name, body, created_at, updated_at, use_count)
+             VALUES (?1, ?2, ?3, ?4, ?4, 0)",
+            params![id, name, body, now],
+        )?;
+        conn.query_row(
+            "SELECT id, name, body, created_at, updated_at, use_count
+             FROM clip_snippets WHERE id = ?1",
+            [id],
+            snippet_from,
+        )
+        .optional()
+    }
+
+    pub fn snippet_delete(&self, id: &str) -> rusqlite::Result<bool> {
+        let changed = self
+            .lock()?
+            .execute("DELETE FROM clip_snippets WHERE id = ?1", [id])?;
+        Ok(changed > 0)
+    }
+
+    /// 粘贴成功后计数（use_count + 1、last_used_at = now）。
+    pub fn snippet_mark_used(&self, id: &str, now: f64) -> rusqlite::Result<Option<ClipSnippet>> {
+        let conn = self.lock()?;
+        let changed = conn.execute(
+            "UPDATE clip_snippets SET use_count = use_count + 1, last_used_at = ?2 WHERE id = ?1",
+            params![id, now],
+        )?;
+        if changed == 0 {
+            return Ok(None);
+        }
+        conn.query_row(
+            "SELECT id, name, body, created_at, updated_at, use_count
+             FROM clip_snippets WHERE id = ?1",
+            [id],
+            snippet_from,
+        )
+        .optional()
     }
 }
 
@@ -486,6 +1058,31 @@ fn migrate(conn: &mut Connection) -> rusqlite::Result<()> {
         tx.pragma_update(None, "user_version", 5)?;
         tx.commit()?;
     }
+    if version < 6 {
+        let tx = conn.transaction()?;
+        // 标签 / 集合 / 片段 / 编辑 / 拖拽排序 / 最近删除（M12.5–12.7）：全部是加法。
+        for (column, ddl) in [
+            (
+                "sort_order",
+                "ALTER TABLE clipboard_items ADD COLUMN sort_order INTEGER;",
+            ),
+            (
+                "edited_at",
+                "ALTER TABLE clipboard_items ADD COLUMN edited_at REAL;",
+            ),
+            (
+                "deleted_at",
+                "ALTER TABLE clipboard_items ADD COLUMN deleted_at REAL;",
+            ),
+        ] {
+            if !has_column(&tx, "clipboard_items", column)? {
+                tx.execute_batch(ddl)?;
+            }
+        }
+        tx.execute_batch(V6_TABLES)?;
+        tx.pragma_update(None, "user_version", 6)?;
+        tx.commit()?;
+    }
     Ok(())
 }
 
@@ -499,6 +1096,42 @@ fn has_column(conn: &Connection, table: &str, column: &str) -> rusqlite::Result<
         }
     }
     Ok(false)
+}
+
+fn snippet_from(row: &Row<'_>) -> rusqlite::Result<ClipSnippet> {
+    Ok(ClipSnippet {
+        id: row.get("id")?,
+        name: row.get("name")?,
+        body: row.get("body")?,
+        created_at: row.get("created_at")?,
+        updated_at: row.get("updated_at")?,
+        use_count: row.get("use_count")?,
+    })
+}
+
+/// 给单行补标签（按名字升序）与集合 id（升序）。
+fn hydrate_row(conn: &Connection, mut row: ClipRow) -> rusqlite::Result<ClipRow> {
+    {
+        let mut stmt = conn.prepare(
+            "SELECT t.name FROM clip_item_tags it JOIN clip_tags t ON t.id = it.tag_id
+             WHERE it.item_id = ?1 ORDER BY t.name COLLATE NOCASE ASC",
+        )?;
+        let tags = stmt.query_map([row.id.as_str()], |value| value.get::<_, String>(0))?;
+        row.tags = tags.collect::<rusqlite::Result<Vec<String>>>()?;
+    }
+    {
+        let mut stmt = conn.prepare(
+            "SELECT collection_id FROM clip_collection_items
+             WHERE item_id = ?1 ORDER BY collection_id ASC",
+        )?;
+        let ids = stmt.query_map([row.id.as_str()], |value| value.get::<_, i64>(0))?;
+        row.collection_ids = ids.collect::<rusqlite::Result<Vec<i64>>>()?;
+    }
+    Ok(row)
+}
+
+fn hydrate_rows(conn: &Connection, rows: Vec<ClipRow>) -> rusqlite::Result<Vec<ClipRow>> {
+    rows.into_iter().map(|row| hydrate_row(conn, row)).collect()
 }
 
 fn row_from(row: &Row<'_>) -> rusqlite::Result<ClipRow> {
@@ -523,6 +1156,10 @@ fn row_from(row: &Row<'_>) -> rusqlite::Result<ClipRow> {
         rtf: row.get("rtf")?,
         html: row.get("html")?,
         rtf_dropped: row.get::<_, i64>("rtf_dropped")? != 0,
+        sort_order: row.get("sort_order")?,
+        edited_at: row.get("edited_at")?,
+        tags: Vec::new(),
+        collection_ids: Vec::new(),
     })
 }
 
@@ -686,7 +1323,7 @@ mod tests {
         let (a, b, c) = (id_of(&store, "a"), id_of(&store, "b"), id_of(&store, "c"));
         store.set_pinned(&b, true, 500.0).unwrap();
         let ids: Vec<String> = store
-            .list(None, None, 10, 0)
+            .list(None, None, None, None, None, 10, 0)
             .unwrap()
             .into_iter()
             .map(|row| row.id)
@@ -694,14 +1331,26 @@ mod tests {
         assert_eq!(ids, [b, c, a]);
         assert_eq!(
             store
-                .list(Some(ClipKind::Image), None, 10, 0)
+                .list(Some(ClipKind::Image), None, None, None, None, 10, 0)
                 .unwrap()
                 .len(),
             0
         );
-        assert_eq!(store.list(None, None, 1, 0).unwrap().len(), 1);
-        assert!(store.list(None, None, 0, 0).unwrap().is_empty());
-        assert!(store.list(None, None, 10, 99).unwrap().is_empty());
+        assert_eq!(
+            store
+                .list(None, None, None, None, None, 1, 0)
+                .unwrap()
+                .len(),
+            1
+        );
+        assert!(store
+            .list(None, None, None, None, None, 0, 0)
+            .unwrap()
+            .is_empty());
+        assert!(store
+            .list(None, None, None, None, None, 10, 99)
+            .unwrap()
+            .is_empty());
     }
 
     #[test]
@@ -709,11 +1358,15 @@ mod tests {
         let store = Store::open_in_memory().unwrap();
         store.upsert(&draft("p1", "100%_ok"), 1.0).unwrap();
         store.upsert(&draft("p2", "100Xok"), 2.0).unwrap();
-        let hits = store.search_candidates("100%_ok", None, None, 10).unwrap();
+        let hits = store
+            .search_candidates("100%_ok", None, None, None, None, None, 10)
+            .unwrap();
         assert_eq!(hits.len(), 1);
         assert_eq!(hits[0].text.as_deref(), Some("100%_ok"));
         // 转义后的 % 是字面量，不会命中 100Xok
-        let hits = store.search_candidates("%", None, None, 10).unwrap();
+        let hits = store
+            .search_candidates("%", None, None, None, None, None, 10)
+            .unwrap();
         assert_eq!(hits.len(), 1);
     }
 
@@ -738,9 +1391,9 @@ mod tests {
         let store = seeded();
         let a = id_of(&store, "a");
         store.set_pinned(&a, true, 10.0).unwrap();
-        let deleted = store.clear(true).unwrap();
+        let deleted = store.clear(true, 500.0).unwrap();
         assert_eq!(deleted.len(), 2);
-        let left = store.list(None, None, 10, 0).unwrap();
+        let left = store.list(None, None, None, None, None, 10, 0).unwrap();
         assert_eq!(left.len(), 1);
         assert_eq!(left[0].id, a);
 
@@ -918,41 +1571,656 @@ mod tests {
             .upsert(&sourced_draft("u1", "anonymous alpha", None, None), 30.0)
             .unwrap();
 
-        let safari = store.list(None, Some("com.apple.Safari"), 10, 0).unwrap();
+        let safari = store
+            .list(None, Some("com.apple.Safari"), None, None, None, 10, 0)
+            .unwrap();
         assert_eq!(safari.len(), 1);
         assert_eq!(safari[0].content_hash, "s1");
 
         // 只看空来源
-        let unknown = store.list(None, Some(""), 10, 0).unwrap();
+        let unknown = store.list(None, Some(""), None, None, None, 10, 0).unwrap();
         assert_eq!(unknown.len(), 1);
         assert_eq!(unknown[0].content_hash, "u1");
 
         // 来源 + 类型组合：文本命中，图片没有
         assert_eq!(
             store
-                .list(Some(ClipKind::Text), Some("com.apple.Safari"), 10, 0)
+                .list(
+                    Some(ClipKind::Text),
+                    Some("com.apple.Safari"),
+                    None,
+                    None,
+                    None,
+                    10,
+                    0
+                )
                 .unwrap()
                 .len(),
             1
         );
         assert!(store
-            .list(Some(ClipKind::Image), Some("com.apple.Safari"), 10, 0)
+            .list(
+                Some(ClipKind::Image),
+                Some("com.apple.Safari"),
+                None,
+                None,
+                None,
+                10,
+                0
+            )
             .unwrap()
             .is_empty());
 
         // 不过滤 = 三条都在
-        assert_eq!(store.list(None, None, 10, 0).unwrap().len(), 3);
+        assert_eq!(
+            store
+                .list(None, None, None, None, None, 10, 0)
+                .unwrap()
+                .len(),
+            3
+        );
 
         // 搜索预筛也吃来源条件
         let hits = store
-            .search_candidates("alpha", None, Some("com.apple.Safari"), 10)
+            .search_candidates(
+                "alpha",
+                None,
+                Some("com.apple.Safari"),
+                None,
+                None,
+                None,
+                10,
+            )
             .unwrap();
         assert_eq!(hits.len(), 1);
         assert_eq!(hits[0].content_hash, "s1");
         let hits = store
-            .search_candidates("alpha", None, Some(""), 10)
+            .search_candidates("alpha", None, Some(""), None, None, None, 10)
             .unwrap();
         assert_eq!(hits.len(), 1);
         assert_eq!(hits[0].content_hash, "u1");
+    }
+
+    fn list_ids(store: &Store) -> Vec<String> {
+        store
+            .list(None, None, None, None, None, 1000, 0)
+            .unwrap()
+            .into_iter()
+            .map(|row| row.id)
+            .collect()
+    }
+
+    #[test]
+    fn v6_migration_is_idempotent_and_adds_tables() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(V1).unwrap();
+        conn.pragma_update(None, "user_version", 1).unwrap();
+        conn.execute(
+            "INSERT INTO clipboard_items (id, kind, text, preview, content_hash, created_at)
+             VALUES ('legacy', 'text', '旧库内容', '旧库内容', 'legacy-hash', 1.0)",
+            [],
+        )
+        .unwrap();
+        let mut conn = conn;
+        migrate(&mut conn).unwrap();
+        let version: i64 = conn
+            .pragma_query_value(None, "user_version", |row| row.get(0))
+            .unwrap();
+        assert_eq!(version, 6);
+        for column in ["sort_order", "edited_at", "deleted_at"] {
+            assert!(
+                has_column(&conn, "clipboard_items", column).unwrap(),
+                "{column} 缺失"
+            );
+        }
+        for table in [
+            "clip_tags",
+            "clip_item_tags",
+            "clip_collections",
+            "clip_collection_items",
+            "clip_snippets",
+        ] {
+            let count: i64 = conn
+                .query_row(
+                    "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = ?1",
+                    [table],
+                    |row| row.get(0),
+                )
+                .unwrap();
+            assert_eq!(count, 1, "{table} 缺失");
+        }
+        let legacy: (Option<i64>, Option<f64>, Option<f64>) = conn
+            .query_row(
+                "SELECT sort_order, edited_at, deleted_at FROM clipboard_items WHERE id = 'legacy'",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            )
+            .unwrap();
+        assert_eq!(legacy, (None, None, None));
+        let before = schema_fingerprint(&conn);
+        migrate(&mut conn).unwrap();
+        assert_eq!(schema_fingerprint(&conn), before);
+        let version: i64 = conn
+            .pragma_query_value(None, "user_version", |row| row.get(0))
+            .unwrap();
+        assert_eq!(version, 6);
+    }
+
+    #[test]
+    fn tags_and_collections_combine_with_source_pinned_and_search() {
+        let store = Store::open_in_memory().unwrap();
+        let a = store
+            .upsert(
+                &sourced_draft("t1", "alpha", Some("com.apple.Safari"), Some("Safari")),
+                10.0,
+            )
+            .unwrap();
+        let b = store
+            .upsert(
+                &sourced_draft("t2", "beta", Some("com.apple.Safari"), Some("Safari")),
+                20.0,
+            )
+            .unwrap();
+        let c = store.upsert(&draft("t3", "gamma"), 30.0).unwrap();
+        store.set_pinned(&b.id, true, 25.0).unwrap();
+        let saved = store
+            .set_tags(&a.id, &["work".into(), "#Rust".into(), " rust ".into()])
+            .unwrap()
+            .unwrap();
+        assert_eq!(saved.tags, ["Rust", "work"]);
+        store.set_tags(&b.id, &["work".into()]).unwrap();
+        store.set_tags(&c.id, &["personal".into()]).unwrap();
+        let col = store
+            .save_collection(None, " 团队 ", 40.0)
+            .unwrap()
+            .unwrap();
+        assert_eq!(col.name, "团队");
+        store.set_collections(&a.id, &[col.id, 9999], 41.0).unwrap();
+        store.set_collections(&b.id, &[col.id], 42.0).unwrap();
+        // 标签大小写不敏感；收藏优先 → 手动排序（无）→ 时间倒序
+        let work = store
+            .list(None, None, None, Some("WORK"), None, 10, 0)
+            .unwrap();
+        assert_eq!(
+            work.iter().map(|row| row.id.clone()).collect::<Vec<_>>(),
+            [b.id.clone(), a.id.clone()]
+        );
+        // 类型 × 来源 × 收藏 × 标签 × 集合 全部 AND 叠加
+        let hit = store
+            .list(
+                None,
+                Some("com.apple.Safari"),
+                Some(true),
+                Some("work"),
+                Some(col.id),
+                10,
+                0,
+            )
+            .unwrap();
+        assert_eq!(hit.len(), 1);
+        assert_eq!(hit[0].id, b.id);
+        assert_eq!(hit[0].tags, ["work".to_string()]);
+        assert_eq!(hit[0].collection_ids, [col.id]);
+        assert!(store
+            .list(None, None, Some(true), Some("personal"), None, 10, 0)
+            .unwrap()
+            .is_empty());
+        assert_eq!(
+            store
+                .list(
+                    Some(ClipKind::Text),
+                    Some("com.apple.Safari"),
+                    None,
+                    None,
+                    Some(col.id),
+                    10,
+                    0
+                )
+                .unwrap()
+                .len(),
+            2
+        );
+        // 搜索也吃标签 / 集合 / 收藏条件
+        assert_eq!(
+            store
+                .search_candidates("alpha", None, None, None, Some("work"), None, 10)
+                .unwrap()
+                .len(),
+            1
+        );
+        assert_eq!(
+            store
+                .search_candidates(
+                    "beta",
+                    None,
+                    None,
+                    Some(true),
+                    Some("work"),
+                    Some(col.id),
+                    10
+                )
+                .unwrap()
+                .len(),
+            1
+        );
+        assert!(store
+            .search_candidates("gamma", None, None, None, Some("work"), None, 10)
+            .unwrap()
+            .is_empty());
+        let tags = store.tag_facets().unwrap();
+        let work_tag = tags.iter().find(|tag| tag.name == "work").unwrap();
+        assert_eq!(work_tag.count, 2);
+        let rust = tags.iter().find(|tag| tag.name == "Rust").unwrap();
+        assert_eq!(rust.count, 1);
+        assert_eq!(store.collections().unwrap()[0].count, 2);
+        // 整组替换：旧标签无关联后消失
+        store.set_tags(&a.id, &["fresh".into()]).unwrap();
+        let tags = store.tag_facets().unwrap();
+        assert!(tags.iter().any(|tag| tag.name == "fresh"));
+        assert_eq!(
+            tags.iter()
+                .find(|tag| tag.name == "Rust")
+                .map(|tag| tag.count),
+            None
+        );
+        // 集合改名 / 删除不删条目
+        let renamed = store
+            .save_collection(Some(col.id), "新团队", 50.0)
+            .unwrap()
+            .unwrap();
+        assert_eq!(renamed.name, "新团队");
+        assert_eq!(renamed.count, 2);
+        assert!(store.delete_collection(col.id).unwrap());
+        assert!(store.get(&a.id).unwrap().unwrap().collection_ids.is_empty());
+        assert_eq!(store.count().unwrap(), 3);
+    }
+
+    #[test]
+    fn pinned_filter_reaches_beyond_200_window() {
+        let store = Store::open_in_memory().unwrap();
+        let old = store
+            .upsert(&draft("old-pin", "old favorite"), 1.0)
+            .unwrap();
+        store.set_pinned(&old.id, true, 2.0).unwrap();
+        for index in 0..205 {
+            let hash = format!("bulk-{index}");
+            store
+                .upsert(
+                    &draft(&hash, &format!("bulk item {index}")),
+                    100.0 + index as f64,
+                )
+                .unwrap();
+        }
+        let unpinned = store
+            .list(None, None, Some(false), None, None, 1000, 0)
+            .unwrap();
+        assert_eq!(unpinned.len(), 205);
+        let pinned = store
+            .list(None, None, Some(true), None, None, 200, 0)
+            .unwrap();
+        assert_eq!(pinned.len(), 1);
+        assert_eq!(pinned[0].id, old.id);
+        let first_page = store.list(None, None, None, None, None, 200, 0).unwrap();
+        assert_eq!(first_page.len(), 200);
+        assert_eq!(first_page[0].id, old.id);
+        assert_eq!(
+            store
+                .search_candidates("favorite", None, None, Some(true), None, None, 10)
+                .unwrap()
+                .len(),
+            1
+        );
+        assert!(store
+            .search_candidates("bulk", None, None, Some(true), None, None, 10)
+            .unwrap()
+            .is_empty());
+    }
+
+    #[test]
+    fn editing_recomputes_hash_search_and_keeps_time_and_org() {
+        let store = Store::open_in_memory().unwrap();
+        let mut rich = draft("orig-hash", "旧正文 alpha");
+        rich.rtf = Some(r"{\rtf1 old}".to_string());
+        rich.html = Some("<p>old</p>".to_string());
+        let saved = store.upsert(&rich, 10.0).unwrap();
+        store.set_tags(&saved.id, &["t".to_string()]).unwrap();
+        let edited = match store
+            .edit_text(&saved.id, "新正文 beta\r\n第二行", 20.0)
+            .unwrap()
+        {
+            EditOutcome::Edited(row) => *row,
+            other => panic!("期望编辑成功：{other:?}"),
+        };
+        assert_eq!(edited.text.as_deref(), Some("新正文 beta\n第二行"));
+        assert_eq!(
+            edited.content_hash,
+            yilan_core::clipboard::sha256_hex("新正文 beta\n第二行".as_bytes())
+        );
+        assert_eq!(edited.created_at, 10.0);
+        assert_eq!(edited.edited_at, Some(20.0));
+        assert!(edited.rtf.is_none());
+        assert!(edited.html.is_none());
+        assert!(!edited.rtf_dropped);
+        assert_eq!(edited.tags, ["t".to_string()]);
+        assert!(store
+            .search_candidates("alpha", None, None, None, None, None, 10)
+            .unwrap()
+            .is_empty());
+        let hits = store
+            .search_candidates("beta", None, None, None, None, None, 10)
+            .unwrap();
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].id, saved.id);
+        assert!(store.get_by_hash("orig-hash").unwrap().is_none());
+
+        // hash 不变（只有归一层面的差异）：保留富格式，只刷新 edited_at
+        let rich_hash = yilan_core::clipboard::sha256_hex("带格式".as_bytes());
+        let mut rich2 = draft(&rich_hash, "带格式");
+        rich2.rtf = Some(r"{\rtf1 keep}".to_string());
+        let second = store.upsert(&rich2, 30.0).unwrap();
+        let same = match store.edit_text(&second.id, "带格式", 40.0).unwrap() {
+            EditOutcome::Edited(row) => *row,
+            other => panic!("期望同 hash 编辑成功：{other:?}"),
+        };
+        assert_eq!(same.rtf.as_deref(), Some(r"{\rtf1 keep}"));
+        assert_eq!(same.edited_at, Some(40.0));
+        // 重复 hash 拒绝，不合并、不改库
+        assert_eq!(
+            store
+                .edit_text(&second.id, "新正文 beta\n第二行", 50.0)
+                .unwrap(),
+            EditOutcome::Duplicate
+        );
+        assert_eq!(
+            store.edit_text(&second.id, "  \n ", 60.0).unwrap(),
+            EditOutcome::Empty
+        );
+        assert_eq!(
+            store.edit_text("missing", "x", 60.0).unwrap(),
+            EditOutcome::NotFound
+        );
+        let image = store
+            .upsert(
+                &ClipDraft {
+                    kind: ClipKind::Image,
+                    text: None,
+                    preview: "img".to_string(),
+                    image_file: Some("x.png".to_string()),
+                    image_width: Some(1),
+                    image_height: Some(1),
+                    content_hash: "img-hash".to_string(),
+                    source_bundle_id: None,
+                    source_app_name: None,
+                    truncated: false,
+                    rtf: None,
+                    html: None,
+                    rtf_dropped: false,
+                },
+                70.0,
+            )
+            .unwrap();
+        assert_eq!(
+            store.edit_text(&image.id, "x", 80.0).unwrap(),
+            EditOutcome::NotText
+        );
+    }
+
+    #[test]
+    fn soft_delete_restore_purge_and_recopy_revival() {
+        let store = Store::open_in_memory().unwrap();
+        let a = store.upsert(&draft("d1", "one"), 10.0).unwrap();
+        let b = store.upsert(&draft("d2", "two"), 20.0).unwrap();
+        let c = store.upsert(&draft("d3", "three"), 30.0).unwrap();
+        store.set_pinned(&a.id, true, 11.0).unwrap();
+        store.set_tags(&b.id, &["x".to_string()]).unwrap();
+        let col = store.save_collection(None, "C", 1.0).unwrap().unwrap();
+        store.set_collections(&b.id, &[col.id], 2.0).unwrap();
+
+        assert_eq!(
+            store
+                .soft_delete(std::slice::from_ref(&a.id), 100.0)
+                .unwrap()
+                .len(),
+            1
+        );
+        assert_eq!(
+            store
+                .soft_delete(&[b.id.clone(), "missing".into()], 200.0)
+                .unwrap()
+                .len(),
+            1
+        );
+        assert_eq!(store.count().unwrap(), 1);
+        assert_eq!(list_ids(&store), vec![c.id.clone()]);
+        assert!(store
+            .search_candidates("one", None, None, None, None, None, 10)
+            .unwrap()
+            .is_empty());
+        assert!(store.tag_facets().unwrap().is_empty());
+        assert_eq!(store.collections().unwrap()[0].count, 0);
+        let trash = store.trash_rows(10).unwrap();
+        assert_eq!(
+            trash.iter().map(|row| row.id.clone()).collect::<Vec<_>>(),
+            [b.id.clone(), a.id.clone()]
+        );
+        // 恢复 b：标签 / 集合保留，收藏已被清掉
+        assert_eq!(store.restore(std::slice::from_ref(&b.id)).unwrap(), 1);
+        assert_eq!(store.restore(std::slice::from_ref(&b.id)).unwrap(), 0);
+        let restored = store.get(&b.id).unwrap().unwrap();
+        assert_eq!(restored.tags, ["x".to_string()]);
+        assert_eq!(restored.collection_ids, [col.id]);
+        assert!(!restored.is_pinned);
+        assert_eq!(store.count().unwrap(), 2);
+        // 到期物理清理：a(deleted_at=100) 小于 cutoff 150，b 不在回收站
+        let purged = store.purge_trash(Some(150.0)).unwrap();
+        assert_eq!(
+            purged.iter().map(|row| row.id.clone()).collect::<Vec<_>>(),
+            vec![a.id.clone()]
+        );
+        assert!(store.get(&a.id).unwrap().is_none());
+        assert_eq!(store.trash_rows(10).unwrap().len(), 0);
+        // 软删中的行再次被复制：原行复活（不新建行），标签保留
+        assert_eq!(
+            store
+                .soft_delete(std::slice::from_ref(&b.id), 400.0)
+                .unwrap()
+                .len(),
+            1
+        );
+        assert_eq!(store.count().unwrap(), 1);
+        let revived = store.upsert(&draft("d2", "two"), 500.0).unwrap();
+        assert_eq!(revived.id, b.id);
+        assert_eq!(revived.copy_count, 2);
+        assert_eq!(revived.tags, ["x".to_string()]);
+        assert!(store.trash_rows(10).unwrap().is_empty());
+        assert_eq!(store.count().unwrap(), 2);
+        // 清空全部回收站
+        assert_eq!(
+            store
+                .soft_delete(&[b.id.clone(), c.id.clone()], 700.0)
+                .unwrap()
+                .len(),
+            2
+        );
+        assert_eq!(store.purge_trash(None).unwrap().len(), 2);
+        assert_eq!(store.count().unwrap(), 0);
+    }
+
+    #[test]
+    fn reorder_persists_manual_order_under_pinned_priority() {
+        let store = Store::open_in_memory().unwrap();
+        let a = store.upsert(&draft("s1", "a"), 10.0).unwrap();
+        let b = store.upsert(&draft("s2", "b"), 20.0).unwrap();
+        let c = store.upsert(&draft("s3", "c"), 30.0).unwrap();
+        let d = store.upsert(&draft("s4", "d"), 40.0).unwrap();
+        assert_eq!(
+            list_ids(&store),
+            [d.id.clone(), c.id.clone(), b.id.clone(), a.id.clone()]
+        );
+        store.set_pinned(&a.id, true, 5.0).unwrap();
+        let ids = [a.id.clone(), b.id.clone(), c.id.clone(), d.id.clone()];
+        assert_eq!(store.reorder(&ids).unwrap(), 4);
+        assert_eq!(
+            list_ids(&store),
+            [a.id.clone(), b.id.clone(), c.id.clone(), d.id.clone()]
+        );
+        // 不存在的 id 不影响已知行落位，被忽略
+        assert_eq!(
+            store
+                .reorder(&[
+                    d.id.clone(),
+                    "missing".into(),
+                    c.id.clone(),
+                    b.id.clone(),
+                    a.id.clone(),
+                ])
+                .unwrap(),
+            4
+        );
+        assert_eq!(
+            list_ids(&store),
+            [a.id.clone(), d.id.clone(), c.id.clone(), b.id.clone()]
+        );
+        // 新采集的 NULL sort_order 排在已手动排序之后（仍按时间倒序）
+        let e = store.upsert(&draft("s5", "e"), 1000.0).unwrap();
+        assert_eq!(
+            list_ids(&store),
+            [
+                a.id.clone(),
+                d.id.clone(),
+                c.id.clone(),
+                b.id.clone(),
+                e.id.clone()
+            ]
+        );
+        // 批量收藏 / 取消收藏：收藏内同样走手动顺序
+        assert_eq!(
+            store
+                .set_pinned_many(&[c.id.clone(), d.id.clone()], true, 2000.0)
+                .unwrap(),
+            2
+        );
+        assert_eq!(
+            list_ids(&store),
+            [
+                d.id.clone(),
+                c.id.clone(),
+                a.id.clone(),
+                b.id.clone(),
+                e.id.clone()
+            ]
+        );
+        assert_eq!(
+            store
+                .set_pinned_many(&[c.id.clone(), d.id.clone()], false, 2100.0)
+                .unwrap(),
+            2
+        );
+        assert_eq!(
+            list_ids(&store),
+            [
+                a.id.clone(),
+                d.id.clone(),
+                c.id.clone(),
+                b.id.clone(),
+                e.id.clone()
+            ]
+        );
+        assert_eq!(
+            store
+                .set_pinned_many(std::slice::from_ref(&a.id), false, 2200.0)
+                .unwrap(),
+            1
+        );
+    }
+
+    #[test]
+    fn snippets_save_update_delete_and_count_use() {
+        let store = Store::open_in_memory().unwrap();
+        let created = store
+            .snippet_save(
+                &ClipSnippetInput {
+                    id: None,
+                    name: " 签名 ".to_string(),
+                    body: "—— {{date}}".to_string(),
+                },
+                10.0,
+            )
+            .unwrap()
+            .unwrap();
+        assert_eq!(created.name, "签名");
+        assert_eq!(created.use_count, 0);
+        assert_eq!(created.created_at, 10.0);
+        assert_eq!(created.updated_at, 10.0);
+        let second = store
+            .snippet_save(
+                &ClipSnippetInput {
+                    id: None,
+                    name: "命令".to_string(),
+                    body: "pnpm test".to_string(),
+                },
+                20.0,
+            )
+            .unwrap()
+            .unwrap();
+        assert_eq!(store.snippets().unwrap().len(), 2);
+        let updated = store
+            .snippet_save(
+                &ClipSnippetInput {
+                    id: Some(created.id.clone()),
+                    name: "新签名".to_string(),
+                    body: "—— {{time}}".to_string(),
+                },
+                30.0,
+            )
+            .unwrap()
+            .unwrap();
+        assert_eq!(updated.id, created.id);
+        assert_eq!(updated.created_at, 10.0);
+        assert_eq!(updated.updated_at, 30.0);
+        assert_eq!(
+            store
+                .snippet_mark_used(&created.id, 40.0)
+                .unwrap()
+                .unwrap()
+                .use_count,
+            1
+        );
+        assert_eq!(
+            store
+                .snippet_mark_used(&created.id, 50.0)
+                .unwrap()
+                .unwrap()
+                .use_count,
+            2
+        );
+        for (name, body) in [(" ", "x"), ("x", "  ")] {
+            assert!(store
+                .snippet_save(
+                    &ClipSnippetInput {
+                        id: None,
+                        name: name.to_string(),
+                        body: body.to_string(),
+                    },
+                    60.0,
+                )
+                .unwrap()
+                .is_none());
+        }
+        assert!(store
+            .snippet_save(
+                &ClipSnippetInput {
+                    id: Some("missing".to_string()),
+                    name: "x".to_string(),
+                    body: "y".to_string(),
+                },
+                60.0,
+            )
+            .unwrap()
+            .is_none());
+        assert!(store.snippet_delete(&created.id).unwrap());
+        assert_eq!(store.snippets().unwrap().len(), 1);
+        assert!(store.snippet_get(&second.id).unwrap().is_some());
+        assert!(store.snippet_mark_used("missing", 70.0).unwrap().is_none());
     }
 }

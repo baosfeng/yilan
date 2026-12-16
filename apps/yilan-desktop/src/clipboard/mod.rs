@@ -36,6 +36,8 @@ pub struct ClipboardState {
     pub db_ready: AtomicBool,
     pub clipboard_ok: AtomicBool,
     pub target: Mutex<Option<SourceApp>>,
+    /// 热键运行态（M12.7）：上一轮注册的键 + 最近一次可用性结果。
+    pub hotkey: Mutex<hotkey::HotkeyRuntime>,
 }
 
 impl ClipboardState {
@@ -62,6 +64,7 @@ impl ClipboardState {
             running: AtomicBool::new(false),
             clipboard_ok: AtomicBool::new(true),
             target: Mutex::new(None),
+            hotkey: Mutex::new(hotkey::HotkeyRuntime::default()),
         })
     }
 
@@ -119,6 +122,10 @@ impl ClipboardState {
             truncated: row.truncated,
             has_rich: is_rich(row.rtf.as_deref(), row.html.as_deref()),
             rtf_dropped: row.rtf_dropped,
+            tags: row.tags.clone(),
+            collection_ids: row.collection_ids.clone(),
+            sort_order: row.sort_order,
+            edited_at: row.edited_at,
         }
     }
 
@@ -154,6 +161,11 @@ impl ClipboardState {
             .and_then(|store| store.text_bytes().ok())
             .unwrap_or(0);
         let image_bytes = self.image_dir_bytes();
+        let hotkey_status = self
+            .hotkey
+            .lock()
+            .map(|runtime| runtime.status.clone())
+            .unwrap_or_default();
         ClipStatus {
             running: self.running.load(Ordering::Relaxed),
             paused: settings.is_paused(now_secs()),
@@ -169,6 +181,9 @@ impl ClipboardState {
             } else {
                 ClipboardAccess::Unknown
             },
+            hotkey_available: hotkey_status.state == "ok",
+            hotkey_state: hotkey_status.state,
+            hotkey_reason: hotkey_status.reason,
         }
     }
 }
@@ -177,9 +192,7 @@ impl ClipboardState {
 pub fn init(app: &AppHandle, settings: Arc<SettingsState>) -> Arc<ClipboardState> {
     let state = ClipboardState::new(settings);
     app.manage(Arc::clone(&state));
-    if !hotkey::install(app, Arc::clone(&state)) {
-        eprintln!("yilan: 剪贴板快捷键注册失败，可从托盘打开面板");
-    }
+    let _ = hotkey::install(app, Arc::clone(&state));
     capture::start(app.clone(), Arc::clone(&state));
     capture::start_sweep(app.clone(), Arc::clone(&state));
     state

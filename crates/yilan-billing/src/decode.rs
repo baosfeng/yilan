@@ -155,6 +155,27 @@ pub fn parse_rfc3339_ms(raw: &str) -> Option<i64> {
     Some(seconds.saturating_mul(1_000).saturating_add(millis))
 }
 
+/// 重置日期：RFC3339 或仅日期 `YYYY-MM-DD`（按 UTC 00:00 计）。
+/// Copilot 的 `quota_reset_date` 两种形态都可能出现。
+pub fn parse_reset_date_ms(raw: &str) -> Option<i64> {
+    let value = raw.trim();
+    if let Some(ms) = parse_rfc3339_ms(value) {
+        return Some(ms);
+    }
+    let bytes = value.as_bytes();
+    let date_only = bytes.len() == 10
+        && bytes[4] == b'-'
+        && bytes[7] == b'-'
+        && bytes
+            .iter()
+            .enumerate()
+            .all(|(index, byte)| index == 4 || index == 7 || byte.is_ascii_digit());
+    if date_only {
+        return parse_rfc3339_ms(&format!("{value}T00:00:00Z"));
+    }
+    None
+}
+
 /// epoch 秒或毫秒 → 毫秒（防御式：> 1e11 视为已是毫秒）。
 pub fn epoch_to_ms(value: f64) -> Option<i64> {
     if !value.is_finite() || value <= 0.0 {
@@ -218,6 +239,22 @@ mod tests {
         );
         assert_eq!(parse_rfc3339_ms("not-a-time"), None);
         assert_eq!(parse_rfc3339_ms(""), None);
+    }
+
+    #[test]
+    fn reset_date_accepts_rfc3339_and_date_only() {
+        assert_eq!(
+            parse_reset_date_ms("2025-12-01"),
+            Some(1_764_547_200_000),
+            "仅日期按 UTC 00:00"
+        );
+        assert_eq!(
+            parse_reset_date_ms("2025-12-01T08:00:00Z"),
+            Some(1_764_576_000_000)
+        );
+        assert_eq!(parse_reset_date_ms("2025-13-01"), None);
+        assert_eq!(parse_reset_date_ms("nope"), None);
+        assert_eq!(parse_reset_date_ms(""), None);
     }
 
     #[test]

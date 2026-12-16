@@ -2,7 +2,7 @@
 /// 只用 stroke=currentColor，颜色全部走 app.css 变量。
 export const ICONS: Record<string, string> = {
   dot: '<circle cx="8" cy="8" r="1.4" fill="currentColor" stroke="none"/>',
-  // ── 9 家 provider symbol（契约「symbol」列） ──
+  // ── 13 家 provider symbol（契约「symbol」列 + M13.10 追加 4 家） ──
   sparkles:
     '<path d="M7 2.6l1.15 3.05L11.2 6.8 8.15 7.95 7 11l-1.15-3.05L2.8 6.8l3.05-1.15z"/><path d="M12.2 10.4l.55 1.45 1.45.55-1.45.55-.55 1.45-.55-1.45L10.2 12.4l1.45-.55z"/>',
   "terminal.fill":
@@ -20,6 +20,14 @@ export const ICONS: Record<string, string> = {
     '<path d="M8 2.2a5.8 5.8 0 1 0 0 11.6c.8 0 1.2-.5 1.2-1.2 0-.5-.25-.8-.25-1.2 0-.6.45-1 1.05-1h1.2A2.8 2.8 0 0 0 14 7.7c0-3-2.7-5.5-6-5.5z"/><circle cx="5.6" cy="6" r=".75" fill="currentColor" stroke="none"/><circle cx="8.2" cy="4.6" r=".75" fill="currentColor" stroke="none"/><circle cx="10.8" cy="5.9" r=".75" fill="currentColor" stroke="none"/>',
   terminal:
     '<rect x="2.2" y="3.2" width="11.6" height="9.6" rx="1.6"/><path d="M4.8 6.2l1.9 1.8-1.9 1.8M8.4 10.2h2.6"/>',
+  copilot:
+    '<rect x="2.6" y="4.1" width="10.8" height="6.4" rx="2.6"/><circle cx="5.9" cy="7.3" r="1"/><circle cx="10.1" cy="7.3" r="1"/><path d="M5.9 12.6l1.1-2.1M10.1 12.6L9 10.5"/>',
+  gemini:
+    '<path d="M8 1.8c.5 3.1 1.3 3.9 4.4 4.4-3.1.5-3.9 1.3-4.4 4.4-.5-3.1-1.3-3.9-4.4-4.4 3.1-.5 3.9-1.3 4.4-4.4z"/><path d="M12.4 10.5l.5 1.2 1.2.5-1.2.5-.5 1.2-.5-1.2-1.2-.5 1.2-.5z"/>',
+  zai:
+    '<rect x="2.4" y="2.4" width="11.2" height="11.2" rx="3"/><path d="M5.4 5.8h5.2l-5.2 4.4h5.2"/>',
+  grok:
+    '<path d="M3.2 12.8l9.6-9.6"/><path d="M4.2 4.2c1.7-1.5 4.1-1.7 6-.7M11.8 11.8c-1.7 1.5-4.1 1.7-6 .7"/>',
   // ── UI 图标 ──
   refresh: '<path d="M13 8a5 5 0 1 1-1.6-3.7M13 2.6V6h-3.4"/>',
   "chevron-down": '<path d="M4 6l4 4 4-4"/>',

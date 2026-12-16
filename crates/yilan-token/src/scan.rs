@@ -6,11 +6,18 @@ use std::fs::File;
 use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
 
-use yilan_core::token::{interesting, parse_line, ParsedLine, TokenEvent};
+use crate::discover::SessionFile;
+use yilan_core::token::source::TokenSource;
+use yilan_core::token::sources::SourceParseStats;
+use yilan_core::token::{
+    interesting, parse_line, parse_opencode_document, ClaudeCodeParser, CodexParser, ParsedLine,
+    TokenEvent,
+};
 
 /// 单文件扫描结果。
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct FileScan {
+    pub source: TokenSource,
     /// 会话 id = 目录名（`<sessionId>`），不从事件里取。
     pub session_id: String,
     /// 只从 `session` 事件取，不从目录名反解。
@@ -48,6 +55,7 @@ pub fn scan_reader<R: Read>(reader: R, fallback_session_id: &str) -> std::io::Re
     let mut reader = BufReader::with_capacity(256 * 1024, decoder);
     let mut scan = FileScan {
         session_id: fallback_session_id.to_string(),
+        source: TokenSource::Dsh,
         ..FileScan::default()
     };
     let mut cwd: Option<String> = None;
@@ -139,6 +147,116 @@ pub fn scan_chunk(
                         .unwrap_or_default();
                     let result = scan_file(&path, &fallback);
                     if sender.send((path, result)).is_err() {
+                        return;
+                    }
+                }
+            });
+        }
+        drop(sender);
+        results.extend(receiver);
+    });
+    results
+}
+
+enum PlainParser {
+    Claude(ClaudeCodeParser),
+    Codex(CodexParser),
+}
+
+/// 按来源扫描一个文件：DSH 走 zstd 多帧；Claude / Codex 走 JSONL；OpenCode 整文件 JSON。
+pub fn scan_source_file(file: &SessionFile) -> Result<FileScan, ScanError> {
+    match file.source {
+        TokenSource::Dsh => scan_file(&file.path, &file.session_id),
+        TokenSource::ClaudeCode | TokenSource::Codex => scan_jsonl_plain(file),
+        TokenSource::OpenCode => scan_opencode_file(file),
+    }
+}
+
+fn scan_jsonl_plain(file: &SessionFile) -> Result<FileScan, ScanError> {
+    let handle = File::open(&file.path).map_err(|err| error(&file.path, err))?;
+    let mut reader = BufReader::with_capacity(256 * 1024, handle);
+    let mut parser = match file.source {
+        TokenSource::ClaudeCode => PlainParser::Claude(ClaudeCodeParser::new(&file.session_id)),
+        TokenSource::Codex => PlainParser::Codex(CodexParser::new(&file.session_id)),
+        _ => unreachable!("scan_jsonl_plain 只处理 Claude / Codex"),
+    };
+    let mut line = Vec::new();
+    loop {
+        line.clear();
+        let read = reader
+            .read_until(b'\n', &mut line)
+            .map_err(|err| error(&file.path, err))?;
+        if read == 0 {
+            break;
+        }
+        while matches!(line.last(), Some(b'\n') | Some(b'\r')) {
+            line.pop();
+        }
+        if line.is_empty() {
+            continue;
+        }
+        // 非 UTF-8 字节按替换字符处理，后续 JSON 解析失败计坏行，不中断。
+        let text = String::from_utf8_lossy(&line);
+        match &mut parser {
+            PlainParser::Claude(parser) => parser.feed_line(&text),
+            PlainParser::Codex(parser) => parser.feed_line(&text),
+        }
+    }
+    let (events, stats) = match parser {
+        PlainParser::Claude(parser) => parser.into_parts(),
+        PlainParser::Codex(parser) => parser.into_parts(),
+    };
+    Ok(scan_from_parts(file, events, stats))
+}
+
+fn scan_opencode_file(file: &SessionFile) -> Result<FileScan, ScanError> {
+    let bytes = std::fs::read(&file.path).map_err(|err| error(&file.path, err))?;
+    let text = String::from_utf8_lossy(&bytes);
+    let (events, stats) =
+        parse_opencode_document(&text, &file.session_id, file.cwd_hint.as_deref());
+    Ok(scan_from_parts(file, events, stats))
+}
+
+fn scan_from_parts(
+    file: &SessionFile,
+    events: Vec<TokenEvent>,
+    stats: SourceParseStats,
+) -> FileScan {
+    let cwd = events
+        .iter()
+        .map(|event| event.cwd.as_str())
+        .find(|cwd| !cwd.is_empty())
+        .map(str::to_string);
+    FileScan {
+        source: file.source,
+        session_id: file.session_id.clone(),
+        cwd,
+        events,
+        interesting_lines: stats.lines,
+        usage_lines: stats.events,
+        bad_lines: stats.bad_lines,
+    }
+}
+
+/// 按 SessionFile 并行扫描一片（多源）；结果顺序不保证，调用方按路径匹配。
+pub fn scan_sources_chunk(
+    files: &[SessionFile],
+    threads: usize,
+) -> Vec<(PathBuf, Result<FileScan, ScanError>)> {
+    let threads = threads.max(1).min(files.len().max(1));
+    let mut results = Vec::with_capacity(files.len());
+    if files.is_empty() {
+        return results;
+    }
+    std::thread::scope(|scope| {
+        let (sender, receiver) = std::sync::mpsc::channel();
+        for worker in 0..threads {
+            let sender = sender.clone();
+            scope.spawn(move || {
+                for index in (worker..files.len()).step_by(threads) {
+                    let file = &files[index];
+                    let result = scan_source_file(file);
+                    if sender.send((file.path.clone(), result)).is_err() {
                         return;
                     }
                 }

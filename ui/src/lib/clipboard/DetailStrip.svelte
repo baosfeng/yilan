@@ -2,7 +2,7 @@
   import { untrack } from "svelte";
   import type { ClipItem, ClipKind } from "./types";
   import { formatBytesShort, formatRelativeTime } from "../format";
-  import { clipboardThumbnail, thumbnailSrc } from "./api";
+  import { clipboardEditText, clipboardThumbnail, thumbnailSrc } from "./api";
 
   let {
     item,
@@ -12,6 +12,8 @@
     onplainpaste,
     onpush,
     ondelete,
+    onorganize,
+    onchanged,
   }: {
     item: ClipItem | null;
     canPaste: boolean;
@@ -21,6 +23,10 @@
     onplainpaste: (item: ClipItem) => void;
     onpush: (item: ClipItem) => void;
     ondelete: (item: ClipItem) => void;
+    /// 打开标签 / 集合整理弹层（M12.5）。
+    onorganize: (item: ClipItem) => void;
+    /// 编辑保存成功后让页面重载列表（M12.7）。
+    onchanged: () => void;
   } = $props();
 
   const KIND_LABEL: Record<ClipKind, string> = { text: "文本", image: "图片", file: "文件" };
@@ -30,6 +36,53 @@
   let thumb = $state<string | null>(null);
   let thumbSeq = 0;
 
+  /// 编辑态（M12.7）：只对文本条目开放；保存失败把后端原因原样显示在操作行。
+  let editing = $state(false);
+  let draft = $state("");
+  let saving = $state(false);
+  let editError = $state<string | null>(null);
+  let editEl: HTMLTextAreaElement | undefined = $state();
+
+  function startEdit(): void {
+    if (!item || item.kind !== "text") return;
+    draft = item.text ?? item.preview;
+    editError = null;
+    editing = true;
+    queueMicrotask(() => editEl?.focus());
+  }
+
+  function cancelEdit(): void {
+    editing = false;
+    editError = null;
+  }
+
+  /// 编辑中按 Esc 只退出编辑，不让窗口级快捷键把整个面板收起来。
+  function onEditorKey(event: KeyboardEvent): void {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      cancelEdit();
+    }
+  }
+
+  async function saveEdit(): Promise<void> {
+    if (!item || saving) return;
+    saving = true;
+    try {
+      const result = await clipboardEditText(item.id, draft);
+      if (!result.ok) {
+        editError = result.message || "保存失败";
+      } else {
+        editing = false;
+        editError = null;
+        onchanged();
+      }
+    } catch {
+      editError = "保存失败";
+    }
+    saving = false;
+  }
+
   /// 切条目时：详情正文滚回顶部、图片失败态复位；thumb_path 缺失再走一次 clipboard_thumbnail。
   $effect(() => {
     const id = item?.id ?? null;
@@ -37,6 +90,9 @@
     untrack(() => {
       const current = item;
       imageFailed = false;
+      editing = false;
+      editError = null;
+      saving = false;
       const initial = current ? thumbnailSrc(current.thumb_path) : null;
       thumb = initial;
       if (bodyEl) bodyEl.scrollTop = 0;
@@ -70,6 +126,7 @@
 <section
   class="detail"
   class:empty={!item}
+  class:editing
   data-testid="clip-detail"
   role="group"
   aria-label={groupLabel}
@@ -91,10 +148,23 @@
       {#if item.rtf_dropped}
         <span class="tag" title="富格式超阈值或无法解码，已降级为纯文本">格式已降级</span>
       {/if}
+      {#if item.edited_at}
+        <span class="tag edited" title="正文经过用户编辑">已编辑</span>
+      {/if}
     </div>
 
     <div class="body" bind:this={bodyEl} data-testid="clip-detail-body">
-      {#if item.kind === "text"}
+      {#if editing}
+        <textarea
+          class="editor"
+          bind:this={editEl}
+          bind:value={draft}
+          data-testid="clip-edit-input"
+          aria-label="编辑条目正文"
+          spellcheck="false"
+          onkeydown={onEditorKey}
+        ></textarea>
+      {:else if item.kind === "text"}
         <pre class="text">{item.text ?? item.preview}</pre>
       {:else if item.kind === "image"}
         <div class="image">
@@ -120,22 +190,34 @@
     </div>
 
     <div class="actions">
-      <button type="button" onclick={() => oncopy(item)}>复制</button>
-      <button
-        type="button"
-        class="primary"
-        onclick={() => onpaste(item)}
-        title={canPaste ? "粘贴到前台 App" : "需要辅助功能权限，当前仅能复制"}
-      >{canPaste ? "粘贴" : "仅复制"}</button>
-      <button
-        type="button"
-        onclick={() => onplainpaste(item)}
-        title="⇧↵ 同效：只粘纯文本，丢掉加粗与链接"
-        disabled={item.kind !== "text"}
-        class:disabled={item.kind !== "text"}
-      >纯文本</button>
-      <button type="button" onclick={() => onpush(item)}>入栈</button>
-      <button type="button" class="danger" onclick={() => ondelete(item)}>删除</button>
+      {#if editing}
+        {#if editError}<span class="edit-error" role="alert">{editError}</span>{/if}
+        <button type="button" onclick={cancelEdit} disabled={saving}>取消</button>
+        <button type="button" class="primary" data-testid="clip-edit-save" onclick={saveEdit} disabled={saving}>
+          {saving ? "保存中…" : "保存"}
+        </button>
+      {:else}
+        <button type="button" onclick={() => oncopy(item)}>复制</button>
+        <button
+          type="button"
+          class="primary"
+          onclick={() => onpaste(item)}
+          title={canPaste ? "粘贴到前台 App" : "需要辅助功能权限，当前仅能复制"}
+        >{canPaste ? "粘贴" : "仅复制"}</button>
+        <button
+          type="button"
+          onclick={() => onplainpaste(item)}
+          title="⇧↵ 同效：只粘纯文本，丢掉加粗与链接"
+          disabled={item.kind !== "text"}
+          class:disabled={item.kind !== "text"}
+        >纯文本</button>
+        <button type="button" onclick={() => onpush(item)}>入栈</button>
+        <button type="button" onclick={() => onorganize(item)} title="标签 / 集合">整理</button>
+        {#if item.kind === "text"}
+          <button type="button" data-testid="clip-edit" onclick={startEdit} title="编辑正文">编辑</button>
+        {/if}
+        <button type="button" class="danger" onclick={() => ondelete(item)}>删除</button>
+      {/if}
     </div>
   {:else}
     <p class="dempty">选中一条查看详情</p>
@@ -328,5 +410,44 @@
   .actions button:focus-visible {
     outline: 2px solid color-mix(in srgb, var(--blue) 55%, transparent);
     outline-offset: 1px;
+  }
+
+  /* 编辑态临时增高，给 textarea 留出可读空间（列表相应变短）。 */
+  .detail.editing { flex-basis: 188px; height: 188px; min-height: 188px; }
+
+  .editor {
+    width: 100%;
+    height: 100%;
+    box-sizing: border-box;
+    resize: none;
+    padding: 5px 8px;
+    border: 1px solid color-mix(in srgb, var(--blue) 36%, var(--line));
+    border-radius: 7px;
+    background: rgba(255, 255, 255, 0.78);
+    color: var(--ink);
+    font: inherit;
+    font-size: 11.5px;
+    line-height: 1.45;
+  }
+
+  .editor:focus {
+    outline: 0;
+    border-color: color-mix(in srgb, var(--blue) 55%, var(--line));
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--blue) 12%, transparent);
+  }
+
+  .edit-error {
+    margin-right: auto;
+    align-self: center;
+    font-size: 10px;
+    color: var(--red);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .tag.edited {
+    background: rgba(15, 23, 42, 0.06);
+    color: var(--ink-3);
   }
 </style>

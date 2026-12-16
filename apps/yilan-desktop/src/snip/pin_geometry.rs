@@ -83,8 +83,9 @@ pub(crate) fn appkit_to_cg(frame: NSRect) -> Rect {
     )
 }
 
+static SERIAL: Mutex<u64> = Mutex::new(0);
+
 pub(crate) fn next_id() -> u64 {
-    static SERIAL: Mutex<u64> = Mutex::new(0);
     SERIAL
         .lock()
         .map(|mut value| {
@@ -92,6 +93,15 @@ pub(crate) fn next_id() -> u64 {
             *value
         })
         .unwrap_or(1)
+}
+
+/// 从清单恢复旧 id 后占住号段，避免新贴图与已恢复贴图撞号。
+pub(crate) fn reserve_ids(max_id: u64) {
+    if let Ok(mut value) = SERIAL.lock() {
+        if *value < max_id {
+            *value = max_id;
+        }
+    }
 }
 
 pub(crate) fn now_ms() -> i64 {

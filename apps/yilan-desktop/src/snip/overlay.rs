@@ -26,11 +26,12 @@ pub fn present(
     app: &AppHandle,
     session_id: &str,
     displays: &[DisplayInfo],
+    mode: &str,
 ) -> Result<usize, String> {
     close_all(app);
     let mut built = 0;
     for (index, display) in displays.iter().enumerate() {
-        match build(app, session_id, display, index == 0) {
+        match build(app, session_id, display, index == 0, mode) {
             Ok(()) => built += 1,
             Err(error) => eprintln!("yilan: 覆盖层窗口创建失败（屏 {}）：{error}", display.id),
         }
@@ -46,12 +47,18 @@ fn build(
     session_id: &str,
     display: &DisplayInfo,
     autotest: bool,
+    mode: &str,
 ) -> tauri::Result<()> {
     let scale = display.scale();
     let mut url = format!(
         "index.html?overlay={session_id}&display={}&scale={scale}",
         display.id
     );
+    // 热键入口模式：scroll（框选后自动开始滚动截图）/ ocr（框选后自动识别，或 ⌘O 整屏）。
+    if !mode.is_empty() {
+        url.push_str("&mode=");
+        url.push_str(mode);
+    }
     // 开发/自检逃生口：YILAN_SNIP_AUTOTEST 让第一块屏的覆盖层自己跑一遍场景。
     // 值 = 1（十标注演示）/ hover / selectall / magnifier / pick；
     // YILAN_SNIP_AUTOTEST_POINT="x,y" 给放大镜与取色场景定点。
@@ -164,10 +171,53 @@ pub fn set_click_through(app: &AppHandle, enabled: bool) {
 
 /// 关闭全部覆盖层与倒计时 HUD（任一窗口确认或取消都走这里）。
 pub fn close_all(app: &AppHandle) {
+    super::pin_window::end_all_edits();
     for (label, window) in app.webview_windows() {
         if label.starts_with(LABEL_PREFIX) || label.starts_with(COUNTDOWN_PREFIX) {
             let _ = window.close();
         }
+    }
+}
+
+/// 贴图内再标注窗：复用覆盖层前端（Overlay.svelte）与同一套标注 / 压平逻辑。
+/// 窗口尺寸 = 贴图 frame（逻辑点），URL 带 `pinEdit=<id>`，底图走 `snip_pin_edit(action=backdrop)`。
+pub fn present_pin_edit(
+    app: &AppHandle,
+    id: u64,
+    frame: &yilan_core::snip::Rect,
+    scale: f64,
+) -> Result<(), String> {
+    let label = format!("{LABEL_PREFIX}pin-{id}");
+    if let Some(existing) = app.get_webview_window(&label) {
+        let _ = existing.close();
+    }
+    let url = format!("index.html?overlay=pin-{id}&pinEdit={id}&display=0&scale={scale}");
+    let window = WebviewWindowBuilder::new(app, &label, WebviewUrl::App(url.into()))
+        .title("一览贴图标注")
+        .position(frame.x, frame.y)
+        .inner_size(frame.w.max(80.0), frame.h.max(60.0))
+        .decorations(false)
+        .transparent(true)
+        .shadow(false)
+        .always_on_top(true)
+        .skip_taskbar(true)
+        .visible_on_all_workspaces(true)
+        .resizable(false)
+        .focused(true)
+        .build()
+        .map_err(|error| format!("贴图标注窗创建失败：{error}"))?;
+    window
+        .show()
+        .map_err(|error| format!("贴图标注窗显示失败：{error}"))?;
+    let _ = window.set_focus();
+    Ok(())
+}
+
+/// 关闭指定贴图的再标注窗（提交 / 取消后）。
+pub fn close_pin_edit(app: &AppHandle, id: u64) {
+    let label = format!("{LABEL_PREFIX}pin-{id}");
+    if let Some(window) = app.get_webview_window(&label) {
+        let _ = window.close();
     }
 }
 

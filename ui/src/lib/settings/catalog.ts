@@ -1,4 +1,4 @@
-/// 侧栏 11 分类与设置项索引（契约 §1 表 + §2 的 76 行）。
+/// 侧栏 11 分类与设置项索引（契约 §1 表 + §2 的 76 行；M14 起三页改为真实页面，索引跟随页面行）。
 /// 这里是「搜索」与「空态计划项」的唯一真源：加分类 / 加行只改本文件。
 import type { SectionId } from "./types";
 
@@ -26,9 +26,9 @@ export const SECTIONS: SectionDef[] = [
   { id: "capture", label: "截图与贴图", group: "功能", subtitle: "截图、标注、贴图与截图完成通知的默认参数", phase: "P0" },
   { id: "transfer", label: "局域网互传", group: "功能", subtitle: "接收目录、免配对窗口与传输完成通知", phase: "P2", hidden: true, pending: "该页随 M7 局域网互传一起落地" },
   { id: "notifications", label: "通知与音效", group: "功能", subtitle: "通知权限、应用内音量与音效库；事件行跟随功能页", phase: "P0" },
-  { id: "token", label: "Token 用量", group: "功能", subtitle: "各 agent 会话目录、解压工具、索引维护", phase: "P1", pending: "该页随 M9 Token 索引收尾一起落地" },
-  { id: "system", label: "系统", group: "系统", subtitle: "采样周期与面板显示项", phase: "P1", pending: "该页随面板显示项接线一起落地" },
-  { id: "permissions", label: "系统权限", group: "系统", subtitle: "五类授权集中一处", phase: "P1", pending: "该页随系统权限快照命令一起落地" },
+  { id: "token", label: "Token 用量", group: "功能", subtitle: "会话目录、索引状态与解压工具", phase: "P0" },
+  { id: "system", label: "系统", group: "系统", subtitle: "采样周期与面板显示项", phase: "P0" },
+  { id: "permissions", label: "系统权限", group: "系统", subtitle: "五类授权集中一处", phase: "P0" },
   { id: "about", label: "关于", group: "系统", subtitle: "版本信息与项目地址", phase: "P0" },
 ];
 
@@ -64,10 +64,10 @@ const RAW: Raw[] = [
   ["general", "额度用尽提醒", "billingAlerts"],
   ["general", "数值单位"],
   ["general", "快捷模板"],
-  ["general", "菜单栏密度"],
+  ["general", "菜单栏密度", "menubarDensity"],
   ["general", "菜单栏单位档", "menubarUnit"],
   ["general", "菜单栏标签档"],
-  ["general", "菜单栏布局"],
+  ["general", "菜单栏布局", "menubarLayout"],
   ["general", "逐项自定义前缀"],
   ["general", "菜单栏指标（勾选 + 顺序）", "menubarMetrics"],
   ["general", "面板分页顺序"],
@@ -124,17 +124,23 @@ const RAW: Raw[] = [
   ["notifications", "自定义音效库"],
   ["notifications", "系统告警（阈值 / 持续 / 冷却）", "systemAlert"],
   ["notifications", "恢复默认（八类 + 音量）"],
-  ["token", "后台自动监控"],
-  ["token", "监控间隔"],
-  ["token", "目标来源（重扫 / 清理）"],
-  ["token", "每来源启用"],
-  ["token", "每来源根目录"],
-  ["token", "解压工具 / 统计 / 维护"],
-  ["system", "显示 SoC 温度"],
-  ["system", "面板显示项（cpu / gpu / 内存 / 磁盘 / 温度）"],
-  ["system", "菜单栏显示 CPU"],
-  ["system", "采样周期"],
-  ["permissions", "五类权限 + 签名变更提示带"],
+  ["token", "会话目录", "sessionsDir"],
+  ["token", "索引状态", "tokenIndex"],
+  ["token", "重建索引", "tokenRebuild"],
+  ["token", "解压工具", "decompressor"],
+  ["system", "采样周期", "sampleInterval"],
+  ["system", "面板显示项（CPU / GPU / 内存 / 磁盘 / 温度）", "panelCpu"],
+  ["system", "面板显示 CPU", "panelCpu"],
+  ["system", "面板显示 GPU", "panelGpu"],
+  ["system", "面板显示内存", "panelMemory"],
+  ["system", "面板显示磁盘", "panelDisk"],
+  ["system", "显示 SoC 温度", "panelThermal"],
+  ["permissions", "屏幕录制", "permission-screen_recording"],
+  ["permissions", "辅助功能", "permission-accessibility"],
+  ["permissions", "通知权限", "permission-notifications"],
+  ["permissions", "剪贴板权限", "permission-clipboard"],
+  ["permissions", "开机自启", "permission-autostart"],
+  ["permissions", "刷新权限快照", "permissionRefresh"],
   ["about", "版本 / 构建号 / 项目地址 / 退出"],
   ["about", "检查更新 / 自动安装"],
 ];
@@ -154,6 +160,13 @@ const EXTRA: Record<string, string[]> = {
   应用内音量: ["音量", "声音"],
   自定义音效库: ["音效", "声音", "上传"],
   面板显示项: ["面板", "显示项"],
+  索引状态: ["索引", "事件数", "扫描"],
+  重建索引: ["重建", "重新索引", "rebuild"],
+  解压工具: ["解压", "zstd"],
+  采样周期: ["采样", "间隔", "频率"],
+  屏幕录制: ["录屏", "截图权限", "tcc"],
+  辅助功能: ["辅助", "粘贴", "accessibility"],
+  开机自启: ["自启", "登录项", "launchagent"],
 };
 
 export const ITEMS: SettingItem[] = RAW.map(([section, label, key], index) => ({

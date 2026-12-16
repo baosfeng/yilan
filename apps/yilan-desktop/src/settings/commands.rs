@@ -3,11 +3,13 @@
 //! 返回值一律是 core 的 v2 结构序列化结果（camelCase），命令层不做命名转换；
 //! 写失败返回 `{ code, field, message }` 且内存/磁盘都保持旧值。
 
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use serde::Serialize;
 use serde_json::json;
 use tauri::{AppHandle, Emitter, State};
+use yilan_core::settings2::permissions::{self, PermissionInput, PermissionRow};
 use yilan_core::settings2::{Section, SettingsV2};
 
 use super::migrate::MigrationStatus;
@@ -154,6 +156,173 @@ pub fn system_permission_open_settings(kind: String) -> bool {
     yilan_platform::permission::open_settings(&kind)
 }
 
+/// M14.1 系统权限页快照：五类固定顺序（屏幕录制 / 辅助功能 / 通知 / 剪贴板 / 开机自启）。
+/// 状态来源：`yilan_platform::permission::snapshot()` + 通知插件授权态 + `autostart::status()`；
+/// 归一（缺项→unknown、剪贴板强制 not_applicable）在 core 的纯函数里。
+#[tauri::command]
+pub fn permissions_snapshot(app: AppHandle) -> Vec<PermissionRow> {
+    let notification = notification_state(&app);
+    let raw: Vec<PermissionInput> = yilan_platform::permission::snapshot()
+        .into_iter()
+        .map(|item| PermissionInput {
+            kind: item.kind.to_string(),
+            state: if item.kind == "notifications" {
+                notification.to_string()
+            } else {
+                item.state.to_string()
+            },
+            actionable: item.actionable,
+            deep_link: item.deep_link.map(str::to_string),
+        })
+        .collect();
+    let autostart = yilan_platform::autostart::status();
+    // 有 reason 表示登记态读取失败 / 降级：不把「读不到」伪装成未开启。
+    let (state, detail) = if autostart.reason.is_some() {
+        (None, autostart.reason.as_deref())
+    } else {
+        (Some(autostart.enabled), None)
+    };
+    permissions::normalize(&raw, state, detail)
+}
+
+/// 权限页「打开系统设置」深链（含开机自启的登录项入口）。未知 kind 返回 false 且不启动进程。
+#[tauri::command]
+pub fn permissions_open_settings(kind: String) -> bool {
+    let Some(link) = yilan_core::settings2::permissions::deep_link(&kind) else {
+        return false;
+    };
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("/usr/bin/open")
+            .arg(link)
+            .status()
+            .map(|status| status.success())
+            .unwrap_or(false)
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = link;
+        false
+    }
+}
+
+/// Token 设置页的「解压工具」状态：索引器用内嵌 libzstd 流式解码，不依赖外部命令。
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DecompressorInfo {
+    pub name: String,
+    pub available: bool,
+    pub detail: String,
+}
+
+/// 一个 Token 数据源的会话目录（与索引线程同一份 `SourceRoots`）。
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TokenSourceDir {
+    pub id: String,
+    pub label: String,
+    pub dir: String,
+    pub present: bool,
+}
+
+/// Token 设置页数据：真实会话目录 + 索引器运行态 + 解压探针，全部来自现有索引线程。
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TokenSettingsOverview {
+    pub sources: Vec<TokenSourceDir>,
+    pub available: bool,
+    pub error: Option<String>,
+    pub indexing: bool,
+    pub indexed_files: u32,
+    pub total_files: u32,
+    pub event_count: u64,
+    pub last_scan_ms: Option<i64>,
+    pub decompressor: DecompressorInfo,
+}
+
+#[tauri::command]
+pub fn token_settings_overview(
+    state: State<'_, Arc<crate::token::TokenState>>,
+) -> TokenSettingsOverview {
+    let status = state.status();
+    TokenSettingsOverview {
+        sources: token_source_dirs(),
+        available: status.available,
+        error: status.error,
+        indexing: status.indexing,
+        indexed_files: status.indexed_files,
+        total_files: status.total_files,
+        event_count: status.event_count,
+        last_scan_ms: status.last_scan_ms,
+        decompressor: decompressor_status(),
+    }
+}
+
+/// 四个来源的会话目录（与索引线程 `index::roots_from_env` 同一份 derivation）。
+/// 不另读设置里的 rootPath（现有索引器也不读），避免展示与实际索引不一致。
+fn token_source_dirs() -> Vec<TokenSourceDir> {
+    let roots = crate::token::index::roots_from_env();
+    let present = roots.present();
+    yilan_core::token::TokenSource::ALL
+        .iter()
+        .map(|source| {
+            let path: Option<PathBuf> = match source {
+                yilan_core::token::TokenSource::Dsh => roots.dsh.clone(),
+                yilan_core::token::TokenSource::ClaudeCode => roots.claude_code.clone(),
+                yilan_core::token::TokenSource::Codex => roots.codex.clone(),
+                yilan_core::token::TokenSource::OpenCode => roots
+                    .opencode_storage
+                    .as_ref()
+                    .map(|dir| dir.join("message")),
+            };
+            TokenSourceDir {
+                id: source.as_str().to_string(),
+                label: source.label().to_string(),
+                dir: path
+                    .as_deref()
+                    .map(display_home_path)
+                    .unwrap_or_else(|| "—".to_string()),
+                present: present.iter().any(|(candidate, _)| candidate == source),
+            }
+        })
+        .collect()
+}
+
+/// 展示用：HOME 前缀缩成 `~`（与 mock / 设置页其他路径文案一致）。
+fn display_home_path(path: &Path) -> String {
+    if let Some(home) = std::env::var_os("HOME") {
+        if let Ok(rest) = path.strip_prefix(PathBuf::from(home)) {
+            let rest = rest.display().to_string();
+            return if rest.is_empty() {
+                "~".to_string()
+            } else {
+                format!("~/{rest}")
+            };
+        }
+    }
+    path.display().to_string()
+}
+
+/// `printf 'probe\n' | zstd -q -c` 的 19 字节帧：验证内嵌解码器真能解 zstd。
+const ZSTD_PROBE_FRAME: [u8; 19] = [
+    0x28, 0xb5, 0x2f, 0xfd, 0x04, 0x58, 0x31, 0x00, 0x00, 0x70, 0x72, 0x6f, 0x62, 0x65, 0x0a, 0x64,
+    0x55, 0xf8, 0x0c,
+];
+
+fn decompressor_status() -> DecompressorInfo {
+    let available = yilan_token::scan_reader(&ZSTD_PROBE_FRAME[..], "probe").is_ok();
+    DecompressorInfo {
+        name: "zstd（内嵌 libzstd）".to_string(),
+        available,
+        detail: if available {
+            "流式解码探针通过；无需外部解压工具"
+        } else {
+            "解码探针失败"
+        }
+        .to_string(),
+    }
+}
+
 #[tauri::command]
 pub fn notify_preview(app: AppHandle, event: String) -> bool {
     use yilan_core::settings2::NotificationEvent;
@@ -238,6 +407,50 @@ mod tests {
             assert!(value.get(root).is_some(), "缺少 v2 根字段 {root}");
         }
         assert!(value.get("menubar").is_none(), "不得再输出旧根名");
+    }
+
+    #[test]
+    fn embedded_zstd_probe_decodes_ready() {
+        let info = decompressor_status();
+        assert!(info.available, "内嵌 zstd 探针必须通过：{}", info.detail);
+        assert!(info.detail.contains("通过"));
+        assert!(info.name.contains("zstd"));
+    }
+
+    #[test]
+    fn token_overview_serializes_camel_case() {
+        let overview = TokenSettingsOverview {
+            sources: vec![TokenSourceDir {
+                id: "dsh".into(),
+                label: "DSH".into(),
+                dir: "~/.dsh/sessions".into(),
+                present: true,
+            }],
+            available: true,
+            error: None,
+            indexing: false,
+            indexed_files: 3,
+            total_files: 4,
+            event_count: 5,
+            last_scan_ms: Some(6),
+            decompressor: DecompressorInfo {
+                name: "zstd".into(),
+                available: true,
+                detail: "ok".into(),
+            },
+        };
+        let value = serde_json::to_value(&overview).unwrap();
+        for key in [
+            "sources",
+            "indexedFiles",
+            "totalFiles",
+            "eventCount",
+            "lastScanMs",
+            "decompressor",
+        ] {
+            assert!(value.get(key).is_some(), "缺字段 {key}");
+        }
+        assert!(value.get("indexed_files").is_none());
     }
 }
 

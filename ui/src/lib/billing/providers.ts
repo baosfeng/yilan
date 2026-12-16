@@ -1,4 +1,4 @@
-/// 9 家 provider 的展示元数据（契约「数据源：9 家 provider」表）。
+/// 13 家 provider 的展示元数据（M5 9 家 + M13.10 追加 Copilot / Gemini(Antigravity) / Z.ai / Grok）。
 /// 只放 UI 需要的：展示名、symbol、凭据提示。端点 / 认证 / 解析全部在后端。
 import type { BillingRange } from "./types";
 
@@ -84,6 +84,38 @@ export const PROVIDERS: ProviderMeta[] = [
     symbol: "terminal",
     credentialHint: "OpenCode Go API Key（sk-…）",
     credentialNote: "与推理同一把 Go API Key",
+    supportsUsage: false,
+  },
+  {
+    kind: "copilot",
+    name: "GitHub Copilot",
+    symbol: "copilot",
+    credentialHint: "GitHub OAuth / PAT（gho_… 或 ghp_…）",
+    credentialNote: "GitHub Copilot 会话令牌 / 个人访问令牌；请求用 Authorization: token（非公开接口，需真实凭据验证）",
+    supportsUsage: false,
+  },
+  {
+    kind: "gemini",
+    name: "Gemini (Antigravity)",
+    symbol: "gemini",
+    credentialHint: "本地 Antigravity CLI（agy usage --json）",
+    credentialNote: "需安装并登录 Antigravity CLI；当前版本只提供 CLI JSON 离线解码，不自动刷新（保存占位凭据可启用实例）",
+    supportsUsage: false,
+  },
+  {
+    kind: "zai",
+    name: "Z.ai",
+    symbol: "zai",
+    credentialHint: "Z.ai API Key",
+    credentialNote: "z.ai 的 GLM Coding Plan API Key（Authorization: Bearer；非公开接口，需真实凭据验证）",
+    supportsUsage: false,
+  },
+  {
+    kind: "grok",
+    name: "Grok",
+    symbol: "grok",
+    credentialHint: "Grok CLI 的 OAuth access token",
+    credentialNote: "Grok CLI 登录后的 access token（Bearer + X-XAI-Token-Auth: xai-grok-cli；非公开接口，需真实凭据验证）",
     supportsUsage: false,
   },
 ];

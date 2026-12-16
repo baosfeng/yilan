@@ -35,6 +35,8 @@ mod tests {
         SessionFile {
             path: PathBuf::from(format!("/sessions/g/{name}")),
             session_id: "s1".to_string(),
+            source: yilan_core::token::TokenSource::Dsh,
+            cwd_hint: None,
             size,
             mtime_ms,
         }

@@ -2,7 +2,8 @@
 //!
 //! 键位到动作的纯映射在 `yilan_core::snip::hotkey`（非法 / 重复 / 缺省回落都在 core 判）；
 //! 这里只做三件事：把 `Chord` 翻成系统键码注册、设置变更时重注册、把触发的动作交给
-//! 现有入口（区域 / 窗口走覆盖层，全屏直接抓屏落盘，贴图走恢复池，滚动与 OCR 给提示）。
+//! 现有入口（区域 / 窗口 / 滚动 / OCR 走覆盖层并按模式自动开始，全屏直接抓屏落盘，
+//! 贴图优先找回穿透贴图、否则走恢复池）。
 
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -15,7 +16,7 @@ use yilan_core::settings2::features::SnipHotkeys;
 use yilan_core::snip::hotkey::{Chord, Modifier, Plan, SnipAction};
 use yilan_platform::snip::{capture_region, list_displays, SnipRect};
 
-use super::{export, Phase, RectDto, SnipEvent, SnipState, UPDATED_EVENT};
+use super::{export, Phase, RectDto, SnipEvent, SnipMode, SnipState, UPDATED_EVENT};
 use crate::settings::commands::SETTINGS_CHANGED_EVENT;
 use crate::settings::SettingsStore;
 
@@ -348,22 +349,29 @@ fn perform(app: &AppHandle, state: &Arc<SnipState>, action: SnipAction) {
             std::thread::spawn(move || capture_full_screen(&app, &state));
         }
         SnipAction::Pin => restore_pin(state),
-        SnipAction::Scroll | SnipAction::Ocr => {
-            let note = action.pending_note().unwrap_or("该功能尚未落地");
-            hint(app, action.label(), note);
-        }
+        SnipAction::Scroll => start_mode(state, SnipMode::Scroll),
+        SnipAction::Ocr => start_mode(state, SnipMode::Ocr),
     }
 }
 
 /// 热键与命令共用入口：未授权时开系统设置深链。
 pub fn start(state: &Arc<SnipState>) {
+    start_mode(state, SnipMode::Region);
+}
+
+/// 按入口模式拉起覆盖层：滚动模式框选后自动开始滚动截图；OCR 模式框选后自动识别。
+pub fn start_mode(state: &Arc<SnipState>, mode: SnipMode) {
     if !state.permission_granted() {
         eprintln!("yilan: 截图需要屏幕录制权限，正在打开系统设置");
         yilan_platform::snip::permission::open_screen_recording_settings();
         return;
     }
-    if let Err(error) = state.begin() {
-        eprintln!("yilan: 开始截图会话失败（{}）", error.code());
+    if let Err(error) = state.begin_with_mode(mode) {
+        eprintln!(
+            "yilan: 开始截图会话失败（{}，mode={}）",
+            error.code(),
+            mode.as_str()
+        );
     }
 }
 
@@ -438,10 +446,18 @@ fn capture_full_screen(app: &AppHandle, state: &Arc<SnipState>) {
     }
 }
 
-/// 贴图：恢复最近一张（重启不恢复，契约 §1.9）。
+/// 贴图热键：若有鼠标穿透的贴图，先把它们找回普通态；否则恢复最近关闭的一张。
 fn restore_pin(state: &Arc<SnipState>) {
     #[cfg(target_os = "macos")]
     {
+        match state.pin_unlock_click_through() {
+            Ok(0) => {}
+            Ok(count) => {
+                eprintln!("yilan: 贴图热键找回 {count} 张鼠标穿透贴图为普通态");
+                return;
+            }
+            Err(error) => eprintln!("yilan: 贴图热键找回穿透贴图失败 {error}"),
+        }
         match state.pin_restore() {
             Ok(Some(id)) => eprintln!("yilan: 贴图热键恢复了贴图 id={id}"),
             Ok(None) => hint(

@@ -9,10 +9,13 @@ pub mod cost;
 pub mod detail;
 pub mod model;
 pub mod parse;
+pub mod source;
+pub mod sources;
 pub mod windows;
 
 pub use aggregate::{
-    distro, previous_series, series, sessions_in, snapshot, snapshot_with, sparklines, totals_in,
+    distro, previous_series, series, sessions_in, snapshot, snapshot_with, snapshot_with_source,
+    source_rows, sparklines, totals_in,
 };
 pub use blocks::{
     block_end_ms, block_label, block_start_ms, TokenBlockHour, TokenBlockReport, TokenBlockTotals,
@@ -26,4 +29,10 @@ pub use model::{
     TokenTrendDetail, TokenUsage, FALLBACK_MODEL, UNKNOWN_PROVIDER,
 };
 pub use parse::{interesting, parse_line, ParsedLine};
+pub use source::{
+    provider_of, source_label, source_of, split_provider, TokenSource, TokenSourceRow,
+};
+pub use sources::{
+    parse_iso8601_ms, parse_opencode_document, ClaudeCodeParser, CodexParser, SourceParseStats,
+};
 pub use windows::{Window, TZ_OFFSET_MS};

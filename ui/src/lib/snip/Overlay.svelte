@@ -2,11 +2,17 @@
   import { onMount, tick } from "svelte";
   import {
     cancelSnip,
+    cancelPinEdit,
+    commitPinEdit,
     commitSnip,
     copyOverlayText,
     fetchBackdrop,
+    fetchPinEditBackdrop,
+    ocrRegion,
+    pinFromSelection,
     scrollCapture,
     scrollStop,
+    uploadSelection,
   } from "./api";
   import { flattenSelection, isDegenerate } from "./annotations";
   import { runAutotest as runAutotestDrive } from "./autotest";
@@ -34,7 +40,9 @@
     WindowView,
   } from "./types";
   import Magnifier from "./Magnifier.svelte";
+  import OcrPanel from "./OcrPanel.svelte";
   import Toolbar from "./Toolbar.svelte";
+  import { blockRect, categoryLabel, privacyMosaicAnnotations, type OcrState } from "./ocr";
   import "./overlay.css";
 
   interface Props {
@@ -44,10 +52,20 @@
     scale: number;
   }
 
-  let { sessionId, displayId, scale }: Props = $props();
+  let { sessionId, displayId, scale: initialScale }: Props = $props();
+  /** 抓屏像素 ÷ 屏幕点；贴图再标注窗会在底图加载后改成贴图自己的比例。 */
+  // svelte-ignore state_referenced_locally
+  let scale = $state(initialScale);
 
   const params = new URLSearchParams(location.search);
   const autotest = params.get("autotest");
+  // M11.6：URL `mode=scroll|ocr` 来自 scroll / ocr 全局热键；框选后自动开始对应流程。
+  const entryMode = params.get("mode") ?? "region";
+  // M11.6：URL `pinEdit=<id>` 表示这是贴图内再标注窗（复用同一套覆盖层标注 / 压平）。
+  const pinEditRaw = params.get("pinEdit");
+  const pinEditId =
+    pinEditRaw !== null && Number.isFinite(Number(pinEditRaw)) ? Number(pinEditRaw) : null;
+  const pinEdit = pinEditId !== null;
   const countdownMs = Number(params.get("countdown"));
   const countdownTotal = Number.isFinite(countdownMs) && countdownMs > 0 ? countdownMs : 0;
   const isCountdown = countdownTotal > 0;
@@ -102,6 +120,11 @@
   let pickToast = $state<string | null>(null);
   let copyPath = $state("");
   let clickCandidate: Rect | null = null;
+  /** OCR 结果面板状态（非 null 时面板打开，画布选区锁定）。 */
+  let ocr = $state<OcrState | null>(null);
+  let ocrApplied = $state(false);
+  let uploading = $state(false);
+  let toastTimer: number | undefined;
 
   type DragMode = "create" | "move" | "resize" | "draw";
   interface DragState {
@@ -118,10 +141,30 @@
   const canUndo = $derived(undoStack.length > 0);
   const canRedo = $derived(redoStack.length > 0);
   const showMagnifier = $derived(
-    !isCountdown && !!backdrop && !!cursor && !busy && !textEdit && (tool === "pick" || !selection),
+    !isCountdown && !!backdrop && !!cursor && !busy && !textEdit && !ocr && (tool === "pick" || !selection),
   );
   const hoverLabel = $derived(
     hoverWindow ? hoverWindow.owner || hoverWindow.title || (hoverWindow.dock ? "Dock" : "窗口") : "",
+  );
+  /** 隐私候选框：识别完成、未应用马赛克前按候选块框标出（琥珀虚线）。 */
+  const candidateMarks = $derived.by(() => {
+    const state = ocr;
+    if (!state || state.phase !== "done" || !state.result || !state.selection || ocrApplied) {
+      return [];
+    }
+    return state.result.candidates.map((candidate) => ({
+      rect: blockRect(candidate, state.selection as Rect, scale),
+      label: categoryLabel(candidate.category),
+    }));
+  });
+  const modeHint = $derived(
+    pinEdit
+      ? "贴图再标注 · 完成后写回贴图 · Esc 取消"
+      : entryMode === "scroll"
+        ? "滚动截图 · 框选后自动开始 · Esc 取消"
+        : entryMode === "ocr"
+          ? "识别文字 · 框选后自动识别 · ⌘O 识别整屏"
+          : "⌘A 全选 · ⌘F 全屏 · Esc 取消",
   );
 
   const toolbarStyle = $derived.by(() => {
@@ -147,6 +190,8 @@
     updateViewport();
     if (isCountdown) {
       startCountdown();
+    } else if (pinEditId !== null) {
+      void loadPinEditBackdrop(pinEditId);
     } else {
       void loadBackdrop();
       if (autotest) void runAutotest();
@@ -162,6 +207,7 @@
       window.removeEventListener("focus", focus);
       window.removeEventListener("keyup", onKeyUp);
       if (countdownTimer) window.clearInterval(countdownTimer);
+      if (toastTimer) window.clearTimeout(toastTimer);
     };
   });
 
@@ -186,6 +232,9 @@
     void hoverRect;
     void hoverWindow;
     void scroll;
+    void ocr;
+    void ocrApplied;
+    void candidateMarks;
     scheduleDraw();
   });
 
@@ -198,6 +247,20 @@
     } catch (error) {
       loadError = String(error);
       console.error("覆盖层背景图加载失败", error);
+    }
+  }
+
+  /** 贴图内再标注：底图 = 贴图当前位图；选区固定为整个窗口（不裁剪，只叠加标注）。 */
+  async function loadPinEditBackdrop(id: number) {
+    try {
+      const payload = await fetchPinEditBackdrop(id);
+      backdropUrl = payload.image;
+      scale = payload.scale;
+      selection = { x: 0, y: 0, w: window.innerWidth, h: window.innerHeight };
+      tool = null;
+    } catch (error) {
+      loadError = String(error);
+      console.error("贴图底图加载失败", error);
     }
   }
 
@@ -249,6 +312,7 @@
       scale,
       hover: hoverRect,
       hoverLabel,
+      marks: candidateMarks,
     });
   }
 
@@ -272,13 +336,33 @@
   }
 
   function onPointerDown(event: PointerEvent) {
-    if (event.button !== 0 || busy || isCountdown) return;
+    if (event.button !== 0 || busy || isCountdown || ocr) return;
     const point = pointOf(event);
     if (tool === "pick") {
       void pickColor(point);
       return;
     }
     const selected = selection;
+    if (pinEdit) {
+      // 贴图再标注：选区固定全窗；不移动 / 不裁剪 / 不新建选区，只叠加标注。
+      if (!selected || tool === null || tool === "crop") return;
+      const inside =
+        point.x >= selected.x &&
+        point.x <= selected.x + selected.w &&
+        point.y >= selected.y &&
+        point.y <= selected.y + selected.h;
+      if (!inside) return;
+      if (tool === "text") {
+        void openText(point);
+      } else if (tool === "number") {
+        addNumber(point);
+      } else if (tool === "watermark") {
+        addWatermark(point);
+      } else {
+        drag = { mode: "draw", anchor: point, annotation: makeAnnotation(tool, point) };
+      }
+      return;
+    }
     if (selected) {
       const handle = hitHandle(selected, point, 8);
       if (handle) {
@@ -318,7 +402,7 @@
   }
 
   function onPointerMove(event: PointerEvent) {
-    if (isCountdown) return;
+    if (isCountdown || ocr) return;
     const point = pointOf(event);
     cursor = point;
     shiftHeld = event.shiftKey;
@@ -362,6 +446,14 @@
         hoverRect = null;
       } else if (selection && (selection.w < 1 || selection.h < 1)) {
         selection = null;
+      }
+      // M11.6：scroll / ocr 热键入口 = 覆盖层 + 框选完成即自动开始对应流程。
+      if (!pinEdit && selection) {
+        if (entryMode === "scroll") {
+          void startScrollCapture();
+        } else if (entryMode === "ocr") {
+          void runOcr();
+        }
       }
     }
     if (current.mode === "draw" && current.annotation && !isDegenerate(current.annotation)) {
@@ -503,8 +595,7 @@
     selection = rect;
     hoverWindow = null;
     hoverRect = null;
-    pickToast = `窗口 ${index + 1}/${windows.length} · ${target.owner || target.title || "窗口"}`;
-    window.setTimeout(() => (pickToast = null), 1800);
+    notify(`窗口 ${index + 1}/${windows.length} · ${target.owner || target.title || "窗口"}`, 1800);
   }
 
   async function pickColor(point: Point) {
@@ -513,8 +604,17 @@
     const hex = formatHex(sampled.r, sampled.g, sampled.b);
     color = hex;
     await copyText(hex);
-    pickToast = `已取色 ${hex} · 已复制（${copyPath}）`;
-    window.setTimeout(() => (pickToast = null), 12000);
+    notify(`已取色 ${hex} · 已复制（${copyPath}）`, 12000);
+  }
+
+  /** 覆盖层底部 toast（取色 / OCR / 上传 / 贴图结果共用；长文案可换行）。 */
+  function notify(message: string, ms = 6000) {
+    pickToast = message;
+    if (toastTimer) window.clearTimeout(toastTimer);
+    toastTimer = window.setTimeout(() => {
+      pickToast = null;
+      toastTimer = undefined;
+    }, ms);
   }
 
   /** 取色写剪贴板：优先后端 write_text（覆盖层 webview 实测拿不到 key 状态），
@@ -551,6 +651,156 @@
     } finally {
       area.remove();
     }
+  }
+
+  // -------------------------------------------------------------------------
+  // OCR 结果面板（M11.1 / M11.2 UI 接线）：识别 → 复制 / 贴图 / 返回标注 / 隐私打码
+  // -------------------------------------------------------------------------
+
+  /**
+   * 对当前选区跑本地 OCR；无选区时自动全屏（⌘O 语义）。
+   * 选区发请求前锁定并记在 ocr.selection 里（面板打开期间画布不可改选区，像素框才对得上）。
+   */
+  async function runOcr() {
+    if (busy || scroll || pinEdit) return;
+    if (ocr?.phase === "running") return;
+    const target = selection ?? fullScreenRect();
+    if (!selection) {
+      selection = target;
+      hoverWindow = null;
+      hoverRect = null;
+    }
+    busy = true;
+    ocrApplied = false;
+    ocr = { phase: "running", result: null, message: "", selection: { ...target } };
+    await tick();
+    await nextPaint();
+    try {
+      const payload = flattenSelection(backdrop, target, annotations, scale);
+      const result = await ocrRegion({
+        sessionId,
+        displayId,
+        rect: target,
+        annotations,
+        cropPngBase64: payload,
+      });
+      ocr = {
+        phase: "done",
+        result,
+        message: result.blocks.length === 0 ? "没有识别到文字" : "",
+        selection: { ...target },
+      };
+    } catch (error) {
+      console.error("OCR 失败", error);
+      ocr = {
+        phase: "error",
+        result: null,
+        message: String(error),
+        selection: { ...target },
+      };
+    }
+    busy = false;
+  }
+
+  async function copyOcrAll() {
+    const result = ocr?.result;
+    if (!result || result.text.trim().length === 0) {
+      notify("没有可复制的文字", 3000);
+      return;
+    }
+    await copyText(result.text);
+    notify(`已复制全部文字 · ${result.blocks.length} 块 / ${result.text.length} 字`, 5000);
+  }
+
+  async function copyOcrBlock(text: string) {
+    await copyText(text);
+    const preview = text.length > 36 ? `${text.slice(0, 36)}…` : text;
+    notify(`已复制：${preview}`, 4000);
+  }
+
+  /** 贴图结果：按选区原位贴到屏幕（贴图 source_text = OCR 全文，供 ⌘⇧C 复制来源）。 */
+  async function pinOcrResult() {
+    const state = ocr;
+    const result = state?.result;
+    if (!state?.selection || !result || busy) return;
+    busy = true;
+    try {
+      const payload = flattenSelection(backdrop, state.selection, annotations, scale);
+      const id = await pinFromSelection({
+        sessionId,
+        displayId,
+        rect: state.selection,
+        annotations,
+        cropPngBase64: payload,
+        sourceText: result.text.length > 0 ? result.text : null,
+      });
+      notify(`已贴图 · id=${id} · 空格可再标注`, 5000);
+    } catch (error) {
+      console.error("贴图结果失败", error);
+      notify(`贴图失败：${String(error)}`, 9000);
+    }
+    busy = false;
+  }
+
+  function returnToAnnotation() {
+    ocr = null;
+    ocrApplied = false;
+    notify("已返回标注 · 选工具或拖拽继续编辑", 3500);
+  }
+
+  function closeOcrPanel() {
+    ocr = null;
+    ocrApplied = false;
+  }
+
+  /** 一键全部马赛克：按候选块级框生成马赛克标注（可撤销）；调用方已二次确认。 */
+  function applyPrivacyMosaic() {
+    const state = ocr;
+    const result = state?.result;
+    if (!state?.selection || !result || ocrApplied) return;
+    const startZ = annotations.reduce((max, item) => Math.max(max, item.z), 0) + 1;
+    const additions = privacyMosaicAnnotations(
+      result.candidates,
+      state.selection,
+      scale,
+      () => serial++,
+      startZ,
+      10,
+    );
+    if (additions.length === 0) {
+      notify("没有可应用的隐私候选", 3000);
+      return;
+    }
+    pushHistory();
+    annotations = [...annotations, ...additions];
+    ocrApplied = true;
+    bumpHint();
+    notify(`已应用 ${additions.length} 块马赛克（块级框 · ⌘Z 可撤销）`, 5000);
+  }
+
+  /** 上传当前选区：压平 → 落盘 → upload.json 脚本 → 按 format 写剪贴板。 */
+  async function uploadCurrent() {
+    const selected = selection;
+    if (!selected || uploading || busy || scroll || pinEdit) return;
+    uploading = true;
+    notify("正在上传…", 1500);
+    try {
+      const payload = flattenSelection(backdrop, selected, annotations, scale);
+      const result = await uploadSelection({
+        sessionId,
+        displayId,
+        rect: selected,
+        annotations,
+        cropPngBase64: payload,
+      });
+      const preview =
+        result.copied.length > 90 ? `${result.copied.slice(0, 90)}…` : result.copied;
+      notify(`上传成功（${result.format}）· 已复制：${preview}`, 9000);
+    } catch (error) {
+      console.error("上传失败", error);
+      notify(`上传失败：${String(error)}`, 10000);
+    }
+    uploading = false;
   }
 
   function parsePoint(): Point | null {
@@ -622,6 +872,14 @@
       }
       return;
     }
+    // OCR 结果面板打开期间：Esc 只关面板（不取消截图），其余键不穿透到画布。
+    if (ocr) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        closeOcrPanel();
+      }
+      return;
+    }
     const action = resolveKey({
       key: event.key,
       meta: event.metaKey || event.ctrlKey,
@@ -662,6 +920,9 @@
         hoverRect = null;
         void commit(fullScreenRect());
         break;
+      case "ocr":
+        void runOcr();
+        break;
       case "windowCycle":
         cycleToWindow(event.shiftKey ? -1 : 1);
         break;
@@ -684,7 +945,7 @@
    */
   async function startScrollCapture() {
     const selected = selection;
-    if (!selected || busy || scroll) return;
+    if (!selected || busy || scroll || ocr || pinEdit) return;
     busy = true;
     scroll = {
       phase: "running",
@@ -742,7 +1003,8 @@
   /** 抓取期间的进度卡片：落在选区里就会被截进去，所以与选区相交时直接不显示。 */
   const scrollCardStyle = $derived.by(() => {
     const cardWidth = 330;
-    const cardHeight = 96;
+    // 完成态卡片有 5 行文案 + 操作行，实测约 140–150pt；按 154 估高避免底边被裁。
+    const cardHeight = 154;
     const left = Math.min(Math.max(16, viewport.w / 2 - cardWidth / 2), Math.max(16, viewport.w - cardWidth - 16));
     const top = Math.max(16, viewport.h - cardHeight - 26);
     const selected = selection;
@@ -758,6 +1020,10 @@
 
   async function cancel() {
     try {
+      if (pinEdit && pinEditId !== null) {
+        await cancelPinEdit(pinEditId);
+        return;
+      }
       await cancelSnip(sessionId);
     } catch (error) {
       console.error("取消截图失败", error);
@@ -770,6 +1036,18 @@
     busy = true;
     try {
       const payload = flattenSelection(backdrop, selected, annotations, scale);
+      if (pinEdit && pinEditId !== null) {
+        if (!payload) throw new Error("压平贴图结果失败");
+        await commitPinEdit(pinEditId, payload);
+        // 后端写完贴图会关闭再标注窗；这里再兜底关闭一次（非 Tauri 环境忽略）。
+        try {
+          const { getCurrentWindow } = await import("@tauri-apps/api/window");
+          await getCurrentWindow().close();
+        } catch (error) {
+          console.warn("关闭贴图再标注窗失败", error);
+        }
+        return;
+      }
       await commitSnip({
         sessionId,
         displayId,
@@ -778,7 +1056,8 @@
         cropPngBase64: payload,
       });
     } catch (error) {
-      console.error("确认截图失败", error);
+      console.error(pinEdit ? "贴图再标注提交失败" : "确认截图失败", error);
+      if (pinEdit) notify(`保存贴图失败：${String(error)}`, 9000);
       busy = false;
     }
   }
@@ -826,7 +1105,7 @@
       }}
     ></canvas>
 
-    {#if !selection && !scroll}
+    {#if !selection && !scroll && !ocr}
       <div class="hint">
         {#if loadError}
           <span class="error">背景图加载失败：{loadError}</span>
@@ -834,12 +1113,16 @@
           <span>正在准备截图…</span>
         {:else}
           <span>拖拽框选 · 单击选窗口 · Tab 循环</span>
-          <span class="dim">⌘A 全选 · ⌘F 全屏 · Esc 取消</span>
+          <span class="dim">{modeHint}</span>
         {/if}
       </div>
     {/if}
 
-    {#if selection && !scroll}
+    {#if pinEdit}
+      <div class="pin-edit-chip">贴图再标注 · 完成写回贴图</div>
+    {/if}
+
+    {#if selection && !scroll && !ocr}
       <div class="toolbar-anchor" style={toolbarStyle}>
         <Toolbar
           {tool}
@@ -853,6 +1136,8 @@
           {opacity}
           {watermarkText}
           {anchor}
+          {pinEdit}
+          {uploading}
           onTool={(kind) => (tool = kind)}
           onColor={(next) => (color = next)}
           onLineWidth={(next) => (lineWidth = next)}
@@ -868,6 +1153,8 @@
           onWatermarkText={(value) => (watermarkText = value)}
           onAnchor={(value) => (anchor = value)}
           onScroll={() => void startScrollCapture()}
+          onOcr={() => void runOcr()}
+          onUpload={() => void uploadCurrent()}
         />
       </div>
     {/if}
@@ -895,7 +1182,7 @@
       />
     {/if}
 
-    {#if selection && tool && tool !== "pick" && !scroll}
+    {#if selection && tool && tool !== "pick" && !scroll && !ocr}
       <div class="tool-chip">{toolLabel(tool)}</div>
     {/if}
 
@@ -905,6 +1192,19 @@
 
     {#if pickToast && !scroll}
       <div class="pick-toast">{pickToast}</div>
+    {/if}
+
+    {#if ocr}
+      <OcrPanel
+        ocr={ocr}
+        applied={ocrApplied}
+        onCopyAll={() => void copyOcrAll()}
+        onCopyBlock={(text) => void copyOcrBlock(text)}
+        onPin={() => void pinOcrResult()}
+        onEdit={returnToAnnotation}
+        onApplyMosaic={applyPrivacyMosaic}
+        onClose={closeOcrPanel}
+      />
     {/if}
 
     {#if scroll}

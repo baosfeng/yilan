@@ -1,4 +1,4 @@
-//! 贴图窗 IPC 命令：创建 / 关闭 / 列表 / 隐藏 / 恢复 / 变换。
+//! 贴图窗 IPC 命令：创建 / 关闭 / 列表 / 隐藏 / 恢复 / 变换 / 分组 / 穿透 / 再标注。
 //!
 //! 窗口是原生 NSPanel（`pin_window.rs`），命令面只做参数搬运与状态广播；
 //! 面板操作全部调度到主线程，纯状态在 `yilan_core::snip::PinRegistry`。
@@ -8,9 +8,10 @@ use std::sync::Arc;
 use serde::Serialize;
 use tauri::State;
 
-use super::SnipState;
+use super::{base64, SnipState};
 
 #[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct PinDto {
     pub id: u64,
     pub x: f64,
@@ -19,10 +20,28 @@ pub struct PinDto {
     pub h: f64,
     pub scale: f64,
     pub alpha: f64,
+    pub group: Option<String>,
+    pub click_through: bool,
+    pub rotated: u8,
+    pub hidden: bool,
 }
 
-/// 契约 §4：`snip_pin_create`。`bytes` 优先，其次 `path`。
+/// 贴图内再标注（`snip_pin_edit`）的返回：backdrop 给底图，commit/cancel 只回 applied。
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PinEditDto {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub image: Option<String>,
+    pub width: u32,
+    pub height: u32,
+    pub scale: f64,
+    pub applied: bool,
+}
+
+/// 契约 §4：`snip_pin_create`。`bytes` → `png_base64` → `path` 依次取第一个可用的。
 #[tauri::command]
+// Tauri 命令的参数签名就是 IPC 契约，参数多于此阈值是正常形态。
+#[allow(clippy::too_many_arguments)]
 pub fn snip_pin_create(
     state: State<'_, Arc<SnipState>>,
     bytes: Option<Vec<u8>>,
@@ -30,11 +49,14 @@ pub fn snip_pin_create(
     x: Option<f64>,
     y: Option<f64>,
     source_text: Option<String>,
+    png_base64: Option<String>,
+    group: Option<String>,
 ) -> Result<u64, String> {
     let state = state.inner().clone();
-    let bytes = match (bytes, path) {
-        (Some(bytes), _) if !bytes.is_empty() => bytes,
-        (_, Some(path)) => {
+    let bytes = match (bytes, png_base64, path) {
+        (Some(bytes), _, _) if !bytes.is_empty() => bytes,
+        (_, Some(text), _) if !text.trim().is_empty() => base64::decode(&text)?,
+        (_, _, Some(path)) => {
             std::fs::read(&path).map_err(|error| format!("读取图像失败：{error}"))?
         }
         _ => return Err("缺少图像数据".to_string()),
@@ -46,11 +68,19 @@ pub fn snip_pin_create(
             x,
             y,
             source_text,
+            group,
+            id: None,
+            frame: None,
+            scale: None,
+            alpha: None,
+            rotated: None,
+            click_through: None,
+            hidden: None,
         })
     }
     #[cfg(not(target_os = "macos"))]
     {
-        let _ = (bytes, x, y, source_text);
+        let _ = (bytes, x, y, source_text, group);
         Err("贴图窗仅支持 macOS".to_string())
     }
 }
@@ -88,26 +118,67 @@ pub fn snip_pin_list(state: State<'_, Arc<SnipState>>) -> Vec<PinDto> {
             h: pin.frame.h,
             scale: pin.scale,
             alpha: pin.alpha,
+            group: pin.group.clone(),
+            click_through: pin.click_through,
+            rotated: pin.rotated,
+            hidden: pins.pin_hidden(pin),
         })
         .collect()
 }
 
-/// 契约 §4：`snip_pin_action`（close / destroy / reset / focus）。
+/// 契约 §4：`snip_pin_action`（close / destroy / reset / focus / edit / clickThrough / normal /
+/// groupHide / groupShow / groupToggle / groupClose）。
+/// 分组动作读 `group`，其余读 `id`；`clickThrough` 按当前态取反，`normal` 固定找回普通态。
 #[tauri::command]
-pub fn snip_pin_action(state: State<'_, Arc<SnipState>>, id: u64, action: String) -> bool {
+pub fn snip_pin_action(
+    state: State<'_, Arc<SnipState>>,
+    id: u64,
+    action: String,
+    group: Option<String>,
+) -> bool {
     let state = state.inner().clone();
     #[cfg(target_os = "macos")]
     {
+        let click_through = state.pin_registry().lock().ok().and_then(|pins| {
+            pins.pins()
+                .iter()
+                .find(|pin| pin.id == id)
+                .map(|pin| pin.click_through)
+        });
         match action.as_str() {
             "close" => state.pin_close(id, false).is_ok(),
             "destroy" => state.pin_close(id, true).is_ok(),
             "reset" | "focus" => state.pin_key(id, action.as_str()).is_ok(),
+            // 与贴图窗内空格同一入口：打开覆盖层风格再标注窗。
+            "edit" => state.pin_key(id, " ").is_ok(),
+            "clickThrough" => click_through
+                .is_some_and(|current| state.pin_set_click_through(id, !current).unwrap_or(false)),
+            "normal" => state.pin_set_click_through(id, false).unwrap_or(false),
+            "groupHide" | "groupShow" | "groupToggle" | "groupClose" => {
+                let action = action.trim_start_matches("group");
+                let action = if action.is_empty() {
+                    ""
+                } else if action == "Hide" {
+                    "hide"
+                } else if action == "Show" {
+                    "show"
+                } else if action == "Toggle" {
+                    "toggle"
+                } else if action == "Close" {
+                    "close"
+                } else {
+                    action
+                };
+                group
+                    .as_deref()
+                    .is_some_and(|group| state.pin_group_action(group, action).unwrap_or(false))
+            }
             _ => false,
         }
     }
     #[cfg(not(target_os = "macos"))]
     {
-        let _ = (state, id, action);
+        let _ = (state, id, action, group);
         false
     }
 }
@@ -127,7 +198,7 @@ pub fn snip_pin_hide_all(state: State<'_, Arc<SnipState>>, hidden: bool) -> bool
     }
 }
 
-/// 关闭后按 ⌃⇧V 恢复最近一张（重启不恢复）。
+/// 按 ⌃⇧V 恢复最近关闭的一张（或由热键先找回穿透贴图）。
 #[tauri::command]
 pub fn snip_pin_restore(state: State<'_, Arc<SnipState>>) -> Option<u64> {
     let state = state.inner().clone();
@@ -142,7 +213,7 @@ pub fn snip_pin_restore(state: State<'_, Arc<SnipState>>) -> Option<u64> {
     }
 }
 
-/// 调试/自检：按 `1`–`6` 触发变换、`+`/`-` 缩放、`r` 重置。
+/// 调试/自检：按 `1`–`6` 触发变换、`+`/`-` 缩放、`r` 重置、空格进再标注。
 #[tauri::command]
 pub fn snip_pin_key(state: State<'_, Arc<SnipState>>, id: u64, key: String) -> bool {
     let state = state.inner().clone();
@@ -156,5 +227,60 @@ pub fn snip_pin_key(state: State<'_, Arc<SnipState>>, id: u64, key: String) -> b
     {
         let _ = (state, id, key);
         false
+    }
+}
+
+/// 贴图内再标注（M11.6）：action = backdrop / commit / cancel。
+/// backdrop → `{ image, width, height, scale }`；commit 传 `png_base64` 压平图并写回贴图。
+#[tauri::command]
+pub fn snip_pin_edit(
+    state: State<'_, Arc<SnipState>>,
+    id: u64,
+    action: String,
+    png_base64: Option<String>,
+) -> Result<PinEditDto, String> {
+    let state = state.inner().clone();
+    #[cfg(target_os = "macos")]
+    {
+        match action.as_str() {
+            "backdrop" => {
+                let (png, width, height, scale) = state.pin_edit_backdrop(id)?;
+                Ok(PinEditDto {
+                    image: Some(format!("data:image/png;base64,{}", base64::encode(&png))),
+                    width,
+                    height,
+                    scale,
+                    applied: false,
+                })
+            }
+            "commit" => {
+                let text = png_base64.ok_or_else(|| "缺少编辑结果图片".to_string())?;
+                let png = base64::decode(&text)?;
+                state.pin_edit_commit(id, png)?;
+                Ok(PinEditDto {
+                    image: None,
+                    width: 0,
+                    height: 0,
+                    scale: 1.0,
+                    applied: true,
+                })
+            }
+            "cancel" => {
+                state.pin_edit_cancel(id)?;
+                Ok(PinEditDto {
+                    image: None,
+                    width: 0,
+                    height: 0,
+                    scale: 1.0,
+                    applied: false,
+                })
+            }
+            _ => Err(format!("未知的贴图编辑动作：{action}")),
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (state, id, action, png_base64);
+        Err("贴图窗仅支持 macOS".to_string())
     }
 }

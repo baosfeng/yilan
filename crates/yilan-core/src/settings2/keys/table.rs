@@ -11,7 +11,7 @@ use super::{
 // 枚举白名单：与各分段的归一化常量保持一致（归一化层是执行者，这里是规格）。
 const NUMBER_UNITS: &[&str] = &["automatic", "short", "full"];
 const TEMPLATES: &[&str] = &["default", "minimal", "custom"];
-const DENSITIES: &[&str] = &["compact", "comfortable"];
+const DENSITIES: &[&str] = &["compact", "comfortable", "spacious"];
 const UNIT_STYLES: &[&str] = &["short", "full"];
 const LABEL_STYLES: &[&str] = &["full", "compact", "hidden"];
 const LAYOUTS: &[&str] = &["singleLine", "twoLine"];

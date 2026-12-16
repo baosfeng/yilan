@@ -8,7 +8,7 @@ use serde::Serialize;
 use tauri::State;
 use yilan_platform::snip::{permission, DisplayInfo, SnipRect};
 
-use super::{base64, export, scroll, RectDto, SnipState};
+use super::{base64, export, scroll, upload, RectDto, SnipMode, SnipState};
 
 #[derive(Clone, Debug, Serialize)]
 pub struct DisplayDto {
@@ -170,10 +170,11 @@ pub struct AnnotationDto {
 pub fn snip_begin(
     state: State<'_, Arc<SnipState>>,
     delay_ms: Option<u64>,
+    mode: Option<String>,
 ) -> Result<SnipBeginDto, String> {
     let state = state.inner().clone();
     let delay = delay_ms.unwrap_or(0).min(60_000);
-    match state.begin_with_delay(delay) {
+    match state.begin_mode_with_delay(SnipMode::parse(mode.as_deref()), delay) {
         Ok((session_id, displays)) => Ok(SnipBeginDto {
             session_id,
             permission: true,
@@ -188,8 +189,9 @@ pub fn snip_begin(
 pub fn snip_capture_begin(
     state: State<'_, Arc<SnipState>>,
     delay_ms: Option<u64>,
+    mode: Option<String>,
 ) -> Result<SnipBeginDto, String> {
-    snip_begin(state, delay_ms)
+    snip_begin(state, delay_ms, mode)
 }
 
 /// 抓取指定屏幕上的区域：落盘 + 复制剪贴板，标注留空。
@@ -523,4 +525,264 @@ fn to_core_annotations(annotations: &[AnnotationDto]) -> Vec<yilan_core::snip::A
             })
         })
         .collect()
+}
+
+// ---------------------------------------------------------------------------
+// M11.6 / M11.7 / OCR UI 接线：区域压平复用、OCR 结果、贴图结果、上传出口
+// ---------------------------------------------------------------------------
+
+/// 像素矩形（OCR 块 / 隐私候选；左上原点，与压平后 PNG 像素对齐）。
+#[derive(Clone, Copy, Debug, Serialize)]
+pub struct OcrPixelDto {
+    pub x: u32,
+    pub y: u32,
+    pub w: u32,
+    pub h: u32,
+}
+
+impl From<yilan_core::ocr::PixelRect> for OcrPixelDto {
+    fn from(pixel: yilan_core::ocr::PixelRect) -> Self {
+        Self {
+            x: pixel.x,
+            y: pixel.y,
+            w: pixel.w,
+            h: pixel.h,
+        }
+    }
+}
+
+/// OCR 文本块（前端结果面板逐块展示 / 复制）。
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OcrBlockDto {
+    pub text: String,
+    pub confidence: f32,
+    pub line: u32,
+    pub pixel: OcrPixelDto,
+}
+
+/// 隐私打码候选（手机号 / 邮箱 / 身份证 / 银行卡；块级框）。
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OcrCandidateDto {
+    pub category: String,
+    pub text: String,
+    pub block_index: usize,
+    pub pixel: OcrPixelDto,
+}
+
+/// 一次 OCR 的完整结果：宽高 + 纯文本 + 文本块 + 隐私候选。
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OcrResultDto {
+    pub width: u32,
+    pub height: u32,
+    pub text: String,
+    pub blocks: Vec<OcrBlockDto>,
+    pub candidates: Vec<OcrCandidateDto>,
+}
+
+/// 上传 / 复制链接结果。
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UploadResultDto {
+    pub url: Option<String>,
+    pub copied: String,
+    pub format: String,
+    pub path: String,
+}
+
+/// 选区压平结果（送入 OCR / 贴图 / 上传前的公共一步）。
+struct FlattenedRegion {
+    png: Vec<u8>,
+    /// 选区左上角的全局 CG 点（贴图落点）。
+    global_x: f64,
+    global_y: f64,
+}
+
+/// 有前端压平 PNG（所见即所得）就直接用；否则用整屏底图 + 标注在 Rust 侧合成。
+fn flatten_region(
+    state: &Arc<SnipState>,
+    session_id: &str,
+    display_id: u32,
+    rect: RectDto,
+    annotations: &[AnnotationDto],
+    crop_png_base64: Option<&str>,
+) -> Result<FlattenedRegion, String> {
+    let (display, backdrop) = state
+        .commit_target(session_id, display_id)
+        .map_err(|error| error.code().to_string())?;
+    let region = SnipRect::new(rect.x, rect.y, rect.w, rect.h);
+    let png = match crop_png_base64 {
+        Some(text) if !text.trim().is_empty() => base64::decode(text)?,
+        _ => export::compose_png(
+            &backdrop,
+            region,
+            &to_core_annotations(annotations),
+            display.scale(),
+        )?,
+    };
+    Ok(FlattenedRegion {
+        png,
+        global_x: display.frame.x + rect.x,
+        global_y: display.frame.y + rect.y,
+    })
+}
+
+/// 覆盖层 ⌘O / OCR 热键：对当前选区（或整屏）跑本地 Vision 识别。
+/// 入参 `crop_png_base64` 是覆盖层 canvas 压平的选区（含标注 / 马赛克）；
+/// 没给就按选区从整屏底图合成，保证 OCR 与落盘所见一致。
+/// 返回：文本块（阅读顺序）+ 隐私候选（块级像素框，前端可直接打码）。
+#[tauri::command]
+pub async fn snip_ocr(
+    state: State<'_, Arc<SnipState>>,
+    session_id: String,
+    display_id: u32,
+    rect: RectDto,
+    annotations: Option<Vec<AnnotationDto>>,
+    crop_png_base64: Option<String>,
+) -> Result<OcrResultDto, String> {
+    let state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let flattened = flatten_region(
+            &state,
+            &session_id,
+            display_id,
+            rect,
+            &annotations.unwrap_or_default(),
+            crop_png_base64.as_deref(),
+        )?;
+        let bitmap = yilan_platform::snip::compose::Bitmap::from_png(&flattened.png)
+            .map_err(|error| error.message())?;
+        let output =
+            yilan_platform::ocr::recognize_rgba(bitmap.rgba(), bitmap.width(), bitmap.height())
+                .map_err(|error| error.to_string())?;
+        let candidates = output.privacy_candidates();
+        Ok::<OcrResultDto, String>(OcrResultDto {
+            width: output.width,
+            height: output.height,
+            text: output.text,
+            blocks: output
+                .blocks
+                .iter()
+                .map(|block| OcrBlockDto {
+                    text: block.text.clone(),
+                    confidence: block.confidence,
+                    line: block.line,
+                    pixel: OcrPixelDto::from(block.pixel),
+                })
+                .collect(),
+            candidates: candidates
+                .iter()
+                .map(|candidate| OcrCandidateDto {
+                    category: candidate.category.as_str().to_string(),
+                    text: candidate.text.clone(),
+                    block_index: candidate.block_index,
+                    pixel: OcrPixelDto::from(candidate.pixel),
+                })
+                .collect(),
+        })
+    })
+    .await
+    .map_err(|error| format!("OCR 任务失败：{error}"))?
+}
+
+/// OCR 结果面板「贴图结果」：把当前选区（含标注）压平后按选区原位贴到屏幕上。
+/// 贴图 source_text 保存 OCR 文本（供后续复制来源）。
+#[tauri::command]
+pub async fn snip_pin_from_selection(
+    state: State<'_, Arc<SnipState>>,
+    session_id: String,
+    display_id: u32,
+    rect: RectDto,
+    annotations: Option<Vec<AnnotationDto>>,
+    crop_png_base64: Option<String>,
+    source_text: Option<String>,
+) -> Result<u64, String> {
+    let state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let flattened = flatten_region(
+            &state,
+            &session_id,
+            display_id,
+            rect,
+            &annotations.unwrap_or_default(),
+            crop_png_base64.as_deref(),
+        )?;
+        #[cfg(target_os = "macos")]
+        {
+            state
+                .pin_create(super::pin_window::PinRequest {
+                    bytes: flattened.png,
+                    x: Some(flattened.global_x),
+                    y: Some(flattened.global_y),
+                    source_text,
+                    group: None,
+                    id: None,
+                    frame: None,
+                    scale: None,
+                    alpha: None,
+                    rotated: None,
+                    click_through: None,
+                    hidden: None,
+                })
+                .map_err(|error| format!("贴图失败：{error}"))
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            let _ = (state, flattened, source_text);
+            Err("贴图窗仅支持 macOS".to_string())
+        }
+    })
+    .await
+    .map_err(|error| format!("贴图任务失败：{error}"))?
+}
+
+/// 上传出口（M11.7）：`path`（已有图片）或覆盖层选区二选一。
+/// 选区路径先按 Snipaste_ 命名落盘，再跑 `<config_dir>/yilan/upload.json` 脚本；
+/// 成功后按 format（url / markdown / path，默认取配置）写剪贴板，失败返回中文错误。
+#[tauri::command]
+// Tauri 命令的参数签名就是 IPC 契约，参数多于此阈值是正常形态。
+#[allow(clippy::too_many_arguments)]
+pub async fn snip_upload(
+    state: State<'_, Arc<SnipState>>,
+    path: Option<String>,
+    format: Option<String>,
+    session_id: Option<String>,
+    display_id: Option<u32>,
+    rect: Option<RectDto>,
+    annotations: Option<Vec<AnnotationDto>>,
+    crop_png_base64: Option<String>,
+) -> Result<UploadResultDto, String> {
+    let state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let image_path = match (path, session_id) {
+            (Some(path), None) => std::path::PathBuf::from(path),
+            (_, Some(session_id)) => {
+                let display_id = display_id.ok_or_else(|| "缺少 display_id".to_string())?;
+                let rect = rect.ok_or_else(|| "缺少选区".to_string())?;
+                let flattened = flatten_region(
+                    &state,
+                    &session_id,
+                    display_id,
+                    rect,
+                    &annotations.unwrap_or_default(),
+                    crop_png_base64.as_deref(),
+                )?;
+                let directory =
+                    export::quick_save_dir().ok_or_else(|| "找不到用户图片目录".to_string())?;
+                export::save_png(&directory, export::now_ms(), &flattened.png)?
+            }
+            (None, None) => return Err("缺少要上传的图片路径或选区".to_string()),
+        };
+        let result = upload::deliver(state.port.as_ref(), &image_path, format.as_deref())?;
+        Ok::<UploadResultDto, String>(UploadResultDto {
+            url: result.url,
+            copied: result.copied,
+            format: result.format.to_string(),
+            path: result.path,
+        })
+    })
+    .await
+    .map_err(|error| format!("上传任务失败：{error}"))?
 }

@@ -7,6 +7,7 @@ pub mod alert;
 pub mod instance;
 pub mod model;
 pub mod notice;
+pub mod pace;
 pub mod refresh;
 
 pub use alert::{
@@ -27,6 +28,7 @@ pub use notice::{
     body_recovered, body_recovery, body_remaining, clock_text, event_title, percent_text,
     SUFFIX_EXHAUSTED, SUFFIX_LOW, SUFFIX_RECOVERED, SUFFIX_RECOVERY,
 };
+pub use pace::{pace_at, pace_of, Pace, PaceState, PACE_TOLERANCE};
 pub use refresh::{
     effective_interval_secs, is_due, retry_after_secs, suggested_interval_secs, GlobalBackoff,
     ScreenActivity, DEFAULT_RETRY_AFTER_SECS, MIN_INTERVAL_SECS, SELF_CHECK_SECS,

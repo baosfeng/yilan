@@ -4,6 +4,7 @@ import type {
   TokenBucket,
   TokenBucketDetail,
   TokenBlockReport,
+  TokenBlockTotals,
   TokenCacheDetail,
   TokenCostTotals,
   TokenDetail,
@@ -13,6 +14,7 @@ import type {
   TokenHourlyDetail,
   TokenRange,
   TokenSnapshot,
+  TokenSourceRow,
   TokenStatus,
   TokenTrendDetail,
   TokenUsage,
@@ -397,12 +399,63 @@ export const mockTokenStatus: TokenStatus = {
   last_scan_ms: Date.now() - 42_000,
 };
 
+/// 来源切换条的 mock 切分（与后端 sources 字段同形；份额和为 1）。
+const SOURCE_SPLITS = [
+  { id: "dsh", label: "DSH", share: 0.64, priced: true },
+  { id: "claude-code", label: "Claude Code", share: 0.22, priced: false },
+  { id: "codex", label: "Codex", share: 0.09, priced: false },
+  { id: "opencode", label: "OpenCode", share: 0.05, priced: false },
+];
+
+function scaleUsage(usage: TokenUsage, factor: number): TokenUsage {
+  return {
+    uncached_in: Math.round(usage.uncached_in * factor),
+    output: Math.round(usage.output * factor),
+    cache_read: Math.round(usage.cache_read * factor),
+    cache_write: Math.round(usage.cache_write * factor),
+  };
+}
+
+function scaleTotals(totals: { usage: TokenUsage; requests: number }, factor: number) {
+  return { usage: scaleUsage(totals.usage, factor), requests: Math.round(totals.requests * factor) };
+}
+
+function scaleCost(cost: TokenCostTotals | null, factor: number): TokenCostTotals | null {
+  if (!cost) return null;
+  return {
+    input: cost.input * factor,
+    output: cost.output * factor,
+    cache_read: cost.cache_read * factor,
+    cache_write: cost.cache_write * factor,
+    total: cost.total * factor,
+    cache_saved: cost.cache_saved * factor,
+    priced_events: Math.round(cost.priced_events * factor),
+    unpriced_events: Math.round(cost.unpriced_events * factor),
+  };
+}
+
+function sourceRowsFor(usage: TokenUsage, requests: number, sessions: number, pricedFactor: number): TokenSourceRow[] {
+  return SOURCE_SPLITS.map((split) => {
+    const part = scaleUsage(usage, split.share);
+    const partRequests = Math.round(requests * split.share);
+    const priced = split.priced && pricedFactor > 0;
+    return {
+      source: split.id,
+      label: split.label,
+      totals: { usage: part, requests: partRequests },
+      sessions: Math.max(1, Math.round(sessions * split.share)),
+      cost: priced ? costOf(part) * pricedFactor : null,
+      unpriced_requests: split.priced ? Math.round(partRequests * (1 - pricedFactor)) : partRequests,
+    };
+  }).sort((left, right) => usageTotal(right.totals.usage) - usageTotal(left.totals.usage));
+}
+
 function emptyMode(): boolean {
   if (typeof window === "undefined") return false;
   return new URLSearchParams(window.location.search).get("token_mock") === "empty";
 }
 
-function emptySnapshot(range: TokenRange, dimension: TokenDimension): TokenSnapshot {
+function emptySnapshot(range: TokenRange, dimension: TokenDimension, source = "all"): TokenSnapshot {
   const days = range === "today" ? 24 : range === "days7" ? 7 : 30;
   const now = Date.now();
   const series: TokenBucket[] = Array.from({ length: days }, (_, index) => ({
@@ -415,6 +468,8 @@ function emptySnapshot(range: TokenRange, dimension: TokenDimension): TokenSnaps
   return {
     range,
     generated_ms: now,
+    source,
+    sources: [],
     totals: totalsOf(zero(), 0),
     previous: totalsOf(zero(), 0),
     cache_hit_rate: null,
@@ -432,9 +487,13 @@ function emptySnapshot(range: TokenRange, dimension: TokenDimension): TokenSnaps
   };
 }
 
-export async function mockSnapshot(range: TokenRange, dimension: TokenDimension): Promise<TokenSnapshot> {
+export async function mockSnapshot(
+  range: TokenRange,
+  dimension: TokenDimension,
+  source = "all",
+): Promise<TokenSnapshot> {
   const now = Date.now();
-  if (emptyMode()) return emptySnapshot(range, dimension);
+  if (emptyMode()) return emptySnapshot(range, dimension, source);
   const { series, previous } = range === "today"
     ? todayBuckets(now)
     : dayBuckets(range === "days7" ? 7 : 30, now);
@@ -463,9 +522,11 @@ export async function mockSnapshot(range: TokenRange, dimension: TokenDimension)
     cache_read: Math.round(previousTotals.cache_read * 0.96),
     cache_write: previousTotals.cache_write,
   };
-  return {
+  const full: TokenSnapshot = {
     range,
     generated_ms: now,
+    source: "all",
+    sources: sourceRowsFor(totals, requests, 2548 - gapCount * 12, requests > 0 ? 0.96 : 0),
     totals: totalsOf(totals, requests),
     previous: totalsOf(previousTotals, previousRequests),
     cache_hit_rate: hitRate(totals),
@@ -486,14 +547,97 @@ export async function mockSnapshot(range: TokenRange, dimension: TokenDimension)
     unpriced_models: unpricedModels,
     blocks: mockBlocks(now),
   };
+  if (source === "all") return full;
+  return filterSnapshot(full, source);
+}
+
+function filterBlocks(blocks: TokenBlockReport, factor: number, priced: boolean): TokenBlockReport {
+  const scaleBlockTotals = (totals: TokenBlockTotals): TokenBlockTotals => ({
+    usage: scaleUsage(totals.usage, factor),
+    requests: Math.round(totals.requests * factor),
+    sessions: Math.max(0, Math.round(totals.sessions * factor)),
+    cost: priced && totals.cost != null ? totals.cost * factor : null,
+  });
+  return {
+    ...blocks,
+    totals: scaleBlockTotals(blocks.totals),
+    previous: blocks.previous ? scaleBlockTotals(blocks.previous) : null,
+    hours: blocks.hours.map((hour) => ({
+      ...hour,
+      usage: hour.usage ? scaleUsage(hour.usage, factor) : null,
+      cost: priced && hour.cost != null ? hour.cost * factor : null,
+    })),
+    burn_tokens_per_min:
+      blocks.burn_tokens_per_min == null ? null : blocks.burn_tokens_per_min * factor,
+    burn_cost_per_hour: priced && blocks.burn_cost_per_hour != null ? blocks.burn_cost_per_hour * factor : null,
+    projected_tokens: blocks.projected_tokens == null ? null : blocks.projected_tokens * factor,
+    projected_cost: priced && blocks.projected_cost != null ? blocks.projected_cost * factor : null,
+    unpriced_events: priced ? Math.round(blocks.unpriced_events * factor) : Math.round(blocks.totals.requests * factor),
+  };
+}
+
+/// mock 的来源筛选：按固定份额缩放（只为离屏验收切换交互，数字非真实）。
+function filterSnapshot(full: TokenSnapshot, source: string): TokenSnapshot {
+  const split = SOURCE_SPLITS.find((item) => item.id === source);
+  if (!split) return full;
+  const factor = split.share;
+  const totals = scaleTotals(full.totals, factor);
+  const previous = scaleTotals(full.previous, factor);
+  const cost = full.cost ? scaleCost(full.cost, factor) : null;
+  const costPrevious = full.cost_previous ? scaleCost(full.cost_previous, factor) : null;
+  const sessions = Math.max(0, Math.round(full.summary.sessions * factor));
+  return {
+    ...full,
+    source,
+    totals,
+    previous,
+    cache_hit_rate: hitRate(totals.usage),
+    cache_hit_rate_previous: hitRate(previous.usage),
+    series: full.series.map((bucket) => ({
+      ...bucket,
+      usage: bucket.usage ? scaleUsage(bucket.usage, factor) : null,
+      requests: Math.round(bucket.requests * factor),
+      previous: bucket.previous ? scaleUsage(bucket.previous, factor) : null,
+    })),
+    previous_series: full.previous_series.map((bucket) => ({
+      ...bucket,
+      usage: bucket.usage ? scaleUsage(bucket.usage, factor) : null,
+      requests: Math.round(bucket.requests * factor),
+    })),
+    distro: full.distro.map((row) => ({
+      ...row,
+      usage: scaleUsage(row.usage, factor),
+      requests: Math.round(row.requests * factor),
+      sessions: Math.max(1, Math.round(row.sessions * factor)),
+      cost: split.priced && row.cost != null ? row.cost * factor : null,
+    })),
+    summary: { usage: totals.usage, requests: totals.requests, sessions },
+    sparklines: {
+      uncached_in: full.sparklines.uncached_in.map((value) => Math.round(value * factor)),
+      output: full.sparklines.output.map((value) => Math.round(value * factor)),
+      cache_read: full.sparklines.cache_read.map((value) => Math.round(value * factor)),
+      requests: full.sparklines.requests.map((value) => Math.round(value * factor)),
+    },
+    cost: split.priced ? cost : null,
+    cost_previous: split.priced ? costPrevious : null,
+    unpriced_models: split.priced
+      ? full.unpriced_models
+      : source === "claude-code"
+        ? ["claude-sonnet-4-5", "claude-opus-4-1"]
+        : source === "codex"
+          ? ["gpt-5-codex"]
+          : ["qwen3-coder", "kimi-k2"],
+    blocks: filterBlocks(full.blocks, factor, split.priced),
+  };
 }
 
 export async function mockDetail(
   kind: TokenDetailKind,
   range: TokenRange,
   bucket = 0,
+  source = "all",
 ): Promise<TokenDetail> {
-  const snapshot = await mockSnapshot(range, "project");
+  const snapshot = await mockSnapshot(range, "project", source);
   const now = Date.now();
   if (kind === "cache") {
     const rates = snapshot.series.map((item) => hitRate(item.usage));

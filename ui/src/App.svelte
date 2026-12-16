@@ -12,6 +12,8 @@
   import SnipOverlay from "./lib/snip/Overlay.svelte";
   import { parseOverlayParams } from "./lib/snip/types";
   import SettingsWindow from "./lib/settings/SettingsWindow.svelte";
+  import { settingsGet } from "./lib/settings/api";
+  import type { Settings } from "./lib/settings/types";
 
   // 覆盖层窗口用同一个前端包：URL 带 ?overlay= 就只渲染截图覆盖层，不挂面板数据流。
   const overlayParams = parseOverlayParams(location.search);
@@ -37,6 +39,8 @@
   const DETAILS = ["cpu", "gpu", "memory", "disk", "pressure", "sensors"];
   let tab = $state<string>(queryTab && TAB_IDS.includes(queryTab) ? queryTab : "network");
   let snap = $state<MetricsSnapshot | null>(null);
+  /// 面板显示项：系统页按 systemMonitor.panel.* 过滤卡片；改设置后由 settings:changed 刷新。
+  let panelSettings = $state<Settings | null>(null);
   let cpuHistory = $state<number[]>([]);
   let rxHistory = $state<number[]>([]);
   let txHistory = $state<number[]>([]);
@@ -58,9 +62,35 @@
 
   onMount(() => {
     if (overlayParams || isSettingsWindow) return;
-    if (isMockMode) return startMockMetrics(applyTick);
-    let stop: (() => void) | undefined;
     let disposed = false;
+    settingsGet()
+      .then((next) => {
+        if (!disposed) panelSettings = next;
+      })
+      .catch(() => {});
+    let offSettings: (() => void) | undefined;
+    if (!isMockMode) {
+      listen("settings:changed", () => {
+        settingsGet()
+          .then((next) => {
+            if (!disposed) panelSettings = next;
+          })
+          .catch(() => {});
+      })
+        .then((un) => {
+          if (disposed) un();
+          else offSettings = un;
+        })
+        .catch(() => {});
+    }
+    if (isMockMode) {
+      const stopMock = startMockMetrics(applyTick);
+      return () => {
+        disposed = true;
+        stopMock?.();
+      };
+    }
+    let stop: (() => void) | undefined;
     listen<MetricsSnapshot>("metrics:tick", (event) => applyTick(event.payload)).then((un) => {
       if (disposed) un();
       else stop = un;
@@ -68,6 +98,7 @@
     return () => {
       disposed = true;
       stop?.();
+      offSettings?.();
     };
   });
 
@@ -96,7 +127,13 @@
 
   <main class="content" class:flush={tab === "clipboard"}>
     {#if tab === "system"}
-      <SystemPage {snap} {cpuHistory} initialDetail={queryDetail && DETAILS.includes(queryDetail) ? (queryDetail as any) : null} />
+      <SystemPage
+        {snap}
+        {cpuHistory}
+        panel={panelSettings?.systemMonitor.panel}
+        sampleInterval={panelSettings?.systemMonitor.sampleInterval}
+        initialDetail={queryDetail && DETAILS.includes(queryDetail) ? (queryDetail as any) : null}
+      />
     {:else if tab === "network"}
       <NetworkPage snap={snap} rxHistory={rxHistory} txHistory={txHistory} />
     {:else if tab === "clipboard"}

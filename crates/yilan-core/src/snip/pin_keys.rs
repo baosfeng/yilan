@@ -2,6 +2,7 @@
 //!
 //! `esc` / `⌘W` 关闭（进恢复池）、`⇧esc` 销毁、中键重置在视图层处理；
 //! `+` / `-` 以中心为锚 ×1.2，`⌃+` / `⌃-` 调透明度 0.1，`1`–`6` 变换。
+//! 空格（M11.6）进入贴图内再标注（复用覆盖层标注窗）。
 
 use crate::snip::key_command::{Key, KeyInput, Modifiers};
 use crate::snip::pin_image::{PinTransform, PIN_KEY_ZOOM_STEP};
@@ -22,6 +23,8 @@ pub enum PinCommand {
     Alpha(f64),
     /// `1`–`6` 画面变换。
     Transform(PinTransform),
+    /// 空格：进入贴图内再标注。
+    Edit,
 }
 
 /// 先 ⌘ 通道、再 ⌃ 通道、最后裸键；顺序不可换（⌘W 不能被裸键吃掉）。
@@ -61,6 +64,7 @@ pub fn resolve(input: KeyInput) -> Option<PinCommand> {
     match key {
         '+' | '=' => Some(PinCommand::Zoom(PIN_KEY_ZOOM_STEP)),
         '-' => Some(PinCommand::Zoom(1.0 / PIN_KEY_ZOOM_STEP)),
+        ' ' => Some(PinCommand::Edit),
         _ => PinTransform::from_key(key).map(PinCommand::Transform),
     }
 }

@@ -10,6 +10,7 @@ use crate::token::model::{
     TokenBucket, TokenDimension, TokenDistroRow, TokenDistroSummary, TokenEvent, TokenRange,
     TokenSnapshot, TokenSparklines, TokenTotals, TokenUsage,
 };
+use crate::token::source::{provider_of, source_of, TokenSource, TokenSourceRow};
 use crate::token::windows::{self, Grid, Window};
 
 /// 窗口内合计（含请求数）。
@@ -212,8 +213,9 @@ fn dimension_key(event: &TokenEvent, dimension: TokenDimension) -> (String, Stri
                     .to_string()
             },
         ),
+        // provider 是去来源标签后的真实 provider（`source_of` 的唯一解码入口在 source.rs）。
         TokenDimension::Model => (
-            format!("{}:{}", event.provider, event.model),
+            format!("{}:{}", provider_of(event), event.model),
             event.model.clone(),
         ),
         // 会话维度：键 = 完整 session_id，标签 = 「项目名 · 8 位会话 id」。
@@ -240,6 +242,62 @@ fn session_label(event: &TokenEvent) -> String {
     }
 }
 
+/// 来源汇总：窗口内每个来源一行（用量降序，同量按来源 id 升序）。
+pub fn source_rows(
+    events: &[TokenEvent],
+    window: Window,
+    table: &PriceTable,
+) -> Vec<TokenSourceRow> {
+    struct Acc {
+        usage: TokenUsage,
+        requests: u64,
+        sessions: HashSet<String>,
+        cost: TokenCostTotals,
+    }
+    let mut groups: BTreeMap<TokenSource, Acc> = BTreeMap::new();
+    for event in events {
+        if !window.contains(event.ts_ms) {
+            continue;
+        }
+        let acc = groups.entry(source_of(event)).or_insert_with(|| Acc {
+            usage: TokenUsage::default(),
+            requests: 0,
+            sessions: HashSet::new(),
+            cost: TokenCostTotals::default(),
+        });
+        acc.usage.add(&event.usage);
+        acc.requests = acc.requests.saturating_add(1);
+        acc.sessions.insert(event.session_id.clone());
+        match table.cost(&event.model, &event.usage) {
+            Some(amounts) => acc.cost.add_amounts(amounts),
+            None => acc.cost.miss(),
+        }
+    }
+    let mut rows: Vec<TokenSourceRow> = groups
+        .into_iter()
+        .map(|(source, acc)| TokenSourceRow {
+            source: source.as_str().to_string(),
+            label: source.label().to_string(),
+            totals: TokenTotals {
+                usage: acc.usage,
+                requests: acc.requests,
+            },
+            sessions: acc.sessions.len() as u64,
+            cost: (acc.cost.priced_events > 0).then_some(acc.cost.total),
+            unpriced_requests: acc.cost.unpriced_events,
+        })
+        .collect();
+    rows.sort_by(|left, right| {
+        right
+            .totals
+            .usage
+            .total()
+            .cmp(&left.totals.usage.total())
+            .then_with(|| left.source.cmp(&right.source))
+    });
+    rows
+}
+
 /// 汇总快照：今日 / 7 天 / 30 天共用一套口径。
 pub fn snapshot(
     range: TokenRange,
@@ -258,6 +316,31 @@ pub fn snapshot_with(
     events: &[TokenEvent],
     table: &PriceTable,
 ) -> TokenSnapshot {
+    snapshot_with_source(range, dimension, now_ms, events, table, None)
+}
+
+/// 带来源筛选的快照：总量 / 序列 / 分布 / 成本只统计筛选后的事件；
+/// `sources` 汇总始终覆盖窗口内全量事件（切换条需要各来源的数字）。
+pub fn snapshot_with_source(
+    range: TokenRange,
+    dimension: TokenDimension,
+    now_ms: i64,
+    events: &[TokenEvent],
+    table: &PriceTable,
+    source: Option<TokenSource>,
+) -> TokenSnapshot {
+    let filtered: std::borrow::Cow<'_, [TokenEvent]> = match source {
+        Some(wanted) => std::borrow::Cow::Owned(
+            events
+                .iter()
+                .filter(|event| source_of(event) == wanted)
+                .cloned()
+                .collect(),
+        ),
+        None => std::borrow::Cow::Borrowed(events),
+    };
+    let all_events: &[TokenEvent] = events;
+    let events: &[TokenEvent] = &filtered;
     let current = windows::window(range, now_ms);
     let previous_window = windows::previous_window(range, now_ms);
     let totals = totals_in(events, current);
@@ -269,6 +352,8 @@ pub fn snapshot_with(
         range: range.as_str().to_string(),
         dimension: dimension.as_str().to_string(),
         generated_ms: now_ms,
+        source: source.map(TokenSource::as_str).unwrap_or("all").to_string(),
+        sources: source_rows(all_events, current, table),
         totals,
         previous,
         cache_hit_rate: totals.cache_hit_rate(),
@@ -505,5 +590,96 @@ mod tests {
         assert!(snap.series.iter().all(|bucket| bucket.usage.is_none()));
         assert!(snap.distro.is_empty());
         assert_eq!(snap.summary.sessions, 0);
+    }
+    #[test]
+    fn source_rows_group_by_source_and_filter_keeps_full_source_summary() {
+        let dsh = event(
+            "s1",
+            "/w/a",
+            "deepseek-flash",
+            NOW - 1_000,
+            usage(100, 0, 0),
+        );
+        let mut claude = event(
+            "cc-1",
+            "/w/b",
+            "claude-sonnet-4-5",
+            NOW - 1_000,
+            usage(10, 5, 0),
+        );
+        claude.provider = "@claude-code/anthropic".to_string();
+        let table = PriceTable::embedded();
+
+        let snap = snapshot_with_source(
+            TokenRange::Today,
+            TokenDimension::Model,
+            NOW,
+            &[dsh.clone(), claude.clone()],
+            &table,
+            Some(crate::token::TokenSource::ClaudeCode),
+        );
+        assert_eq!(snap.source, "claude-code");
+        assert_eq!(snap.totals.requests, 1);
+        assert_eq!(snap.totals.usage.uncached_in, 10);
+        // sources 汇总不受筛选影响：两家都在。
+        assert_eq!(snap.sources.len(), 2);
+        assert_eq!(snap.sources[0].source, "dsh");
+        assert_eq!(snap.sources[0].totals.usage.uncached_in, 100);
+        assert!(snap.sources[0].cost.is_some());
+        assert_eq!(snap.sources[1].source, "claude-code");
+        assert_eq!(snap.sources[1].label, "Claude Code");
+        assert_eq!(snap.sources[1].unpriced_requests, 1);
+        assert_eq!(snap.sources[1].cost, None);
+        // 分布 key 用去标签后的 provider；未定价模型显式列出。
+        assert_eq!(snap.distro.len(), 1);
+        assert_eq!(snap.distro[0].key, "anthropic:claude-sonnet-4-5");
+        assert_eq!(snap.distro[0].label, "claude-sonnet-4-5");
+        assert!(snap
+            .unpriced_models
+            .contains(&"claude-sonnet-4-5".to_string()));
+        let cost = snap.cost.expect("有事件就不是 idle");
+        assert_eq!(cost.priced_events, 0);
+        assert_eq!(cost.unpriced_events, 1);
+        assert_eq!(cost.total, 0.0);
+
+        // 不过滤时 totals 为两家之和，来源汇总不变。
+        let all = snapshot_with_source(
+            TokenRange::Today,
+            TokenDimension::Model,
+            NOW,
+            &[dsh, claude],
+            &table,
+            None,
+        );
+        assert_eq!(all.source, "all");
+        assert_eq!(all.totals.usage.uncached_in, 110);
+        assert_eq!(all.totals.requests, 2);
+        assert_eq!(all.sources, snap.sources);
+        assert!(all
+            .distro
+            .iter()
+            .any(|row| row.key == "deepseek-account:deepseek-flash"));
+    }
+
+    #[test]
+    fn source_rows_ignore_events_outside_window() {
+        let table = PriceTable::embedded();
+        let old = event(
+            "s1",
+            "/w/a",
+            "deepseek-flash",
+            NOW - 40 * DAY_MS,
+            usage(100, 0, 0),
+        );
+        let snap = snapshot_with_source(
+            TokenRange::Today,
+            TokenDimension::Project,
+            NOW,
+            &[old],
+            &table,
+            None,
+        );
+        assert!(snap.sources.is_empty());
+        assert_eq!(snap.totals.requests, 0);
     }
 }

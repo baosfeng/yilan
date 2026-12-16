@@ -50,10 +50,10 @@ impl Normalize for AppearanceSettings {
 }
 
 /// 菜单栏密度 / 单位 / 标签 / 布局档（契约 §2 第 4–9 行）。
-pub const DENSITIES: [&str; 2] = ["compact", "comfortable"];
+pub const DENSITIES: [&str; 3] = crate::menubar::DENSITIES;
 pub const UNIT_STYLES: [&str; 2] = ["short", "full"];
 pub const LABEL_STYLES: [&str; 3] = ["full", "compact", "hidden"];
-pub const LAYOUTS: [&str; 2] = ["singleLine", "twoLine"];
+pub const LAYOUTS: [&str; 2] = crate::menubar::LAYOUTS;
 pub const TEMPLATES: [&str; 3] = ["default", "minimal", "custom"];
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -309,6 +309,28 @@ mod tests {
         assert_eq!(menu_bar.unit_style, "short");
         assert_eq!(menu_bar.label_style, "full");
         assert_eq!(menu_bar.layout, "singleLine");
+    }
+
+    #[test]
+    fn menu_bar_accepts_three_densities_and_two_layouts() {
+        for density in DENSITIES {
+            let mut menu_bar = MenuBarSettings {
+                density: density.to_string(),
+                ..MenuBarSettings::default()
+            };
+            menu_bar.normalize();
+            assert_eq!(menu_bar.density, density);
+        }
+        for layout in LAYOUTS {
+            let mut menu_bar = MenuBarSettings {
+                layout: layout.to_string(),
+                ..MenuBarSettings::default()
+            };
+            menu_bar.normalize();
+            assert_eq!(menu_bar.layout, layout);
+        }
+        assert_eq!(DENSITIES.len(), 3);
+        assert_eq!(MenuBarSettings::default().density, "compact");
     }
 
     #[test]

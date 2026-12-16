@@ -6,6 +6,11 @@ pub mod discover;
 pub mod plan;
 pub mod scan;
 
-pub use discover::{discover, DiscoverError, SessionFile};
+pub use discover::{
+    discover, discover_all, discover_claude, discover_codex, discover_opencode, DiscoverError,
+    SessionFile, SourceRoots,
+};
 pub use plan::{plan_changes, ScanMark};
-pub use scan::{scan_chunk, scan_file, scan_reader, FileScan, ScanError};
+pub use scan::{
+    scan_chunk, scan_file, scan_reader, scan_source_file, scan_sources_chunk, FileScan, ScanError,
+};

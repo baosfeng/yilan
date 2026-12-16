@@ -1,4 +1,4 @@
-/// 额度页 DEV mock 数据：9 家 provider × 多实例，覆盖正常 / 偏低 / 用尽 / 未配置 / 失败五态。
+/// 额度页 DEV mock 数据：13 家 provider × 多实例，覆盖正常 / 偏低 / 用尽 / 未配置 / 失败五态。
 /// 数据形状严格按 docs/12-M5契约.md；不可得用 null 表达（不补 0）。
 import type { BillingRange, UsageBucket, UsageGroup, UsageTotals, UsageView, WindowView } from "./types";
 
@@ -384,6 +384,104 @@ export function mixedRecords(): MockRecord[] {
       errorText: null,
       lastSuccessMs: NOW - 28 * 1000,
     }),
+    // ── M13.10 追加 4 家（数值取响应的真实形状，凭据均为合成）──
+    record({
+      id: "copilot",
+      kind: "copilot",
+      title: "GitHub Copilot",
+      symbol: "copilot",
+      enabled: true,
+      configured: true,
+      supportsUsage: false,
+      supportsSeries: false,
+      range: "24h",
+      balance: {
+        currency: "USD",
+        included: null,
+        purchased: null,
+        windows: [
+          windowOf("copilot-premium", "Credits", 0.62, 12 * DAY, { used: 38, limit: 100, unit: "credits", kind: "monthly", duration: 2592000 }),
+          windowOf("copilot-completions", "Completions", 0.84, 12 * DAY, { used: 16, limit: 100, unit: "credits", kind: "monthly", duration: 2592000 }),
+        ],
+      },
+      usageByRange: {},
+      errorKind: null,
+      errorText: null,
+      lastSuccessMs: NOW - 25 * 1000,
+    }),
+    record({
+      id: "gemini",
+      kind: "gemini",
+      title: "Gemini (Antigravity)",
+      symbol: "gemini",
+      enabled: true,
+      configured: true,
+      supportsUsage: false,
+      supportsSeries: false,
+      range: "24h",
+      balance: {
+        currency: "USD",
+        included: null,
+        purchased: null,
+        windows: [
+          windowOf("gemini-5h", "Gemini 5 小时", 0.73, 2 * HOUR, { kind: "session", duration: 18000 }),
+          windowOf("gemini-weekly", "Gemini 每周", 0.58, 4 * DAY, { kind: "weekly", duration: 604800 }),
+          windowOf("gemini-argon-wtu-weekly", "Argon 每周", 0.9, 5 * DAY, { kind: "weekly", duration: 604800 }),
+        ],
+      },
+      usageByRange: {},
+      errorKind: null,
+      errorText: null,
+      lastSuccessMs: NOW - 24 * 1000,
+    }),
+    record({
+      id: "zai",
+      kind: "zai",
+      title: "Z.ai",
+      symbol: "zai",
+      enabled: true,
+      configured: true,
+      supportsUsage: false,
+      supportsSeries: false,
+      range: "24h",
+      balance: {
+        currency: "USD",
+        included: null,
+        purchased: null,
+        windows: [
+          windowOf("zai-session", "5 小时", 0.55, 3 * HOUR, { kind: "session", duration: 18000 }),
+          windowOf("zai-weekly", "每周", 0.81, 5 * DAY, { kind: "weekly", duration: 604800 }),
+          windowOf("zai-web-search", "Web 搜索", 1, 20 * DAY, { used: 0, limit: 1000, unit: "count", kind: "monthly", duration: 2592000 }),
+        ],
+      },
+      usageByRange: {},
+      errorKind: null,
+      errorText: null,
+      lastSuccessMs: NOW - 23 * 1000,
+    }),
+    record({
+      id: "grok",
+      kind: "grok",
+      title: "Grok",
+      symbol: "grok",
+      enabled: true,
+      configured: true,
+      supportsUsage: false,
+      supportsSeries: false,
+      range: "24h",
+      balance: {
+        currency: "USD",
+        included: null,
+        purchased: null,
+        windows: [
+          windowOf("grok-weekly", "每周", 0.34, 3 * DAY, { used: 66, limit: 100, unit: "credits", kind: "weekly", duration: 604800 }),
+        ],
+      },
+      usageByRange: {},
+      errorKind: null,
+      errorText: null,
+      lastSuccessMs: NOW - 22 * 1000,
+    }),
     record({
       id: "claude::work",
       kind: "claude",
@@ -425,10 +523,35 @@ export function mixedRecords(): MockRecord[] {
       errorText: null,
       lastSuccessMs: null,
     }),
+    record({
+      id: "zai::team",
+      kind: "zai",
+      title: "Z.ai · 团队号",
+      symbol: "zai",
+      enabled: true,
+      configured: true,
+      supportsUsage: false,
+      supportsSeries: false,
+      range: "24h",
+      balance: {
+        currency: "USD",
+        included: null,
+        purchased: null,
+        windows: [
+          windowOf("zai-session", "5 小时", 0.25, 2 * HOUR, { kind: "session", duration: 18000 }),
+          windowOf("zai-weekly", "每周", 0.58, 4 * DAY, { kind: "weekly", duration: 604800 }),
+          windowOf("zai-web-search", "Web 搜索", 0.6, 20 * DAY, { used: 400, limit: 1000, unit: "count", kind: "monthly", duration: 2592000 }),
+        ],
+      },
+      usageByRange: {},
+      errorKind: null,
+      errorText: null,
+      lastSuccessMs: NOW - 21 * 1000,
+    }),
   ];
 }
 
-/// 空态场景：9 家全部未配置（验收 4 的「还没有配置任何额度来源」）。
+/// 空态场景：13 家全部未配置（验收 4 的「还没有配置任何额度来源」）。
 export function freshRecords(): MockRecord[] {
   return mixedRecords().map((rec) => ({
     ...rec,

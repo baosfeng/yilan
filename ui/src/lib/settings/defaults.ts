@@ -40,11 +40,15 @@ export const BILLING_KINDS = [
   { id: "codex", title: "Codex" },
   { id: "cursor", title: "Cursor" },
   { id: "deepseek", title: "DeepSeek" },
-  { id: "moonshot", title: "Moonshot" },
+  { id: "moonshot", title: "Moonshot / Kimi" },
   { id: "openrouter", title: "OpenRouter" },
   { id: "ollama", title: "Ollama" },
   { id: "open-design", title: "Open Design" },
-  { id: "opencode-go", title: "opencode Go" },
+  { id: "opencode-go", title: "OpenCode Go" },
+  { id: "copilot", title: "GitHub Copilot" },
+  { id: "gemini", title: "Gemini (Antigravity)" },
+  { id: "zai", title: "Z.ai" },
+  { id: "grok", title: "Grok" },
 ];
 
 export const PANEL_ITEMS = [

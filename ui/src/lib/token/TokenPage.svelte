@@ -9,7 +9,7 @@
     TokenSnapshot,
     TokenStatus,
   } from "./types";
-  import { RANGE_LABEL } from "./types";
+  import { RANGE_LABEL, sourceLabel, usageTotal } from "./types";
   import * as api from "./api";
   import { isMockMode } from "../mock";
   import { formatRelativeTime } from "../format";
@@ -42,6 +42,10 @@
   let range = $state<TokenRange>(initialRange);
   const initialScreen = initialParams.get("screen");
   let screen = $state<"overview" | "distro">(initialScreen === "distro" ? "distro" : "overview");
+  /// 来源筛选：all / dsh / claude-code / codex / opencode（也是截图直达参数 ?source=）。
+  const KNOWN_SOURCES = ["all", "dsh", "claude-code", "codex", "opencode"];
+  const initialSourceRaw = initialParams.get("source") ?? "all";
+  let source = $state<string>(KNOWN_SOURCES.includes(initialSourceRaw) ? initialSourceRaw : "all");
   const initialDetailRaw = initialParams.get("detail");
   const initialDetail: TokenDetailKind | null =
     initialDetailRaw === "cache" || initialDetailRaw === "bucket" || initialDetailRaw === "hourly" || initialDetailRaw === "trend"
@@ -61,11 +65,15 @@
 
   let loadSeq = 0;
 
-  async function load(nextRange: TokenRange = range, nextDimension: TokenDimension = dimension): Promise<void> {
+  async function load(
+    nextRange: TokenRange = range,
+    nextDimension: TokenDimension = dimension,
+    nextSource: string = source,
+  ): Promise<void> {
     const seq = ++loadSeq;
     loading = true;
     try {
-      const snap = await api.tokenSnapshot(nextRange, nextDimension);
+      const snap = await api.tokenSnapshot(nextRange, nextDimension, nextSource);
       if (seq !== loadSeq) return;
       snapshot = snap;
       failure = null;
@@ -103,7 +111,7 @@
     detailLoading = true;
     stageEl?.scrollTo({ top: 0 });
     try {
-      detail = await api.tokenDetail(kind, range, bucket);
+      detail = await api.tokenDetail(kind, range, bucket, source);
     } catch {
       detail = null;
     }
@@ -136,6 +144,13 @@
     if (next === dimension) return;
     dimension = next;
     void load(range, next);
+  }
+
+  function setSource(id: string): void {
+    if (id === source) return;
+    source = id;
+    closeDetail();
+    void load(range, dimension, id);
   }
 
   /// Esc：二级页返回；主屏再按 Esc 收起面板（DEV 浏览器退化为失焦）。
@@ -191,6 +206,23 @@
             : "",
   );
 
+  /// 来源切换条：全部 + 窗口内有数据 / 当前选中的来源（数字只用于 title，条不撑高）。
+  const sourceChips = $derived.by(() => {
+    const rows = snapshot?.sources ?? [];
+    const chips = [
+      { id: "all", label: "全部", title: "全部来源" },
+      ...rows.map((row) => ({
+        id: row.source,
+        label: row.label,
+        title: `${row.label} · ${formatCount(usageTotal(row.totals.usage))} tok · ${formatCount(row.totals.requests)} 请求 · ${formatCount(row.sessions)} 会话${row.unpriced_requests > 0 ? ` · 未定价 ${formatCount(row.unpriced_requests)} 请求` : ""}`,
+      })),
+    ];
+    if (source !== "all" && !chips.some((chip) => chip.id === source)) {
+      chips.push({ id: source, label: sourceLabel(source), title: sourceLabel(source) });
+    }
+    return chips;
+  });
+
   const statusText = $derived.by(() => {
     if (!status) return "数据源状态不可用 · —";
     if (!status.available) return `数据源不可用 · ${status.error ?? "未知原因"}`;
@@ -204,10 +236,14 @@
 
 <svelte:window onkeydown={onKeydown} />
 
-<div class="page" data-testid="token-page">
+<div class="page" data-testid="token-page" data-source={source}>
   <header class="head">
     <h1>Token</h1>
-    <span class="source" title="数据源：本机 DSH 会话事件流">DSH 会话</span>
+    <span
+      class="source"
+      title="数据源：DSH · Claude Code · Codex · OpenCode（本机会话事件流）"
+      data-testid="token-source-badge"
+    >{source === "all" ? "全部来源" : sourceLabel(source)}</span>
     <span class="sessions">{sessions == null ? "— 会话" : `${formatCount(sessions)} 会话`}</span>
     <div class="head-actions">
       <Segmented options={RANGES} value={range} onchange={setRange} ariaLabel="统计范围" />
@@ -251,6 +287,19 @@
     {:else}
       <div class="switch">
         <Segmented options={SCREENS} value={screen} onchange={setScreen} ariaLabel="切换 Token 屏：总览 / 分布" />
+        <div class="source-bar" role="group" aria-label="按来源筛选：全部 / DSH / Claude Code / Codex / OpenCode">
+          {#each sourceChips as chip (chip.id)}
+            <button
+              type="button"
+              class="source-chip"
+              class:active={source === chip.id}
+              aria-pressed={source === chip.id}
+              title={chip.title}
+              data-testid={`token-source-${chip.id}`}
+              onclick={() => setSource(chip.id)}
+            >{chip.label}</button>
+          {/each}
+        </div>
       </div>
       <div class="screen">
         {#if snapshot}
@@ -380,6 +429,56 @@
     flex: 0 0 30px;
     display: flex;
     align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .source-bar {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 3px;
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .source-bar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .source-chip {
+    appearance: none;
+    flex: 0 0 auto;
+    height: 20px;
+    padding: 0 6px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: var(--card);
+    color: var(--ink-2);
+    font: inherit;
+    font-size: 9px;
+    line-height: 1;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+
+  .source-chip:hover {
+    color: var(--ink);
+    border-color: color-mix(in srgb, var(--blue) 30%, var(--line));
+  }
+
+  .source-chip.active {
+    color: var(--blue);
+    border-color: color-mix(in srgb, var(--blue) 42%, var(--line));
+    background: color-mix(in srgb, var(--blue) 8%, var(--card));
+    font-weight: 600;
+  }
+
+  .source-chip:focus-visible {
+    outline: 2px solid color-mix(in srgb, var(--blue) 55%, transparent);
+    outline-offset: 1px;
   }
 
   .screen {

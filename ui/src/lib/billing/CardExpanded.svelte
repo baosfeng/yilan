@@ -2,9 +2,10 @@
   /// 展开态：全部窗口（含不可得）+ 余额明细 + 用量（仅 supports_usage）。
   import type { InstanceView } from "./types";
   import { formatAmount, formatClock, formatCount, formatQuotaPercent, formatResetAt, formatTokensShort, resetLine, windowUsageText } from "./format";
+  import { paceForWindow, paceShort, paceTitle } from "./pace";
   import UsageChart from "./UsageChart.svelte";
 
-  let { instance, onrange }: { instance: InstanceView; onrange: (range: string) => void } = $props();
+  let { instance, onrange, nowMs = Date.now() }: { instance: InstanceView; onrange: (range: string) => void; nowMs?: number } = $props();
 
   const balance = $derived(instance.balance);
   const usage = $derived(instance.usage);
@@ -47,16 +48,19 @@
         <span class="note">{balance.windows.length} 个 · 收起态只显示前 3 个</span>
       </div>
       {#each balance.windows as item (item.id)}
+        {@const wp = paceForWindow(item, nowMs)}
         <div class="wrow" data-testid="window-row" data-level={item.level}>
           <span class="wname" title={item.title}>{item.title}</span>
           <span class="wval">{formatQuotaPercent(item.remaining)}</span>
           <span class="wusage">{windowUsageText(item) || (item.remaining == null ? "数据不可得" : "")}</span>
           <span class="wreset">
+            {#if wp}<span class="wpace" data-state={wp.state} title={paceTitle(wp)}>{paceShort(wp)}</span> · {/if}
             {#if item.badge}<b class="wbadge">{item.badge}</b>{/if}
             {resetLine(item.resets_at_ms)}
           </span>
         </div>
       {/each}
+      <div class="legend" data-testid="pace-legend">竖线 = 均匀消耗线（按窗口已过时间）· ↑ 超前 = 消耗快于均匀节奏 · ↓ 落后</div>
     </section>
   {:else if detailLine}
     <div class="detail" data-testid="balance-detail">{detailLine}</div>
@@ -187,6 +191,21 @@
     color: var(--red);
     font-weight: 600;
     margin-right: 3px;
+  }
+
+  .wpace {
+    font-variant-numeric: tabular-nums;
+    color: var(--ink-3);
+    font-weight: 600;
+  }
+
+  .wpace[data-state="ahead"] { color: var(--amber); }
+
+  .legend {
+    font-size: 8px;
+    line-height: 1.35;
+    color: var(--ink-3);
+    padding-top: 1px;
   }
 
   .ranges {

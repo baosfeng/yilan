@@ -1,4 +1,4 @@
-//! 9 家额度 provider：DTO + 纯函数解码 + HTTP 装配（契约 `docs/12-M5契约.md`）。
+//! 13 家额度 provider：DTO + 纯函数解码 + HTTP 装配（契约 `docs/12-M5契约.md` + `docs/m13-billing/01-契约.md`）。
 //!
 //! 边界：本 crate 只负责「拿响应 → 解成统一模型」，不含调度、存储、UI；
 //! `decode_*` 全部是纯函数，单测用自造 fixture，不联网。

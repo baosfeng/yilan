@@ -16,6 +16,7 @@ pub mod general;
 pub mod keys;
 pub mod migrate;
 pub mod notify;
+pub mod permissions;
 pub mod services;
 
 pub use features::{ClipboardSettings, SnipSettings, TransferSettings};

@@ -15,8 +15,19 @@ export interface BackupNotice {
 /// 搜索模式（M12.2）：混合 = 模糊 ∪ 正则，等价 M3 老行为。
 export type SearchMode = "mixed" | "exact" | "fuzzy" | "regex";
 
-/// 面板过滤集合：后端只认 all/text/image/file，pinned 由前端在结果上过滤。
+/// 面板过滤集合：pinned 也走后端 `pinned=true`（M12.5），不再在结果集上过滤。
 export type ClipFilter = "all" | ClipKind | "pinned";
+
+/// 列表 / 搜索共用的过滤条件（M12.5）：全部 AND 叠加，null / undefined = 不过滤。
+export interface ClipQuery {
+  kind?: string;
+  source?: string | null;
+  pinned?: boolean | null;
+  tag?: string | null;
+  collection?: number | null;
+  limit?: number;
+  offset?: number;
+}
 
 export interface ClipItem {
   id: string;
@@ -42,6 +53,51 @@ export interface ClipItem {
   has_rich?: boolean;
   /// 采集时富格式被降级丢弃（超阈值 / 非 UTF-8），只能按纯文本粘贴。
   rtf_dropped?: boolean;
+  /// 标签（M12.5），按名字升序。
+  tags: string[];
+  /// 所属集合 id，升序。
+  collection_ids: number[];
+  /// 手动排序位（M12.7）；null = 未手动排序，回落 created_at 倒序。
+  sort_order: number | null;
+  /// 最近一次用户编辑正文的时间。
+  edited_at: number | null;
+}
+
+/// 标签聚合（M12.5）。
+export interface ClipTag {
+  name: string;
+  count: number;
+}
+
+/// 集合（M12.5）。
+export interface ClipCollection {
+  id: number;
+  name: string;
+  count: number;
+  created_at: number;
+}
+
+/// 片段（M12.6）。
+export interface ClipSnippet {
+  id: string;
+  name: string;
+  body: string;
+  created_at: number;
+  updated_at: number;
+  use_count: number;
+}
+
+export interface ClipSnippetInput {
+  id: string | null;
+  name: string;
+  body: string;
+}
+
+/// 编辑正文结果（M12.7）。
+export interface ClipEditResult {
+  ok: boolean;
+  item: ClipItem | null;
+  message: string;
 }
 
 export interface ClipStack {
@@ -104,6 +160,10 @@ export interface ClipStatus {
   image_dir_bytes: number;
   accessibility: boolean;
   clipboard_access: "ok" | "denied" | "unknown";
+  /// 全局热键是否注册成功（M12.7）；state = ok / occupied / invalid。
+  hotkey_available: boolean;
+  hotkey_state: "ok" | "occupied" | "invalid";
+  hotkey_reason: string | null;
 }
 
 export interface ClipPasteResult {
@@ -123,14 +183,8 @@ export interface ClipSettings {
 
 /// 命令入口的统一形状：真实 invoke 与 DEV mock 都实现它，页面只认这一层。
 export interface ClipboardPort {
-  list(kind: string, source: string | null, limit: number, offset: number): Promise<ClipItem[]>;
-  search(
-    query: string,
-    kind: string,
-    source: string | null,
-    limit: number,
-    mode: SearchMode,
-  ): Promise<ClipSearchResult>;
+  list(query: ClipQuery): Promise<ClipItem[]>;
+  search(query: string, filter: ClipQuery, mode: SearchMode): Promise<ClipSearchResult>;
   sources(limit: number): Promise<ClipSource[]>;
   remove(id: string): Promise<boolean>;
   setPinned(id: string, pinned: boolean): Promise<ClipItem | null>;
@@ -145,4 +199,25 @@ export interface ClipboardPort {
   importPreview(): Promise<ClipImportPreview>;
   importBackup(dir: string): Promise<ClipImportResult>;
   reveal(path: string): Promise<boolean>;
+  // ---- M12.5 标签 / 集合 ----
+  tags(): Promise<ClipTag[]>;
+  collections(): Promise<ClipCollection[]>;
+  saveCollection(name: string, id?: number | null): Promise<ClipCollection | null>;
+  deleteCollection(id: number): Promise<boolean>;
+  setTags(id: string, tags: string[]): Promise<ClipItem | null>;
+  setCollections(id: string, collectionIds: number[]): Promise<ClipItem | null>;
+  // ---- M12.7 编辑 / 排序 / 批量 / 最近删除 ----
+  editText(id: string, text: string): Promise<ClipEditResult>;
+  reorder(ids: string[]): Promise<boolean>;
+  deleteMany(ids: string[]): Promise<number>;
+  setPinnedMany(ids: string[], pinned: boolean): Promise<number>;
+  trash(): Promise<ClipItem[]>;
+  restore(ids: string[]): Promise<number>;
+  purgeTrash(): Promise<number>;
+  // ---- M12.6 片段 ----
+  snippets(): Promise<ClipSnippet[]>;
+  saveSnippet(input: ClipSnippetInput): Promise<ClipSnippet | null>;
+  deleteSnippet(id: string): Promise<boolean>;
+  renderTemplate(body: string): Promise<string>;
+  pasteSnippet(id: string, mode: "paste" | "copy"): Promise<ClipPasteResult>;
 }

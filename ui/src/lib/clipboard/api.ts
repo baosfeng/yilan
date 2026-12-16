@@ -2,16 +2,22 @@
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { isMockMode } from "../mock";
 import type {
+  ClipCollection,
+  ClipEditResult,
   ClipItem,
   ClipExportResult,
   ClipImportPreview,
   ClipImportResult,
   ClipPasteResult,
+  ClipQuery,
   ClipSearchResult,
   ClipSettings,
+  ClipSnippet,
+  ClipSnippetInput,
   ClipSource,
   ClipStack,
   ClipStatus,
+  ClipTag,
   ClipboardPort,
   SearchMode,
 } from "./types";
@@ -20,31 +26,51 @@ async function mock(): Promise<ClipboardPort> {
   return (await import("./mock")).mockClipboard;
 }
 
-/// 列表：类型 + 来源双过滤（M12.3）。`source` 为 bundle id，空来源用哨兵 `__none__`。
-export async function clipboardList(
-  kind = "all",
-  source: string | null = null,
-  limit = 200,
-  offset = 0,
-) {
-  if (isMockMode) return (await mock()).list(kind, source, limit, offset);
-  return invoke<ClipItem[]>("clipboard_list", { kind, source, limit, offset });
+interface QueryArgs {
+  kind: string;
+  source: string | null;
+  pinned: boolean | null;
+  tag: string | null;
+  collection: number | null;
+  limit: number;
+  offset: number;
 }
 
-/// 搜索：走 M12.2 新命令，带模式与可恢复错误；`error` 非空时 `items` 为空。
+function queryArgs(query: ClipQuery, defaultLimit: number): QueryArgs {
+  return {
+    kind: query.kind ?? "all",
+    source: query.source ?? null,
+    pinned: query.pinned ?? null,
+    tag: query.tag ?? null,
+    collection: query.collection ?? null,
+    limit: query.limit ?? defaultLimit,
+    offset: query.offset ?? 0,
+  };
+}
+
+/// 列表：类型 / 来源 / 收藏 / 标签 / 集合全部走后端 SQL（M12.5）；收藏过滤不再由前端做。
+export async function clipboardList(query: ClipQuery = {}) {
+  const args = queryArgs(query, 200);
+  if (isMockMode) return (await mock()).list(args);
+  return invoke<ClipItem[]>("clipboard_list", { ...args });
+}
+
+/// 搜索：走 M12.2 新命令，带模式、过滤与可恢复错误；`error` 非空时 `items` 为空。
 export async function clipboardSearch(
   query: string,
-  kind = "all",
-  source: string | null = null,
-  limit = 100,
+  filter: ClipQuery = {},
   mode: SearchMode = "mixed",
 ) {
-  if (isMockMode) return (await mock()).search(query, kind, source, limit, mode);
+  const args = queryArgs(filter, 100);
+  if (isMockMode) return (await mock()).search(query, args, mode);
   return invoke<ClipSearchResult>("clipboard_search_mode", {
     query,
-    kind,
-    source,
-    limit,
+    kind: args.kind,
+    source: args.source,
+    pinned: args.pinned,
+    tag: args.tag,
+    collection: args.collection,
+    limit: args.limit,
     mode,
   });
 }
@@ -141,6 +167,100 @@ export async function clipboardImport(dir: string) {
 export async function clipboardReveal(path: string) {
   if (isMockMode) return (await mock()).reveal(path);
   return invoke<boolean>("clipboard_reveal", { path });
+}
+
+// ---- M12.5 标签 / 集合 ----
+export async function clipboardTags() {
+  if (isMockMode) return (await mock()).tags();
+  return invoke<ClipTag[]>("clipboard_tags");
+}
+
+export async function clipboardCollections() {
+  if (isMockMode) return (await mock()).collections();
+  return invoke<ClipCollection[]>("clipboard_collections");
+}
+
+/// 新建（id 不传）或改名集合；重名 / 非法名返回 null。
+export async function clipboardSaveCollection(name: string, id: number | null = null) {
+  if (isMockMode) return (await mock()).saveCollection(name, id);
+  return invoke<ClipCollection | null>("clipboard_collection_save", { id, name });
+}
+
+export async function clipboardDeleteCollection(id: number) {
+  if (isMockMode) return (await mock()).deleteCollection(id);
+  return invoke<boolean>("clipboard_collection_delete", { id });
+}
+
+export async function clipboardSetTags(id: string, tags: string[]) {
+  if (isMockMode) return (await mock()).setTags(id, tags);
+  return invoke<ClipItem | null>("clipboard_set_tags", { id, tags });
+}
+
+export async function clipboardSetCollections(id: string, collectionIds: number[]) {
+  if (isMockMode) return (await mock()).setCollections(id, collectionIds);
+  return invoke<ClipItem | null>("clipboard_set_collections", { id, collectionIds });
+}
+
+// ---- M12.7 编辑 / 排序 / 批量 / 最近删除 ----
+export async function clipboardEditText(id: string, text: string) {
+  if (isMockMode) return (await mock()).editText(id, text);
+  return invoke<ClipEditResult>("clipboard_edit_text", { id, text });
+}
+
+export async function clipboardReorder(ids: string[]) {
+  if (isMockMode) return (await mock()).reorder(ids);
+  return invoke<boolean>("clipboard_reorder", { ids });
+}
+
+export async function clipboardDeleteMany(ids: string[]) {
+  if (isMockMode) return (await mock()).deleteMany(ids);
+  return invoke<number>("clipboard_delete_many", { ids });
+}
+
+export async function clipboardSetPinnedMany(ids: string[], pinned: boolean) {
+  if (isMockMode) return (await mock()).setPinnedMany(ids, pinned);
+  return invoke<number>("clipboard_set_pinned_many", { ids, pinned });
+}
+
+export async function clipboardTrash() {
+  if (isMockMode) return (await mock()).trash();
+  return invoke<ClipItem[]>("clipboard_trash");
+}
+
+export async function clipboardRestore(ids: string[]) {
+  if (isMockMode) return (await mock()).restore(ids);
+  return invoke<number>("clipboard_restore", { ids });
+}
+
+export async function clipboardPurgeTrash() {
+  if (isMockMode) return (await mock()).purgeTrash();
+  return invoke<number>("clipboard_purge_trash");
+}
+
+// ---- M12.6 片段 ----
+export async function clipboardSnippets() {
+  if (isMockMode) return (await mock()).snippets();
+  return invoke<ClipSnippet[]>("clipboard_snippets");
+}
+
+export async function clipboardSaveSnippet(input: ClipSnippetInput) {
+  if (isMockMode) return (await mock()).saveSnippet(input);
+  return invoke<ClipSnippet | null>("clipboard_snippet_save", { input });
+}
+
+export async function clipboardDeleteSnippet(id: string) {
+  if (isMockMode) return (await mock()).deleteSnippet(id);
+  return invoke<boolean>("clipboard_snippet_delete", { id });
+}
+
+export async function clipboardRenderTemplate(body: string) {
+  if (isMockMode) return (await mock()).renderTemplate(body);
+  return invoke<string>("clipboard_template_render", { body });
+}
+
+export async function clipboardPasteSnippet(id: string, mode: "paste" | "copy") {
+  if (isMockMode) return (await mock()).pasteSnippet(id, mode);
+  return invoke<ClipPasteResult>("clipboard_snippet_paste", { id, mode });
 }
 
 /// 缩略图地址：契约给绝对路径，经 convertFileSrc 转 asset://；data URI 原样返回。

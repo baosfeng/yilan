@@ -17,9 +17,10 @@ pub fn token_status(state: State<'_, Arc<TokenState>>) -> TokenStatus {
 pub fn token_snapshot(
     range: Option<String>,
     dimension: Option<String>,
+    source: Option<String>,
     state: State<'_, Arc<TokenState>>,
 ) -> TokenSnapshot {
-    state.snapshot(range.as_deref(), dimension.as_deref())
+    state.snapshot(range.as_deref(), dimension.as_deref(), source.as_deref())
 }
 
 /// `bucket` 为单桶起始 epoch ms；兼容数字与数字字符串。
@@ -28,9 +29,15 @@ pub fn token_detail(
     kind: Option<String>,
     range: Option<String>,
     bucket: Option<serde_json::Value>,
+    source: Option<String>,
     state: State<'_, Arc<TokenState>>,
 ) -> TokenDetail {
-    state.detail(kind.as_deref(), range.as_deref(), bucket_start(bucket))
+    state.detail(
+        kind.as_deref(),
+        range.as_deref(),
+        bucket_start(bucket),
+        source.as_deref(),
+    )
 }
 
 #[tauri::command]

@@ -11,6 +11,7 @@ import type {
   SectionId,
   Settings,
   SoundEntry,
+  TokenSettingsOverview,
 } from "./types";
 
 export { mergeInto };
@@ -55,12 +56,36 @@ const sounds: SoundEntry[] = [
 ];
 
 const permissions: PermissionState[] = [
-  { kind: "screen_recording", state: "granted", actionable: true, deepLink: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture" },
-  { kind: "accessibility", state: "granted", actionable: true, deepLink: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility" },
-  { kind: "clipboard", state: "granted", actionable: false, deepLink: null },
-  { kind: "notifications", state: "denied", actionable: true, deepLink: "x-apple.systempreferences:com.apple.preference.notifications" },
-  { kind: "full_disk", state: "unknown", actionable: true, deepLink: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles" },
+  { kind: "screen_recording", state: "granted", actionable: true, deepLink: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture", detail: null },
+  { kind: "accessibility", state: "granted", actionable: true, deepLink: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility", detail: null },
+  { kind: "notifications", state: "denied", actionable: true, deepLink: "x-apple.systempreferences:com.apple.Notifications-Settings.extension", detail: null },
+  { kind: "clipboard", state: "not_applicable", actionable: false, deepLink: null, detail: null },
+  { kind: "autostart", state: "denied", actionable: true, deepLink: "x-apple.systempreferences:com.apple.LoginItems-Settings.extension", detail: null },
 ];
+
+/// Token 设置页 mock：模拟真实索引线程的状态；rebuild 后短暂 indexing 再回到完成态。
+const tokenOverviewState: TokenSettingsOverview = {
+  sources: [
+    { id: "dsh", label: "DSH", dir: "~/.dsh/sessions", present: true },
+    { id: "claude-code", label: "Claude Code", dir: "~/.claude/projects", present: true },
+    { id: "codex", label: "Codex", dir: "~/.codex/sessions", present: false },
+    { id: "opencode", label: "OpenCode", dir: "~/.local/share/opencode/storage/message", present: false },
+  ],
+  available: true,
+  error: null,
+  indexing: false,
+  indexedFiles: 128,
+  totalFiles: 128,
+  eventCount: 48_213,
+  lastScanMs: Date.now() - 42_000,
+  decompressor: {
+    name: "zstd（内嵌 libzstd）",
+    available: true,
+    detail: "流式解码探针通过；无需外部解压工具",
+  },
+};
+
+let tokenRebuildTimer: ReturnType<typeof setTimeout> | undefined;
 
 const DIR_POOL = ["~/Pictures/Yilan", "~/Desktop/截图", "~/Downloads/一览接收"];
 let dirCursor = 0;
@@ -93,6 +118,20 @@ export const mockSettings = {
   },
   about: (): AboutInfo => ({ version: "0.1.0", build: "m8-dev", repo: "https://github.com/bsfeng/yilan" }),
   permissions: (): PermissionState[] => permissions.map((item) => ({ ...item })),
+  permissionOpenSettings: (_kind: string) => true,
+  tokenOverview: (): TokenSettingsOverview => ({
+    ...tokenOverviewState,
+    decompressor: { ...tokenOverviewState.decompressor },
+  }),
+  rebuildToken() {
+    tokenOverviewState.indexing = true;
+    clearTimeout(tokenRebuildTimer);
+    tokenRebuildTimer = setTimeout(() => {
+      tokenOverviewState.indexing = false;
+      tokenOverviewState.lastScanMs = Date.now();
+      tokenOverviewState.eventCount += 7;
+    }, 900);
+  },
   clipStorage: (): ClipStorage => ({
     itemCount: 386,
     capacityBytes: 104_857_600,

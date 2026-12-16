@@ -27,12 +27,25 @@
   let {
     snap,
     cpuHistory = [],
+    panel = undefined,
+    sampleInterval = 1_000,
     onOpen,
   }: {
     snap: MetricsSnapshot | null;
     cpuHistory?: number[];
+    /// 设置页 systemMonitor.panel.*：隐藏对应卡片 / 读数，采样本身不停止。
+    panel?: { cpu: boolean; gpu: boolean; memory: boolean; disk: boolean; thermal: boolean } | undefined;
+    /// 设置页 systemMonitor.sampleInterval（毫秒），只用于页头文字。
+    sampleInterval?: number;
     onOpen: (view: SubView) => void;
   } = $props();
+
+  const showCpu = $derived(panel?.cpu ?? true);
+  const showGpu = $derived(panel?.gpu ?? true);
+  const showMemory = $derived(panel?.memory ?? true);
+  const showDisk = $derived(panel?.disk ?? true);
+  const showThermal = $derived(panel?.thermal ?? true);
+  const sampleLabel = $derived(`${sampleInterval / 1000}s`);
 
   const gpu = $derived(snap?.gpu ?? null);
   const disk = $derived(snap?.disk ?? null);
@@ -76,22 +89,28 @@
 <div class="stack" data-testid="system-stack">
   <div class="pagehead">
     <h1>系统</h1>
-    <span class="muted">采样 1s · {snap?.process_count ?? "—"} 进程</span>
+    <span class="muted">采样 {sampleLabel} · {snap?.process_count ?? "—"} 进程</span>
   </div>
 
   <section class="quad">
-    <div class="cell">
-      <span class="cell-label">CPU</span>
-      <strong class="cell-value blue">{snap ? formatPercent(snap.cpu) : "—"}</strong>
-    </div>
-    <div class="cell">
-      <span class="cell-label">GPU</span>
-      <strong class="cell-value violet">{gpu ? formatPercent(gpu.usage) : "—"}</strong>
-    </div>
-    <div class="cell">
-      <span class="cell-label">内存</span>
-      <strong class="cell-value green">{snap ? formatPercent(memRatio) : "—"}</strong>
-    </div>
+    {#if showCpu}
+      <div class="cell">
+        <span class="cell-label">CPU</span>
+        <strong class="cell-value blue">{snap ? formatPercent(snap.cpu) : "—"}</strong>
+      </div>
+    {/if}
+    {#if showGpu}
+      <div class="cell">
+        <span class="cell-label">GPU</span>
+        <strong class="cell-value violet">{gpu ? formatPercent(gpu.usage) : "—"}</strong>
+      </div>
+    {/if}
+    {#if showMemory}
+      <div class="cell">
+        <span class="cell-label">内存</span>
+        <strong class="cell-value green">{snap ? formatPercent(memRatio) : "—"}</strong>
+      </div>
+    {/if}
     <div class="cell">
       <span class="cell-label">负载</span>
       <strong class="cell-value amber">{load ? formatLoad(load.one) : "—"}</strong>
@@ -99,6 +118,7 @@
   </section>
 
   <div class="duo">
+    {#if showGpu}
     <Card title="GPU" accent="violet" onclick={() => onOpen("gpu")}>
       {#snippet right()}
         <span class="muted">{gpu ? `显存 ${formatPercent(gpuMemRatio)}` : "—"}</span>
@@ -112,6 +132,7 @@
         {gpu && gpu.mem_total !== null ? formatBytesShort(gpu.mem_total) : "—"}
       </span>
     </Card>
+    {/if}
 
     <Card title="压力" accent="amber" onclick={() => onOpen("pressure")}>
       {#snippet right()}
@@ -132,7 +153,9 @@
     </Card>
   </div>
 
+  {#if showDisk || showMemory}
   <div class="duo">
+    {#if showDisk}
     <Card title="磁盘" accent="cyan" onclick={() => onOpen("disk")}>
       {#snippet right()}
         <span class="muted">{disk && disk.iops !== null ? `${formatIops(disk.iops)} IOPS` : "—"}</span>
@@ -148,7 +171,9 @@
         容量 {disk ? `${formatBytesShort(disk.used)} / ${formatBytesShort(disk.total)}` : "—"}
       </span>
     </Card>
+    {/if}
 
+    {#if showMemory}
     <Card title="内存" accent="green" onclick={() => onOpen("memory")}>
       {#snippet right()}<span class="badge {pressure.tone}">{pressure.text}</span>{/snippet}
       <div class="segs">
@@ -172,8 +197,11 @@
         {/each}
       </div>
     </Card>
+    {/if}
   </div>
+  {/if}
 
+  {#if showCpu}
   <Card title="CPU" accent="blue" onclick={() => onOpen("cpu")}>
     {#snippet right()}<span class="muted">{cores.length ? `${cores.length} 核` : "—"}</span>{/snippet}
     <div class="cpu-body">
@@ -194,6 +222,7 @@
       {/each}
     </div>
   </Card>
+  {/if}
 
   <div class="duo">
     <Card title="电池" accent="green">
@@ -219,6 +248,7 @@
       </div>
     </Card>
 
+    {#if showThermal}
     <Card title="传感器" accent="amber" onclick={() => onOpen("sensors")}>
       {#snippet right()}
         <span class="muted">{sensorAvailable} / {sensorRows.length} 路</span>
@@ -234,13 +264,16 @@
       </div>
       <span class="meta">{sensorRows.length > 0 ? "点击查看逐路读数与风扇" : "传感器探针不可用"}</span>
     </Card>
+    {/if}
   </div>
 
   <section class="status" data-testid="status-band">
+    {#if showThermal}
     <div class="st">
       <span class="st-label">温度</span>
       <strong class="st-value">{thermal && thermal.cpu_temp_c !== null ? formatTemp(thermal.cpu_temp_c) : "—"}</strong>
     </div>
+    {/if}
     <div class="st">
       <span class="st-label">电量</span>
       <strong class="st-value">
@@ -277,7 +310,8 @@
 
   .quad {
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
     gap: 8px;
     margin-bottom: 6px;
   }
@@ -304,7 +338,8 @@
 
   .duo {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
     column-gap: 8px;
     align-items: stretch;
   }
@@ -464,7 +499,8 @@
 
   .status {
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
     gap: 8px;
     background: var(--card);
     border: 1px solid var(--line);

@@ -30,19 +30,28 @@ function mock() {
   return import("./mock");
 }
 
-export function tokenSnapshot(range: TokenRange, dimension: TokenDimension): Promise<TokenSnapshot> {
+export function tokenSnapshot(
+  range: TokenRange,
+  dimension: TokenDimension,
+  source: string = "all",
+): Promise<TokenSnapshot> {
   return withMock(
-    /// dimension 是契约外的补充参数：快照只带「当前维度」Top 8，切维度必须重新取。
-    () => invoke<TokenSnapshot>("token_snapshot", { range, dimension }),
-    async () => (await mock()).mockSnapshot(range, dimension),
+    /// dimension / source 是补充参数：快照只带当前筛选的 Top 8 与来源汇总。
+    () => invoke<TokenSnapshot>("token_snapshot", { range, dimension, source }),
+    async () => (await mock()).mockSnapshot(range, dimension, source),
   );
 }
 
 /// bucket = 桶起始 epoch ms（契约），缺省 0 时后端回落到第一桶。
-export function tokenDetail(kind: TokenDetailKind, range: TokenRange, bucket = 0): Promise<TokenDetail> {
+export function tokenDetail(
+  kind: TokenDetailKind,
+  range: TokenRange,
+  bucket = 0,
+  source: string = "all",
+): Promise<TokenDetail> {
   return withMock(
-    () => invoke<TokenDetail>("token_detail", { kind, range, bucket }),
-    async () => (await mock()).mockDetail(kind, range, bucket),
+    () => invoke<TokenDetail>("token_detail", { kind, range, bucket, source }),
+    async () => (await mock()).mockDetail(kind, range, bucket, source),
   );
 }
 

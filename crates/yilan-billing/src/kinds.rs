@@ -1,4 +1,4 @@
-//! 9 家 provider 的元数据（id 冻结，顺序 = 契约表顺序）。
+//! 13 家 provider 的元数据（id 冻结，顺序 = 契约表顺序 + M13.10 追加 4 家）。
 
 use yilan_core::billing::refresh;
 
@@ -31,14 +31,14 @@ impl KindSpec {
         refresh::suggested_interval_secs(self.kind_id)
     }
 
-    /// 是否多步请求（Open Design 先取工作区）。
+    /// 是否没有单步 HTTP usage 路径（Open Design 先取工作区；Gemini 只有离线 CLI JSON 解码）。
     pub fn is_multi_step(&self) -> bool {
         self.usage_path.is_none()
     }
 }
 
-/// 9 家 provider，顺序即默认展示顺序。
-pub const KINDS: [KindSpec; 9] = [
+/// 13 家 provider，顺序即默认展示顺序。
+pub const KINDS: [KindSpec; 13] = [
     KindSpec {
         kind_id: "claude",
         title: "Claude",
@@ -120,6 +120,44 @@ pub const KINDS: [KindSpec; 9] = [
         supports_usage: false,
         supports_series: false,
     },
+    // ── M13.10 追加 4 家（OpenUsage 13 家口径）──
+    KindSpec {
+        kind_id: "copilot",
+        title: "GitHub Copilot",
+        symbol: "copilot",
+        base_url: "https://api.github.com",
+        usage_path: Some("/copilot_internal/user"),
+        supports_usage: false,
+        supports_series: false,
+    },
+    KindSpec {
+        kind_id: "gemini",
+        title: "Gemini (Antigravity)",
+        symbol: "gemini",
+        // 无公开 HTTP 端点：只支持 `agy usage --json` 输出的离线解码（见 providers/gemini.rs）。
+        base_url: "https://antigravity.google",
+        usage_path: None,
+        supports_usage: false,
+        supports_series: false,
+    },
+    KindSpec {
+        kind_id: "zai",
+        title: "Z.ai",
+        symbol: "zai",
+        base_url: "https://api.z.ai",
+        usage_path: Some("/api/monitor/usage/quota/limit"),
+        supports_usage: false,
+        supports_series: false,
+    },
+    KindSpec {
+        kind_id: "grok",
+        title: "Grok",
+        symbol: "grok",
+        base_url: "https://cli-chat-proxy.grok.com",
+        usage_path: Some("/v1/billing?format=credits"),
+        supports_usage: false,
+        supports_series: false,
+    },
 ];
 
 /// 按 id 取元数据。
@@ -162,16 +200,17 @@ mod tests {
     use super::*;
 
     #[test]
-    fn nine_kinds_unique_and_ordered() {
-        assert_eq!(KINDS.len(), 9);
+    fn thirteen_kinds_unique_and_ordered() {
+        assert_eq!(KINDS.len(), 13);
         let ids: Vec<&'static str> = KINDS.iter().map(|kind| kind.kind_id).collect();
         assert_eq!(ids[0], "claude");
         assert_eq!(ids[7], "open-design");
         assert_eq!(ids[8], "opencode-go");
+        assert_eq!(&ids[9..], &["copilot", "gemini", "zai", "grok"]);
         let mut sorted = ids.clone();
         sorted.sort_unstable();
         sorted.dedup();
-        assert_eq!(sorted.len(), 9);
+        assert_eq!(sorted.len(), 13);
     }
 
     #[test]

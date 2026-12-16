@@ -12,6 +12,7 @@ import type {
   SectionId,
   Settings,
   SoundEntry,
+  TokenSettingsOverview,
 } from "./types";
 
 let fallbackNoticeShown = false;
@@ -92,6 +93,50 @@ export function systemPermissionOpen(kind: string): Promise<boolean> {
   return withMock(
     () => invoke<boolean>("system_permission_open", { kind }),
     async () => (await mock()).previewSound(kind),
+  );
+}
+
+/// M14.1 权限页：五类快照（屏幕录制 / 辅助功能 / 通知 / 剪贴板 / 开机自启）。
+export function permissionsSnapshot(): Promise<PermissionState[]> {
+  return withMock(
+    async () => {
+      const rows = await invoke<Record<string, unknown>[]>("permissions_snapshot");
+      return rows.map((row) => ({
+        kind: String(row.kind) as PermissionState["kind"],
+        state: String(row.state) as PermissionState["state"],
+        actionable: Boolean(row.actionable),
+        deepLink: (row.deepLink ?? row.deep_link ?? null) as string | null,
+        detail: (row.detail ?? null) as string | null,
+      }));
+    },
+    async () => (await mock()).permissions(),
+  );
+}
+
+export function permissionsOpenSettings(kind: string): Promise<boolean> {
+  return withMock(
+    () => invoke<boolean>("permissions_open_settings", { kind }),
+    async () => (await mock()).permissionOpenSettings(kind),
+  );
+}
+
+/// Token 设置页：真实会话目录 / 索引状态 / 解压探针。
+export function tokenSettingsOverview(): Promise<TokenSettingsOverview> {
+  return withMock(
+    () => invoke<TokenSettingsOverview>("token_settings_overview"),
+    async () => (await mock()).tokenOverview(),
+  );
+}
+
+/// 重建索引：复用现有 `token_rebuild` 命令（清空索引后重扫，不动原始会话文件）。
+export function tokenRebuildIndex(): Promise<void> {
+  return withMock(
+    async () => {
+      await invoke("token_rebuild");
+    },
+    async () => {
+      (await mock()).rebuildToken();
+    },
   );
 }
 

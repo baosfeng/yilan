@@ -225,6 +225,10 @@ pub struct ClipRow {
     pub rtf: Option<String>,
     pub html: Option<String>,
     pub rtf_dropped: bool,
+    pub sort_order: Option<i64>,
+    pub edited_at: Option<f64>,
+    pub tags: Vec<String>,
+    pub collection_ids: Vec<i64>,
 }
 
 /// 命令返回给前端的条目：图片路径为绝对路径。
@@ -257,6 +261,18 @@ pub struct ClipItem {
     /// 采集时富格式被降级丢弃。
     #[serde(default)]
     pub rtf_dropped: bool,
+    /// 标签（M12.5），按名字升序。
+    #[serde(default)]
+    pub tags: Vec<String>,
+    /// 所属集合 id（M12.5），升序。
+    #[serde(default)]
+    pub collection_ids: Vec<i64>,
+    /// 手动排序位（M12.7）；None = 未手动排序，回落 created_at 倒序。
+    #[serde(default)]
+    pub sort_order: Option<i64>,
+    /// 最近一次用户编辑正文的时间（M12.7）。
+    #[serde(default)]
+    pub edited_at: Option<f64>,
 }
 
 /// Paste Stack 快照。
@@ -311,6 +327,15 @@ pub struct ClipStatus {
     pub image_dir_bytes: i64,
     pub accessibility: bool,
     pub clipboard_access: ClipboardAccess,
+    /// 全局热键当前是否注册成功（M12.7）。
+    #[serde(default)]
+    pub hotkey_available: bool,
+    /// ok / occupied / invalid。
+    #[serde(default)]
+    pub hotkey_state: String,
+    /// 失败原因；ok 时为 None。
+    #[serde(default)]
+    pub hotkey_reason: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -429,6 +454,73 @@ pub mod reason {
     pub const STACK: &str = "stack";
     pub const SWEEP: &str = "sweep";
     pub const IMPORTED: &str = "imported";
+    pub const EDITED: &str = "edited";
+    pub const ORGANIZED: &str = "organized";
+    pub const REORDERED: &str = "reordered";
+    pub const RESTORED: &str = "restored";
+    pub const SNIPPETS: &str = "snippets";
+}
+
+/// 标签聚合项（M12.5）：count 只算未删除条目。
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct ClipTag {
+    pub name: String,
+    pub count: i64,
+}
+
+/// 集合（M12.5）。
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct ClipCollection {
+    pub id: i64,
+    pub name: String,
+    pub count: i64,
+    pub created_at: f64,
+}
+
+/// 片段（M12.6）：body 可含 {{date}} 等占位符，渲染发生在粘贴 / 预览时。
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct ClipSnippet {
+    pub id: String,
+    pub name: String,
+    pub body: String,
+    pub created_at: f64,
+    pub updated_at: f64,
+    pub use_count: i64,
+}
+
+/// 片段保存入参：id 为 None = 新建，带 id 且存在 = 更新。
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(default)]
+pub struct ClipSnippetInput {
+    pub id: Option<String>,
+    pub name: String,
+    pub body: String,
+}
+
+/// 编辑正文的结果（M12.7）：失败给可展示原因，不抛字符串错误。
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct ClipEditResult {
+    pub ok: bool,
+    pub item: Option<ClipItem>,
+    pub message: String,
+}
+
+impl ClipEditResult {
+    pub fn ok(item: ClipItem, message: impl Into<String>) -> Self {
+        Self {
+            ok: true,
+            item: Some(item),
+            message: message.into(),
+        }
+    }
+
+    pub fn failed(message: impl Into<String>) -> Self {
+        Self {
+            ok: false,
+            item: None,
+            message: message.into(),
+        }
+    }
 }
 
 /// 来源 App 的聚合项（M12.3 来源筛选列表）：bundle_id 为 None 表示拿不到来源。

@@ -19,6 +19,13 @@ export interface SceneOptions {
   hover: Rect | null;
   /** 悬停窗口的归属文案（owner / title）。 */
   hoverLabel: string;
+  /** OCR 隐私候选框（本地点）：识别后先标出，确认后由马赛克标注接替。 */
+  marks?: SceneMark[];
+}
+
+export interface SceneMark {
+  rect: Rect;
+  label: string;
 }
 
 export function renderScene(ctx: CanvasRenderingContext2D, options: SceneOptions): void {
@@ -55,6 +62,41 @@ export function renderScene(ctx: CanvasRenderingContext2D, options: SceneOptions
   if (draft) drawAnnotations(ctx, [draft], { backdrop, imageScale: scale, area });
   ctx.restore();
   drawSelectionChrome(ctx, selection, width, height, scale);
+  if (options.marks?.length) drawMarks(ctx, options.marks);
+}
+
+/** 隐私候选框：琥珀色虚线框 + 类别小标签（不写入标注，确认后才变马赛克）。 */
+function drawMarks(ctx: CanvasRenderingContext2D, marks: SceneMark[]): void {
+  ctx.save();
+  for (const mark of marks) {
+    if (mark.rect.w < 1 || mark.rect.h < 1) continue;
+    ctx.fillStyle = "rgba(255, 159, 10, 0.10)";
+    ctx.fillRect(mark.rect.x, mark.rect.y, mark.rect.w, mark.rect.h);
+    ctx.strokeStyle = "#FF9F0A";
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([4, 3]);
+    ctx.strokeRect(
+      mark.rect.x + 0.75,
+      mark.rect.y + 0.75,
+      Math.max(0, mark.rect.w - 1.5),
+      Math.max(0, mark.rect.h - 1.5),
+    );
+    ctx.setLineDash([]);
+    if (mark.label) {
+      ctx.font = '600 10px -apple-system, "PingFang SC", sans-serif';
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      const pillWidth = ctx.measureText(mark.label).width + 10;
+      const pillHeight = 15;
+      const x = Math.max(2, mark.rect.x);
+      const y = Math.max(2, mark.rect.y - pillHeight - 2);
+      ctx.fillStyle = "rgba(255, 159, 10, 0.94)";
+      roundRect(ctx, x, y, pillWidth, pillHeight, 4);
+      ctx.fillStyle = "#1c1c1e";
+      ctx.fillText(mark.label, x + 5, y + pillHeight / 2 + 0.5);
+    }
+  }
+  ctx.restore();
 }
 
 /** 悬停窗口：蓝色内描边 + 半透明填充 + 尺寸/归属标签（尺寸按输出像素算）。 */

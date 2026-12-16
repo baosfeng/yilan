@@ -11,7 +11,9 @@ use yilan_core::settings::Settings;
 use yilan_core::token::blocks::{self, TokenBlockReport};
 use yilan_core::token::cost::{self, PriceTable, TokenCostTotals};
 use yilan_core::token::windows::{self, window, DAY_MS, LOAD_DAYS};
-use yilan_core::token::{totals_in, TokenEvent, TokenRange, TokenTotals, TokenUsage};
+use yilan_core::token::{
+    provider_of, source_of, totals_in, TokenEvent, TokenRange, TokenSource, TokenTotals, TokenUsage,
+};
 use yilan_platform::paths;
 use yilan_store::Store;
 
@@ -67,6 +69,19 @@ pub struct TokenReport {
     pub sessions: Vec<SessionReport>,
     /// 逐日成本（近 30 天，供对账 / 报表）。
     pub daily: Vec<DailyReport>,
+    /// 按来源汇总（DSH / Claude Code / Codex / OpenCode；只列窗口内有事件的来源）。
+    pub sources: Vec<SourceReport>,
+}
+
+/// 单个来源的三窗口汇总与成本口径（与顶层 totals / cost 同构）。
+#[derive(Serialize)]
+pub struct SourceReport {
+    pub source: String,
+    pub label: String,
+    /// 加载窗口（近 30 天）内该来源的事件数。
+    pub events: usize,
+    pub totals: TotalsReport,
+    pub cost: CostReport,
 }
 
 #[derive(Serialize, Default)]
@@ -93,6 +108,7 @@ pub struct CostReport {
 /// 会话行（`--cli token --csv` 的列与它同源）。
 #[derive(Serialize)]
 pub struct SessionReport {
+    pub source: String,
     pub session_id: String,
     pub project: String,
     pub cwd: String,
@@ -186,6 +202,12 @@ pub const DAILY_ROWS: i64 = 30;
 
 /// 读 `<config_dir>/yilan/token-pricing.json` 覆盖表后的 Token 报告。
 pub fn token_report(now_ms: i64, db: Option<&Path>) -> TokenReport {
+    // 首次（DB 已存在但 0 事件 0 扫描标记）做一次有上限的本地播种索引；之后只读缓存。
+    if let Some(path) = db.filter(|path| path.is_file()) {
+        if let Err(err) = crate::token::index::ensure_seeded(path, now_ms) {
+            eprintln!("yilan: token 首次索引跳过：{err}");
+        }
+    }
     let override_path = config_dir().map(|dir| dir.join(cost::OVERRIDE_FILE));
     token_report_with(now_ms, db, override_path.as_deref())
 }
@@ -210,6 +232,7 @@ pub fn token_report_with(
         blocks: blocks::report(&table, now_ms, &[]),
         sessions: Vec::new(),
         daily: Vec::new(),
+        sources: Vec::new(),
     };
     let Some(path) = db.filter(|path| path.is_file()) else {
         return report;
@@ -228,6 +251,7 @@ pub fn token_report_with(
                 report.blocks = blocks::report(&table, now_ms, &events);
                 report.sessions = session_rows(&table, &events, now_ms);
                 report.daily = daily_rows(&table, &events, now_ms, DAILY_ROWS);
+                report.sources = source_rows(&table, &events, now_ms);
             }
             Err(err) => report.error = Some(err.to_string()),
         },
@@ -250,7 +274,43 @@ fn cost_report(table: &PriceTable, events: &[TokenEvent], now_ms: i64) -> CostRe
     }
 }
 
+/// 按来源汇总（近 30 天加载窗口；每个来源的 totals / cost 与顶层口径一致）。
+fn source_rows(table: &PriceTable, events: &[TokenEvent], now_ms: i64) -> Vec<SourceReport> {
+    let mut groups: BTreeMap<TokenSource, Vec<&TokenEvent>> = BTreeMap::new();
+    for event in events {
+        groups.entry(source_of(event)).or_default().push(event);
+    }
+    let mut rows: Vec<SourceReport> = groups
+        .into_iter()
+        .map(|(source, items)| {
+            let events: Vec<TokenEvent> = items.into_iter().cloned().collect();
+            SourceReport {
+                source: source.as_str().to_string(),
+                label: source.label().to_string(),
+                events: events.len(),
+                totals: TotalsReport {
+                    today: totals_in(&events, window(TokenRange::Today, now_ms)),
+                    days7: totals_in(&events, window(TokenRange::Days7, now_ms)),
+                    days30: totals_in(&events, window(TokenRange::Days30, now_ms)),
+                },
+                cost: cost_report(table, &events, now_ms),
+            }
+        })
+        .collect();
+    rows.sort_by(|left, right| {
+        right
+            .totals
+            .days30
+            .usage
+            .total()
+            .cmp(&left.totals.days30.usage.total())
+            .then_with(|| left.source.cmp(&right.source))
+    });
+    rows
+}
+
 struct SessionAcc {
+    source: TokenSource,
     project: String,
     cwd: String,
     providers: BTreeSet<String>,
@@ -265,14 +325,16 @@ struct SessionAcc {
 /// 会话维度（近 30 天，按用量降序；同量按 session_id 升序保证输出稳定）。
 fn session_rows(table: &PriceTable, events: &[TokenEvent], now_ms: i64) -> Vec<SessionReport> {
     let days30 = window(TokenRange::Days30, now_ms);
-    let mut groups: BTreeMap<String, SessionAcc> = BTreeMap::new();
+    let mut groups: BTreeMap<(TokenSource, String), SessionAcc> = BTreeMap::new();
     for event in events {
         if !days30.contains(event.ts_ms) {
             continue;
         }
+        let source = source_of(event);
         let acc = groups
-            .entry(event.session_id.clone())
+            .entry((source, event.session_id.clone()))
             .or_insert_with(|| SessionAcc {
+                source,
                 project: project_name(&event.cwd),
                 cwd: event.cwd.clone(),
                 providers: BTreeSet::new(),
@@ -285,7 +347,7 @@ fn session_rows(table: &PriceTable, events: &[TokenEvent], now_ms: i64) -> Vec<S
             });
         acc.usage.add(&event.usage);
         acc.requests = acc.requests.saturating_add(1);
-        acc.providers.insert(event.provider.clone());
+        acc.providers.insert(provider_of(event).to_string());
         acc.models.insert(event.model.clone());
         acc.first_ms = acc.first_ms.min(event.ts_ms);
         acc.last_ms = acc.last_ms.max(event.ts_ms);
@@ -296,7 +358,8 @@ fn session_rows(table: &PriceTable, events: &[TokenEvent], now_ms: i64) -> Vec<S
     }
     let mut rows: Vec<SessionReport> = groups
         .into_iter()
-        .map(|(session_id, acc)| SessionReport {
+        .map(|((_, session_id), acc)| SessionReport {
+            source: acc.source.as_str().to_string(),
             session_id,
             project: acc.project,
             cwd: acc.cwd,
@@ -316,6 +379,7 @@ fn session_rows(table: &PriceTable, events: &[TokenEvent], now_ms: i64) -> Vec<S
             .total()
             .cmp(&left.usage.total())
             .then_with(|| left.session_id.cmp(&right.session_id))
+            .then_with(|| left.source.cmp(&right.source))
     });
     rows
 }
@@ -358,7 +422,7 @@ fn project_name(cwd: &str) -> String {
 }
 
 /// CSV 表头（字段顺序冻结；新增列只能追加在末尾）。
-pub const TOKEN_CSV_HEADER: &str = "session_id,project,cwd,providers,models,requests,uncached_in,output,cache_read,cache_write,total_tokens,cost,currency,unpriced_requests,first_ms,last_ms";
+pub const TOKEN_CSV_HEADER: &str = "session_id,project,cwd,providers,models,requests,uncached_in,output,cache_read,cache_write,total_tokens,cost,currency,unpriced_requests,first_ms,last_ms,source";
 
 /// 会话维度的 CSV 导出：表头 + 每会话一行，字段稳定、金额缺价为空白（不补 0）。
 pub fn token_csv(report: &TokenReport) -> String {
@@ -385,6 +449,7 @@ pub fn token_csv(report: &TokenReport) -> String {
             row.unpriced_requests.to_string(),
             row.first_ms.to_string(),
             row.last_ms.to_string(),
+            row.source.clone(),
         ];
         let line: Vec<String> = cells.iter().map(|cell| csv_field(cell)).collect();
         out.push_str(&line.join(","));
@@ -472,4 +537,184 @@ pub fn billing_report(now_ms: i64, db: Option<&Path>) -> BillingReport {
 
 fn parse_json(raw: Option<&str>) -> Option<serde_json::Value> {
     serde_json::from_str(raw?).ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use yilan_core::token::{TokenRange, TokenUsage};
+
+    fn temp_db(tag: &str) -> (std::path::PathBuf, std::path::PathBuf) {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|value| value.as_nanos())
+            .unwrap_or(0);
+        let dir = std::env::temp_dir().join(format!(
+            "yilan-report-src-{tag}-{}-{nanos}",
+            std::process::id()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let db = dir.join("clipboard.db");
+        (dir, db)
+    }
+
+    fn event(
+        session: &str,
+        provider: &str,
+        model: &str,
+        ts_ms: i64,
+        usage: TokenUsage,
+    ) -> TokenEvent {
+        TokenEvent {
+            session_id: session.to_string(),
+            cwd: "/w/app".to_string(),
+            provider: provider.to_string(),
+            model: model.to_string(),
+            ts_ms,
+            usage,
+        }
+    }
+
+    #[test]
+    fn token_report_groups_sources_and_keeps_provider_untagged() {
+        let now = 1_700_000_000_000i64;
+        let (dir, db) = temp_db("group");
+        let store = Store::open(&db).unwrap();
+        store
+            .insert_token_events(&[
+                event(
+                    "dsh-1",
+                    "deepseek-account",
+                    "deepseek-flash",
+                    now - 1_000,
+                    TokenUsage {
+                        uncached_in: 1_000_000,
+                        output: 0,
+                        cache_read: 0,
+                        cache_write: 0,
+                    },
+                ),
+                event(
+                    "cc-1",
+                    "@claude-code/anthropic",
+                    "claude-sonnet-4-5",
+                    now - 1_000,
+                    TokenUsage {
+                        uncached_in: 10,
+                        output: 5,
+                        cache_read: 0,
+                        cache_write: 0,
+                    },
+                ),
+                event(
+                    "codex-1",
+                    "@codex/openai",
+                    "deepseek-v4-flash",
+                    now - 2_000,
+                    TokenUsage {
+                        uncached_in: 100,
+                        output: 10,
+                        cache_read: 0,
+                        cache_write: 0,
+                    },
+                ),
+            ])
+            .unwrap();
+        let report = token_report_with(now, Some(&db), None);
+        assert!(report.available);
+        assert_eq!(report.events, 3);
+        assert_eq!(report.sources.len(), 3);
+        let dsh = report
+            .sources
+            .iter()
+            .find(|row| row.source == "dsh")
+            .unwrap();
+        assert_eq!(dsh.label, "DSH");
+        assert_eq!(dsh.events, 1);
+        assert_eq!(dsh.totals.today.requests, 1);
+        assert_eq!(dsh.cost.today.priced_events, 1);
+        let claude = report
+            .sources
+            .iter()
+            .find(|row| row.source == "claude-code")
+            .unwrap();
+        assert_eq!(claude.label, "Claude Code");
+        assert_eq!(claude.cost.today.priced_events, 0);
+        assert_eq!(claude.cost.today.unpriced_events, 1);
+        assert!(claude
+            .cost
+            .unpriced_models
+            .contains(&"claude-sonnet-4-5".to_string()));
+        let codex = report
+            .sources
+            .iter()
+            .find(|row| row.source == "codex")
+            .unwrap();
+        assert_eq!(codex.label, "Codex");
+        assert_eq!(codex.totals.today.requests, 1);
+        assert!(codex.cost.today.priced_events == 1);
+        // 顶层 totals 仍为全量；sources 之和与之相等。
+        let sum: u64 = report
+            .sources
+            .iter()
+            .map(|row| row.totals.days30.usage.total())
+            .sum();
+        assert_eq!(report.totals.days30.usage.total(), sum);
+        // 会话来源与会话 providers（去掉 @source/ 标签）。
+        let cc = report
+            .sessions
+            .iter()
+            .find(|row| row.session_id == "cc-1")
+            .unwrap();
+        assert_eq!(cc.source, "claude-code");
+        assert_eq!(cc.providers, vec!["anthropic".to_string()]);
+        assert_eq!(cc.cost, None);
+        assert_eq!(cc.unpriced_requests, 1);
+        let dsh_session = report
+            .sessions
+            .iter()
+            .find(|row| row.session_id == "dsh-1")
+            .unwrap();
+        assert_eq!(dsh_session.source, "dsh");
+        assert_eq!(dsh_session.providers, vec!["deepseek-account".to_string()]);
+        // CSV：表头追加 source，行尾同源。
+        let csv = token_csv(&report);
+        let header = csv.lines().next().unwrap();
+        assert_eq!(header, TOKEN_CSV_HEADER);
+        assert!(header.ends_with(",source"));
+        let cc_line = csv
+            .lines()
+            .find(|line| line.starts_with("cc-1,"))
+            .expect("cc 行");
+        assert!(cc_line.ends_with(",claude-code"), "{cc_line}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn empty_source_reports_do_not_appear() {
+        let now = 1_700_000_000_000i64;
+        let (dir, db) = temp_db("empty");
+        let store = Store::open(&db).unwrap();
+        store
+            .insert_token_events(&[event(
+                "dsh-1",
+                "deepseek-account",
+                "deepseek-flash",
+                now - 1_000,
+                TokenUsage {
+                    uncached_in: 5,
+                    output: 1,
+                    cache_read: 0,
+                    cache_write: 0,
+                },
+            )])
+            .unwrap();
+        let report = token_report_with(now, Some(&db), None);
+        assert_eq!(report.sources.len(), 1);
+        assert_eq!(report.sources[0].source, "dsh");
+        // token_report_with 不播种（只有 CLI 的 token_report 才走首次播种）。
+        let _ = TokenRange::Today;
+        assert_eq!(report.daily.len(), DAILY_ROWS as usize);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

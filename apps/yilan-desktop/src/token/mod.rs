@@ -4,6 +4,7 @@
 //! `yilan-token` 与 `yilan-core::token`，SQLite 在 `yilan-store`。
 
 pub mod commands;
+pub mod index;
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -14,18 +15,16 @@ use std::time::{Duration, SystemTime};
 use tauri::{AppHandle, Emitter, Manager};
 use yilan_core::token::cost::{self, PriceTable};
 use yilan_core::token::{
-    TokenDetail, TokenDimension, TokenEvent, TokenRange, TokenSnapshot, TokenStatus,
+    source_of, TokenDetail, TokenDimension, TokenEvent, TokenRange, TokenSnapshot, TokenSource,
+    TokenStatus,
 };
 use yilan_store::Store;
-use yilan_token::{discover, plan_changes, scan_chunk, FileScan, ScanMark};
+use yilan_token::{scan_sources_chunk, SourceRoots};
 
 pub const TOKEN_EVENT: &str = "yilan://token-updated";
 
 /// 增量轮询间隔：无变更时每轮只做目录遍历 + 元数据比对。
 const SCAN_INTERVAL: Duration = Duration::from_secs(60);
-/// 每批并行扫描的文件数（同时决定进度事件密度）。
-const BATCH_FILES: usize = 64;
-const MAX_THREADS: usize = 8;
 
 #[derive(Clone, Copy, Debug)]
 pub enum IndexRequest {
@@ -36,7 +35,7 @@ pub enum IndexRequest {
 pub struct TokenState {
     app: AppHandle,
     store: Option<Arc<Store>>,
-    root: Option<PathBuf>,
+    roots: SourceRoots,
     status: Mutex<TokenStatus>,
     events: RwLock<Arc<Vec<TokenEvent>>>,
     /// 定价表：内嵌子集 + 本地覆盖（`<config_dir>/yilan/token-pricing.json`），启动时读一次。
@@ -70,15 +69,21 @@ impl TokenState {
             .unwrap_or_else(|_| Arc::new(Vec::new()))
     }
 
-    pub fn snapshot(&self, range: Option<&str>, dimension: Option<&str>) -> TokenSnapshot {
+    pub fn snapshot(
+        &self,
+        range: Option<&str>,
+        dimension: Option<&str>,
+        source: Option<&str>,
+    ) -> TokenSnapshot {
         let events = self.events_snapshot();
         // 显式传定价表：让「覆盖表」在面板里真的生效（不依赖进程内全局表）。
-        yilan_core::token::snapshot_with(
+        yilan_core::token::aggregate::snapshot_with_source(
             TokenRange::parse(range.unwrap_or("today")),
             TokenDimension::parse(dimension),
             now_ms(),
             &events,
             &self.pricing,
+            TokenSource::parse_filter(source),
         )
     }
 
@@ -87,13 +92,23 @@ impl TokenState {
         kind: Option<&str>,
         range: Option<&str>,
         bucket: Option<i64>,
+        source: Option<&str>,
     ) -> TokenDetail {
         let events = self.events_snapshot();
+        // 二级页与主屏共用同一来源筛选；"all" / 未知值 = 不过滤。
+        let filtered: Vec<TokenEvent> = match TokenSource::parse_filter(source) {
+            Some(wanted) => events
+                .iter()
+                .filter(|event| source_of(event) == wanted)
+                .cloned()
+                .collect(),
+            None => (*events).clone(),
+        };
         yilan_core::token::detail(
             yilan_core::token::DetailKind::parse(kind),
             TokenRange::parse(range.unwrap_or("today")),
             now_ms(),
-            &events,
+            &filtered,
             bucket,
         )
     }
@@ -117,13 +132,13 @@ impl TokenState {
 
 /// 注册状态并启动后台索引线程。
 pub fn init(app: &AppHandle, store: Option<Arc<Store>>) -> Arc<TokenState> {
-    let root = sessions_root();
+    let roots = index::roots_from_env();
     let (sender, receiver) = mpsc::channel();
-    let initial = initial_status(root.as_deref(), store.is_some());
+    let initial = initial_status(&roots, store.is_some());
     let state = Arc::new(TokenState {
         app: app.clone(),
         store,
-        root,
+        roots,
         status: Mutex::new(initial),
         events: RwLock::new(Arc::new(Vec::new())),
         pricing: load_pricing(),
@@ -152,17 +167,13 @@ fn scan_once(state: &TokenState, rebuild: bool) {
         fail(state, "数据库不可用，Token 用量未索引");
         return;
     };
-    let Some(root) = state.root.as_deref() else {
-        fail(state, "找不到数据源目录 ~/.dsh/sessions");
+    if !state.roots.any_present() {
+        fail(
+            state,
+            "找不到数据源目录（~/.dsh/sessions / ~/.claude/projects / ~/.codex/sessions / ~/.local/share/opencode）",
+        );
         return;
-    };
-    let files = match discover(root) {
-        Ok(files) => files,
-        Err(err) => {
-            fail(state, &err.to_string());
-            return;
-        }
-    };
+    }
     if rebuild {
         if let Err(err) = store.token_clear() {
             fail(state, &format!("重建失败：{err}"));
@@ -170,27 +181,14 @@ fn scan_once(state: &TokenState, rebuild: bool) {
         }
         invalidate(state);
     }
-
-    let marks = match store.scan_marks() {
-        Ok(marks) => marks,
+    // 四家一起发现：缺失 / 不可读的来源静默跳过（例如本机没装 Claude Code）。
+    let (files, changes) = match index::plan(store, &state.roots) {
+        Ok((files, changes)) => (files, changes),
         Err(err) => {
             fail(state, &format!("读取索引记录失败：{err}"));
             return;
         }
     };
-    let known: std::collections::HashMap<String, ScanMark> = marks
-        .into_iter()
-        .map(|(path, record)| {
-            (
-                path,
-                ScanMark {
-                    size: record.size,
-                    mtime_ms: record.mtime_ms,
-                },
-            )
-        })
-        .collect();
-    let changes = plan_changes(&files, &known);
     let total_files = files.len() as u32;
 
     let mut status = TokenStatus {
@@ -205,15 +203,11 @@ fn scan_once(state: &TokenState, rebuild: bool) {
     state.set_status(status.clone());
     state.emit();
 
-    let threads = std::thread::available_parallelism()
-        .map(|count| count.get())
-        .unwrap_or(4)
-        .min(MAX_THREADS);
+    let threads = index::scan_threads();
     let mut errors = 0u32;
     let mut scanned = 0u32;
-    for batch in changes.chunks(BATCH_FILES) {
-        let paths: Vec<PathBuf> = batch.iter().map(|file| file.path.clone()).collect();
-        for (path, result) in scan_chunk(&paths, threads) {
+    for batch in changes.chunks(index::BATCH_FILES) {
+        for (path, result) in scan_sources_chunk(batch, threads) {
             scanned = scanned.saturating_add(1);
             let planned = batch.iter().find(|file| file.path == path);
             match result {
@@ -222,7 +216,7 @@ fn scan_once(state: &TokenState, rebuild: bool) {
                         errors = errors.saturating_add(1);
                         continue;
                     };
-                    if let Err(err) = persist(store, planned, &scan) {
+                    if let Err(err) = index::persist(store, planned, &scan, now_ms()) {
                         eprintln!("yilan: token 写入失败 {err}");
                         errors = errors.saturating_add(1);
                         continue;
@@ -255,26 +249,6 @@ fn scan_once(state: &TokenState, rebuild: bool) {
     state.emit();
 }
 
-/// 用**发现时**的 size / mtime 记账：文件在扫描期间继续增长时，下一轮会再次命中。
-fn persist(
-    store: &Store,
-    planned: &yilan_token::SessionFile,
-    scan: &FileScan,
-) -> Result<(), String> {
-    store
-        .insert_token_events(&scan.events)
-        .map_err(|err| err.to_string())?;
-    store
-        .record_scan(
-            &planned.path.to_string_lossy(),
-            Some(&scan.session_id),
-            planned.size,
-            planned.mtime_ms,
-            now_ms(),
-        )
-        .map_err(|err| err.to_string())
-}
-
 fn reload(state: &TokenState, store: &Store) {
     let since = yilan_core::token::windows::load_start_ms(now_ms());
     match store.token_events_since(since) {
@@ -302,32 +276,20 @@ fn fail(state: &TokenState, message: &str) {
     state.emit();
 }
 
-fn initial_status(root: Option<&std::path::Path>, db_ready: bool) -> TokenStatus {
-    let available = db_ready && root.is_some_and(|path| path.is_dir());
+fn initial_status(roots: &SourceRoots, db_ready: bool) -> TokenStatus {
+    let available = db_ready && roots.any_present();
     let error = if !db_ready {
         Some("数据库不可用".to_string())
-    } else if root.is_none() {
-        Some("找不到数据源目录 ~/.dsh/sessions".to_string())
     } else if available {
         None
     } else {
-        Some(format!(
-            "数据源目录不存在：{}",
-            root.map(|path| path.display().to_string())
-                .unwrap_or_default()
-        ))
+        Some("找不到数据源目录（~/.dsh/sessions / ~/.claude/projects / ~/.codex/sessions / OpenCode）".to_string())
     };
     TokenStatus {
         available,
         error,
         ..TokenStatus::default()
     }
-}
-
-/// DSH 会话目录；不依赖平台层，缺 HOME 时返回 None。
-fn sessions_root() -> Option<PathBuf> {
-    let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE"))?;
-    Some(PathBuf::from(home).join(".dsh").join("sessions"))
 }
 
 /// 覆盖表路径：与 settings.json 同目录（`<config_dir>/yilan/token-pricing.json`）。
@@ -457,5 +419,29 @@ mod tests {
                 < 1e-12
         );
         let _ = std::fs::remove_dir_all(path.parent().unwrap());
+    }
+    #[test]
+    fn initial_status_is_available_with_any_single_source_root() {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|value| value.as_nanos())
+            .unwrap_or(0);
+        let base =
+            std::env::temp_dir().join(format!("yilan-gui-roots-{}-{nanos}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(base.join(".claude").join("projects")).unwrap();
+        let roots = SourceRoots::from_home(&base);
+        assert!(roots.any_present(), "只有 Claude Code 目录也算有来源");
+        let status = initial_status(&roots, true);
+        assert!(status.available);
+        assert_eq!(status.error, None);
+        let no_db = initial_status(&roots, false);
+        assert!(!no_db.available);
+        assert_eq!(no_db.error.as_deref(), Some("数据库不可用"));
+        let empty = SourceRoots::from_home(&base.join("missing-home"));
+        let status = initial_status(&empty, true);
+        assert!(!status.available);
+        assert!(status.error.unwrap_or_default().contains("数据源目录"));
+        let _ = std::fs::remove_dir_all(&base);
     }
 }

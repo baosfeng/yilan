@@ -11,7 +11,7 @@ use rusqlite::{params, OptionalExtension};
 
 use yilan_core::clipboard::ClipRow;
 
-use crate::{row_from, Store, COLUMNS};
+use crate::{row_from, Store, COLUMNS, ORDER_BY};
 
 /// 合并导入统计：`skipped` 含本地已有同哈希与包内重复。
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -25,7 +25,7 @@ impl Store {
     pub fn all_rows(&self) -> rusqlite::Result<Vec<ClipRow>> {
         let conn = self.lock()?;
         let mut stmt = conn.prepare(&format!(
-            "SELECT {COLUMNS} FROM clipboard_items ORDER BY is_pinned DESC, created_at DESC"
+            "SELECT {COLUMNS} FROM clipboard_items WHERE deleted_at IS NULL ORDER BY {ORDER_BY}"
         ))?;
         let rows = stmt.query_map([], row_from)?;
         rows.collect()
@@ -162,6 +162,10 @@ mod tests {
             rtf: None,
             html: None,
             rtf_dropped: false,
+            sort_order: None,
+            edited_at: None,
+            tags: Vec::new(),
+            collection_ids: Vec::new(),
         }
     }
 

@@ -1,0 +1,72 @@
+<script lang="ts">
+  /// 系统设置页（M14.1）：采样周期（真正驱动 state.rs 采样循环）与面板显示项（过滤系统页卡片）。
+  import Card from "../Card.svelte";
+  import PageHeader from "../PageHeader.svelte";
+  import Row from "../Row.svelte";
+  import Segmented from "../controls/Segmented.svelte";
+  import Switch from "../controls/Switch.svelte";
+  import type { DeepPartial, Settings } from "../types";
+
+  let { settings, patch }: { settings: Settings; patch: (value: DeepPartial<Settings>) => void } = $props();
+
+  const BASE_INTERVALS = [500, 1_000, 2_000, 5_000];
+  /// 契约夹紧范围 500–5000ms；旧配置里的非标准值也列出，避免控件显示无选中。
+  const intervals = $derived.by(() => {
+    const current = settings.systemMonitor.sampleInterval;
+    const values = BASE_INTERVALS.includes(current)
+      ? [...BASE_INTERVALS]
+      : [...BASE_INTERVALS, current].sort((a, b) => a - b);
+    return values.map((ms) => ({ id: String(ms), label: `${ms / 1000}s` }));
+  });
+
+  const PANEL_ITEMS = [
+    { id: "cpu", label: "CPU", hint: "CPU 卡与顶部 CPU 读数", anchor: "panelCpu" },
+    { id: "gpu", label: "GPU", hint: "GPU 卡与顶部 GPU 读数", anchor: "panelGpu" },
+    { id: "memory", label: "内存", hint: "内存四段卡与顶部内存读数", anchor: "panelMemory" },
+    { id: "disk", label: "磁盘", hint: "磁盘读写与容量卡", anchor: "panelDisk" },
+    { id: "thermal", label: "SoC 温度", hint: "传感器卡与状态带温度读数", anchor: "panelThermal" },
+  ] as const;
+
+  function setInterval(id: string) {
+    patch({ systemMonitor: { sampleInterval: Number(id) } });
+  }
+
+  function setPanel(id: (typeof PANEL_ITEMS)[number]["id"], value: boolean) {
+    patch({ systemMonitor: { panel: { [id]: value } } } as DeepPartial<Settings>);
+  }
+</script>
+
+<PageHeader title="系统" subtitle="采样周期与面板显示项" />
+
+<div class="set-stack">
+  <Card title="采样" meta={`${settings.systemMonitor.sampleInterval} ms`}>
+    <Row title="采样周期" hint="500–5000ms；改后下一次采样即按新间隔，面板与菜单栏一起生效" anchor="sampleInterval">
+      <Segmented
+        label="采样周期"
+        options={intervals}
+        value={String(settings.systemMonitor.sampleInterval)}
+        onchange={setInterval}
+      />
+    </Row>
+  </Card>
+
+  <Card title="面板显示项" meta={`${PANEL_ITEMS.filter((item) => settings.systemMonitor.panel[item.id]).length} / 5 开`}>
+    {#each PANEL_ITEMS as item (item.id)}
+      <Row title={item.label} hint={item.hint} anchor={item.anchor}>
+        <Switch
+          checked={settings.systemMonitor.panel[item.id]}
+          label={`面板显示 ${item.label}`}
+          onchange={(value) => setPanel(item.id, value)}
+        />
+      </Row>
+    {/each}
+    <p class="set-note">
+      关闭某项后，系统页对应卡片与读数隐藏，采样本身不停止；归零或被隐藏的项不会伪造 0。
+    </p>
+  </Card>
+
+  <p class="set-note">
+    采样周期写入 <code>systemMonitor.sampleInterval</code>，由桌面端采样线程消费；
+    面板显示项写入 <code>systemMonitor.panel.*</code>，由面板系统页消费。
+  </p>
+</div>

@@ -268,10 +268,40 @@ export type DeepPartial<T> = {
 };
 
 export interface PermissionState {
-  kind: "screen_recording" | "accessibility" | "clipboard" | "notifications" | "full_disk";
+  kind: "screen_recording" | "accessibility" | "clipboard" | "notifications" | "autostart" | "full_disk";
   state: "granted" | "denied" | "unknown" | "not_applicable";
   actionable: boolean;
   deepLink: string | null;
+  /// 拿不到 / 降级原因（如自启登记失败）；正常为空。
+  detail?: string | null;
+}
+
+/// 解压工具状态：Token 索引器用内嵌 libzstd，不依赖外部命令。
+export interface DecompressorInfo {
+  name: string;
+  available: boolean;
+  detail: string;
+}
+
+/// 一个 Token 数据源的会话目录（与索引线程同一份 roots）。
+export interface TokenSourceDir {
+  id: string;
+  label: string;
+  dir: string;
+  present: boolean;
+}
+
+/// Token 设置页的运行时数据（`token_settings_overview` 命令，camelCase）。
+export interface TokenSettingsOverview {
+  sources: TokenSourceDir[];
+  available: boolean;
+  error: string | null;
+  indexing: boolean;
+  indexedFiles: number;
+  totalFiles: number;
+  eventCount: number;
+  lastScanMs: number | null;
+  decompressor: DecompressorInfo;
 }
 
 export interface AboutInfo {

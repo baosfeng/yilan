@@ -97,9 +97,24 @@ export interface TokenBlockReport {
   unpriced_events: number;
 }
 
+/// 数据源汇总行（快照窗口内的合计；始终覆盖全量事件，不受当前来源筛选影响）。
+export interface TokenSourceRow {
+  source: string;
+  label: string;
+  totals: TokenTotals;
+  sessions: number;
+  /// 该来源已定价事件金额；全部未定价 → null。
+  cost: number | null;
+  unpriced_requests: number;
+}
+
 export interface TokenSnapshot {
   range: string;
   generated_ms: number;
+  /// 当前来源筛选："all" 或来源 id（dsh / claude-code / codex / opencode）。
+  source?: string;
+  /// 窗口内各来源汇总（切换条的数据源）。
+  sources?: TokenSourceRow[];
   totals: TokenTotals;
   previous: TokenTotals;
   cache_hit_rate: number | null;
@@ -243,3 +258,15 @@ export const DIMENSION_LABEL: Record<TokenDimension, string> = {
   model: "模型",
   session: "会话",
 };
+/// 来源 label 兜底（快照 sources 缺行时用）。
+export const SOURCE_LABEL: Record<string, string> = {
+  all: "全部",
+  dsh: "DSH",
+  "claude-code": "Claude Code",
+  codex: "Codex",
+  opencode: "OpenCode",
+};
+
+export function sourceLabel(id: string): string {
+  return SOURCE_LABEL[id] ?? id;
+}

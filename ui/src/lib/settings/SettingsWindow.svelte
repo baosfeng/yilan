@@ -13,6 +13,9 @@
   import CapturePage from "./pages/CapturePage.svelte";
   import NotificationsPage from "./pages/NotificationsPage.svelte";
   import AboutPage from "./pages/AboutPage.svelte";
+  import TokenPage from "./pages/TokenPage.svelte";
+  import SystemPage from "./pages/SystemPage.svelte";
+  import PermissionsPage from "./pages/PermissionsPage.svelte";
   import ComingSoonPage from "./pages/ComingSoonPage.svelte";
   import { mergeInto } from "./patch";
   import { applyColorScheme, watchSystemScheme } from "./theme";
@@ -37,7 +40,7 @@
     settingsPatch,
     settingsResetSection,
     settingsRestoreBackup,
-    systemPermissionStatus,
+    permissionsSnapshot,
   } from "./api";
   import type {
     AboutInfo,
@@ -100,7 +103,7 @@
         autostartGet(),
         clipboardStorage(),
         providerRows(),
-        systemPermissionStatus(),
+        permissionsSnapshot(),
         notifySoundList(),
         aboutInfo(),
         settingsMigrationStatus(),
@@ -174,6 +177,10 @@
     await clipboardClear();
     storage = await clipboardStorage();
     notify("已清空剪贴板历史");
+  }
+
+  async function refreshPermissions() {
+    permissions = await permissionsSnapshot();
   }
 
   async function toggleInstance(id: string, enabled: boolean) {
@@ -263,6 +270,12 @@
           }}
           onReset={resetNotifications}
         />
+      {:else if tab === "token"}
+        <TokenPage />
+      {:else if tab === "system"}
+        <SystemPage {settings} {patch} />
+      {:else if tab === "permissions"}
+        <PermissionsPage {permissions} onRefresh={refreshPermissions} />
       {:else if tab === "about"}
         <AboutPage
           {settings}

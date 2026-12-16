@@ -208,3 +208,29 @@
   }
 
   .snip-overlay .scroll-btn.primary { background: #0a84ff; color: #fff; }
+
+/* M11.6：贴图内再标注提示条 + 长文案 toast 换行（不撑出屏幕）。 */
+.snip-overlay .pin-edit-chip {
+  position: absolute;
+  z-index: 5;
+  bottom: 16px;
+  left: 16px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgba(10, 132, 255, 0.88);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.snip-overlay .pick-toast {
+  top: auto;
+  bottom: 20px;
+  z-index: 20;
+  max-width: min(78vw, 720px);
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: center;
+}

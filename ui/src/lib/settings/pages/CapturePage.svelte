@@ -36,12 +36,6 @@
     note?: string | null;
   }
 
-  /// 已注册但行为要等 M11 的动作：提示写明「按下会给提示」，不假装能用。
-  const PENDING_NOTES: Record<string, string> = {
-    scroll: "热键已注册；滚动截图随 M11.3 落地，按下时给提示",
-    ocr: "热键已注册；识别文字随 M11.1 落地，按下时给提示",
-  };
-
   let statuses = $state<Record<string, HotkeyStatus>>({});
 
   const HOTKEYS = [
@@ -87,7 +81,11 @@
       if (status.state === "unsupported") return status.detail ?? "该按键不受支持，未注册";
       return status.detail ?? "未注册";
     }
-    return PENDING_NOTES[field] ?? "";
+    if (!status) return "";
+    // 已注册后的实现状态只听后端：note 写清当前行为，implemented=false 才提示占位。
+    if (status.note) return status.note;
+    if (!status.implemented) return "快捷键已注册；该动作尚未实现，按下时给提示";
+    return "";
   }
 
   function applyStatuses(list: HotkeyStatus[]) {
@@ -330,7 +328,7 @@
   <p class="set-note">
     六个快捷键在 core 里存 accelerator 字符串（如 ctrl+shift+s），后端按同一份配置注册成全局热键；
     改键即时生效（旧键立刻失效，无需重启）。被占用或非法的键会在上方标红且不注册。
-    滚动截图 / 识别文字已占键位，行为随 M11 落地，按下时给系统通知提示。
+    已注册动作的落地状态以后端 HotkeyStatus.implemented / note 为准，不在前端写死占位文案。
   </p>
 </div>
 

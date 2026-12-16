@@ -13,10 +13,15 @@
     snap,
     cpuHistory = [],
     initialDetail = null,
+    panel = undefined,
+    sampleInterval = 1_000,
   }: {
     snap: MetricsSnapshot | null;
     cpuHistory?: number[];
     initialDetail?: SubView | null;
+    /// 设置页 systemMonitor.panel.*：过滤系统总览卡片。
+    panel?: { cpu: boolean; gpu: boolean; memory: boolean; disk: boolean; thermal: boolean } | undefined;
+    sampleInterval?: number;
   } = $props();
 
   /// 面板内切换，不跳路由、不新开窗口；返回按钮回到总览。
@@ -45,7 +50,7 @@
 </script>
 
 {#if view === null}
-  <SystemOverview {snap} {cpuHistory} onOpen={(next) => (view = next)} />
+  <SystemOverview {snap} {cpuHistory} {panel} {sampleInterval} onOpen={(next) => (view = next)} />
 {:else if view === "cpu"}
   <CpuDetail {snap} history={cpuHistory} onBack={() => (view = null)} />
 {:else if view === "gpu"}

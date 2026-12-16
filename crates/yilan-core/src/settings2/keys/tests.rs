@@ -205,6 +205,24 @@ fn list_defaults_match_model_defaults() {
 }
 
 #[test]
+fn menu_bar_density_allows_three_tiers_and_keeps_compact_default() {
+    let key = key_by_path("menuBar.density").expect("menuBar.density 应在键表");
+    match key.kind {
+        KeyKind::Enum(allowed) => {
+            assert_eq!(allowed, ["compact", "comfortable", "spacious"]);
+        }
+        other => panic!("menuBar.density 应为枚举，实际 {other:?}"),
+    }
+    assert_eq!(key.default, KeyDefault::Text("compact"));
+    let layout = key_by_path("menuBar.layout").expect("menuBar.layout 应在键表");
+    assert_eq!(
+        layout.kind,
+        KeyKind::Enum(&["singleLine", "twoLine"]),
+        "布局仍为单行 / 双行两档"
+    );
+}
+
+#[test]
 fn durations_use_millisecond_unit() {
     for path in [
         "scroll.smoothing.duration",

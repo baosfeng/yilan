@@ -1,5 +1,5 @@
 /// 额度页 DEV mock：浏览器打开 ?tab=billing 即走这里，11 条命令全部在内存里生效。
-/// 场景由 URL 决定：默认混合态 / ?case=fresh 九家全未配置 / ?case=error 失败态。
+/// 场景由 URL 决定：默认混合态 / ?case=fresh 全未配置 / ?case=error 失败态 / ?case=merge 多账号合并卡。
 import type { AlertPrefs, Aggregate, BillingSnapshot, InstanceView } from "./types";
 import { freshRecords, errorRecords, healthyBalanceFor, mixedRecords, type MockRecord } from "./mock-data";
 import { providerMeta } from "./providers";
@@ -10,6 +10,11 @@ const scenario = params.get("case") ?? "mixed";
 function initialRecords(): MockRecord[] {
   if (scenario === "fresh" || scenario === "empty") return freshRecords();
   if (scenario === "error") return errorRecords();
+  if (scenario === "merge") {
+    const all = mixedRecords();
+    const ids = ["claude", "claude::work", "copilot", "zai", "zai::team", "grok"];
+    return ids.map((id) => all.find((record) => record.id === id)).filter((record): record is MockRecord => record != null);
+  }
   return mixedRecords();
 }
 

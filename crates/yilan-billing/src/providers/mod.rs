@@ -1,15 +1,19 @@
-//! 9 家 provider 的解码入口。
+//! 13 家 provider 的解码入口。
 
 pub mod claude;
 pub mod codex;
+pub mod copilot;
 pub mod cursor;
 pub mod deepseek;
 pub mod deepseek_platform;
+pub mod gemini;
+pub mod grok;
 pub mod moonshot;
 pub mod ollama;
 pub mod open_design;
 pub mod opencode_go;
 pub mod openrouter;
+pub mod zai;
 
 use crate::decode::Decoded;
 use crate::error::DecodeError;
@@ -26,6 +30,10 @@ pub fn decode(kind: &str, body: &str) -> Result<Decoded, DecodeError> {
         "ollama" => ollama::decode_balance(body),
         "open-design" => open_design::decode(body),
         "opencode-go" => opencode_go::decode(body),
+        "copilot" => copilot::decode(body),
+        "gemini" => gemini::decode(body),
+        "zai" => zai::decode(body),
+        "grok" => grok::decode(body),
         other => Err(DecodeError::invalid(format!("未知的 provider: {other}"))),
     }
 }

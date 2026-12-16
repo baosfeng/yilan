@@ -2,7 +2,7 @@
 //!
 //! 只做数字与内存结构；窗口创建与画面变换在平台层。
 
-use std::collections::VecDeque;
+use std::collections::{HashSet, VecDeque};
 
 use crate::snip::geometry::Rect;
 
@@ -77,6 +77,10 @@ pub struct PinState {
     /// 旋转次数（1 / 2 / 3 各 90°），0 表示未旋转。
     pub rotated: u8,
     pub source_text: Option<String>,
+    /// 分组 id（None = 不参与分组；同一组的贴图一起显隐 / 关闭）。
+    pub group: Option<String>,
+    /// 鼠标穿透：窗口不接收鼠标事件，靠贴图热键找回普通态。
+    pub click_through: bool,
 }
 
 impl PinState {
@@ -90,6 +94,8 @@ impl PinState {
             thumbnail: false,
             rotated: 0,
             source_text: None,
+            group: None,
+            click_through: false,
         }
     }
 }
@@ -101,6 +107,8 @@ pub struct ClosedPin {
     pub frame: Rect,
     pub scale: f64,
     pub alpha: f64,
+    pub rotated: u8,
+    pub group: Option<String>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -108,6 +116,8 @@ pub struct PinRegistry {
     pins: Vec<PinState>,
     recently_closed: VecDeque<ClosedPin>,
     hidden: bool,
+    /// 处于隐藏态的贴图分组（重启后按清单恢复）。
+    hidden_groups: HashSet<String>,
     recover_limit: usize,
 }
 
@@ -117,6 +127,7 @@ impl PinRegistry {
             pins: Vec::new(),
             recently_closed: VecDeque::new(),
             hidden: false,
+            hidden_groups: HashSet::new(),
             recover_limit: clamp_recover_limit(recover_limit),
         }
     }
@@ -171,14 +182,21 @@ impl PinRegistry {
             frame: pin.frame,
             scale: pin.scale,
             alpha: pin.alpha,
+            rotated: pin.rotated,
+            group: pin.group,
         });
         self.trim_closed();
         true
     }
 
+    /// 取出最近关闭的一张（不加入在屏列表；窗口层按 ClosedPin 重建窗口后再 add）。
+    pub fn take_closed(&mut self) -> Option<ClosedPin> {
+        self.recently_closed.pop_back()
+    }
+
     /// 恢复最近关闭的一张；池空返回 None。
     pub fn restore(&mut self) -> Option<PinState> {
-        let closed = self.recently_closed.pop_back()?;
+        let closed = self.take_closed()?;
         let pin = PinState {
             id: closed.id,
             image_key: closed.image_key,
@@ -188,6 +206,8 @@ impl PinRegistry {
             thumbnail: false,
             rotated: 0,
             source_text: None,
+            group: closed.group,
+            click_through: false,
         };
         self.pins.push(pin.clone());
         Some(pin)
@@ -211,6 +231,85 @@ impl PinRegistry {
     pub fn toggle_hidden(&mut self) -> bool {
         self.hidden = !self.hidden;
         self.hidden
+    }
+
+    /// 分组可见性：全局隐藏优先；分组隐藏只影响该组成员。
+    pub fn pin_hidden(&self, pin: &PinState) -> bool {
+        self.hidden
+            || pin
+                .group
+                .as_deref()
+                .is_some_and(|group| self.group_hidden(group))
+    }
+
+    pub fn group_hidden(&self, group: &str) -> bool {
+        self.hidden_groups.contains(group)
+    }
+
+    /// 设置分组显隐；空分组名忽略。返回是否有变化。
+    pub fn set_group_hidden(&mut self, group: &str, hidden: bool) -> bool {
+        if group.is_empty() {
+            return false;
+        }
+        if hidden {
+            self.hidden_groups.insert(group.to_string())
+        } else {
+            self.hidden_groups.remove(group)
+        }
+    }
+
+    pub fn hidden_groups(&self) -> Vec<String> {
+        let mut groups: Vec<String> = self.hidden_groups.iter().cloned().collect();
+        groups.sort();
+        groups
+    }
+
+    pub fn group_members(&self, group: &str) -> Vec<u64> {
+        self.pins
+            .iter()
+            .filter(|pin| pin.group.as_deref() == Some(group))
+            .map(|pin| pin.id)
+            .collect()
+    }
+
+    /// 分组关闭：成员一起进恢复池。返回被关闭的 id（按列表顺序）。
+    pub fn close_group(&mut self, group: &str) -> Vec<u64> {
+        let ids = self.group_members(group);
+        for id in &ids {
+            self.close(*id);
+        }
+        ids
+    }
+
+    /// 设置单张贴图的鼠标穿透态；找不到返回 false。
+    pub fn set_click_through(&mut self, id: u64, enabled: bool) -> bool {
+        match self.pins.iter_mut().find(|pin| pin.id == id) {
+            Some(pin) => {
+                pin.click_through = enabled;
+                true
+            }
+            None => false,
+        }
+    }
+
+    pub fn click_through_ids(&self) -> Vec<u64> {
+        self.pins
+            .iter()
+            .filter(|pin| pin.click_through)
+            .map(|pin| pin.id)
+            .collect()
+    }
+
+    /// 把所有穿透贴图找回普通态；返回改动的张数。
+    pub fn release_click_through(&mut self) -> usize {
+        let mut released = 0;
+        for pin in &mut self.pins {
+            if pin.click_through {
+                pin.click_through = false;
+                released += 1;
+            }
+        }
+        released
     }
 
     /// 屏幕增删 / 分辨率变化后把窗口夹回屏内。
@@ -347,5 +446,55 @@ mod tests {
             registry.pins()[0].frame,
             Rect::new(0.0, 0.0, 2000.0, 2000.0)
         );
+    }
+}
+
+#[cfg(test)]
+mod group_and_click_through_tests {
+    use super::*;
+
+    fn grouped(id: u64, group: Option<&str>) -> PinState {
+        let mut pin = PinState::new(id, format!("pin-{id}"), Rect::new(0.0, 0.0, 100.0, 100.0));
+        pin.group = group.map(str::to_string);
+        pin
+    }
+
+    #[test]
+    fn group_hides_and_closes_only_its_members() {
+        let mut registry = PinRegistry::new(10);
+        registry.add(grouped(1, Some("a")));
+        registry.add(grouped(2, Some("b")));
+        registry.add(grouped(3, Some("a")));
+        registry.add(grouped(4, None));
+        assert_eq!(registry.group_members("a"), vec![1, 3]);
+        assert!(registry.set_group_hidden("a", true));
+        assert!(registry.group_hidden("a"));
+        assert!(registry.pin_hidden(&registry.pins()[0]));
+        assert!(!registry.pin_hidden(&registry.pins()[1]));
+        assert!(registry.set_group_hidden("a", false));
+        assert!(!registry.group_hidden("a"));
+        let closed = registry.close_group("a");
+        assert_eq!(closed, vec![1, 3]);
+        assert_eq!(registry.len(), 2);
+        assert_eq!(registry.recently_closed().len(), 2);
+    }
+
+    #[test]
+    fn click_through_toggles_and_releases_every_pin() {
+        let mut registry = PinRegistry::new(2);
+        registry.add(grouped(1, None));
+        registry.add(grouped(2, None));
+        assert!(registry.set_click_through(1, true));
+        assert!(registry.set_click_through(2, true));
+        assert!(!registry.set_click_through(9, true));
+        assert_eq!(registry.click_through_ids(), vec![1, 2]);
+        // 关闭一张后，穿透状态不跟随恢复池；另一张仍可被热键找回。
+        registry.close(1);
+        assert_eq!(registry.click_through_ids(), vec![2]);
+        assert_eq!(registry.release_click_through(), 1);
+        assert!(registry.click_through_ids().is_empty());
+        assert_eq!(registry.release_click_through(), 0);
+        let restored = registry.restore().unwrap();
+        assert!(!restored.click_through);
     }
 }

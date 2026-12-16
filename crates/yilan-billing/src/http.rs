@@ -159,9 +159,26 @@ pub fn error_for_status_body(
             )
             .with_retry_after(retry_after_secs.unwrap_or(DEFAULT_RETRY_AFTER_SECS)),
         ),
+        // Grok 团队账号没有个人额度：412 + error 文案含 no personal team。
+        412 if is_no_personal_team(body) => Some(BillingError::new(
+            ErrorKind::Forbidden,
+            "团队账号没有个人额度",
+        )),
         400..=499 => Some(BillingError::new(ErrorKind::Invalid, "")),
         _ => Some(BillingError::new(ErrorKind::Unavailable, "")),
     }
+}
+
+fn is_no_personal_team(body: &str) -> bool {
+    serde_json::from_str::<serde_json::Value>(body)
+        .ok()
+        .and_then(|value| {
+            value
+                .get("error")
+                .and_then(serde_json::Value::as_str)
+                .map(str::to_ascii_lowercase)
+        })
+        .is_some_and(|error| error.contains("no personal team"))
 }
 
 /// Cursor Cookie：整条 Cookie（含 `=`）原样用，纯 token 值自动补名。
@@ -203,6 +220,30 @@ pub fn auth_headers(kind: &str, credential: &str) -> Result<Vec<(String, String)
             ("Referer".to_string(), "https://cursor.com/".to_string()),
         ],
         "open-design" => vec![("Cookie".to_string(), open_design_cookie(token))],
+        // Copilot 只认 `token` 方案（不是 Bearer），并要带 Copilot 客户端的版本头。
+        "copilot" => vec![
+            ("Authorization".to_string(), format!("token {token}")),
+            ("Accept".to_string(), "application/json".to_string()),
+            ("Editor-Version".to_string(), "vscode/1.96.2".to_string()),
+            (
+                "Editor-Plugin-Version".to_string(),
+                "copilot-chat/0.26.7".to_string(),
+            ),
+            (
+                "User-Agent".to_string(),
+                "GitHubCopilotChat/0.26.7".to_string(),
+            ),
+            ("X-Github-Api-Version".to_string(), "2025-04-01".to_string()),
+        ],
+        "grok" => vec![
+            ("Authorization".to_string(), format!("Bearer {token}")),
+            ("X-XAI-Token-Auth".to_string(), "xai-grok-cli".to_string()),
+            ("Accept".to_string(), "application/json".to_string()),
+        ],
+        "zai" => vec![
+            ("Authorization".to_string(), format!("Bearer {token}")),
+            ("Accept".to_string(), "application/json".to_string()),
+        ],
         "claude" => vec![
             ("Authorization".to_string(), format!("Bearer {token}")),
             ("anthropic-beta".to_string(), CLAUDE_BETA.to_string()),
@@ -506,5 +547,65 @@ mod tests {
         assert_eq!(json.message, "", "JSON 限流保持默认文案");
         assert!(is_html_body("<html>"));
         assert!(!is_html_body("{\"code\":0}"));
+    }
+
+    #[test]
+    fn new_provider_auth_dialects() {
+        let copilot = auth_headers("copilot", "gho_tok").unwrap();
+        assert!(copilot.contains(&("Authorization".to_string(), "token gho_tok".to_string())));
+        assert!(copilot.iter().any(|(name, _)| name == "Editor-Version"));
+        assert!(copilot
+            .iter()
+            .any(|(name, _)| name == "X-Github-Api-Version"));
+
+        let grok = auth_headers("grok", "tok").unwrap();
+        assert!(grok.contains(&("X-XAI-Token-Auth".to_string(), "xai-grok-cli".to_string())));
+        assert!(grok.contains(&("Authorization".to_string(), "Bearer tok".to_string())));
+
+        let zai = auth_headers("zai", "tok").unwrap();
+        assert!(zai.contains(&("Authorization".to_string(), "Bearer tok".to_string())));
+
+        assert_eq!(
+            auth_headers("grok", "  ").unwrap_err().kind_str(),
+            "unauthorized"
+        );
+        // Gemini 无 HTTP 请求：request_for 明确失败而不是拼一个假 URL。
+        assert!(request_for("gemini", "", "tok", "").is_err());
+    }
+
+    #[test]
+    fn request_urls_for_new_providers_use_registry() {
+        assert_eq!(
+            request_for("copilot", "", "tok", "").unwrap().url,
+            "https://api.github.com/copilot_internal/user"
+        );
+        assert_eq!(
+            request_for("zai", "", "tok", "").unwrap().url,
+            "https://api.z.ai/api/monitor/usage/quota/limit"
+        );
+        assert_eq!(
+            request_for("grok", "", "tok", "").unwrap().url,
+            "https://cli-chat-proxy.grok.com/v1/billing?format=credits"
+        );
+        assert_eq!(
+            request_for("grok", "http://127.0.0.1:9/", "tok", "")
+                .unwrap()
+                .url,
+            "http://127.0.0.1:9/v1/billing?format=credits"
+        );
+    }
+
+    #[test]
+    fn grok_team_412_is_forbidden_with_message() {
+        let team = error_for_status_body(
+            412,
+            None,
+            r#"{"error":"This team has no personal team quota"}"#,
+        )
+        .unwrap();
+        assert_eq!(team.kind_str(), "forbidden");
+        assert_eq!(team.user_message(), "团队账号没有个人额度");
+        let other = error_for_status_body(412, None, r#"{"error":"precondition failed"}"#).unwrap();
+        assert_eq!(other.kind_str(), "invalid");
     }
 }

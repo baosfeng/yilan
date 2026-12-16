@@ -1,8 +1,9 @@
 //! 拉取编排：按 kind 装配请求 → 取响应 → 纯函数解码 → 折算相对重置时刻。
 //!
-//! 只有两类 provider 需要特殊路径：
+//! 只有三类 provider 需要特殊路径：
 //! - `open-design`：两步请求（工作区 → 编码计划），workspace id 进程内缓存，401 清空；
-//! - `ollama`：余额 + 用量两个端点。
+//! - `ollama`：余额 + 用量两个端点；
+//! - `gemini`：无 HTTP 端点（本地 `agy usage --json`），明确返回 invalid 提示（仅离线解码）。
 
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -64,6 +65,11 @@ impl Fetcher {
             {
                 self.fetch_deepseek_platform(request).await
             }
+            // Gemini (Antigravity) 只有本地 `agy usage --json`（非 HTTP），本轮只做离线解码。
+            "gemini" => Err(BillingError::new(
+                ErrorKind::Invalid,
+                "Gemini (Antigravity) 需本地 Antigravity CLI，当前版本仅支持离线解码",
+            )),
             _ => {
                 let http_request = http::request_for(
                     request.kind,

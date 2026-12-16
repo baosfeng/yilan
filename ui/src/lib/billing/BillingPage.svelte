@@ -4,6 +4,7 @@
   import { onMount, tick } from "svelte";
   import type { AlertPrefs, BillingSnapshot } from "./types";
   import { isExpandable } from "./types";
+  import { groupInstances } from "./merge";
   import * as api from "./api";
   import { isMockMode } from "../mock";
   import { formatClock } from "./format";
@@ -11,6 +12,7 @@
   import AggregateBand from "./AggregateBand.svelte";
   import BillingHead from "./BillingHead.svelte";
   import InstanceCard from "./InstanceCard.svelte";
+  import MergedCard from "./MergedCard.svelte";
   import InstancesScreen from "./InstancesScreen.svelte";
   import CredentialDialog from "./CredentialDialog.svelte";
 
@@ -29,6 +31,9 @@
   let toastTimer: ReturnType<typeof setTimeout> | undefined;
 
   const visible = $derived((snapshot?.instances ?? []).filter((item) => item.visible));
+  /// 同 provider 的多个可见实例合成一张卡；单实例仍走原 InstanceCard。
+  const groups = $derived(groupInstances(visible));
+  const nowMs = $derived(snapshot?.generated_ms ?? Date.now());
   const configuredCount = $derived((snapshot?.instances ?? []).filter((item) => item.configured).length);
   const totalCount = $derived(snapshot?.instances.length ?? 0);
   const credentialInstance = $derived(
@@ -77,6 +82,10 @@
     const instance = snapshot?.instances.find((item) => item.id === id);
     if (!instance || !isExpandable(instance)) return;
     expandedId = expandedId === id ? null : id;
+  }
+
+  function toggleGroup(key: string): void {
+    expandedId = expandedId === key ? null : key;
   }
 
   async function setRange(id: string, range: string): Promise<void> {
@@ -265,16 +274,29 @@
     {/if}
 
     <div class="list" data-testid="billing-list">
-      {#if visible.length > 0}
-        {#each visible as item (item.id)}
-          <InstanceCard
-            instance={item}
-            expanded={expandedId === item.id}
-            ontoggle={() => toggle(item.id)}
-            onretry={retry}
-            onrange={(range) => setRange(item.id, range)}
-            oncredential={() => (credentialId = item.id)}
-          />
+      {#if groups.length > 0}
+        {#each groups as group (group.key)}
+          {#if group.merged}
+            <MergedCard
+              {group}
+              expanded={expandedId === group.key}
+              ontoggle={() => toggleGroup(group.key)}
+              onretry={retry}
+              oncredential={(id) => (credentialId = id)}
+              {nowMs}
+            />
+          {:else}
+            {@const item = group.instances[0]}
+            <InstanceCard
+              instance={item}
+              expanded={expandedId === item.id}
+              ontoggle={() => toggle(item.id)}
+              onretry={retry}
+              onrange={(range) => setRange(item.id, range)}
+              oncredential={() => (credentialId = item.id)}
+              {nowMs}
+            />
+          {/if}
         {/each}
       {:else if failure}
         <div class="failed" data-testid="billing-failed">

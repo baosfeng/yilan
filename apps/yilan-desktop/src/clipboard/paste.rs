@@ -28,6 +28,32 @@ pub fn paste(
         eprintln!("yilan: 写回剪贴板失败 {err}");
         return ClipPasteResult::new(PasteOutcome::Failed, err, target);
     }
+    finish(app, state, mode, target, plain_text)
+}
+
+/// 片段粘贴（M12.6）：占位符由调用方渲染成纯文本后写入，再走同一套粘贴 / 降级路径。
+pub fn paste_text(
+    app: &AppHandle,
+    state: &ClipboardState,
+    text: &str,
+    mode: &str,
+) -> ClipPasteResult {
+    let target = state.target_bundle();
+    if let Err(err) = state.port.write_text(text) {
+        eprintln!("yilan: 写回剪贴板失败 {err}");
+        return ClipPasteResult::new(PasteOutcome::Failed, err, target);
+    }
+    finish(app, state, mode, target, false)
+}
+
+/// 写入成功后的公共收尾：复制 / 无辅助功能降级 / 收起面板 + 激活目标 App + 合成粘贴。
+fn finish(
+    app: &AppHandle,
+    state: &ClipboardState,
+    mode: &str,
+    target: Option<String>,
+    plain_text: bool,
+) -> ClipPasteResult {
     if mode == "copy" {
         return ClipPasteResult::new(PasteOutcome::CopiedOnly, "已复制", target);
     }
@@ -225,6 +251,10 @@ mod tests {
             rtf: rtf.map(str::to_string),
             html: html.map(str::to_string),
             rtf_dropped: false,
+            sort_order: None,
+            edited_at: None,
+            tags: Vec::new(),
+            collection_ids: Vec::new(),
         }
     }
 

@@ -280,6 +280,17 @@ pub fn start_sweep(app: AppHandle, state: Arc<ClipboardState>) {
     thread::spawn(move || {
         thread::sleep(Duration::from_secs(5));
         prune_capacity(&app, &state);
+        // 最近删除保留 7 天：到期物理删除并回收图片文件（M12.7）。
+        if let Some(store) = state.store.as_ref() {
+            match store.purge_trash(Some(now_secs() - yilan_store::TRASH_RETENTION_SECS)) {
+                Ok(rows) if !rows.is_empty() => {
+                    super::reclaim_rows(&state, &rows);
+                    emit_changed(&app, CHANGED_REASON_PRUNED, store.count().unwrap_or(0));
+                }
+                Ok(_) => {}
+                Err(err) => eprintln!("yilan: 最近删除清理失败 {err}"),
+            }
+        }
         let (Some(store), Some(dir)) = (state.store.as_ref(), state.images_dir.as_deref()) else {
             return;
         };

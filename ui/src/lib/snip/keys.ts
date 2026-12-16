@@ -13,6 +13,7 @@ export type KeyAction =
   | { type: "move" }
   | { type: "selectAll" }
   | { type: "fullScreen" }
+  | { type: "ocr" }
   | { type: "windowCycle" }
   | { type: "tool"; tool: ToolKind };
 
@@ -33,6 +34,8 @@ export function resolveKey(input: {
     // ⌘A 全选整屏 / ⌘F 立即全屏提交；必须先于裸字母分支。
     if (key === "a") return { type: "selectAll" };
     if (key === "f") return { type: "fullScreen" };
+    // M11.6：⌘O 对当前选区（无选区 = 整屏）跑本地 OCR，结果面板在 Overlay 里。
+    if (key === "o") return { type: "ocr" };
     // ⌘S / ⌘⇧S 在 core 契约里是另存 / 快速保存，不占用给滚动截图（入口在工具条）。
     return null;
   }

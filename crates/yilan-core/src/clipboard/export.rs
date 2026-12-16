@@ -119,6 +119,10 @@ impl ExportItem {
             rtf: self.rtf.clone(),
             html: self.html.clone(),
             rtf_dropped: self.rtf_dropped,
+            sort_order: None,
+            edited_at: None,
+            tags: Vec::new(),
+            collection_ids: Vec::new(),
         }
     }
 }
@@ -291,6 +295,10 @@ mod tests {
             rtf: Some(r"{\rtf1 Hello}".to_string()),
             html: Some("<p>Hello</p>".to_string()),
             rtf_dropped: false,
+            sort_order: None,
+            edited_at: None,
+            tags: Vec::new(),
+            collection_ids: Vec::new(),
         }
     }
 

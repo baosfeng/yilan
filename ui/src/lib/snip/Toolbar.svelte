@@ -39,6 +39,11 @@
     onWatermarkText: (value: string) => void;
     onAnchor: (value: WatermarkAnchor) => void;
     onScroll: () => void;
+    onOcr: () => void;
+    onUpload: () => void;
+    /** 贴图内再标注：隐藏滚动 / 上传入口（那些依赖截图会话）。 */
+    pinEdit?: boolean;
+    uploading?: boolean;
   }
 
   let {
@@ -68,6 +73,10 @@
     onWatermarkText,
     onAnchor,
     onScroll,
+    onOcr,
+    onUpload,
+    pinEdit = false,
+    uploading = false,
   }: Props = $props();
 
   const showLabels = $derived(hintTier === 0);
@@ -158,7 +167,13 @@
     </div>
     <div class="divider"></div>
     <div class="group actions">
-      <button type="button" class="action wide" title="滚动截图（长截图）" onclick={onScroll}>长截图</button>
+      {#if !pinEdit}
+        <button type="button" class="action wide" title="滚动截图（长截图）" onclick={onScroll}>长截图</button>
+        <button type="button" class="action wide" title="识别选区文字（⌘O / 或整屏识别）" onclick={onOcr}>识别</button>
+        <button type="button" class="action wide" title="上传截图（upload.json 脚本）" disabled={uploading} onclick={onUpload}>
+          {uploading ? "上传中" : "上传"}
+        </button>
+      {/if}
       <button type="button" class="action" title="撤销（⌘Z）" disabled={!canUndo} onclick={onUndo}>↶</button>
       <button type="button" class="action" title="重做（⌘Y）" disabled={!canRedo} onclick={onRedo}>↷</button>
       <button type="button" class="action" title="清空标注（⌘⇧Z）" disabled={!canUndo && !canRedo} onclick={onClear}>⌫</button>

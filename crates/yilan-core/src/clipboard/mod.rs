@@ -8,10 +8,12 @@ pub mod export;
 pub mod hash;
 pub mod limits;
 pub mod model;
+pub mod organize;
 pub mod poll;
 pub mod rich;
 pub mod search;
 pub mod source;
+pub mod template;
 
 pub use capacity::{capacity_prune_ids, count_prune_ids, CapacityEntry};
 pub use classify::{
@@ -24,9 +26,14 @@ pub use export::{
 pub use hash::{normalize_newlines, normalize_text, preview_text, sha256_hex, truncate_utf8};
 pub use limits::*;
 pub use model::{
-    CaptureMode, ClipChangedEvent, ClipDraft, ClipExportResult, ClipFilter, ClipImportPreview,
-    ClipImportResult, ClipItem, ClipKind, ClipPasteResult, ClipRow, ClipSearchResult, ClipSettings,
-    ClipSource, ClipStack, ClipStatus, ClipboardAccess, Hotkey, PasteOutcome, TextKind,
+    CaptureMode, ClipChangedEvent, ClipCollection, ClipDraft, ClipEditResult, ClipExportResult,
+    ClipFilter, ClipImportPreview, ClipImportResult, ClipItem, ClipKind, ClipPasteResult, ClipRow,
+    ClipSearchResult, ClipSettings, ClipSnippet, ClipSnippetInput, ClipSource, ClipStack,
+    ClipStatus, ClipTag, ClipboardAccess, Hotkey, PasteOutcome, TextKind,
+};
+pub use organize::{
+    move_id, normalize_collection_name, normalize_tag, normalize_tags, COLLECTION_NAME_MAX_CHARS,
+    MAX_TAGS_PER_ITEM, TAG_MAX_CHARS,
 };
 pub use poll::poll_interval_ms;
 pub use rich::{accept_rich, capture_rich, capture_rich_with_limit, is_rich, RichCapture};
@@ -35,3 +42,4 @@ pub use search::{
     SearchMode,
 };
 pub use source::{SourceFilter, UNKNOWN_SOURCE};
+pub use template::{render_now, render_template, TemplateContext};

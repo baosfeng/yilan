@@ -51,18 +51,14 @@ impl SnipAction {
         }
     }
 
-    /// 触发的行为是否已落地：scroll（M11.3）/ ocr（M11.1）只注册并给提示。
+    /// 触发的行为是否已落地：M11.6 起 scroll / ocr 已接真实入口（覆盖层滚动 / OCR 流程）。
     pub fn implemented(self) -> bool {
-        !matches!(self, Self::Scroll | Self::Ocr)
+        true
     }
 
-    /// 未落地动作给用户看的文案（已落地返回 None）。
+    /// 未落地动作给用户看的文案（全部已落地，恒为 None；保留签名供设置页读取）。
     pub fn pending_note(self) -> Option<&'static str> {
-        match self {
-            Self::Scroll => Some("滚动截图随 M11.3 落地，本次不截图"),
-            Self::Ocr => Some("识别文字随 M11.1 落地，本次不识别"),
-            _ => None,
-        }
+        None
     }
 
     /// 该动作在设置里的配置串。
@@ -462,9 +458,11 @@ mod tests {
         assert!(SnipAction::Window.implemented());
         assert!(SnipAction::FullScreen.implemented());
         assert!(SnipAction::Pin.implemented());
-        assert!(!SnipAction::Scroll.implemented());
-        assert!(!SnipAction::Ocr.implemented());
-        assert!(SnipAction::Scroll.pending_note().unwrap().contains("M11.3"));
-        assert!(SnipAction::Ocr.pending_note().unwrap().contains("M11.1"));
+        // M11.6：滚动 / OCR 热键不再是占位，全部动作 implemented 且无 pending 文案。
+        assert!(SnipAction::Scroll.implemented());
+        assert!(SnipAction::Ocr.implemented());
+        assert!(SnipAction::ALL
+            .iter()
+            .all(|action| action.pending_note().is_none()));
     }
 }

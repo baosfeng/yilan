@@ -10,7 +10,9 @@ use super::pin_geometry::{content_rect, now_ms, ns_image, screen_scale};
 use super::pin_window::{sync_geometry, with_entry, PinEntry};
 
 pub(crate) fn transform(entry: &mut PinEntry, transform: PinTransform) {
-    let mut next = entry.original.clone();
+    // 以当前位图为基准累积（M11.6 起与 pin_image 文档口径一致：连按 1 两次 = 180°，
+    // 镜像为对合，灰度幂等，反色对合），持久化的 current PNG 就是最终画面。
+    let mut next = entry.current.clone();
     next.apply(transform);
     let Ok(image) = ns_image(&next) else {
         return;
@@ -33,6 +35,12 @@ pub(crate) fn transform(entry: &mut PinEntry, transform: PinTransform) {
     resize(entry, frame);
     entry.view.setImage(Some(&image));
     entry.current = next;
+    match transform {
+        PinTransform::RotateCw => entry.rotated = (entry.rotated + 1) % 4,
+        PinTransform::RotateCcw => entry.rotated = (entry.rotated + 3) % 4,
+        _ => {}
+    }
+    super::pin_window::save_entry_image(entry);
     sync_geometry(entry);
 }
 
@@ -40,8 +48,9 @@ pub(crate) fn reset(entry: &mut PinEntry) {
     entry.alpha = 1.0;
     entry.panel.setAlphaValue(1.0);
     let ratio = screen_scale().recip();
-    let width = f64::from(entry.original.width) * ratio;
-    let height = f64::from(entry.original.height) * ratio;
+    // 用当前画面尺寸（可能已旋转 90°）算 100% 尺寸；重置不清除非几何变换。
+    let width = f64::from(entry.current.width) * ratio;
+    let height = f64::from(entry.current.height) * ratio;
     let frame = NSRect {
         origin: entry.frame.origin,
         size: NSSize { width, height },

@@ -3,24 +3,35 @@
   import { listen } from "@tauri-apps/api/event";
   import type {
     BackupNotice,
+    ClipCollection,
     ClipFilter,
     ClipImportPreview,
     ClipItem,
+    ClipQuery,
     ClipSettings,
     ClipSource,
     ClipStack,
     ClipStatus,
+    ClipTag,
     SearchMode,
   } from "./types";
   import * as api from "./api";
   import { sourceFilterValue } from "./source";
+  import { canReorder, moveItem } from "./organize";
+  import { pruneSelection, selectAll, toggleSelected } from "./selection";
+  import { hotkeyHint } from "./hotkey";
   import BackupBar from "./BackupBar.svelte";
+  import BatchBar from "./BatchBar.svelte";
   import ClipCard from "./ClipCard.svelte";
+  import ConfirmDialog from "./ConfirmDialog.svelte";
   import DetailStrip from "./DetailStrip.svelte";
   import FilterChips from "./FilterChips.svelte";
   import ImportConfirm from "./ImportConfirm.svelte";
+  import OrganizeDialog from "./OrganizeDialog.svelte";
   import SearchModeChip from "./SearchModeChip.svelte";
+  import SnippetsPanel from "./SnippetsPanel.svelte";
   import StackBar from "./StackBar.svelte";
+  import TrashDialog from "./TrashDialog.svelte";
   import { isMockMode } from "../mock";
 
   /// 视图状态。列表、栈、状态全部来自命令层；mock 与真实后端同一条路径。
@@ -46,17 +57,44 @@
   let busy = $state(false);
   let importPreview = $state<ClipImportPreview | null>(null);
   let backupNotice = $state<BackupNotice | null>(null);
+  /// 标签 / 集合聚合（M12.5）：筛选下拉与整理弹层共用。
+  let tags = $state<ClipTag[]>([]);
+  let collections = $state<ClipCollection[]>([]);
+  let tagFilter = $state<string | null>(null);
+  let collectionFilter = $state<number | null>(null);
+  /// 多选态（M12.7）：卡片点击切换选中，底栏批量收藏 / 软删。
+  let selecting = $state(false);
+  let selection = $state<Set<string>>(new Set());
+  let snippetsOpen = $state(false);
+  let organizeItem = $state<ClipItem | null>(null);
+  let trashOpen = $state(false);
+  let confirmDelete = $state<{ ids: string[]; count: number } | null>(null);
+  /// 拖拽排序态（M12.7）。
+  let dragId = $state<string | null>(null);
+  let dragOverId = $state<string | null>(null);
 
   let searchEl: HTMLInputElement | undefined = $state();
   let listEl: HTMLDivElement | undefined = $state();
 
   const selected = $derived(items.find((item) => item.id === selectedId) ?? null);
   const selectedIndex = $derived(items.findIndex((item) => item.id === selectedId));
-  /// 后端只认 all/text/image/file；pinned 在结果集上过滤。
+  /// 「收藏」也走后端：kind=all + pinned=true（M12.5），不再前端过滤结果集。
   const kindParam = $derived(filter === "pinned" ? "all" : filter);
+  const pinnedParam = $derived(filter === "pinned" ? true : null);
   const canPaste = $derived(status?.accessibility !== false);
   const countText = $derived(status ? `${status.item_count} / ${settings?.max_items ?? "—"}` : "— / —");
-  const filtering = $derived(filter !== "all" || query.trim() !== "" || source !== null);
+  const filtering = $derived(
+    filter !== "all" ||
+      query.trim() !== "" ||
+      source !== null ||
+      tagFilter !== null ||
+      collectionFilter !== null,
+  );
+  const hotkeyNotice = $derived(hotkeyHint(status));
+  const allSelected = $derived(items.length > 0 && items.every((item) => selection.has(item.id)));
+  const reorderEnabled = $derived(
+    canReorder({ filter, query, source, tag: tagFilter, collection: collectionFilter, selecting }),
+  );
 
   const emptyText = $derived.by(() => {
     if (failed || status?.db_ready === false) return "历史暂不可用";
@@ -71,20 +109,29 @@
   async function loadList(): Promise<void> {
     const seq = ++loadSeq;
     const q = query.trim();
-    const kind = kindParam;
+    const filterQuery: ClipQuery = {
+      kind: kindParam,
+      source,
+      pinned: pinnedParam,
+      tag: tagFilter,
+      collection: collectionFilter,
+      limit: q ? 100 : 200,
+      offset: 0,
+    };
     let rows: ClipItem[];
     let error: string | null = null;
     if (q) {
       // 带模式的搜索命令：非法正则只回 error，不抛异常、不返回半截结果。
-      const result = await api.clipboardSearch(q, kind, source, 100, mode);
+      const result = await api.clipboardSearch(q, filterQuery, mode);
       rows = result.items;
       error = result.error;
     } else {
-      rows = await api.clipboardList(kind, source, 200, 0);
+      rows = await api.clipboardList(filterQuery);
     }
     if (seq !== loadSeq) return;
     searchError = error;
-    items = filter === "pinned" ? rows.filter((row) => row.is_pinned) : rows;
+    items = rows;
+    selection = pruneSelection(selection, items.map((row) => row.id));
     if (!items.some((row) => row.id === selectedId)) selectedId = items[0]?.id ?? null;
   }
 
@@ -104,21 +151,39 @@
   /// 状态与设置只影响页头/按钮文案，拿不到不阻断列表。
   async function refreshMeta(): Promise<void> {
     try {
-      const [nextStatus, nextSettings, nextStack, nextSources] = await Promise.all([
-        api.clipboardStatus(),
-        api.clipboardSettings(),
-        api.clipboardStackList(),
-        api.clipboardSources(8),
-      ]);
+      const [nextStatus, nextSettings, nextStack, nextSources, nextTags, nextCollections] =
+        await Promise.all([
+          api.clipboardStatus(),
+          api.clipboardSettings(),
+          api.clipboardStackList(),
+          api.clipboardSources(8),
+          api.clipboardTags(),
+          api.clipboardCollections(),
+        ]);
       status = nextStatus;
       settings = nextSettings;
       stack = nextStack;
       sources = nextSources;
-      // 选中的来源已经没有条目了：退回「全部来源」，不留一个空列表。
+      tags = nextTags;
+      collections = nextCollections;
+      // 选中的来源 / 标签 / 集合已经没有条目了：退回不筛选，不留一个空列表。
+      let stale = false;
       if (source && !nextSources.some((entry) => sourceFilterValue(entry) === source)) {
         source = null;
-        void reload();
+        stale = true;
       }
+      if (
+        tagFilter &&
+        !nextTags.some((entry) => entry.name.toLowerCase() === tagFilter!.toLowerCase())
+      ) {
+        tagFilter = null;
+        stale = true;
+      }
+      if (collectionFilter !== null && !nextCollections.some((entry) => entry.id === collectionFilter)) {
+        collectionFilter = null;
+        stale = true;
+      }
+      if (stale) void reload();
     } catch {
       /* 保持上一次的元信息，列表仍可用 */
     }
@@ -130,6 +195,125 @@
     source = value;
     selectedId = null;
     void reload();
+  }
+
+  /// 标签筛选：再选同一条 = 取消筛选（大小写不敏感）。
+  function setTag(next: string | null): void {
+    tagFilter =
+      next && tagFilter && next.toLowerCase() === tagFilter.toLowerCase() ? null : next;
+    selectedId = null;
+    void reload();
+  }
+
+  function setCollection(next: number | null): void {
+    collectionFilter = next === collectionFilter ? null : next;
+    selectedId = null;
+    void reload();
+  }
+
+  function exitSelecting(): void {
+    selecting = false;
+    selection = new Set();
+  }
+
+  function toggleSelecting(): void {
+    if (selecting) {
+      exitSelecting();
+      return;
+    }
+    selecting = true;
+    selection = new Set();
+  }
+
+  function toggleCheck(id: string): void {
+    selection = toggleSelected(selection, id);
+  }
+
+  function onCardClick(id: string): void {
+    selectedId = id;
+    if (selecting) toggleCheck(id);
+  }
+
+  function toggleSelectAll(): void {
+    selection = allSelected ? new Set() : selectAll(items.map((item) => item.id));
+  }
+
+  async function batchPin(pinned: boolean): Promise<void> {
+    const ids = [...selection];
+    if (ids.length === 0) return;
+    try {
+      const changed = await api.clipboardSetPinnedMany(ids, pinned);
+      await Promise.all([reload(), refreshMeta()]);
+      showToast(pinned ? `已收藏 ${changed} 条` : `已取消收藏 ${changed} 条`);
+    } catch {
+      showToast("批量操作失败");
+    }
+  }
+
+  /// 批量删除先弹确认层（M12.7）；确认后走软删（最近删除 7 天可恢复）。
+  function askBatchDelete(): void {
+    if (selection.size === 0) return;
+    confirmDelete = { ids: [...selection], count: selection.size };
+  }
+
+  async function confirmBatchDelete(): Promise<void> {
+    if (!confirmDelete || busy) return;
+    busy = true;
+    try {
+      const count = await api.clipboardDeleteMany(confirmDelete.ids);
+      confirmDelete = null;
+      selection = new Set();
+      await Promise.all([reload(), refreshMeta()]);
+      showToast(`已移到最近删除 ${count} 条，7 天内可恢复`);
+    } catch {
+      showToast("批量删除失败");
+    }
+    busy = false;
+  }
+
+  function startDrag(event: DragEvent, id: string): void {
+    if (!reorderEnabled) {
+      event.preventDefault();
+      return;
+    }
+    dragId = id;
+    if (event.dataTransfer) {
+      event.dataTransfer.effectAllowed = "move";
+      event.dataTransfer.setData("text/plain", id);
+    }
+  }
+
+  function onDragOver(event: DragEvent, id: string): void {
+    if (!dragId || id === dragId) return;
+    event.preventDefault();
+    if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
+    dragOverId = id;
+  }
+
+  function endDrag(): void {
+    dragId = null;
+    dragOverId = null;
+  }
+
+  async function onDrop(event: DragEvent, targetId: string): Promise<void> {
+    event.preventDefault();
+    const fromId = dragId;
+    endDrag();
+    if (!fromId || fromId === targetId || !reorderEnabled) return;
+    const ids = items.map((item) => item.id);
+    const from = ids.indexOf(fromId);
+    const to = ids.indexOf(targetId);
+    if (from < 0 || to < 0) return;
+    const next = moveItem(ids, from, to);
+    const byId = new Map(items.map((item) => [item.id, item]));
+    items = next.map((id) => byId.get(id)).filter((item): item is ClipItem => !!item);
+    try {
+      const ok = await api.clipboardReorder(next);
+      if (!ok) showToast("排序保存失败");
+    } catch {
+      showToast("排序保存失败");
+    }
+    await reload();
   }
 
   onMount(() => {
@@ -189,7 +373,11 @@
     try {
       const result = await api.clipboardExport();
       backupNotice = { kind: "export", ok: result.ok, text: result.message, path: result.dir };
-      showToast(result.ok ? `已导出 ${result.items} 条到 ${result.dir}` : result.message);
+      showToast(
+        result.ok
+          ? `已导出 ${result.items} 条到 ${result.dir}（标签 / 片段不随包迁移）`
+          : result.message,
+      );
     } catch {
       showToast("导出失败");
     }
@@ -222,7 +410,7 @@
       backupNotice = { kind: "import", ok: result.ok, text: result.message, path: result.dir };
       if (result.ok) {
         await Promise.all([reload(), refreshMeta()]);
-        showToast(`已导入 ${result.imported} 条`);
+        showToast(`已导入 ${result.imported} 条（标签 / 片段不随包迁移）`);
       } else {
         showToast(result.message || "导入失败");
       }
@@ -276,10 +464,6 @@
     query = "";
     void reload();
     searchEl?.focus();
-  }
-
-  function select(id: string): void {
-    selectedId = id;
   }
 
   function moveSelection(delta: number): void {
@@ -351,7 +535,7 @@
     try {
       await api.clipboardDelete(item.id);
       await Promise.all([reload(), refreshMeta()]);
-      showToast("已删除");
+      showToast("已移到最近删除，7 天内可恢复");
     } catch {
       showToast("删除失败");
     }
@@ -389,10 +573,19 @@
     if (event.key === "Escape") {
       event.preventDefault();
       // 先收浮层/菜单，再收搜索，最后才收面板：避免一次 Esc 全关掉。
-      if (importPreview) cancelImport();
+      if (confirmDelete) confirmDelete = null;
+      else if (organizeItem) organizeItem = null;
+      else if (snippetsOpen) snippetsOpen = false;
+      else if (trashOpen) trashOpen = false;
+      else if (importPreview) cancelImport();
       else if (menuOpen) menuOpen = false;
       else if (searchOpen) closeSearch();
       else void api.closePanel();
+      return;
+    }
+    if (mod && event.key.toLowerCase() === "a" && selecting) {
+      event.preventDefault();
+      selection = selectAll(items.map((item) => item.id));
       return;
     }
     if (mod && event.shiftKey && event.key.toLowerCase() === "m") {
@@ -451,7 +644,14 @@
       case "Delete":
       case "Backspace":
         event.preventDefault();
-        if (selected) void deleteItem(selected);
+        if (selecting) askBatchDelete();
+        else if (selected) void deleteItem(selected);
+        break;
+      case " ":
+        if (selecting && selectedId) {
+          event.preventDefault();
+          toggleCheck(selectedId);
+        }
         break;
       case "Tab": {
         const el = event.target as HTMLElement | null;
@@ -486,6 +686,28 @@
     <div class="head-actions">
       <button
         type="button"
+        class="text-btn"
+        title="片段（Snippets）"
+        data-testid="open-snippets"
+        onclick={() => (snippetsOpen = true)}
+      >片段</button>
+      <button
+        type="button"
+        class="icon-btn"
+        class:active={selecting}
+        aria-label={selecting ? "退出多选" : "多选"}
+        aria-pressed={selecting}
+        title="多选批量（⌘A 全选）"
+        data-testid="toggle-multiselect"
+        onclick={toggleSelecting}
+      >
+        <svg viewBox="0 0 14 14" aria-hidden="true">
+          <rect x="2" y="2" width="10" height="10" rx="2.2" fill="none" stroke="currentColor" stroke-width="1.3" />
+          <path d="m4.3 7.1 1.8 1.8 3.6-3.7" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+      </button>
+      <button
+        type="button"
         class="icon-btn"
         class:active={menuOpen}
         aria-label="导入导出备份"
@@ -516,12 +738,18 @@
     </div>
   </header>
 
+  {#if hotkeyNotice}
+    <p class="hotkey-warn" role="alert" data-testid="hotkey-warn">⚠ {hotkeyNotice}</p>
+  {/if}
+
   {#if menuOpen}
     <div class="menu-mask" role="presentation" onclick={() => (menuOpen = false)}></div>
     <div class="menu" role="menu" aria-label="剪贴板操作">
       <button type="button" role="menuitem" disabled={busy} onclick={exportBackup}>导出备份…</button>
       <button type="button" role="menuitem" disabled={busy} onclick={startImport}>导入备份…</button>
+      <button type="button" role="menuitem" onclick={() => { menuOpen = false; trashOpen = true; }}>最近删除…</button>
       <p class="menu-hint">默认目录 ~/Downloads/yilan-clipboard</p>
+      <p class="menu-hint">标签 / 片段不随包迁移</p>
     </div>
   {/if}
 
@@ -556,6 +784,12 @@
     {sources}
     {source}
     onsource={setSource}
+    {tags}
+    tag={tagFilter}
+    ontag={setTag}
+    {collections}
+    collection={collectionFilter}
+    oncollection={setCollection}
   />
 
   {#if backupNotice}
@@ -566,7 +800,7 @@
     />
   {/if}
 
-  <div class="list" bind:this={listEl} data-testid="clip-list">
+  <div class="list" bind:this={listEl} data-testid="clip-list" role="list">
     {#if loading && items.length === 0}
       <p class="list-hint">加载中…</p>
     {:else if items.length === 0}
@@ -581,8 +815,28 @@
       </div>
     {:else}
       {#each items as item (item.id)}
-        <div class="slot" data-clip-id={item.id}>
-          <ClipCard {item} selected={selectedId === item.id} onclick={() => select(item.id)} />
+        <div
+          class="slot"
+          role="listitem"
+          class:dragging={dragId === item.id}
+          class:dragover={dragOverId === item.id && dragId !== item.id}
+          data-clip-id={item.id}
+          draggable={reorderEnabled}
+          ondragstart={(event) => startDrag(event, item.id)}
+          ondragover={(event) => onDragOver(event, item.id)}
+          ondrop={(event) => onDrop(event, item.id)}
+          ondragend={endDrag}
+        >
+          {#if reorderEnabled}<span class="grip" title="拖动排序" aria-hidden="true">⋮⋮</span>{/if}
+          <ClipCard
+            {item}
+            selected={selectedId === item.id}
+            onclick={() => onCardClick(item.id)}
+            {selecting}
+            checked={selection.has(item.id)}
+            oncheck={() => toggleCheck(item.id)}
+            {collections}
+          />
         </div>
       {/each}
     {/if}
@@ -592,15 +846,31 @@
     <StackBar {stack} onclear={clearStack} />
   {/if}
 
-  <DetailStrip
-    item={selected}
-    {canPaste}
-    oncopy={copyItem}
-    onpaste={pasteItem}
-    onplainpaste={(item) => pasteItem(item, true)}
-    onpush={pushItem}
-    ondelete={deleteItem}
-  />
+  {#if selecting}
+    <BatchBar
+      count={selection.size}
+      total={items.length}
+      {allSelected}
+      {busy}
+      onselectall={toggleSelectAll}
+      onpin={() => batchPin(true)}
+      onunpin={() => batchPin(false)}
+      ondelete={askBatchDelete}
+      onexit={exitSelecting}
+    />
+  {:else}
+    <DetailStrip
+      item={selected}
+      {canPaste}
+      oncopy={copyItem}
+      onpaste={pasteItem}
+      onplainpaste={(item) => pasteItem(item, true)}
+      onpush={pushItem}
+      ondelete={deleteItem}
+      onorganize={(item) => (organizeItem = item)}
+      onchanged={() => { void reload(); void refreshMeta(); }}
+    />
+  {/if}
 
   {#if importPreview}
     <ImportConfirm
@@ -608,6 +878,39 @@
       {busy}
       onconfirm={confirmImport}
       oncancel={cancelImport}
+    />
+  {/if}
+
+  {#if confirmDelete}
+    <ConfirmDialog
+      title="删除所选条目"
+      message={`将 ${confirmDelete.count} 条移入最近删除，7 天内可恢复；图片不会被立即回收。`}
+      confirmLabel="移入最近删除"
+      danger
+      {busy}
+      onconfirm={confirmBatchDelete}
+      oncancel={() => (confirmDelete = null)}
+    />
+  {/if}
+
+  {#if snippetsOpen}
+    <SnippetsPanel onclose={() => (snippetsOpen = false)} />
+  {/if}
+
+  {#if organizeItem}
+    <OrganizeDialog
+      item={organizeItem}
+      {tags}
+      {collections}
+      onclose={() => (organizeItem = null)}
+      onsaved={() => { void reload(); void refreshMeta(); }}
+    />
+  {/if}
+
+  {#if trashOpen}
+    <TrashDialog
+      onclose={() => (trashOpen = false)}
+      onchanged={() => { void reload(); void refreshMeta(); }}
     />
   {/if}
 
@@ -678,6 +981,42 @@
   .icon-btn:focus-visible {
     outline: 2px solid color-mix(in srgb, var(--blue) 55%, transparent);
     outline-offset: 1px;
+  }
+
+  .text-btn {
+    height: 24px;
+    padding: 0 8px;
+    border: 1px solid var(--line);
+    border-radius: 7px;
+    background: var(--card);
+    color: var(--ink-2);
+    font: inherit;
+    font-size: 10.5px;
+    line-height: 22px;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  .text-btn:hover {
+    color: var(--blue);
+    border-color: color-mix(in srgb, var(--blue) 34%, var(--line));
+  }
+
+  .text-btn:focus-visible {
+    outline: 2px solid color-mix(in srgb, var(--blue) 55%, transparent);
+    outline-offset: 1px;
+  }
+
+  .hotkey-warn {
+    flex: 0 0 auto;
+    margin: 0 14px 6px;
+    padding: 4px 8px;
+    border: 1px solid color-mix(in srgb, var(--amber) 42%, var(--line));
+    border-radius: 7px;
+    background: color-mix(in srgb, var(--amber) 10%, var(--card));
+    color: color-mix(in srgb, var(--amber) 70%, var(--ink));
+    font-size: 10px;
+    line-height: 1.4;
   }
 
   .menu-mask { position: fixed; inset: 0; z-index: 18; }
@@ -785,6 +1124,27 @@
 
   .list::-webkit-scrollbar { width: 4px; }
   .list::-webkit-scrollbar-thumb { border-radius: 4px; background: rgba(15, 23, 42, 0.14); }
+
+  .slot { position: relative; }
+
+  .slot[draggable="true"] { cursor: grab; }
+
+  .slot.dragging { opacity: 0.42; }
+
+  .slot.dragover { box-shadow: 0 -2px 0 var(--blue); border-radius: 12px; }
+
+  .grip {
+    position: absolute;
+    left: -11px;
+    top: 50%;
+    transform: translateY(-50%);
+    font-size: 9px;
+    line-height: 1;
+    letter-spacing: -2px;
+    color: var(--ink-3);
+    pointer-events: none;
+    user-select: none;
+  }
 
   .list-hint { margin: 28px 0; text-align: center; font-size: 11px; color: var(--ink-3); }
 

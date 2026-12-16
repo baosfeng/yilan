@@ -1,5 +1,6 @@
 /// 额度命令契约（docs/12-M5契约.md「Tauri 命令」节），字段全部 snake_case、逐字照契约。
 /// 后端并行开发中：UI 只认这一份字段名，不另造第二套。
+import { toneOfInstance } from "./merge";
 
 export type BillingRange = "24h" | "7d" | "30d";
 export type InstanceState = "ok" | "unconfigured" | "loading" | "error" | "stale";
@@ -133,27 +134,9 @@ export type CardTone = "normal" | "warn" | "danger" | "exhausted" | "unavailable
 
 /// 卡片状态灯：用尽 > 危险 > 偏低 > 正常；没有任何可得的窗口 → 不可得（灰）。
 /// 口径与契约「告警分档」一致：None 不参与分档，0 才是用尽。
+/// 实现放在 `merge.ts`（无运行时导入，node 单测可直接加载）。
 export function cardTone(instance: InstanceView): CardTone {
-  if (instance.state === "unconfigured") return "unavailable";
-  const balance = instance.balance;
-  if (!balance) return instance.state === "error" ? "unavailable" : "unavailable";
-  let min: number | null = null;
-  let exhausted = false;
-  for (const w of balance.windows) {
-    if (w.badge && /已限流|rate-limited/i.test(w.badge)) exhausted = true;
-    if (w.remaining == null || !Number.isFinite(w.remaining)) continue;
-    if (w.remaining <= 0) exhausted = true;
-    min = min == null ? w.remaining : Math.min(min, w.remaining);
-  }
-  if (exhausted) return "exhausted";
-  if (min == null) {
-    /// 余额型（无窗口）没有比例可判，只要有余额就按正常灯，缺数据按不可得。
-    const amount = balance.included?.remaining ?? balance.purchased;
-    return amount == null ? "unavailable" : "normal";
-  }
-  if (min < 0.2) return "danger";
-  if (min < 0.5) return "warn";
-  return "normal";
+  return toneOfInstance(instance);
 }
 
 /// 收起态最多 3 列（契约：windows.len() 钳到 1–3）。

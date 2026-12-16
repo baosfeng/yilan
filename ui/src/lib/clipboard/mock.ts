@@ -1,18 +1,26 @@
 /// DEV 模式内存 mock：只在 Vite dev 且非 Tauri 宿主时启用（见 ../mock.ts 的 isMockMode）。
-/// 覆盖 5 条文本（url/code/json/plain/command）、2 条图片、1 条文件、1 条收藏、栈 3 条。
-/// URL 开关：?clip=empty 空态；?clip=noax 无辅助功能权限（粘贴降级为「仅复制」）。
+/// 种子覆盖 8 条历史（含收藏 / 富文本 / 标签 / 集合）、2 个集合、3 个片段、栈 3 条。
+/// URL 开关：?clip=empty 空态；?clip=noax 无辅助功能权限；?clip=hotkey 热键被占用；?clip=hotkeyinvalid 热键配置非法。
 import { matchesSource } from "./source";
+import { normalizeTag } from "./organize";
+import { renderTemplate } from "./template";
 import type {
   ClipItem,
   ClipExportResult,
+  ClipCollection,
+  ClipEditResult,
   ClipImportPreview,
   ClipImportResult,
   ClipPasteResult,
+  ClipQuery,
   ClipSearchResult,
   ClipSettings,
+  ClipSnippet,
+  ClipSnippetInput,
   ClipSource,
   ClipStack,
   ClipStatus,
+  ClipTag,
   ClipboardPort,
   SearchMode,
 } from "./types";
@@ -21,6 +29,13 @@ const params = new URLSearchParams(typeof location === "undefined" ? "" : locati
 const MODE = params.get("clip");
 const EMPTY = MODE === "empty";
 const NO_AX = MODE === "noax";
+const HOTKEY_STATE = MODE === "hotkey" ? "occupied" : MODE === "hotkeyinvalid" ? "invalid" : "ok";
+const HOTKEY_REASON =
+  HOTKEY_STATE === "occupied"
+    ? "快捷键 ⌥⌘V 注册失败，可能被其他应用占用：already registered"
+    : HOTKEY_STATE === "invalid"
+      ? "不支持的按键：⌥⌘X"
+      : null;
 
 /// 本地 SVG 缩略图：不引外部图片，data URI 在浏览器与 Tauri 都能直接渲染。
 function svgThumb(from: string, to: string, label: string): string {
@@ -39,7 +54,10 @@ function svgThumb(from: string, to: string, label: string): string {
 const NOW = Date.now() / 1000;
 const IMAGE_DIR = "/Users/bsfeng/Library/Application Support/yilan/clipboard/images";
 
-const seed: ClipItem[] = [
+type SeedItem = Omit<ClipItem, "tags" | "collection_ids" | "sort_order" | "edited_at"> &
+  Partial<Pick<ClipItem, "tags" | "collection_ids" | "sort_order" | "edited_at">>;
+
+const seedBase: SeedItem[] = [
   {
     id: "clip-01", kind: "text", text_kind: "url",
     text: "https://github.com/yilan/app/releases/tag/v0.2.0",
@@ -48,6 +66,7 @@ const seed: ClipItem[] = [
     content_hash: "9f1c0a", source_bundle_id: "com.apple.Safari", source_app_name: "Safari",
     copy_count: 2, is_pinned: true, created_at: NOW - 150, pinned_at: NOW - 90,
     stack_position: null, truncated: false,
+    tags: ["链接", "收藏"], collection_ids: [1],
   },
   {
     id: "clip-02", kind: "text", text_kind: "command",
@@ -57,6 +76,7 @@ const seed: ClipItem[] = [
     content_hash: "4b7e21", source_bundle_id: "com.apple.Terminal", source_app_name: "Terminal",
     copy_count: 5, is_pinned: false, created_at: NOW - 45, pinned_at: null,
     stack_position: null, truncated: false,
+    tags: ["命令", "开发"], collection_ids: [1, 2],
   },
   {
     id: "clip-03", kind: "text", text_kind: "json",
@@ -65,7 +85,7 @@ const seed: ClipItem[] = [
     image_path: null, thumb_path: null, image_width: null, image_height: null,
     content_hash: "c3a809", source_bundle_id: "com.apple.Terminal", source_app_name: "Terminal",
     copy_count: 1, is_pinned: false, created_at: NOW - 300, pinned_at: null,
-    stack_position: null, truncated: false,
+    stack_position: null, truncated: false, tags: ["开发"],
   },
   {
     id: "clip-04", kind: "image", text_kind: null, text: null,
@@ -85,8 +105,7 @@ const seed: ClipItem[] = [
     content_hash: "e7b402", source_bundle_id: "com.apple.Notes", source_app_name: "备忘录",
     copy_count: 3, is_pinned: false, created_at: NOW - 1800, pinned_at: null,
     stack_position: null, truncated: false,
-    /// 备忘录富文本复制：粘贴默认保留格式，⇧↵ 粘纯文本。
-    has_rich: true, rtf_dropped: false,
+    has_rich: true, rtf_dropped: false, tags: ["写作"], collection_ids: [2],
   },
   {
     id: "clip-06", kind: "file", text_kind: null,
@@ -117,13 +136,54 @@ const seed: ClipItem[] = [
     image_path: null, thumb_path: null, image_width: null, image_height: null,
     content_hash: "77a1de", source_bundle_id: "com.microsoft.VSCode", source_app_name: "Visual Studio Code",
     copy_count: 7, is_pinned: false, created_at: NOW - 86400, pinned_at: null,
-    stack_position: null, truncated: false,
+    stack_position: null, truncated: false, tags: ["开发"],
   },
 ];
 
-let rows: ClipItem[] = EMPTY ? [] : seed.map((item) => ({ ...item }));
+const seed: ClipItem[] = seedBase.map((item) => ({
+  tags: [],
+  collection_ids: [],
+  sort_order: null,
+  edited_at: null,
+  ...item,
+}));
+
+let rows: ClipItem[] = EMPTY
+  ? []
+  : seed.map((item) => ({ ...item, tags: [...item.tags], collection_ids: [...item.collection_ids] }));
 /// 栈顺序：队首为 1，与 stack_position 一一对应。
 let stackIds: string[] = EMPTY ? [] : ["clip-01", "clip-02", "clip-03"];
+
+let collections: ClipCollection[] = EMPTY
+  ? []
+  : [
+      { id: 1, name: "工作", count: 0, created_at: NOW - 1000 },
+      { id: 2, name: "常用模板", count: 0, created_at: NOW - 900 },
+    ];
+let nextCollectionId = 3;
+
+interface TrashEntry {
+  item: ClipItem;
+  deletedAt: number;
+}
+let trashRows: TrashEntry[] = [];
+
+let snippets: ClipSnippet[] = EMPTY
+  ? []
+  : [
+      {
+        id: "snip-01", name: "邮件签名", body: "——\n{{date}} {{weekday}}\n一览",
+        created_at: NOW - 2000, updated_at: NOW - 2000, use_count: 4,
+      },
+      {
+        id: "snip-02", name: "发布记录", body: "## {{datetime}}\n- ",
+        created_at: NOW - 1500, updated_at: NOW - 1500, use_count: 1,
+      },
+      {
+        id: "snip-03", name: "站会模板", body: "**日期**：{{date}}\n**今日**：\n**阻塞**：",
+        created_at: NOW - 1000, updated_at: NOW - 1000, use_count: 0,
+      },
+    ];
 
 /// DEV 导出/导入的假根目录（真机走 ~/Downloads/yilan-clipboard/）。
 const EXPORT_ROOT = "/Users/bsfeng/Downloads/yilan-clipboard";
@@ -157,16 +217,28 @@ function decorate(item: ClipItem): ClipItem {
   return { ...item, stack_position: index >= 0 ? index + 1 : null };
 }
 
-/// 与后端同口径：收藏优先（pinned_at 倒序）→ 创建时间倒序。
+/// 与后端同口径（M12.5 / M12.7）：收藏优先 → 手动排序（NULL 在后）→ 创建时间倒序。
 function sorted(items: ClipItem[]): ClipItem[] {
   return [...items].sort((a, b) => {
     if (a.is_pinned !== b.is_pinned) return a.is_pinned ? -1 : 1;
-    if (a.is_pinned && b.is_pinned) {
-      const diff = (b.pinned_at ?? 0) - (a.pinned_at ?? 0);
-      if (diff !== 0) return diff;
-    }
+    const aOrder = a.sort_order;
+    const bOrder = b.sort_order;
+    if ((aOrder === null) !== (bOrder === null)) return aOrder === null ? 1 : -1;
+    if (aOrder !== null && bOrder !== null && aOrder !== bOrder) return aOrder - bOrder;
     return b.created_at - a.created_at;
   });
+}
+
+/// 列表 / 搜索共享过滤：kind × source × pinned × tag × collection，全部 AND 叠加。
+function matchesQuery(item: ClipItem, query: ClipQuery): boolean {
+  if (query.kind && query.kind !== "all" && item.kind !== query.kind) return false;
+  if (!matchesSource(item, query.source ?? null)) return false;
+  if (query.pinned === true && !item.is_pinned) return false;
+  if (query.pinned === false && item.is_pinned) return false;
+  const tag = query.tag?.trim().toLowerCase();
+  if (tag && !item.tags.some((value) => value.toLowerCase() === tag)) return false;
+  if (typeof query.collection === "number" && !item.collection_ids.includes(query.collection)) return false;
+  return true;
 }
 
 /// 模糊命中（mock 简化版）：子串优先，其次顺序子序列；与后端分档口径一致到「命中/不命中」。
@@ -224,12 +296,6 @@ function stackSnapshot(): ClipStack {
   return { ordered_ids: [...stackIds], total: stackIds.length };
 }
 
-/// 来源过滤：与后端同一条口径（共享 `matchesSource`）。
-function bySource(list: ClipItem[], source: string | null): ClipItem[] {
-  if (!source) return list;
-  return list.filter((item) => matchesSource(item, source));
-}
-
 /// 最近来源：按最后一次出现时间倒序，空来源排在它该在的位置（名字显示「—」）。
 function sourceFacets(limit: number): ClipSource[] {
   const grouped = new Map<string, ClipSource & { at: number }>();
@@ -254,23 +320,54 @@ function sourceFacets(limit: number): ClipSource[] {
     .map(({ at: _at, ...rest }) => rest);
 }
 
+function collectionsView(): ClipCollection[] {
+  return collections.map((collection) => ({
+    ...collection,
+    count: rows.filter((item) => item.collection_ids.includes(collection.id)).length,
+  }));
+}
+
+/// 软删进「最近删除」：清收藏与栈位，保留标签 / 集合 / 图片路径。
+function softDelete(ids: string[], at: number): number {
+  const moving: ClipItem[] = [];
+  rows = rows.filter((item) => {
+    if (!ids.includes(item.id)) return true;
+    moving.push({ ...item, is_pinned: false, pinned_at: null, stack_position: null });
+    return false;
+  });
+  if (moving.length > 0) {
+    stackIds = stackIds.filter((id) => !ids.includes(id));
+    for (const item of moving) trashRows.unshift({ item, deletedAt: at });
+  }
+  return moving.length;
+}
+
+function mockHash(text: string): string {
+  let hash = 2166136261;
+  for (let index = 0; index < text.length; index += 1) {
+    hash ^= text.charCodeAt(index);
+    hash = Math.imul(hash, 16777619);
+  }
+  return (hash >>> 0).toString(16).padStart(8, "0");
+}
+
 export const mockClipboard: ClipboardPort = {
-  async list(kind, source, limit, offset) {
+  async list(query) {
     await delay();
-    const kindRows = bySource(
-      kind === "all" ? rows : rows.filter((item) => item.kind === kind),
-      source,
-    );
-    return sorted(kindRows).slice(Math.max(0, offset), Math.max(0, offset) + Math.max(0, limit)).map(decorate);
+    const limit = Math.max(0, query.limit ?? 200);
+    const offset = Math.max(0, query.offset ?? 0);
+    const hits = sorted(rows.filter((item) => matchesQuery(item, query)));
+    return hits.slice(offset, offset + limit).map(decorate);
   },
 
-  async search(query, kind, source, limit, mode) {
+  async search(query, filter, mode) {
     await delay(80);
-    const kindRows = sorted(
-      bySource(kind === "all" ? rows : rows.filter((item) => item.kind === kind), source),
-    );
-    const result = searchRows(query, kindRows, mode);
-    return { ...result, items: result.items.slice(0, Math.max(0, limit)).map(decorate) };
+    const base = sorted(rows.filter((item) => matchesQuery(item, filter)));
+    const result = searchRows(query, base, mode);
+    return {
+      ...result,
+      items: result.items.slice(0, Math.max(0, filter.limit ?? 100)).map(decorate),
+    };
   },
 
   async sources(limit) {
@@ -280,10 +377,7 @@ export const mockClipboard: ClipboardPort = {
 
   async remove(id) {
     await delay();
-    const before = rows.length;
-    rows = rows.filter((item) => item.id !== id);
-    stackIds = stackIds.filter((stackId) => stackId !== id);
-    return rows.length !== before;
+    return softDelete([id], Date.now() / 1000) > 0;
   },
 
   async setPinned(id, pinned) {
@@ -340,6 +434,9 @@ export const mockClipboard: ClipboardPort = {
       image_dir_bytes: rows.some((item) => item.kind === "image") ? 8388608 : 0,
       accessibility: !NO_AX,
       clipboard_access: "ok",
+      hotkey_available: HOTKEY_STATE === "ok",
+      hotkey_state: HOTKEY_STATE,
+      hotkey_reason: HOTKEY_REASON,
     };
   },
 
@@ -421,5 +518,224 @@ export const mockClipboard: ClipboardPort = {
   async reveal(path) {
     await delay(20);
     return path.length > 0;
+  },
+
+  // ---- M12.5 标签 / 集合 ----
+  async tags(): Promise<ClipTag[]> {
+    await delay(20);
+    const grouped = new Map<string, ClipTag>();
+    for (const item of rows) {
+      for (const tag of item.tags) {
+        const key = tag.toLowerCase();
+        const current = grouped.get(key);
+        if (current) current.count += 1;
+        else grouped.set(key, { name: tag, count: 1 });
+      }
+    }
+    return [...grouped.values()].sort(
+      (a, b) => b.count - a.count || a.name.localeCompare(b.name),
+    );
+  },
+
+  async collections() {
+    await delay(20);
+    return collectionsView();
+  },
+
+  async saveCollection(name, id = null) {
+    await delay();
+    const trimmed = name.trim().replace(/\s+/g, " ");
+    if (!trimmed) return null;
+    if (id !== null && id !== undefined) {
+      const found = collections.find((collection) => collection.id === id);
+      if (!found) return null;
+      if (collections.some((collection) => collection.id !== id && collection.name.toLowerCase() === trimmed.toLowerCase())) return null;
+      found.name = trimmed;
+      return collectionsView().find((collection) => collection.id === id) ?? null;
+    }
+    if (collections.some((collection) => collection.name.toLowerCase() === trimmed.toLowerCase())) return null;
+    const created: ClipCollection = {
+      id: nextCollectionId++,
+      name: trimmed,
+      count: 0,
+      created_at: Date.now() / 1000,
+    };
+    collections.push(created);
+    return { ...created };
+  },
+
+  async deleteCollection(id) {
+    await delay();
+    const before = collections.length;
+    collections = collections.filter((collection) => collection.id !== id);
+    for (const item of rows) item.collection_ids = item.collection_ids.filter((value) => value !== id);
+    return collections.length !== before;
+  },
+
+  async setTags(id, tags) {
+    await delay();
+    const item = rows.find((row) => row.id === id);
+    if (!item) return null;
+    const seen = new Set<string>();
+    const next: string[] = [];
+    for (const raw of tags) {
+      const tag = normalizeTag(raw);
+      if (!tag) continue;
+      const key = tag.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      next.push(tag);
+    }
+    next.sort((a, b) => a.localeCompare(b));
+    item.tags = next;
+    return decorate({ ...item });
+  },
+
+  async setCollections(id, collectionIds) {
+    await delay();
+    const item = rows.find((row) => row.id === id);
+    if (!item) return null;
+    const valid = new Set(collections.map((collection) => collection.id));
+    item.collection_ids = [...new Set(collectionIds.filter((value) => valid.has(value)))].sort((a, b) => a - b);
+    return decorate({ ...item });
+  },
+
+  // ---- M12.7 编辑 / 排序 / 批量 / 最近删除 ----
+  async editText(id, text): Promise<ClipEditResult> {
+    await delay();
+    const item = rows.find((row) => row.id === id);
+    if (!item) return { ok: false, item: null, message: "条目已不存在" };
+    if (item.kind !== "text") return { ok: false, item: null, message: "仅文本条目可编辑" };
+    const normalized = text.replace(/\r\n?/g, "\n");
+    if (!normalized.trim()) return { ok: false, item: null, message: "正文不能为空" };
+    if (rows.some((row) => row.id !== id && row.text === normalized)) {
+      return { ok: false, item: null, message: "已存在相同内容的条目" };
+    }
+    if (normalized !== item.text) {
+      const flat = normalized.replace(/\s+/g, " ");
+      item.text = normalized;
+      item.preview = flat.length > 48 ? `${flat.slice(0, 48)}…` : flat;
+      item.content_hash = mockHash(normalized);
+      item.has_rich = false;
+      item.rtf_dropped = false;
+      item.truncated = false;
+    }
+    item.edited_at = Date.now() / 1000;
+    return { ok: true, item: decorate({ ...item }), message: "已保存" };
+  },
+
+  async reorder(ids) {
+    await delay();
+    ids.forEach((id, index) => {
+      const item = rows.find((row) => row.id === id);
+      if (item) item.sort_order = index;
+    });
+    return true;
+  },
+
+  async deleteMany(ids) {
+    await delay();
+    return softDelete(ids, Date.now() / 1000);
+  },
+
+  async setPinnedMany(ids, pinned) {
+    await delay();
+    let changed = 0;
+    for (const item of rows) {
+      if (!ids.includes(item.id)) continue;
+      item.is_pinned = pinned;
+      item.pinned_at = pinned ? Date.now() / 1000 : null;
+      changed += 1;
+    }
+    return changed;
+  },
+
+  async trash() {
+    await delay(20);
+    return trashRows.map(({ item }) => ({ ...item, tags: [...item.tags], collection_ids: [...item.collection_ids] }));
+  },
+
+  async restore(ids) {
+    await delay();
+    let restored = 0;
+    const back: ClipItem[] = [];
+    trashRows = trashRows.filter((entry) => {
+      if (!ids.includes(entry.item.id)) return true;
+      back.push(entry.item);
+      restored += 1;
+      return false;
+    });
+    rows = [...rows, ...back];
+    return restored;
+  },
+
+  async purgeTrash() {
+    await delay();
+    const count = trashRows.length;
+    trashRows = [];
+    return count;
+  },
+
+  // ---- M12.6 片段 ----
+  async snippets() {
+    await delay(20);
+    return [...snippets].sort((a, b) => a.created_at - b.created_at).map((snippet) => ({ ...snippet }));
+  },
+
+  async saveSnippet(input: ClipSnippetInput) {
+    await delay();
+    const name = input.name.trim();
+    const body = input.body;
+    if (!name || name.length > 60 || !body.trim() || body.length > 1024 * 1024) return null;
+    const now = Date.now() / 1000;
+    if (input.id) {
+      const found = snippets.find((snippet) => snippet.id === input.id);
+      if (!found) return null;
+      found.name = name;
+      found.body = body;
+      found.updated_at = now;
+      return { ...found };
+    }
+    const created: ClipSnippet = {
+      id: `snip-${Date.now().toString(36)}-${snippets.length + 1}`,
+      name,
+      body,
+      created_at: now,
+      updated_at: now,
+      use_count: 0,
+    };
+    snippets.push(created);
+    return { ...created };
+  },
+
+  async deleteSnippet(id) {
+    await delay();
+    const before = snippets.length;
+    snippets = snippets.filter((snippet) => snippet.id !== id);
+    return snippets.length !== before;
+  },
+
+  async renderTemplate(body) {
+    return renderTemplate(body, new Date());
+  },
+
+  async pasteSnippet(id, mode): Promise<ClipPasteResult> {
+    await delay(80);
+    const found = snippets.find((snippet) => snippet.id === id);
+    if (!found) return { outcome: "failed", message: "片段不存在", target_bundle_id: null };
+    const rendered = renderTemplate(found.body, new Date());
+    found.use_count += 1;
+    const head = rendered.replace(/\s+/g, " ").slice(0, 24);
+    if (mode === "copy") {
+      return { outcome: "copied_only", message: `已复制片段「${found.name}」：${head}`, target_bundle_id: null };
+    }
+    if (NO_AX) {
+      return { outcome: "copied_only", message: "内容已复制，请手动粘贴", target_bundle_id: null };
+    }
+    return {
+      outcome: "pasted",
+      message: `已粘贴片段「${found.name}」：${head}`,
+      target_bundle_id: "com.apple.TextEdit",
+    };
   },
 };

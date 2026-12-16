@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use crate::clipboard::hash::sha256_hex;
 use crate::token::blocks::TokenBlockReport;
 use crate::token::cost::TokenCostTotals;
+use crate::token::source::TokenSourceRow;
 
 /// provider 缺失时的落值。
 pub const UNKNOWN_PROVIDER: &str = "unknown";
@@ -218,6 +219,10 @@ pub struct TokenSnapshot {
     pub range: String,
     pub dimension: String,
     pub generated_ms: i64,
+    /// 来源筛选：`all` 或 `dsh` / `claude-code` / `codex` / `opencode`。
+    pub source: String,
+    /// 窗口内各来源汇总（始终覆盖全量事件，不受 `source` 筛选影响）。
+    pub sources: Vec<TokenSourceRow>,
     pub totals: TokenTotals,
     pub previous: TokenTotals,
     pub cache_hit_rate: Option<f64>,

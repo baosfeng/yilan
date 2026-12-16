@@ -32,6 +32,18 @@
     { id: "short", label: "短" },
     { id: "full", label: "完整" },
   ];
+
+  /// 菜单栏密度三档：项间分隔符在 core `menubar::render_title_styled` 消费。
+  const MENU_DENSITIES = [
+    { id: "compact", label: "紧凑" },
+    { id: "comfortable", label: "舒适" },
+    { id: "spacious", label: "宽松" },
+  ];
+
+  const MENU_LAYOUTS = [
+    { id: "singleLine", label: "单行" },
+    { id: "twoLine", label: "双行" },
+  ];
 </script>
 
 <PageHeader title="通用" subtitle="启动行为、额度提醒、通知与显示排序" />
@@ -68,6 +80,22 @@
         options={MENU_UNITS}
         value={settings.menuBar.unitStyle}
         onchange={(value) => patch({ menuBar: { unitStyle: value } })}
+      />
+    </Row>
+    <Row title="密度" hint="项间分隔：紧凑 1 空格 / 舒适 2 空格 / 宽松 ·" anchor="menubarDensity">
+      <Segmented
+        label="菜单栏密度"
+        options={MENU_DENSITIES}
+        value={settings.menuBar.density}
+        onchange={(value) => patch({ menuBar: { density: value } })}
+      />
+    </Row>
+    <Row title="布局" hint="双行把勾选的指标均衡拆成两行显示" anchor="menubarLayout">
+      <Segmented
+        label="菜单栏布局"
+        options={MENU_LAYOUTS}
+        value={settings.menuBar.layout}
+        onchange={(value) => patch({ menuBar: { layout: value } })}
       />
     </Row>
     <Row title="菜单栏指标" hint="勾选即显示，序号即排列顺序" anchor="menubarMetrics">
@@ -137,7 +165,7 @@
   </Card>
 
   <p class="set-note">
-    菜单栏密度 / 标签档 / 布局 / 逐项自定义前缀、快捷模板、超限告警与面板分页顺序列 P1：
+    菜单栏标签档 / 逐项自定义前缀、快捷模板、超限告警与面板分页顺序列 P1：
     排版函数要先支持多档，界面不先于实现。
   </p>
 </div>

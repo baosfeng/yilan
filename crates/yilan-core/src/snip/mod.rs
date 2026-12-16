@@ -13,10 +13,12 @@ pub mod naming;
 pub mod pin;
 pub mod pin_image;
 pub mod pin_keys;
+pub mod pin_store;
 pub mod render;
 pub mod scroll;
 pub mod selection;
 pub mod stack;
+pub mod upload;
 pub mod window_hit;
 
 pub use annotation::{
@@ -43,6 +45,7 @@ pub use naming::{file_name, timestamp, unique_file_name, unique_file_name_with};
 pub use pin::{ClosedPin, PinRegistry, PinState};
 pub use pin_image::{zoom_around, PinTransform, RgbaBuffer, PIN_KEY_ZOOM_STEP};
 pub use pin_keys::PinCommand;
+pub use pin_store::{PinManifest, PinRecord, PIN_MANIFEST_FILE, PIN_MANIFEST_VERSION};
 pub use render::{
     arrow_head, plan, plan_one, spotlight_alpha, watermark_origin, ComposeView, DrawCmd,
     SPOTLIGHT_DIM_ALPHA, WATERMARK_MARGIN,

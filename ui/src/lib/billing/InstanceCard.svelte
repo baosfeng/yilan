@@ -14,6 +14,7 @@
     onretry,
     onrange,
     oncredential,
+    nowMs = Date.now(),
   }: {
     instance: InstanceView;
     expanded?: boolean;
@@ -21,6 +22,8 @@
     onretry: () => void;
     onrange: (range: string) => void;
     oncredential: () => void;
+    /// 均匀消耗线的“现在”（用快照 generated_ms，保证同一屏一致）。
+    nowMs?: number;
   } = $props();
 
   const tone = $derived(cardTone(instance));
@@ -118,7 +121,7 @@
     {#if cells.length > 0}
       <div class="cells" style={`--cols:${cells.length}`}>
         {#each cells as item (item.id)}
-          <QuotaCell window={item} {compact} />
+          <QuotaCell window={item} {compact} {nowMs} />
         {/each}
       </div>
     {:else}
@@ -139,7 +142,7 @@
   {/if}
 
   {#if expanded && expandable}
-    <CardExpanded {instance} {onrange} />
+    <CardExpanded {instance} {onrange} {nowMs} />
   {/if}
 </article>
 

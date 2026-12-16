@@ -8,7 +8,7 @@ description = "DSH 会话事件流的 token 用量扫描（zstd 多帧解码 + �
 [dependencies]
 yilan-core = { path = "../yilan-core" }
 zstd = "0.13"
+serde_json.workspace = true
 
 [dev-dependencies]
 yilan-store = { path = "../yilan-store" }
-serde_json.workspace = true
