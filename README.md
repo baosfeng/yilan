@@ -6,8 +6,8 @@ Rust + Tauri 2 重写；每个平台、每个架构产出独立安装包。
 
 ## 当前状态
 
-M0（基础设施）：Rust workspace + Tauri 2 骨架 + 托盘面板 + 系统页真实采样 + CI/CD 流水线。
-功能页按 `docs/03-迭代路线.md` 逐个迁移。
+里程碑 M0–M14 的对标补齐进行到收尾：M10 契约闭环、M12 剪贴板第二批已完成；M11 除「美化输出 / 命名模板 / 截图历史」、M13 除「历史曲线持久化」、M14 除「面板截图页 / CI 远端真跑」外均已完成。
+进度与验收见 `docs/03-迭代路线.md`、`docs/20-对标差距与新里程碑.md`、`docs/21-M10-M13验收.md`、`docs/22-M11-M14第二批验收.md`。
 
 ## 常用命令
 
@@ -27,8 +27,9 @@ pnpm package                 # 本机打包（当前架构）
 ```bash
 yilan-desktop --cli version   # 版本号（与 version.env 同源）
 yilan-desktop --cli status    # 设置 / 当日流量基线 / 数据库路径快照
-yilan-desktop --cli token     # 今日 / 近 7 天 / 近 30 天用量汇总
+yilan-desktop --cli token     # 今日 / 近 7 天 / 近 30 天用量、成本、5 小时窗口、来源汇总（--json | --csv）
 yilan-desktop --cli billing   # 各 provider 缓存态与余额摘要
+yilan-desktop --cli ocr <png> # 本地 Vision OCR 文字识别（--json，--privacy 输出隐私候选框）
 ```
 
 读不到的数据给 `null`（不伪造 0）；未知子命令退出码 2，运行期失败退出码 1。
