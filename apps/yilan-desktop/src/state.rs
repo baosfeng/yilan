@@ -56,8 +56,15 @@ pub fn start_sampling(app: AppHandle, settings: Arc<SettingsState>) {
         },
     );
 
+    // 历史库与剪贴板共用 ClipboardState.store（同一个 clipboard.db）；取不到就不写历史。
+    let history_store = app
+        .try_state::<Arc<crate::clipboard::ClipboardState>>()
+        .and_then(|state| state.store.clone());
+
     std::thread::spawn(move || {
         let mut sampler = Sampler::with_caches(wifi, traffic, thermal);
+        let mut history_failure_logged = false;
+        let mut history_unavailable_logged = false;
         // 阈值告警引擎：只在设置变化时重建，正常 tick 不读盘、也不清掉连续越线计时。
         let mut rules = SystemAlertRules::default();
         let mut engine = AlertEngine::new(rules.rules());
@@ -72,6 +79,32 @@ pub fn start_sampling(app: AppHandle, settings: Arc<SettingsState>) {
             let snap = sampler.snapshot();
             let current = settings.current();
             histories.record(&snap);
+            // M13.9：每个 tick 落库（INSERT OR REPLACE + 保留期裁剪）；失败只记一次日志，不影响面板 / 菜单栏。
+            match history_store.as_deref() {
+                Some(store) => {
+                    if let Some(sample) =
+                        yilan_core::metrics::MetricHistorySample::from_snapshot(&snap)
+                    {
+                        match store.history_insert(&sample) {
+                            Ok(()) => history_failure_logged = false,
+                            Err(err) => {
+                                if !history_failure_logged {
+                                    eprintln!(
+                                        "yilan: 系统历史写入失败（后续失败不再重复记录）：{err}"
+                                    );
+                                    history_failure_logged = true;
+                                }
+                            }
+                        }
+                    }
+                }
+                None => {
+                    if !history_unavailable_logged {
+                        eprintln!("yilan: 历史库不可用（剪贴板 store 未打开），系统指标不落库");
+                        history_unavailable_logged = true;
+                    }
+                }
+            }
             let config = settings.menubar_config();
             let mut title = yilan_core::menubar::render_title_styled(
                 &config,

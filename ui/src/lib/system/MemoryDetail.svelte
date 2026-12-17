@@ -3,11 +3,13 @@
   import { formatBytesShort, formatPercent } from "../format";
   import type { MetricsSnapshot } from "../types";
   import DetailShell from "./DetailShell.svelte";
+  import HistoryCurve from "./HistoryCurve.svelte";
   import { memorySegments, pressureBadge } from "./shared";
 
   let { snap, onBack }: { snap: MetricsSnapshot | null; onBack: () => void } = $props();
 
   const memory = $derived(snap?.memory ?? null);
+  const historySeries = [{ key: "mem_ratio" as const, label: "内存占比", color: "var(--green)" }];
   const segments = $derived(memorySegments(memory, snap?.mem_total));
   const pressure = $derived(pressureBadge(memory?.pressure));
   const breakdownTotal = $derived(
@@ -47,6 +49,8 @@
       <span class="muted">物理内存 {snap ? formatBytesShort(snap.mem_total) : "—"}</span>
     </div>
   </Card>
+
+  <HistoryCurve title="内存历史" accent="green" series={historySeries} />
 </DetailShell>
 
 <style>

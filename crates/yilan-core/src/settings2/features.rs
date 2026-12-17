@@ -107,6 +107,18 @@ impl Normalize for ClipboardSettings {
 
 pub const SAVE_FORMATS: [&str; 2] = ["png", "jpeg"];
 pub const TOOLBAR_POSITIONS: [&str; 4] = ["top", "bottom", "left", "right"];
+/// 输出增强预设（M11.5）：与 core `snip::beautify::OutputPreset` 白名单一致。
+pub const OUTPUT_PRESETS: [&str; 5] = ["none", "padding", "rounded", "shadow", "card"];
+/// 命名模板默认值（M11.5）：展开后即旧 `Snipaste_yyyy-MM-dd_HH-mm-ss`。
+pub const DEFAULT_NAMING_TEMPLATE: &str = "Snipaste_{date}_{time}";
+/// 输出预设默认背景色。
+pub const DEFAULT_OUTPUT_BACKGROUND: &str = "#F2F2F7";
+/// 历史保留条数上限。
+pub const HISTORY_LIMIT_MAX: i64 = 20;
+
+fn truncate_chars(value: &str, max: usize) -> String {
+    value.chars().take(max).collect()
+}
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
@@ -270,6 +282,14 @@ pub struct SnipSettings {
     pub pin_display_image_files: bool,
     pub ocr_pin_result: bool,
     pub toolbar: ToolbarSettings,
+    /// 命名模板（M11.5）：`{date}` `{time}` `{datetime}` `{timestamp}` `{seq}` 等占位符。
+    pub naming_template: String,
+    /// 输出增强预设（M11.5）：none / padding / rounded / shadow / card。
+    pub output_preset: String,
+    /// 输出增强背景色（#RRGGBB）。
+    pub output_background: String,
+    /// 最近截图历史条数（1–20）。
+    pub history_limit: i64,
 }
 
 impl Default for SnipSettings {
@@ -287,6 +307,10 @@ impl Default for SnipSettings {
             pin_display_image_files: true,
             ocr_pin_result: false,
             toolbar: ToolbarSettings::default(),
+            naming_template: DEFAULT_NAMING_TEMPLATE.to_string(),
+            output_preset: "none".to_string(),
+            output_background: DEFAULT_OUTPUT_BACKGROUND.to_string(),
+            history_limit: HISTORY_LIMIT_MAX,
         }
     }
 }
@@ -301,6 +325,20 @@ impl Normalize for SnipSettings {
         self.pin_default_alpha = clamp_f64(self.pin_default_alpha, 0.0, 1.0, 1.0);
         self.pin_recoverable_count = clamp_i64(self.pin_recoverable_count, 1, 10);
         self.toolbar.normalize();
+        self.naming_template = self.naming_template.trim().to_string();
+        if self.naming_template.is_empty() {
+            self.naming_template = DEFAULT_NAMING_TEMPLATE.to_string();
+        }
+        self.naming_template = truncate_chars(&self.naming_template, 120);
+        one_of(&mut self.output_preset, &OUTPUT_PRESETS, "none");
+        self.output_background = self.output_background.trim().to_string();
+        if !is_hex_color(&self.output_background) || self.output_background.len() != 7 {
+            self.output_background = DEFAULT_OUTPUT_BACKGROUND.to_string();
+        }
+        if self.history_limit <= 0 {
+            self.history_limit = HISTORY_LIMIT_MAX;
+        }
+        self.history_limit = self.history_limit.clamp(1, HISTORY_LIMIT_MAX);
     }
 }
 
@@ -473,5 +511,61 @@ mod tests {
         transfer.auto_accept.minutes = 30;
         transfer.normalize();
         assert_eq!(transfer.auto_accept.minutes, 30);
+    }
+
+    #[test]
+    fn snip_m115_keys_default_and_normalize() {
+        let snip = SnipSettings::default();
+        assert_eq!(snip.naming_template, "Snipaste_{date}_{time}");
+        assert_eq!(snip.output_preset, "none");
+        assert_eq!(snip.output_background, "#F2F2F7");
+        assert_eq!(snip.history_limit, 20);
+
+        let mut bad = SnipSettings {
+            naming_template: "   ".into(),
+            output_preset: "fancy".into(),
+            output_background: "red".into(),
+            history_limit: 0,
+            ..SnipSettings::default()
+        };
+        bad.normalize();
+        assert_eq!(bad.naming_template, "Snipaste_{date}_{time}");
+        assert_eq!(bad.output_preset, "none");
+        assert_eq!(bad.output_background, "#F2F2F7");
+        assert_eq!(bad.history_limit, 20);
+
+        let mut custom = SnipSettings {
+            naming_template: "  shot_{date}_{seq}  ".into(),
+            output_preset: "CARD".into(),
+            output_background: "#000000".into(),
+            history_limit: 99,
+            ..SnipSettings::default()
+        };
+        custom.normalize();
+        assert_eq!(custom.naming_template, "shot_{date}_{seq}");
+        assert_eq!(custom.output_preset, "card");
+        assert_eq!(custom.output_background, "#000000");
+        assert_eq!(custom.history_limit, 20);
+        custom.history_limit = -3;
+        custom.normalize();
+        assert_eq!(custom.history_limit, 20);
+        custom.history_limit = 4;
+        custom.normalize();
+        assert_eq!(custom.history_limit, 4);
+        // 旧 settings JSON 缺新字段 → 默认值，向后兼容
+        let old = serde_json::json!({ "snip": { "saveFormat": "jpeg" } });
+        let parsed: SnipSettings =
+            serde_json::from_value(old["snip"].clone()).unwrap_or_else(|_| SnipSettings::default());
+        assert_eq!(parsed.save_format, "jpeg");
+        assert_eq!(parsed.naming_template, "Snipaste_{date}_{time}");
+        assert_eq!(parsed.output_preset, "none");
+        assert_eq!(parsed.history_limit, 20);
+        // 超长模板截断到 120 字符
+        let mut long = SnipSettings {
+            naming_template: "x".repeat(200),
+            ..SnipSettings::default()
+        };
+        long.normalize();
+        assert_eq!(long.naming_template.chars().count(), 120);
     }
 }

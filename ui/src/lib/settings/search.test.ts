@@ -39,8 +39,8 @@ test("11 分类齐全，互传在表里但不进侧栏", () => {
   assert.equal(visibleSections().length, 10);
 });
 
-test("83 条设置项全部登记（M14 三页真实行替换旧占位 + M13.5 系统告警），每条都归属一个分类", () => {
-  assert.equal(ITEMS.length, 83);
+test("87 条设置项全部登记（M14 三页真实行替换旧占位 + M13.5 系统告警 + M11.5 输出增强），每条都归属一个分类", () => {
+  assert.equal(ITEMS.length, 87);
   for (const item of ITEMS) assert.ok(SECTIONS.some((section) => section.id === item.section));
 });
 

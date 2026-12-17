@@ -125,6 +125,8 @@ export interface ToolbarSettings {
   hidden: string[];
 }
 
+export type OutputPreset = "none" | "padding" | "rounded" | "shadow" | "card";
+
 export interface SnipSettings {
   hotkey: SnipHotkeys;
   autoSaveAfterCopy: boolean;
@@ -138,6 +140,14 @@ export interface SnipSettings {
   pinDisplayImageFiles: boolean;
   ocrPinResult: boolean;
   toolbar: ToolbarSettings;
+  /** M11.5：命名模板（{date} {time} {datetime} {timestamp} {seq} 等）。 */
+  namingTemplate: string;
+  /** M11.5：输出增强预设 none / padding / rounded / shadow / card。 */
+  outputPreset: OutputPreset;
+  /** M11.5：输出背景色 #RRGGBB。 */
+  outputBackground: string;
+  /** M11.5：最近截图历史条数 1–20。 */
+  historyLimit: number;
 }
 
 export interface TransferSettings {

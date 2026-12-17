@@ -23,7 +23,7 @@ const fn row(
     }
 }
 
-/// 契约 §2 逐行表：76 行 + M13.5 追加的第 77 行（系统告警），含「无键」行。
+/// 契约 §2 逐行表：76 行 + M13.5 第 77 行（系统告警）+ M11.5 第 78 行（输出增强/命名/历史），含「无键」行。
 pub const CONTRACT_ROWS: &[ContractRow] = &[
     row(1, Section::General, "开机自启动", &["launchAtStartup"]),
     row(
@@ -367,5 +367,16 @@ pub const CONTRACT_ROWS: &[ContractRow] = &[
         Section::Notify,
         "系统告警事件行与阈值",
         &["notify.systemAlert.*", "notify.systemAlertRules.*"],
+    ),
+    row(
+        78,
+        Section::Snip,
+        "输出增强 / 命名模板 / 历史（M11.5）",
+        &[
+            "snip.namingTemplate",
+            "snip.outputPreset",
+            "snip.outputBackground",
+            "snip.historyLimit",
+        ],
     ),
 ];

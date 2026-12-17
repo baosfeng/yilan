@@ -182,3 +182,131 @@ export function startMockMetrics(onTick: (snap: MetricsSnapshot) => void): () =>
   const timer = setInterval(() => onTick(nextSnapshot()), 1000);
   return () => clearInterval(timer);
 }
+
+// ---- M11.5 / M14.3 截图历史与贴图 mock（仅纯浏览器预览；不含真实屏幕数据） ----
+
+export type MockHistoryEntry = {
+  id: string;
+  createdAt: number;
+  width: number;
+  height: number;
+  pixelWidth: number;
+  pixelHeight: number;
+  originalPath: string;
+  outputPath: string;
+  thumbnailPath: string;
+  sidecarPath: string;
+  selection: { x: number; y: number; w: number; h: number };
+  crop: { x: number; y: number; w: number; h: number };
+  scale: number;
+  displayId: number;
+  mode: string;
+  format: string;
+  preset: string;
+  annotationCount: number;
+  exists: boolean;
+  originalExists: boolean;
+  sidecarExists: boolean;
+  thumb: string | null;
+};
+
+export type MockPin = {
+  id: number;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  scale: number;
+  alpha: number;
+  group: string | null;
+  clickThrough: boolean;
+  rotated: number;
+  hidden: boolean;
+};
+
+/// 合成缩略图（内联 SVG，不读磁盘、不含真实屏幕）。
+function mockThumb(top: string, bottom: string, accent: string): string {
+  const svg = [
+    '<svg xmlns="http://www.w3.org/2000/svg" width="160" height="100" viewBox="0 0 160 100">',
+    `<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${top}"/><stop offset="1" stop-color="${bottom}"/></linearGradient></defs>`,
+    '<rect width="160" height="100" fill="url(#g)"/>',
+    `<rect x="12" y="14" width="82" height="10" rx="3" fill="${accent}" opacity="0.85"/>`,
+    '<rect x="12" y="32" width="118" height="6" rx="3" fill="#ffffff" opacity="0.55"/>',
+    '<rect x="12" y="44" width="98" height="6" rx="3" fill="#ffffff" opacity="0.35"/>',
+    '<rect x="12" y="62" width="44" height="22" rx="5" fill="#ffffff" opacity="0.22"/>',
+    '</svg>',
+  ].join("");
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+}
+
+const NOW = Date.now();
+let mockHistory: MockHistoryEntry[] = [
+  { id: "mock-6", createdAt: NOW - 42_000, width: 640, height: 400, pixelWidth: 1280, pixelHeight: 800, originalPath: "originals/mock-6.png", outputPath: "/Users/mock/Pictures/NetworkMonitor Snips/Snipaste_2026-12-17_02-14-33.png", thumbnailPath: "thumbs/mock-6.png", sidecarPath: "annotations/mock-6.json", selection: { x: 120, y: 80, w: 640, h: 400 }, crop: { x: 120, y: 80, w: 640, h: 400 }, scale: 2, displayId: 1, mode: "region", format: "png", preset: "card", annotationCount: 3, exists: true, originalExists: true, sidecarExists: true, thumb: mockThumb("#1e3a8a", "#0ea5e9", "#fbbf24") },
+  { id: "mock-5", createdAt: NOW - 7 * 60_000, width: 800, height: 480, pixelWidth: 1600, pixelHeight: 960, originalPath: "originals/mock-5.png", outputPath: "/Users/mock/Pictures/NetworkMonitor Snips/Snipaste_2026-12-17_02-08_12.png", thumbnailPath: "thumbs/mock-5.png", sidecarPath: "annotations/mock-5.json", selection: { x: 0, y: 0, w: 800, h: 480 }, crop: { x: 0, y: 0, w: 800, h: 480 }, scale: 2, displayId: 1, mode: "window", format: "png", preset: "none", annotationCount: 1, exists: true, originalExists: true, sidecarExists: true, thumb: mockThumb("#064e3b", "#10b981", "#f472b6") },
+  { id: "mock-4", createdAt: NOW - 3 * 3600_000, width: 520, height: 300, pixelWidth: 1040, pixelHeight: 600, originalPath: "originals/mock-4.png", outputPath: "/Users/mock/Pictures/NetworkMonitor Snips/Snipaste_2026-12-16_23-14-02.png", thumbnailPath: "thumbs/mock-4.png", sidecarPath: "annotations/mock-4.json", selection: { x: 40, y: 60, w: 520, h: 300 }, crop: { x: 40, y: 60, w: 520, h: 300 }, scale: 2, displayId: 1, mode: "region", format: "png", preset: "shadow", annotationCount: 2, exists: true, originalExists: true, sidecarExists: true, thumb: mockThumb("#4c1d95", "#8b5cf6", "#34d399") },
+  { id: "mock-3", createdAt: NOW - 26 * 3600_000, width: 390, height: 844, pixelWidth: 780, pixelHeight: 1688, originalPath: "originals/mock-3.png", outputPath: "/Users/mock/Pictures/NetworkMonitor Snips/Snipaste_2026-12-16_01-20-45.png", thumbnailPath: "thumbs/mock-3.png", sidecarPath: "annotations/mock-3.json", selection: { x: 500, y: 40, w: 390, h: 844 }, crop: { x: 500, y: 40, w: 390, h: 844 }, scale: 2, displayId: 1, mode: "scroll", format: "png", preset: "padding", annotationCount: 0, exists: true, originalExists: true, sidecarExists: true, thumb: mockThumb("#7c2d12", "#f59e0b", "#60a5fa") },
+  { id: "mock-2", createdAt: NOW - 2 * 86400_000, width: 1024, height: 640, pixelWidth: 2048, pixelHeight: 1280, originalPath: "originals/mock-2.png", outputPath: "/Users/mock/Pictures/NetworkMonitor Snips/Snipaste_2026-12-15_18-02-11.png", thumbnailPath: "thumbs/mock-2.png", sidecarPath: "annotations/mock-2.json", selection: { x: 0, y: 0, w: 1024, h: 640 }, crop: { x: 0, y: 0, w: 1024, h: 640 }, scale: 2, displayId: 1, mode: "fullScreen", format: "png", preset: "rounded", annotationCount: 4, exists: true, originalExists: true, sidecarExists: true, thumb: mockThumb("#0f172a", "#334155", "#ef4444") },
+  { id: "mock-1", createdAt: NOW - 5 * 86400_000, width: 300, height: 200, pixelWidth: 600, pixelHeight: 400, originalPath: "originals/mock-1.png", outputPath: "/tmp/已移走的旧截图.png", thumbnailPath: "thumbs/mock-1.png", sidecarPath: "annotations/mock-1.json", selection: { x: 10, y: 10, w: 300, h: 200 }, crop: { x: 10, y: 10, w: 300, h: 200 }, scale: 2, displayId: 1, mode: "region", format: "png", preset: "none", annotationCount: 0, exists: false, originalExists: true, sidecarExists: false, thumb: mockThumb("#374151", "#9ca3af", "#e5e7eb") },
+];
+
+let mockPinsState: MockPin[] = [
+  { id: 1, x: 220, y: 180, w: 320, h: 200, scale: 2, alpha: 1, group: "参考图", clickThrough: false, rotated: 0, hidden: false },
+  { id: 2, x: 640, y: 260, w: 240, h: 150, scale: 2, alpha: 0.85, group: null, clickThrough: true, rotated: 0, hidden: false },
+  { id: 3, x: 980, y: 140, w: 180, h: 120, scale: 2, alpha: 1, group: null, clickThrough: false, rotated: 90, hidden: true },
+];
+
+export const mockSnip = {
+  list() {
+    const entries = mockHistory.map((entry) => ({ ...entry }));
+    return { entries, total: entries.length, limit: 20, dir: "/mock/yilan/snips" };
+  },
+  remove(id: string): boolean {
+    const before = mockHistory.length;
+    mockHistory = mockHistory.filter((entry) => entry.id !== id);
+    return mockHistory.length !== before;
+  },
+  removeAll(): boolean {
+    const had = mockHistory.length > 0;
+    mockHistory = [];
+    return had;
+  },
+  copy(): boolean {
+    return true;
+  },
+  reveal(id: string): boolean {
+    return mockHistory.some((entry) => entry.id === id && entry.exists);
+  },
+  reopen(id: string) {
+    const entry = mockHistory.find((item) => item.id === id);
+    if (!entry) throw new Error("历史条目不存在");
+    return { sessionId: `mock-history-${id}`, id, width: entry.width, height: entry.height, scale: entry.scale };
+  },
+  pins(): MockPin[] {
+    return mockPinsState.map((pin) => ({ ...pin }));
+  },
+  pinAction(id: number, action: string): boolean {
+    const pin = mockPinsState.find((item) => item.id === id);
+    if (!pin) return false;
+    if (action === "close" || action === "destroy") {
+      mockPinsState = mockPinsState.filter((item) => item.id !== id);
+      return true;
+    }
+    if (action === "focus" || action === "normal") {
+      pin.hidden = false;
+      return true;
+    }
+    if (action === "clickThrough") {
+      pin.clickThrough = !pin.clickThrough;
+      return true;
+    }
+    if (action === "hideAll") {
+      mockPinsState.forEach((item) => (item.hidden = true));
+      return true;
+    }
+    return true;
+  },
+  pinRestore(): boolean {
+    mockPinsState.forEach((item) => (item.hidden = false));
+    return true;
+  },
+};

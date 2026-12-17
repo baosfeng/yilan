@@ -3,10 +3,14 @@
   import {
     cancelSnip,
     cancelPinEdit,
+    cancelHistoryEdit,
     commitPinEdit,
+    commitHistoryEdit,
     commitSnip,
     copyOverlayText,
     fetchBackdrop,
+    fetchHistoryBackdrop,
+    fetchOutputOptions,
     fetchPinEditBackdrop,
     ocrRegion,
     pinFromSelection,
@@ -66,6 +70,9 @@
   const pinEditId =
     pinEditRaw !== null && Number.isFinite(Number(pinEditRaw)) ? Number(pinEditRaw) : null;
   const pinEdit = pinEditId !== null;
+  // M11.5：URL `historyEdit=<id>` 是历史重开标注窗（底图 = 历史原图 + sidecar 标注）。
+  const historyEditRaw = params.get("historyEdit");
+  const historyEdit = historyEditRaw !== null && historyEditRaw.length > 0;
   const countdownMs = Number(params.get("countdown"));
   const countdownTotal = Number.isFinite(countdownMs) && countdownMs > 0 ? countdownMs : 0;
   const isCountdown = countdownTotal > 0;
@@ -124,6 +131,10 @@
   let ocr = $state<OcrState | null>(null);
   let ocrApplied = $state(false);
   let uploading = $state(false);
+  /** 输出增强预设（M11.5）：空串 = 跟随设置默认。 */
+  let outputPreset = $state("");
+  let outputPresets = $state<{ slug: string; label: string }[]>([]);
+  let defaultOutputPreset = $state("none");
   let toastTimer: number | undefined;
 
   type DragMode = "create" | "move" | "resize" | "draw";
@@ -160,11 +171,13 @@
   const modeHint = $derived(
     pinEdit
       ? "贴图再标注 · 完成后写回贴图 · Esc 取消"
-      : entryMode === "scroll"
+      : historyEdit
+        ? "历史重新标注 · 保存为新条目 · Esc 取消"
+        : entryMode === "scroll"
         ? "滚动截图 · 框选后自动开始 · Esc 取消"
         : entryMode === "ocr"
           ? "识别文字 · 框选后自动识别 · ⌘O 识别整屏"
-          : "⌘A 全选 · ⌘F 全屏 · Esc 取消",
+            : "⌘A 全选 · ⌘F 全屏 · Esc 取消",
   );
 
   const toolbarStyle = $derived.by(() => {
@@ -192,9 +205,12 @@
       startCountdown();
     } else if (pinEditId !== null) {
       void loadPinEditBackdrop(pinEditId);
+    } else if (historyEdit) {
+      void loadHistoryEditBackdrop();
     } else {
       void loadBackdrop();
       if (autotest) void runAutotest();
+      void loadOutputOptions();
     }
     const focus = () => canvasEl?.focus();
     focus();
@@ -261,6 +277,35 @@
     } catch (error) {
       loadError = String(error);
       console.error("贴图底图加载失败", error);
+    }
+  }
+
+  /** 历史重开：底图 = 保存的原图；标注 / 选区来自 sidecar（后端已平移到原图坐标）。 */
+  async function loadHistoryEditBackdrop() {
+    try {
+      const payload = await fetchHistoryBackdrop(sessionId);
+      backdropUrl = payload.image;
+      scale = payload.scale;
+      selection = payload.selection;
+      annotations = (payload.annotations as unknown as Annotation[]).map((item) => ({
+        ...item,
+        points: item.points ?? [],
+      }));
+      serial = annotations.reduce((max, item) => Math.max(max, item.id ?? 0), 0) + 1;
+      tool = null;
+    } catch (error) {
+      loadError = String(error);
+      console.error("历史底图加载失败", error);
+    }
+  }
+
+  async function loadOutputOptions() {
+    try {
+      const options = await fetchOutputOptions();
+      outputPresets = options.presets;
+      defaultOutputPreset = options.defaultPreset;
+    } catch (error) {
+      console.warn("读取输出预设失败（沿用设置默认）", error);
     }
   }
 
@@ -1024,6 +1069,10 @@
         await cancelPinEdit(pinEditId);
         return;
       }
+      if (historyEdit) {
+        await cancelHistoryEdit(sessionId);
+        return;
+      }
       await cancelSnip(sessionId);
     } catch (error) {
       console.error("取消截图失败", error);
@@ -1048,12 +1097,27 @@
         }
         return;
       }
+      if (historyEdit) {
+        await commitHistoryEdit({
+          sessionId,
+          annotations,
+          cropPngBase64: payload,
+        });
+        try {
+          const { getCurrentWindow } = await import("@tauri-apps/api/window");
+          await getCurrentWindow().close();
+        } catch (error) {
+          console.warn("关闭历史标注窗失败", error);
+        }
+        return;
+      }
       await commitSnip({
         sessionId,
         displayId,
         rect: selected,
         annotations,
         cropPngBase64: payload,
+        preset: outputPreset || null,
       });
     } catch (error) {
       console.error(pinEdit ? "贴图再标注提交失败" : "确认截图失败", error);
@@ -1120,6 +1184,23 @@
 
     {#if pinEdit}
       <div class="pin-edit-chip">贴图再标注 · 完成写回贴图</div>
+    {:else if historyEdit}
+      <div class="pin-edit-chip">历史重新标注 · 保存为新条目</div>
+    {/if}
+
+    {#if selection && !scroll && !ocr && !pinEdit && !historyEdit && outputPresets.length > 0}
+      <label class="preset-pill">
+        <span>输出</span>
+        <select
+          aria-label="输出增强预设"
+          value={outputPreset || defaultOutputPreset}
+          onchange={(event) => (outputPreset = (event.currentTarget as HTMLSelectElement).value)}
+        >
+          {#each outputPresets as item (item.slug)}
+            <option value={item.slug}>{item.label}</option>
+          {/each}
+        </select>
+      </label>
     {/if}
 
     {#if selection && !scroll && !ocr}

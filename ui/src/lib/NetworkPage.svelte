@@ -2,6 +2,7 @@
   import type { MetricsSnapshot, WifiLink } from "./types";
   import { formatBytesShort, formatMbps, formatPercent, formatRate } from "./format";
   import Card from "./Card.svelte";
+  import HistoryCurve from "./system/HistoryCurve.svelte";
 
   let {
     snap,
@@ -18,6 +19,10 @@
   const top = $derived(net?.top_processes.slice(0, 10) ?? []);
   const todayTotal = $derived(net ? net.today_rx + net.today_tx : 0);
   const todayRxShare = $derived(net && todayTotal > 0 ? net.today_rx / todayTotal : 0);
+  const historySeries = [
+    { key: "rx_bps" as const, label: "下行", color: "var(--blue)" },
+    { key: "tx_bps" as const, label: "上行", color: "var(--violet)" },
+  ];
 
   const wifiTone = $derived(
     wifi === null ? null : wifi.rssi >= -62 ? "good" : wifi.rssi >= -75 ? "fair" : "poor",
@@ -81,6 +86,8 @@
     </div>
   </div>
 </Card>
+
+<HistoryCurve title="速率历史" accent="blue" unit="rate" series={historySeries} />
 
 <Card title="今日流量" accent="green">
   {#snippet right()}

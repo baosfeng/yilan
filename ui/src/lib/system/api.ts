@@ -54,3 +54,93 @@ export async function systemDiskSmart(): Promise<DiskSmart> {
   if (isMockMode) return { status: "verified", device: "disk3" };
   return invoke<DiskSmart>("system_disk_smart");
 }
+
+/* ---- M13.9 系统指标历史（契约 docs/24） ---- */
+
+export type HistoryRange = "1h" | "6h" | "24h" | "7d";
+
+/// 与 Rust `MetricHistoryPoint` 一一对应（serde 默认 snake_case）。
+export interface MetricHistoryPoint {
+  ts_ms: number;
+  cpu: number;
+  mem_ratio: number;
+  mem_used: number;
+  mem_total: number;
+  /// 桶内 AVG；整桶缺失时为 null（不填 0）。
+  rx_bps: number | null;
+  tx_bps: number | null;
+  disk_read_bps: number | null;
+  disk_write_bps: number | null;
+  samples: number;
+}
+
+/// 与 Rust `MetricHistory` 一一对应。
+export interface MetricHistory {
+  range: HistoryRange;
+  from_ms: number;
+  to_ms: number;
+  bucket_ms: number;
+  points: MetricHistoryPoint[];
+}
+
+/// 可画曲线的历史序列键。
+export type HistoryMetricKey =
+  | "cpu"
+  | "mem_ratio"
+  | "rx_bps"
+  | "tx_bps"
+  | "disk_read_bps"
+  | "disk_write_bps";
+
+export interface HistorySeriesSpec {
+  key: HistoryMetricKey;
+  label: string;
+  color: string;
+}
+
+export const HISTORY_RANGES: HistoryRange[] = ["1h", "6h", "24h", "7d"];
+
+/// 桶宽与 Rust `HistoryRange::bucket_ms` 同口径；24h = 288 点。
+const HISTORY_BUCKETS: Record<HistoryRange, { spanMs: number; bucketMs: number }> = {
+  "1h": { spanMs: 3_600_000, bucketMs: 15_000 },
+  "6h": { spanMs: 21_600_000, bucketMs: 90_000 },
+  "24h": { spanMs: 86_400_000, bucketMs: 300_000 },
+  "7d": { spanMs: 604_800_000, bucketMs: 3_600_000 },
+};
+
+/// 浏览器预览（isMockMode）用的确定性合成历史：不写进 mock.ts，不影响真实数据路径。
+function mockHistory(range: HistoryRange): MetricHistory {
+  const { spanMs, bucketMs } = HISTORY_BUCKETS[range];
+  const now = Date.now();
+  const from = now - spanMs;
+  const slots = Math.floor(spanMs / bucketMs);
+  const total = 16 * 1024 ** 3;
+  const points: MetricHistoryPoint[] = [];
+  for (let i = 0; i < slots; i++) {
+    const phase = i / Math.max(1, slots / 12);
+    const cpu = Math.min(0.98, Math.max(0.02, 0.28 + 0.16 * Math.sin(phase) + 0.05 * Math.sin(phase * 3.1)));
+    const memRatio = Math.min(0.95, Math.max(0.2, 0.58 + 0.06 * Math.sin(phase / 2 + 0.7)));
+    const rx = Math.max(0, 2_200_000 + 1_600_000 * Math.sin(phase * 1.7) + 600_000 * Math.sin(phase * 5.3));
+    const tx = Math.max(0, 420_000 + 260_000 * Math.sin(phase * 1.3 + 1) + 90_000 * Math.sin(phase * 4.1));
+    points.push({
+      ts_ms: from + i * bucketMs,
+      cpu,
+      mem_ratio: memRatio,
+      mem_used: memRatio * total,
+      mem_total: total,
+      rx_bps: rx,
+      tx_bps: tx,
+      disk_read_bps: Math.max(0, 900_000 + 700_000 * Math.sin(phase * 0.9)),
+      disk_write_bps: Math.max(0, 320_000 + 280_000 * Math.sin(phase * 1.4 + 2)),
+      samples: 1,
+    });
+  }
+  return { range, from_ms: from, to_ms: now, bucket_ms: bucketMs, points };
+}
+
+/// 系统指标历史（SQLite 降采样）：range 为 1h / 6h / 24h / 7d，后端保证每序列 ≤ 300 点。
+/// 浏览器预览走本文件内的确定性合成数据；真实模式直接调用 system_history。
+export async function systemHistory(range: HistoryRange): Promise<MetricHistory> {
+  if (isMockMode) return mockHistory(range);
+  return invoke<MetricHistory>("system_history", { range });
+}

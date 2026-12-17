@@ -6,6 +6,8 @@
 pub mod base64;
 pub mod commands;
 pub mod export;
+pub mod history_commands;
+pub mod history_store;
 pub mod hotkey;
 #[cfg(target_os = "macos")]
 mod overlay;

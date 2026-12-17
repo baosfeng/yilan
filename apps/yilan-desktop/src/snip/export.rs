@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use yilan_core::snip::annotation::Annotation;
+use yilan_core::snip::beautify::{self, OutputStyle};
 use yilan_core::snip::budget::{self, BudgetTier, PASTEBOARD_BUDGET_BYTES};
 use yilan_core::snip::geometry::{Point, Rect};
 use yilan_core::snip::{naming, SnipFormat};
@@ -64,6 +65,39 @@ pub fn save_png(directory: &Path, timestamp_ms: i64, png: &[u8]) -> Result<PathB
     Ok(path)
 }
 
+/// 命名模板落盘（M11.5）：目录不存在就建，冲突按模板规则（含 `{seq}` 或 `_2` 追加）。
+pub fn save_png_with_template(
+    directory: &Path,
+    timestamp_ms: i64,
+    png: &[u8],
+    format: SnipFormat,
+    template: &str,
+) -> Result<PathBuf, String> {
+    fs::create_dir_all(directory).map_err(|error| format!("创建截图目录失败：{error}"))?;
+    let name = naming::unique_template_name(template, timestamp_ms, format, |candidate| {
+        directory.join(candidate).exists()
+    });
+    let path = directory.join(name);
+    fs::write(&path, png).map_err(|error| format!("写截图文件失败：{error}"))?;
+    Ok(path)
+}
+
+/// 输出增强：按预设合成背景留白 / 圆角 / 阴影；`none` 原样返回（不重编码）。
+pub fn apply_preset(png: &[u8], style: OutputStyle, scale: f64) -> Result<Vec<u8>, String> {
+    if style.preset == beautify::OutputPreset::None {
+        return Ok(png.to_vec());
+    }
+    let bitmap = Bitmap::from_png(png).map_err(|error| error.message())?;
+    let width = bitmap.width();
+    let height = bitmap.height();
+    let plan = beautify::plan(style.preset, width, height, scale);
+    let rgba = beautify::compose_rgba(bitmap.rgba(), width, height, style, scale)?;
+    Bitmap::from_rgba(rgba, plan.output_w, plan.output_h)
+        .map_err(|error| error.message())?
+        .to_png()
+        .map_err(|error| error.message())
+}
+
 /// 整屏背景 PNG + 选区（本屏本地点）+ 标注 → 合成后的 PNG（确认 / 预览链路用）。
 ///
 /// `scale` = 背景图像素 ÷ 屏幕点；选区先乘 scale 再 `integral`（与抓屏同口径），
@@ -101,7 +135,8 @@ pub fn compose_png(
         .map_err(|error| error.message())
 }
 
-/// 已压平的 PNG（覆盖层 canvas 合成好标注）：按预算复制 + Snipaste_ 落盘。
+/// 已压平的 PNG（覆盖层 canvas 合成好标注）：按预算复制 + Snipaste_ 落盘（旧默认路径，单测保留）。
+#[allow(dead_code)]
 pub fn publish_png(
     png: &[u8],
     scale: f64,
@@ -129,6 +164,141 @@ pub fn publish_png(
         pixel_h: bitmap.height(),
         scale,
     })
+}
+
+/// M11.5 发布：先按输出预设合成成品，再剪贴板预算复制 + 模板命名落盘。
+/// 返回的像素尺寸 = 成品尺寸；`bytes` = 成品字节数。
+#[allow(clippy::too_many_arguments)]
+pub fn publish_png_with(
+    png: &[u8],
+    scale: f64,
+    directory: &Path,
+    timestamp_ms: i64,
+    port: &dyn ClipboardPort,
+    style: OutputStyle,
+    template: &str,
+) -> Result<SnipExport, String> {
+    let output = apply_preset(png, style, scale)?;
+    let bitmap = Bitmap::from_png(&output).map_err(|error| error.message())?;
+    let payload = clipboard_payload(&bitmap, scale)?;
+    if payload.over_budget {
+        eprintln!(
+            "yilan: 截图超过剪贴板 1MB 预算，已降到 {}（{} 字节）",
+            payload.tier.label(),
+            payload.bytes.len()
+        );
+    }
+    if let Err(error) = port.write_image(&payload.bytes, clipboard_uti(payload.tier)) {
+        eprintln!("yilan: 截图复制到剪贴板失败 {error}");
+    }
+    let path = save_png_with_template(directory, timestamp_ms, &output, SnipFormat::Png, template)?;
+    Ok(SnipExport {
+        path,
+        bytes: output.len(),
+        pixel_w: bitmap.width(),
+        pixel_h: bitmap.height(),
+        scale,
+    })
+}
+
+/// 无标注路径（滚动截图 / 全屏热键）也按当前设置应用预设与命名模板，并写一条历史。
+/// `original_png` 是未烧标注的成品；`selection` 是屏本地点选区。
+#[allow(clippy::too_many_arguments)]
+pub fn publish_with_settings(
+    original_png: &[u8],
+    scale: f64,
+    directory: &Path,
+    timestamp_ms: i64,
+    port: &dyn ClipboardPort,
+    selection: Rect,
+    display_id: u32,
+    mode: &str,
+) -> Result<SnipExport, String> {
+    let snip = crate::settings::SettingsStore::new().current().snip;
+    let style = OutputStyle::from_parts(&snip.output_preset, &snip.output_background);
+    let exported = publish_png_with(
+        original_png,
+        scale,
+        directory,
+        timestamp_ms,
+        port,
+        style,
+        &snip.naming_template,
+    )?;
+    record_plain_history(
+        original_png,
+        &exported,
+        selection,
+        display_id,
+        scale,
+        timestamp_ms,
+        style.preset.slug(),
+        mode,
+        snip.history_limit,
+    );
+    Ok(exported)
+}
+
+/// 写一条无标注历史（失败只记日志，不影响保存成功）。
+#[allow(clippy::too_many_arguments)]
+fn record_plain_history(
+    original_png: &[u8],
+    exported: &SnipExport,
+    selection: Rect,
+    display_id: u32,
+    scale: f64,
+    timestamp_ms: i64,
+    preset: &str,
+    mode: &str,
+    history_limit: i64,
+) {
+    use yilan_core::snip::history::{
+        AnnotationSidecar, RectJson, SnipHistoryEntry, SIDECAR_VERSION,
+    };
+    let Some(store) = crate::snip::history_store::store() else {
+        return;
+    };
+    let id = store.load().next_id(timestamp_ms, &[]);
+    let selection = RectJson {
+        x: selection.x,
+        y: selection.y,
+        w: selection.w,
+        h: selection.h,
+    };
+    let sidecar = AnnotationSidecar {
+        version: SIDECAR_VERSION,
+        annotations: Vec::new(),
+        selection,
+        crop: selection,
+        scale,
+    };
+    let entry = SnipHistoryEntry {
+        id: id.clone(),
+        created_at: timestamp_ms,
+        width: selection.w,
+        height: selection.h,
+        pixel_width: exported.pixel_w,
+        pixel_height: exported.pixel_h,
+        original_path: crate::snip::history_store::HistoryStore::rel_original(&id),
+        output_path: exported.path.to_string_lossy().into_owned(),
+        thumbnail_path: crate::snip::history_store::HistoryStore::rel_thumbnail(&id),
+        sidecar_path: crate::snip::history_store::HistoryStore::rel_sidecar(&id),
+        selection,
+        crop: selection,
+        scale,
+        display_id,
+        mode: mode.to_string(),
+        format: "png".to_string(),
+        preset: preset.to_string(),
+        annotation_count: 0,
+    };
+    let limit = history_limit.clamp(1, 20) as usize;
+    if let Err(error) = sidecar
+        .to_json_pretty()
+        .and_then(|json| store.push_with_assets(entry, original_png, &json, limit))
+    {
+        eprintln!("yilan: 写截图历史失败（不影响保存）：{error}");
+    }
 }
 
 /// 按 1MB 预算编码三档（2x PNG → 1x PNG → JPEG 0.85），返回选中档位的字节。
@@ -313,6 +483,74 @@ mod tests {
         );
         assert_eq!(outcome.bytes, png.len());
         assert_eq!(port.written.lock().expect("测试锁").len(), 1);
+        let _ = fs::remove_dir_all(&directory);
+    }
+
+    #[test]
+    fn apply_preset_none_is_byte_identical_and_card_grows_canvas() {
+        let source = Bitmap::new(10, 8, Rgba::new(255, 0, 0, 255))
+            .to_png()
+            .expect("编码");
+        let none = apply_preset(&source, OutputStyle::default(), 2.0).expect("none");
+        assert_eq!(none, source, "默认预设不得改变原字节");
+
+        let card = OutputStyle {
+            preset: beautify::OutputPreset::Card,
+            background: Rgba::new(255, 255, 255, 255),
+        };
+        let out = apply_preset(&source, card, 1.0).expect("card");
+        let decoded = Bitmap::from_png(&out).expect("解码");
+        // card: padding 32 两侧 → 10+64 × 8+64
+        assert_eq!((decoded.width(), decoded.height()), (74, 72));
+        assert_eq!(
+            decoded.pixel(0, 0).expect("图内"),
+            Rgba::new(255, 255, 255, 255)
+        );
+        assert_eq!(
+            decoded.pixel(37, 36).expect("图内"),
+            Rgba::new(255, 0, 0, 255)
+        );
+    }
+
+    #[test]
+    fn template_save_uses_placeholder_and_collision() {
+        let directory = temp_dir("template");
+        let first = save_png_with_template(
+            &directory,
+            1_704_135_845_000,
+            b"a",
+            SnipFormat::Png,
+            "shot_{date}{seq}",
+        )
+        .expect("第一张");
+        assert_eq!(
+            first.file_name().and_then(|name| name.to_str()),
+            Some("shot_2024-01-02.png")
+        );
+        let second = save_png_with_template(
+            &directory,
+            1_704_135_845_000,
+            b"b",
+            SnipFormat::Png,
+            "shot_{date}{seq}",
+        )
+        .expect("第二张");
+        assert_eq!(
+            second.file_name().and_then(|name| name.to_str()),
+            Some("shot_2024-01-02_2.png")
+        );
+        let third = save_png_with_template(
+            &directory,
+            1_704_135_845_000,
+            b"c",
+            SnipFormat::Png,
+            "shot_{date}{seq}",
+        )
+        .expect("第三张");
+        assert_eq!(
+            third.file_name().and_then(|name| name.to_str()),
+            Some("shot_2024-01-02_3.png")
+        );
         let _ = fs::remove_dir_all(&directory);
     }
 }

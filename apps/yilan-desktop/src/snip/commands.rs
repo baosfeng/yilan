@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use serde::Serialize;
 use tauri::State;
+use yilan_core::snip::OutputStyle;
 use yilan_platform::snip::{permission, DisplayInfo, SnipRect};
 
 use super::{base64, export, scroll, upload, RectDto, SnipMode, SnipState};
@@ -93,7 +94,7 @@ pub struct SnipCommitDto {
 }
 
 /// 点（屏本地点，左上原点）。
-#[derive(Clone, Copy, Debug, Default, serde::Deserialize)]
+#[derive(Clone, Copy, Debug, Default, serde::Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PointDto {
     pub x: f64,
@@ -101,7 +102,7 @@ pub struct PointDto {
 }
 
 /// 标注样式；字段与契约 §2 `Style` 对齐，未给的走默认值。
-#[derive(Clone, Debug, serde::Deserialize)]
+#[derive(Clone, Debug, serde::Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct StyleDto {
     pub color: String,
@@ -139,7 +140,7 @@ impl Default for StyleDto {
 ///
 /// 坐标口径：**屏本地点**（左上原点、点单位），合成时先减选区原点再乘 scale，
 /// 与 `yilan_core::snip::compose_point` 一致；`kind` 用稳定 slug（如 `rectangle`）。
-#[derive(Clone, Debug, serde::Deserialize)]
+#[derive(Clone, Debug, serde::Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AnnotationDto {
     #[serde(default)]
@@ -362,6 +363,8 @@ pub async fn snip_commit(
     rect: RectDto,
     annotations: Vec<AnnotationDto>,
     crop_png_base64: Option<String>,
+    // 覆盖层可选更佳输出预设（缺省走设置 `snip.outputPreset`）。
+    preset: Option<String>,
 ) -> Result<SnipCommitDto, String> {
     let state = state.inner().clone();
     let region = SnipRect::new(rect.x, rect.y, rect.w, rect.h);
@@ -377,6 +380,7 @@ pub async fn snip_commit(
             region,
             &annotations,
             flattened,
+            preset.as_deref(),
         )
     })
     .await
@@ -427,6 +431,7 @@ fn commit_blocking(
     rect: SnipRect,
     annotations: &[AnnotationDto],
     flattened: Option<Vec<u8>>,
+    preset: Option<&str>,
 ) -> Result<SnipCommitDto, String> {
     let (display, backdrop) = state
         .commit_target(session_id, display_id)
@@ -440,12 +445,22 @@ fn commit_blocking(
         Some(bytes) => bytes,
         None => export::compose_png(&backdrop, rect, &to_core_annotations(annotations), scale)?,
     };
-    let exported = export::publish_png(
+    // 历史原图：同一选区、不烧标注的裁切（失败只跳过历史，不影响保存）。
+    let original_png = export::compose_png(&backdrop, rect, &[], scale)
+        .map_err(|error| eprintln!("yilan: 历史原图合成失败：{error}"))
+        .ok();
+    let snip = crate::settings::SettingsStore::new().current().snip;
+    let style =
+        OutputStyle::from_parts(&snip.output_preset, &snip.output_background).with_override(preset);
+    let timestamp = export::now_ms();
+    let exported = export::publish_png_with(
         &png,
         scale,
         &directory,
-        export::now_ms(),
+        timestamp,
         state.port.as_ref(),
+        style,
+        &snip.naming_template,
     )?;
     let global = SnipRect::new(
         display.frame.x + rect.x,
@@ -461,6 +476,18 @@ fn commit_blocking(
         exported.pixel_h,
         &exported.path,
     );
+    record_history(
+        original_png.as_deref(),
+        annotations,
+        rect,
+        display_id,
+        scale,
+        timestamp,
+        &exported,
+        style.preset.slug(),
+        "region",
+        snip.history_limit,
+    );
     Ok(SnipCommitDto {
         path: exported.path.to_string_lossy().into_owned(),
         pixel_w: exported.pixel_w,
@@ -469,6 +496,87 @@ fn commit_blocking(
         bytes: exported.bytes,
         annotations: annotations.len(),
     })
+}
+
+/// 标注 DTO → sidecar JSON（保留覆盖层形状：id 由序号补，空 anchor 去掉）。
+fn annotation_sidecar_json(dto: &AnnotationDto, index: usize) -> serde_json::Value {
+    let mut value = serde_json::to_value(dto).unwrap_or_else(|_| serde_json::json!({}));
+    if let Some(object) = value.as_object_mut() {
+        object.insert("id".to_string(), serde_json::json!(index + 1));
+        if dto.anchor.trim().is_empty() {
+            object.remove("anchor");
+        }
+    }
+    value
+}
+
+/// 记录一条历史（失败只打日志，不影响保存成功）。
+#[allow(clippy::too_many_arguments)]
+fn record_history(
+    original_png: Option<&[u8]>,
+    annotations: &[AnnotationDto],
+    rect: SnipRect,
+    display_id: u32,
+    scale: f64,
+    timestamp: i64,
+    exported: &export::SnipExport,
+    preset: &str,
+    mode: &str,
+    history_limit: i64,
+) {
+    let Some(original) = original_png else {
+        return;
+    };
+    let Some(store) = crate::snip::history_store::store() else {
+        return;
+    };
+    use yilan_core::snip::history::{AnnotationSidecar, RectJson, SIDECAR_VERSION};
+    let file = store.load();
+    let id = file.next_id(timestamp, &[]);
+    let selection = RectJson {
+        x: rect.x,
+        y: rect.y,
+        w: rect.w,
+        h: rect.h,
+    };
+    let sidecar = AnnotationSidecar {
+        version: SIDECAR_VERSION,
+        annotations: annotations
+            .iter()
+            .enumerate()
+            .map(|(index, dto)| annotation_sidecar_json(dto, index))
+            .collect(),
+        selection,
+        crop: selection,
+        scale,
+    };
+    let entry = yilan_core::snip::history::SnipHistoryEntry {
+        id: id.clone(),
+        created_at: timestamp,
+        width: rect.w,
+        height: rect.h,
+        pixel_width: exported.pixel_w,
+        pixel_height: exported.pixel_h,
+        original_path: crate::snip::history_store::HistoryStore::rel_original(&id),
+        output_path: exported.path.to_string_lossy().into_owned(),
+        thumbnail_path: crate::snip::history_store::HistoryStore::rel_thumbnail(&id),
+        sidecar_path: crate::snip::history_store::HistoryStore::rel_sidecar(&id),
+        selection,
+        crop: selection,
+        scale,
+        display_id,
+        mode: mode.to_string(),
+        format: "png".to_string(),
+        preset: preset.to_string(),
+        annotation_count: annotations.len(),
+    };
+    let limit = history_limit.clamp(1, 20) as usize;
+    if let Err(error) = sidecar
+        .to_json_pretty()
+        .and_then(|json| store.push_with_assets(entry, original, &json, limit))
+    {
+        eprintln!("yilan: 写截图历史失败（不影响保存）：{error}");
+    }
 }
 
 /// 覆盖层 DTO → core 标注（kind slug / color hex / font_size 一一对应）。

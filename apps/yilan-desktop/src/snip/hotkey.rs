@@ -13,6 +13,7 @@ use tauri::{AppHandle, Emitter, Listener, Manager, State};
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 use tauri_plugin_notification::{NotificationExt, PermissionState};
 use yilan_core::settings2::features::SnipHotkeys;
+use yilan_core::snip::geometry::Rect;
 use yilan_core::snip::hotkey::{Chord, Modifier, Plan, SnipAction};
 use yilan_platform::snip::{capture_region, list_displays, SnipRect};
 
@@ -407,12 +408,20 @@ fn capture_full_screen(app: &AppHandle, state: &Arc<SnipState>) {
         eprintln!("yilan: 全屏截图失败：找不到用户图片目录");
         return;
     };
-    match export::publish_png(
+    match export::publish_with_settings(
         &image.png,
         display.scale(),
         &directory,
         export::now_ms(),
         state.port.as_ref(),
+        Rect::new(
+            display.frame.x,
+            display.frame.y,
+            display.frame.w,
+            display.frame.h,
+        ),
+        display.id,
+        "fullScreen",
     ) {
         Ok(exported) => {
             eprintln!(

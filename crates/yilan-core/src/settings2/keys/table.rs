@@ -22,6 +22,9 @@ const PANEL_LAYOUTS: &[&str] = &["standard", "compact", "tall"];
 const CAPTURE_MODES: &[&str] = &["polling", "on_demand"];
 const SAVE_FORMATS: &[&str] = &["png", "jpeg"];
 const TOOLBAR_POSITIONS: &[&str] = &["top", "bottom", "left", "right"];
+const OUTPUT_PRESETS: &[&str] = &["none", "padding", "rounded", "shadow", "card"];
+const DEFAULT_NAMING_TEMPLATE: &str = "Snipaste_{date}_{time}";
+const DEFAULT_OUTPUT_BACKGROUND: &str = "#F2F2F7";
 const SOUNDS: &[&str] = &["builtin", "custom"];
 const PRESENTATIONS: &[&str] = &["banner", "bannerSound", "sound", "none"];
 const HAPTICS: &[&str] = &["off", "standard"];
@@ -203,6 +206,11 @@ pub const KEYS: &[KeyDef] = &[
     l("snip.toolbar.actions", EMPTY, SNIP, 50),
     l("snip.toolbar.order", EMPTY, SNIP, 50),
     l("snip.toolbar.hidden", EMPTY, SNIP, 50),
+    // 78 输出增强 / 命名模板 / 历史（M11.5）
+    t("snip.namingTemplate", DEFAULT_NAMING_TEMPLATE, SNIP, 78),
+    e("snip.outputPreset", OUTPUT_PRESETS, "none", SNIP, 78),
+    t("snip.outputBackground", DEFAULT_OUTPUT_BACKGROUND, SNIP, 78),
+    i("snip.historyLimit", 20, 1, 20, SNIP, 78),
     // 51 截图完成事件行
     b("notify.snipCaptured.enabled", false, NOTE, 51),
     e("notify.snipCaptured.sound", SOUNDS, "builtin", NOTE, 51),

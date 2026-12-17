@@ -6,6 +6,7 @@
   import SystemPage from "./lib/system/SystemPage.svelte";
   import NetworkPage from "./lib/NetworkPage.svelte";
   import ClipboardPage from "./lib/clipboard/ClipboardPage.svelte";
+  import SnipPage from "./lib/snip/SnipPage.svelte";
   import TokenPage from "./lib/token/TokenPage.svelte";
   import BillingPage from "./lib/billing/BillingPage.svelte";
   import { isMockMode, startMockMetrics } from "./lib/mock";
@@ -26,6 +27,7 @@
   const TABS = [
     { id: "network", label: "网络" },
     { id: "clipboard", label: "剪贴板" },
+    { id: "snip", label: "截图" },
     { id: "billing", label: "额度" },
     { id: "token", label: "Token" },
     { id: "system", label: "系统" },
@@ -138,6 +140,8 @@
       <NetworkPage snap={snap} rxHistory={rxHistory} txHistory={txHistory} />
     {:else if tab === "clipboard"}
       <ClipboardPage />
+    {:else if tab === "snip"}
+      <SnipPage />
     {:else if tab === "billing"}
       <BillingPage />
     {:else if tab === "token"}

@@ -3,6 +3,7 @@
   import { formatPercent, sparklinePath } from "../format";
   import type { MetricsSnapshot } from "../types";
   import DetailShell from "./DetailShell.svelte";
+  import HistoryCurve from "./HistoryCurve.svelte";
   import { clamp01 } from "./shared";
 
   let {
@@ -12,6 +13,7 @@
   }: { snap: MetricsSnapshot | null; history?: number[]; onBack: () => void } = $props();
 
   const cores = $derived(snap?.cpu_per_core ?? []);
+  const historySeries = [{ key: "cpu" as const, label: "总利用率", color: "var(--blue)" }];
 </script>
 
 <DetailShell title="CPU 详情" subtitle={cores.length ? `${cores.length} 核` : "—"} {onBack}>
@@ -30,6 +32,8 @@
       </svg>
     </div>
   </Card>
+
+  <HistoryCurve title="CPU 历史" accent="blue" series={historySeries} />
 
   <Card title="每核热力" accent="cyan">
     {#snippet right()}<span class="muted">当前采样</span>{/snippet}

@@ -20,7 +20,15 @@
   import { formatChord, parseChord } from "../hotkey";
   import { pickDirectory } from "../api";
   import { isMockMode } from "../../mock";
-  import type { DeepPartial, Hotkey, NotifyEventConfig, SaveFormat, Settings, ToolbarPosition } from "../types";
+  import type { DeepPartial, Hotkey, NotifyEventConfig, OutputPreset, SaveFormat, Settings, ToolbarPosition } from "../types";
+
+  const OUTPUT_PRESETS: { id: OutputPreset; title: string }[] = [
+    { id: "none", title: "无（保持原图）" },
+    { id: "padding", title: "背景留白" },
+    { id: "rounded", title: "圆角留白" },
+    { id: "shadow", title: "阴影留白" },
+    { id: "card", title: "圆角阴影卡片" },
+  ];
 
   let { settings, patch }: { settings: Settings; patch: (value: DeepPartial<Settings>) => void } = $props();
 
@@ -199,6 +207,43 @@
     </Row>
   </Card>
 
+  <Card title="输出增强与历史">
+    <Row title="输出增强预设" hint="保存 / 导出时合成到成品；默认「无」保持原图" anchor="outputPreset">
+      <Select
+        label="输出增强预设"
+        width={150}
+        options={OUTPUT_PRESETS}
+        value={settings.snip.outputPreset}
+        onchange={(value) => patch({ snip: { outputPreset: value as OutputPreset } })}
+      />
+    </Row>
+    <Row title="输出背景色" hint="留白 / 圆角 / 阴影预设的底色" anchor="outputBackground">
+      <ColorField
+        label="输出背景色"
+        value={settings.snip.outputBackground}
+        onchange={(value) => patch({ snip: { outputBackground: value } })}
+      />
+    </Row>
+    <Row title="命名模板" hint={"{date} {time} {datetime} {timestamp} {seq}；非法字符自动清洗"} anchor="namingTemplate">
+      <input
+        class="text-input"
+        aria-label="命名模板"
+        value={settings.snip.namingTemplate}
+        onchange={(event) => patch({ snip: { namingTemplate: (event.currentTarget as HTMLInputElement).value } })}
+      />
+    </Row>
+    <Row title="最近截图历史" hint="最多 20 条；可在面板「截图」页重新打开" anchor="historyLimit">
+      <Stepper
+        label="最近截图历史条数"
+        value={settings.snip.historyLimit}
+        min={1}
+        max={20}
+        suffix="条"
+        onchange={(value) => patch({ snip: { historyLimit: Math.round(value) } })}
+      />
+    </Row>
+  </Card>
+
   <Card title="标注默认">
     <Row title="默认颜色" anchor="annotation">
       <ColorField
@@ -337,5 +382,21 @@
     margin: 6px 10px 8px;
     color: var(--red);
     line-height: 1.55;
+  }
+
+  .text-input {
+    width: 220px;
+    padding: 4px 8px;
+    font: inherit;
+    font-size: 11.5px;
+    color: var(--ink);
+    background: var(--field, rgba(127, 127, 127, 0.1));
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    outline: none;
+  }
+
+  .text-input:focus {
+    border-color: var(--blue);
   }
 </style>

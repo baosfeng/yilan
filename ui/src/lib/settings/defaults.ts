@@ -137,6 +137,10 @@ export function defaultSettings(): Settings {
       pinDisplayImageFiles: true,
       ocrPinResult: false,
       toolbar: { showHints: true, position: "top", pinned: false, actions: [], order: [], hidden: [] },
+      namingTemplate: "Snipaste_{date}_{time}",
+      outputPreset: "none",
+      outputBackground: "#F2F2F7",
+      historyLimit: 20,
     },
     transfer: {
       receiveDirectoryPath: "~/Downloads/局域网互传",

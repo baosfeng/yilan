@@ -33,8 +33,153 @@ export function commitSnip(payload: {
   rect: Rect;
   annotations: Annotation[];
   cropPngBase64: string | null;
+  /** 覆盖层可选更佳输出预设（缺省走设置 snip.outputPreset）。 */
+  preset?: string | null;
 }): Promise<CommitResult> {
   return invoke<CommitResult>("snip_commit", payload);
+}
+
+// ---- M11.5 历史 & 输出预设 ----
+
+/** 历史列表中的一条（与 core SnipHistoryEntry 同构 + 存在性/缩略图）。 */
+export interface HistoryView {
+  id: string;
+  createdAt: number;
+  width: number;
+  height: number;
+  pixelWidth: number;
+  pixelHeight: number;
+  originalPath: string;
+  outputPath: string;
+  thumbnailPath: string;
+  sidecarPath: string;
+  selection: Rect;
+  crop: Rect;
+  scale: number;
+  displayId: number;
+  mode: string;
+  format: string;
+  preset: string;
+  annotationCount: number;
+  exists: boolean;
+  originalExists: boolean;
+  sidecarExists: boolean;
+  thumb: string | null;
+}
+
+export interface HistoryListResult {
+  entries: HistoryView[];
+  total: number;
+  limit: number;
+  dir: string;
+}
+
+export interface HistoryReopenResult {
+  sessionId: string;
+  id: string;
+  width: number;
+  height: number;
+  scale: number;
+}
+
+export interface HistoryBackdrop {
+  image: string;
+  annotations: Annotation[];
+  selection: Rect;
+  scale: number;
+  width: number;
+  height: number;
+  mode: string;
+}
+
+export interface HistoryCommitResult extends CommitResult {
+  historyId: string;
+}
+
+export function listSnipHistory(): Promise<HistoryListResult> {
+  return invoke<HistoryListResult>("snip_history_list");
+}
+
+/** 从历史重开：后端建历史编辑覆盖层窗，恢复原图 + 当时标注。 */
+export function reopenSnipHistory(id: string): Promise<HistoryReopenResult> {
+  return invoke<HistoryReopenResult>("snip_history_reopen", { id });
+}
+
+export function fetchHistoryBackdrop(sessionId: string): Promise<HistoryBackdrop> {
+  return invoke<HistoryBackdrop>("snip_history_backdrop", { sessionId });
+}
+
+export function commitHistoryEdit(payload: {
+  sessionId: string;
+  annotations: Annotation[];
+  cropPngBase64: string | null;
+}): Promise<HistoryCommitResult> {
+  return invoke<HistoryCommitResult>("snip_history_commit", payload);
+}
+
+export function cancelHistoryEdit(sessionId: string): Promise<boolean> {
+  return invoke<boolean>("snip_history_cancel", { sessionId });
+}
+
+export function removeSnipHistory(id: string): Promise<boolean> {
+  return invoke<boolean>("snip_history_remove", { id });
+}
+
+export function copySnipHistory(id: string): Promise<boolean> {
+  return invoke<boolean>("snip_history_copy", { id });
+}
+
+export function revealSnipHistory(id: string): Promise<boolean> {
+  return invoke<boolean>("snip_history_reveal", { id });
+}
+
+export interface OutputPresetOption {
+  slug: string;
+  label: string;
+  description: string;
+}
+
+export interface OutputOptions {
+  presets: OutputPresetOption[];
+  defaultPreset: string;
+  background: string;
+}
+
+export function fetchOutputOptions(): Promise<OutputOptions> {
+  return invoke<OutputOptions>("snip_output_options");
+}
+
+// ---- 贴图管理（M14.3 复用现有 snip_pin_list / snip_pin_action） ----
+
+export interface PinView {
+  id: number;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  scale: number;
+  alpha: number;
+  group: string | null;
+  clickThrough: boolean;
+  rotated: number;
+  hidden: boolean;
+}
+
+export function listPins(): Promise<PinView[]> {
+  return invoke<PinView[]>("snip_pin_list");
+}
+
+/** 贴图动作：close / destroy / reset / focus / edit / clickThrough / normal / groupHide / groupShow。 */
+export function pinAction(id: number, action: string, group?: string | null): Promise<boolean> {
+  return invoke<boolean>("snip_pin_action", { id, action, group: group ?? null });
+}
+
+export function hideAllPins(): Promise<boolean> {
+  return invoke<boolean>("snip_pin_hide_all");
+}
+
+export function restorePins(): Promise<boolean> {
+  return invoke<boolean>("snip_pin_restore");
 }
 
 /** 取色后写剪贴板（Rust write_text，覆盖层保持打开）。 */

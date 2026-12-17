@@ -3,9 +3,11 @@
 //! 红线（契约 §8）：不出现 objc2 / tauri / cfg(target_os)，坐标一律 f64（点或像素）。
 
 pub mod annotation;
+pub mod beautify;
 pub mod budget;
 pub mod format;
 pub mod geometry;
+pub mod history;
 pub mod hotkey;
 pub mod key_command;
 pub mod magnifier;
@@ -25,6 +27,7 @@ pub use annotation::{
     next_number, next_z, Annotation, AnnotationKind, EffectStyle, Rgba, Style, TextStyle,
     WatermarkAnchor,
 };
+pub use beautify::{OutputPreset, OutputStyle};
 pub use budget::{
     decide, decide_from_sizes, BudgetTier, PasteboardChoice, PASTEBOARD_BUDGET_BYTES,
 };
@@ -34,6 +37,7 @@ pub use geometry::{
     point_to_pixel, primary_display, to_pixel, AssignError, Assignment, DisplayGeometry, Edge,
     PixelRect, Point, Rect, Size,
 };
+pub use history::{AnnotationSidecar, HistoryFile, RectJson, SnipHistoryEntry};
 pub use hotkey::{Chord, Issue, Modifier, Plan, SnipAction};
 pub use key_command::{resolve, resolve_char, Key, KeyCommand, KeyInput, Modifiers};
 pub use magnifier::{
