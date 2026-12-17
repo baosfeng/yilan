@@ -24,9 +24,9 @@
     settings: Settings;
     patch: (value: DeepPartial<Settings>) => void;
     providers: ProviderRowState[];
-    onToggle: (id: string, enabled: boolean) => Promise<void>;
-    onSaveCredential: (id: string, credential: string) => Promise<void>;
-    onClearCredential: (id: string) => Promise<void>;
+    onToggle: (id: string, enabled: boolean) => Promise<boolean>;
+    onSaveCredential: (id: string, credential: string) => Promise<boolean>;
+    onClearCredential: (id: string) => Promise<boolean>;
   } = $props();
 
   const NOTIFY_EVENTS: NotifyEventId[] = ["billingAlert", "billingWindowReset", "billingRecovery"];
@@ -71,7 +71,7 @@
             secret = "";
           }}
         >{item.configured ? "替换…" : "配置…"}</button>
-        <Switch checked={enabled} label="{item.title} 启用" onchange={(value) => onToggle(item.id, value)} />
+        <Switch checked={enabled} label="{item.title} 启用" onchange={(value) => void onToggle(item.id, value)} />
       </Row>
 
       {#if editing === item.id}
@@ -88,9 +88,10 @@
             class="primary"
             disabled={!secret.trim()}
             onclick={async () => {
-              await onSaveCredential(item.id, secret);
-              secret = "";
-              editing = null;
+              if (await onSaveCredential(item.id, secret)) {
+                secret = "";
+                editing = null;
+              }
             }}
           >保存并查询</button>
           {#if item.configured}
@@ -98,9 +99,10 @@
               type="button"
               class="danger"
               onclick={async () => {
-                await onClearCredential(item.id);
-                secret = "";
-                editing = null;
+                if (await onClearCredential(item.id)) {
+                  secret = "";
+                  editing = null;
+                }
               }}
             >清除凭据</button>
           {/if}

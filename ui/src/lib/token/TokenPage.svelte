@@ -58,14 +58,21 @@
   let status = $state<TokenStatus | null>(null);
   let loading = $state(true);
   let failure = $state<string | null>(null);
+  let statusFailure = $state<string | null>(null);
+  let settingsWarning = $state<string | null>(null);
   let refreshing = $state(false);
   let detailKind = $state<TokenDetailKind | null>(null);
   let detail = $state<TokenDetail | null>(null);
   let detailLoading = $state(false);
+  let detailError = $state<string | null>(null);
   let detailBucket = $state(0);
   let stageEl: HTMLDivElement | undefined = $state();
 
   let loadSeq = 0;
+
+  function errorText(error: unknown): string {
+    return error instanceof Error ? error.message : String(error);
+  }
 
   async function load(
     nextRange: TokenRange = range,
@@ -74,6 +81,7 @@
   ): Promise<void> {
     const seq = ++loadSeq;
     loading = true;
+    failure = null;
     try {
       const snap = await api.tokenSnapshot(nextRange, nextDimension, nextSource);
       if (seq !== loadSeq) return;
@@ -81,7 +89,8 @@
       failure = null;
     } catch (error) {
       if (seq !== loadSeq) return;
-      failure = error instanceof Error ? error.message : String(error);
+      snapshot = null;
+      failure = errorText(error);
     }
     if (seq === loadSeq) loading = false;
   }
@@ -89,8 +98,10 @@
   async function loadStatus(): Promise<void> {
     try {
       status = await api.tokenStatus();
-    } catch {
+      statusFailure = null;
+    } catch (error) {
       status = null;
+      statusFailure = errorText(error);
     }
   }
 
@@ -99,8 +110,10 @@
     refreshing = true;
     try {
       status = await api.tokenRefresh();
-    } catch {
-      /* 状态拿不到不阻断快照刷新 */
+      statusFailure = null;
+    } catch (error) {
+      /* 状态拿不到不阻断快照刷新，但显式提示在页脚 */
+      statusFailure = errorText(error);
     }
     await load();
     refreshing = false;
@@ -110,19 +123,27 @@
     detailKind = kind;
     detailBucket = bucket;
     detail = null;
+    detailError = null;
     detailLoading = true;
     stageEl?.scrollTo({ top: 0 });
     try {
       detail = await api.tokenDetail(kind, range, bucket, source);
-    } catch {
+      detailError = null;
+    } catch (error) {
       detail = null;
+      detailError = errorText(error);
     }
     detailLoading = false;
+  }
+
+  function retryDetail(): void {
+    if (detailKind) void openDetail(detailKind, detailBucket);
   }
 
   function closeDetail(): void {
     detailKind = null;
     detail = null;
+    detailError = null;
     detailLoading = false;
   }
 
@@ -161,8 +182,10 @@
   async function persistSource(next: string): Promise<void> {
     try {
       await tokenSettingsPatch({ token: { selectedSource: next } });
+      settingsWarning = null;
     } catch (error) {
       console.warn("保存 Token 来源筛选失败", error);
+      settingsWarning = `来源筛选保存失败：${errorText(error)}`;
     }
   }
 
@@ -171,6 +194,7 @@
     if (initialSourceParam !== null) return;
     try {
       const settings = await tokenSettingsGet();
+      settingsWarning = null;
       const persisted = normalizeSourceFilter(settings.token?.selectedSource);
       if (persisted !== source) {
         source = persisted;
@@ -178,6 +202,7 @@
       }
     } catch (error) {
       console.warn("读取 Token 来源筛选设置失败", error);
+      settingsWarning = `读取来源筛选设置失败：${errorText(error)}`;
     }
   }
 
@@ -216,7 +241,7 @@
       if (detailKind) void openDetail(detailKind, detailBucket);
     })
       .then((unlisten) => (disposed ? unlisten() : (stop = unlisten)))
-      .catch(() => {});
+      .catch((reason) => console.warn("订阅 Token 更新失败：", reason));
     return () => {
       disposed = true;
       stop?.();
@@ -255,6 +280,7 @@
   });
 
   const statusText = $derived.by(() => {
+    if (statusFailure) return `数据源状态不可用 · ${statusFailure}`;
     if (!status) return "数据源状态不可用 · —";
     if (!status.available) return `数据源不可用 · ${status.error ?? "未知原因"}`;
     if (status.indexing) return `索引中 · ${formatCount(status.indexed_files)} / ${formatCount(status.total_files)} 文件`;
@@ -313,7 +339,15 @@
           {/if}
         </DetailFrame>
       {:else}
-        <div class="stage-hint">{detailLoading ? "加载明细…" : "明细不可用 · —"}</div>
+        {#if detailError}
+          <div class="failed">
+            <p class="failed-title">明细读取失败</p>
+            <p class="failed-sub">{detailError}</p>
+            <button type="button" onclick={retryDetail}>重试</button>
+          </div>
+        {:else}
+          <div class="stage-hint">{detailLoading ? "加载明细…" : "明细不可用 · —"}</div>
+        {/if}
       {/if}
     {:else}
       <div class="switch">
@@ -359,7 +393,7 @@
   </div>
 
   <footer class="band" data-testid="token-status">
-    <span class="band-left" title={status?.error ?? ""}>{statusText}</span>
+    <span class="band-left" title={settingsWarning ?? status?.error ?? ""}>{settingsWarning ?? statusText}</span>
     <span class="band-right">{generated} · Asia/Shanghai</span>
   </footer>
 </div>

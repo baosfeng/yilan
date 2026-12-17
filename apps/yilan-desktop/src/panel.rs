@@ -96,6 +96,7 @@ enum Anchor<'a> {
 }
 
 /// 从托盘菜单 / 热键打开面板：记目标 App → 应用 `clipboard.panel*` 设置 → 摆位 →（可选）切页签 → 上屏聚焦。
+/// 上屏成功后按 `clipboard.captureMode`（仅 on_demand）触发一次按需采集。
 ///
 /// 页签走 URL query（`?tab=`，前端启动时读）而不是 IPC 事件：面板窗口在应用启动时就建好了，
 /// 事件在 webview 挂载前发出会直接丢掉，页面会停在默认页；query 则是首帧即目标页。
@@ -128,6 +129,7 @@ pub fn show(app: &AppHandle, rect: Option<tauri::Rect>, tab: Option<&str>) {
     if window.show().is_ok() {
         let _ = window.set_focus();
         notify_visibility(app, true);
+        crate::clipboard::capture::capture_on_panel_open(app);
     }
 }
 
@@ -141,6 +143,7 @@ pub fn show_from_hotkey(app: &AppHandle) {
     if window.show().is_ok() {
         let _ = window.set_focus();
         notify_visibility(app, true);
+        crate::clipboard::capture::capture_on_panel_open(app);
     }
 }
 

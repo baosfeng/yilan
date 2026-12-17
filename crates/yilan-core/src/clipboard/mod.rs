@@ -35,7 +35,7 @@ pub use organize::{
     move_id, normalize_collection_name, normalize_tag, normalize_tags, COLLECTION_NAME_MAX_CHARS,
     MAX_TAGS_PER_ITEM, TAG_MAX_CHARS,
 };
-pub use poll::poll_interval_ms;
+pub use poll::{capture_tick_ms, poll_interval_ms, should_poll_capture, ON_DEMAND_TICK_MS};
 pub use rich::{accept_rich, capture_rich, capture_rich_with_limit, is_rich, RichCapture};
 pub use search::{
     best_score, escape_like, like_pattern, rank_rows, score, search as search_rows, SearchError,

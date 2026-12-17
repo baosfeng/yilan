@@ -1,5 +1,5 @@
-/// 设置命令边界（契约 §7）。页面只调这一层：DEV 浏览器走 mock，Tauri 里走 invoke；普通命令失败回落 mock，
-/// 音效库与路径选择（M15 gap 补齐）失败直接抛出，由界面显式报错，不拿 mock 数据冒充真实结果。
+/// 设置命令边界（契约 §7）。页面只调这一层：DEV 浏览器走 mock，Tauri 里走 invoke；
+/// 非 mock 模式 invoke 失败一律抛出（只记一次日志），由界面显式报错，不拿 mock 数据冒充真实结果。
 /// 字段一律按 core `SettingsV2` 的 camelCase 传；命令层如回 snake_case 只在这里做一次映射。
 import { invoke } from "@tauri-apps/api/core";
 import { isMockMode } from "../mock";
@@ -17,7 +17,7 @@ import type {
   TokenSettingsOverview,
 } from "./types";
 
-let fallbackNoticeShown = false;
+let failureLogged = false;
 
 async function mock() {
   return (await import("./mock")).mockSettings;
@@ -28,11 +28,11 @@ async function withMock<T>(call: () => Promise<T>, fallback: () => Promise<T>): 
   try {
     return await call();
   } catch (error) {
-    if (!fallbackNoticeShown) {
-      fallbackNoticeShown = true;
-      console.warn("[settings] 命令不可用，回落 mock：", error);
+    if (!failureLogged) {
+      failureLogged = true;
+      console.error("[settings] 命令失败：", error);
     }
-    return fallback();
+    throw error;
   }
 }
 
@@ -267,11 +267,12 @@ export function notifyPreview(event: string): Promise<boolean> {
   );
 }
 
-/// 音效库：非 mock 模式直接 invoke，失败抛出（不再回落 mock 数据当好数据展示），由界面显式报错。
-/// 浏览器 mock 模式保留。
+/// 音效库：与普通命令同一语义（mock 走 mock，Tauri 失败抛出），由界面显式报错。
 export function notifySoundList(): Promise<SoundEntry[]> {
-  if (isMockMode) return mock().then((m) => m.sounds());
-  return invoke<SoundEntry[]>("notify_sound_list");
+  return withMock(
+    () => invoke<SoundEntry[]>("notify_sound_list"),
+    async () => (await mock()).sounds(),
+  );
 }
 
 function fileNameOf(path: string): string {
@@ -281,33 +282,42 @@ function fileNameOf(path: string): string {
 
 /// 自定义音效上传：`path` 来自系统文件选择器（`pickFile()`），后端校验并复制进 `…/yilan/sounds`。
 export function notifySoundUpload(path: string): Promise<SoundEntry[]> {
-  if (isMockMode) return mock().then((m) => m.addSound(fileNameOf(path)));
-  return invoke<SoundEntry[]>("notify_sound_upload", { path });
+  return withMock(
+    () => invoke<SoundEntry[]>("notify_sound_upload", { path }),
+    async () => (await mock()).addSound(fileNameOf(path)),
+  );
 }
 
 export function notifySoundDelete(id: string): Promise<SoundEntry[]> {
-  if (isMockMode) return mock().then((m) => m.deleteSound(id));
-  return invoke<SoundEntry[]>("notify_sound_delete", { id });
+  return withMock(
+    () => invoke<SoundEntry[]>("notify_sound_delete", { id }),
+    async () => (await mock()).deleteSound(id),
+  );
 }
 
 /// 试听自定义音效：后端按 `notify.inAppVolume` 播放库内文件。
 export function notifySoundPreview(id: string): Promise<void> {
-  if (isMockMode) {
-    return mock().then((m) => {
+  return withMock(
+    () => invoke<void>("notify_sound_preview", { id }),
+    async () => {
+      const m = await mock();
       m.previewSound(id);
-    });
-  }
-  return invoke<void>("notify_sound_preview", { id });
+    },
+  );
 }
 
-/// 目录选择：系统原生对话框；取消返回 null。非 mock 模式失败抛出，不回落 mock 目录。
+/// 目录选择：系统原生对话框；取消返回 null。非 mock 模式失败抛出。
 export function pickDirectory(): Promise<string | null> {
-  if (isMockMode) return mock().then((m) => m.pickDirectory());
-  return invoke<string | null>("settings_pick_directory", { kind: "directory" });
+  return withMock(
+    () => invoke<string | null>("settings_pick_directory", { kind: "directory" }),
+    async () => (await mock()).pickDirectory(),
+  );
 }
 
 /// 文件选择（音效上传用）：返回所选文件路径，取消返回 null。
 export function pickFile(): Promise<string | null> {
-  if (isMockMode) return Promise.resolve("~/Downloads/mock-ding.wav");
-  return invoke<string | null>("settings_pick_directory", { kind: "file" });
+  return withMock(
+    () => invoke<string | null>("settings_pick_directory", { kind: "file" }),
+    async () => "~/Downloads/mock-ding.wav",
+  );
 }

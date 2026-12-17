@@ -1,5 +1,6 @@
 /// 额度命令边界（契约「Tauri 命令」11 条 + yilan://billing-updated 事件）。
-/// 页面只调这一层：DEV 浏览器走 mock，Tauri 里走 invoke；后端命令未就绪时回落 mock 不崩。
+/// 页面只调这一层：DEV 浏览器走 mock，Tauri 里走 invoke；非 mock 模式失败一律抛出（只记一次日志），
+/// 由页面显式报错并提供重试，不回落 mock。
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { isMockMode } from "../mock";
@@ -22,18 +23,18 @@ type Snapshot = {
   billing_set_alert_prefs: (patch: Partial<AlertPrefs>) => Maybe<AlertPrefs>;
 };
 
-let fallbackNoticeShown = false;
+let failureLogged = false;
 
 async function withMock<T>(call: () => Promise<T>, fallback: () => Promise<T>): Promise<T> {
   if (isMockMode) return fallback();
   try {
     return await call();
   } catch (error) {
-    if (!fallbackNoticeShown) {
-      fallbackNoticeShown = true;
-      console.warn("[billing] 命令不可用，回落 mock：", error);
+    if (!failureLogged) {
+      failureLogged = true;
+      console.error("[billing] 命令失败：", error);
     }
-    return fallback();
+    throw error;
   }
 }
 
@@ -124,7 +125,9 @@ export async function subscribeBilling(onSnapshot: (snap: BillingSnapshot) => vo
   if (isMockMode) return () => {};
   try {
     return await listen<BillingSnapshot>("yilan://billing-updated", (event) => onSnapshot(event.payload));
-  } catch {
+  } catch (error) {
+    /// 推送订阅失败不阻断页面（仍可手动刷新），但不能静默吞掉。
+    console.warn("[billing] 订阅额度更新失败：", error);
     return () => {};
   }
 }

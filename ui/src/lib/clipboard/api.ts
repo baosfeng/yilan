@@ -110,6 +110,13 @@ export async function clipboardPaste(
   return invoke<ClipPasteResult>("clipboard_paste", { id, mode, plainText });
 }
 
+/// 立即采集一次（面板页头「立即采集」）：按需模式 / 手动触发；空或被忽略返回 null。
+/// DEV mock 没有系统剪贴板，固定返回 null（不伪造条目）。
+export async function clipboardCaptureNow(): Promise<ClipItem | null> {
+  if (isMockMode) return null;
+  return invoke<ClipItem | null>("clipboard_capture_now");
+}
+
 export async function clipboardStatus() {
   if (isMockMode) return (await mock()).status();
   return invoke<ClipStatus>("clipboard_status");

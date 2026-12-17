@@ -100,6 +100,8 @@
   }
 
   async function bootstrap() {
+    loading = true;
+    error = "";
     try {
       const [next, auto, store, billing, perms, info, migrationInfo] = await Promise.all([
         settingsGet(),
@@ -144,6 +146,14 @@
     }
   }
 
+  async function previewEvent(event: string) {
+    try {
+      await notifyPreview(event);
+    } catch (reason) {
+      notify(`试听通知失败：${reason}`);
+    }
+  }
+
   /// 上传：先走系统文件选择器拿到真实路径，再交给后端校验 / 复制；取消不算错误。
   async function chooseSound() {
     let path: string | null = null;
@@ -180,7 +190,9 @@
     /// 后端写成功后广播 section 列表；设置窗口自己也订阅，保证双入口（额度页/托盘）一致。
     let unlisten: (() => void) | undefined;
     if (!isMockMode) {
-      listen("settings:changed", () => bootstrap()).then((off) => (unlisten = off)).catch(() => {});
+      listen("settings:changed", () => bootstrap())
+        .then((off) => (unlisten = off))
+        .catch((reason) => console.warn("订阅 settings:changed 失败：", reason));
     }
     return () => {
       stopTheme();
@@ -223,43 +235,77 @@
   }
 
   async function clearClipboard() {
-    await clipboardClear();
-    storage = await clipboardStorage();
-    notify("已清空剪贴板历史");
+    try {
+      await clipboardClear();
+      storage = await clipboardStorage();
+      notify("已清空剪贴板历史");
+    } catch (reason) {
+      notify(`清空剪贴板失败：${reason}`);
+    }
   }
 
   async function refreshPermissions() {
     permissions = await permissionsSnapshot();
   }
 
-  async function toggleInstance(id: string, enabled: boolean) {
-    providers = await billingSetEnabled(id, enabled);
+  async function toggleInstance(id: string, enabled: boolean): Promise<boolean> {
+    try {
+      providers = await billingSetEnabled(id, enabled);
+      return true;
+    } catch (reason) {
+      notify(`切换 Provider 启用失败：${reason}`);
+      return false;
+    }
   }
 
-  async function saveCredential(id: string, credential: string) {
-    providers = await billingSaveCredential(id, credential);
-    notify("凭据已保存，正在重新查询");
+  async function saveCredential(id: string, credential: string): Promise<boolean> {
+    try {
+      providers = await billingSaveCredential(id, credential);
+      notify("凭据已保存，正在重新查询");
+      return true;
+    } catch (reason) {
+      notify(`保存凭据失败：${reason}`);
+      return false;
+    }
   }
 
-  async function clearCredential(id: string) {
-    providers = await billingClearCredential(id);
-    notify("凭据已清除，保留启用状态");
+  async function clearCredential(id: string): Promise<boolean> {
+    try {
+      providers = await billingClearCredential(id);
+      notify("凭据已清除，保留启用状态");
+      return true;
+    } catch (reason) {
+      notify(`清除凭据失败：${reason}`);
+      return false;
+    }
   }
 
   async function resetNotifications() {
-    seq += 1;
-    settings = await settingsResetSection("notifications");
-    notify("通知偏好已恢复默认");
+    try {
+      seq += 1;
+      settings = await settingsResetSection("notifications");
+      notify("通知偏好已恢复默认");
+    } catch (reason) {
+      notify(`恢复默认失败：${reason}`);
+    }
   }
 
   async function restoreBackup() {
-    seq += 1;
-    settings = await settingsRestoreBackup();
-    notify("已从 settings.json.bak 恢复");
+    try {
+      seq += 1;
+      settings = await settingsRestoreBackup();
+      notify("已从 settings.json.bak 恢复");
+    } catch (reason) {
+      notify(`恢复备份失败：${reason}`);
+    }
   }
 
   async function quit() {
-    await quitApp();
+    try {
+      await quitApp();
+    } catch (reason) {
+      notify(`退出应用失败：${reason}`);
+    }
   }
 </script>
 
@@ -280,7 +326,11 @@
       {#if loading && !settings}
         <p class="state-hint">正在读取设置…</p>
       {:else if !settings}
-        <p class="state-hint danger">设置读取失败，请查看日志后重试。</p>
+        <div class="state-error">
+          <p class="state-hint danger">设置读取失败，未显示任何缓存或示例数据。</p>
+          {#if error}<p class="state-detail">{error}</p>{/if}
+          <button type="button" class="retry" onclick={() => void bootstrap()}>重试</button>
+        </div>
       {:else if tab === "general"}
         <GeneralPage {settings} {patch} {autostart} onAutostart={setAutostart} />
       {:else if tab === "appearance"}
@@ -305,7 +355,7 @@
           {sounds}
           {soundsError}
           permission={notificationPermission}
-          onPreview={(event) => notifyPreview(event).then(() => {})}
+          onPreview={previewEvent}
           onPickSound={chooseSound}
           onPreviewSound={previewSound}
           onDeleteSound={removeSound}
@@ -376,6 +426,21 @@
 
   .state-hint { margin: 40px 0; text-align: center; font-size: 11.5px; color: var(--ink-3); }
   .state-hint.danger { color: var(--red); }
+
+  .state-error { margin: 40px 0; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+  .state-error .state-hint { margin: 0; }
+  .state-detail { margin: 0; max-width: 460px; text-align: center; font-size: 10.5px; color: var(--ink-3); overflow-wrap: anywhere; }
+  .retry {
+    font: inherit;
+    font-size: 11px;
+    padding: 4px 14px;
+    border-radius: 7px;
+    border: 1px solid var(--set-card-border);
+    background: var(--set-card);
+    color: var(--ink-2);
+    cursor: pointer;
+  }
+  .retry:hover { color: var(--ink); }
 
   .toast {
     position: absolute;

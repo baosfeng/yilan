@@ -56,6 +56,7 @@
   /// 溢出菜单 / 导入确认浮层 / 导出导入结果条。
   let menuOpen = $state(false);
   let busy = $state(false);
+  let capturing = $state(false);
   let importPreview = $state<ClipImportPreview | null>(null);
   let backupNotice = $state<BackupNotice | null>(null);
   /// 标签 / 集合聚合（M12.5）：筛选下拉与整理弹层共用。
@@ -346,6 +347,24 @@
     toastTimer = setTimeout(() => {
       toast = null;
     }, 2400);
+  }
+
+  /// 立即采集当前剪贴板（手动触发；按需模式下也可用）；空 / 被忽略 / 失败都给明确反馈。
+  async function captureNow(): Promise<void> {
+    if (capturing) return;
+    capturing = true;
+    try {
+      const item = await api.clipboardCaptureNow();
+      if (item) {
+        showToast(`已采集：${item.preview || item.kind}`);
+        await Promise.all([reload(), refreshMeta()]);
+      } else {
+        showToast("未采集到新内容（剪贴板为空或被忽略）");
+      }
+    } catch (reason) {
+      showToast(`采集失败：${reason}`);
+    }
+    capturing = false;
   }
 
   function setFilter(next: ClipFilter): void {
@@ -707,6 +726,14 @@
       <button
         type="button"
         class="text-btn"
+        title="立即采集当前剪贴板（按需模式下也可手动触发）"
+        data-testid="capture-now"
+        disabled={capturing}
+        onclick={captureNow}
+      >立即采集</button>
+      <button
+        type="button"
+        class="text-btn"
         title="片段（Snippets）"
         data-testid="open-snippets"
         onclick={() => (snippetsOpen = true)}
@@ -1026,6 +1053,11 @@
   .text-btn:focus-visible {
     outline: 2px solid color-mix(in srgb, var(--blue) 55%, transparent);
     outline-offset: 1px;
+  }
+
+  .text-btn:disabled {
+    opacity: 0.5;
+    cursor: default;
   }
 
   .hotkey-warn {

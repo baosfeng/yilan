@@ -9,6 +9,7 @@
   let {
     snapshot,
     prefs,
+    prefsError,
     onback,
     onenabled,
     onrename,
@@ -17,10 +18,12 @@
     onremove,
     onadd,
     onprefs,
+    onretryprefs,
     onrefresh,
   }: {
     snapshot: BillingSnapshot | null;
     prefs: AlertPrefs | null;
+    prefsError: string | null;
     onback: () => void;
     onenabled: (id: string, enabled: boolean) => void;
     onrename: (id: string, title: string) => void;
@@ -29,6 +32,7 @@
     onremove: (id: string) => void;
     onadd: (kind: string, slug: string, title: string) => void;
     onprefs: (patch: Partial<AlertPrefs>) => void;
+    onretryprefs: () => void;
     onrefresh: () => void;
   } = $props();
 
@@ -95,6 +99,13 @@
             个百分点
           </label>
         </div>
+      {:else if prefsError}
+        <div class="prefs-error" role="alert">
+          <span>提醒偏好读取失败：{prefsError}</span>
+          <button type="button" class="mini" onclick={onretryprefs}>重试</button>
+        </div>
+      {:else}
+        <div class="prefs-loading">读取提醒偏好…</div>
       {/if}
     </section>
 
@@ -240,6 +251,16 @@
     align-items: center;
     gap: 4px;
     flex-wrap: wrap;
+  }
+
+  .prefs-loading { font-size: 9px; color: var(--ink-3); }
+
+  .prefs-error {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 9px;
+    color: var(--red);
   }
 
   .chip {

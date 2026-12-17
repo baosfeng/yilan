@@ -217,10 +217,11 @@
         onchange={(value) => patch({ snip: { jpegQuality: value } })}
       />
     </Row>
-    <Row title="复制后自动保存" hint="截图进剪贴板的同时落盘一份">
+    <Row title="复制后自动保存" hint="待拍板：与「确认即保存并复制」的现有流程冲突，暂未生效（保留设置键）">
       <Switch
         checked={settings.snip.autoSaveAfterCopy}
         label="复制后自动保存"
+        disabled={true}
         onchange={(value) => patch({ snip: { autoSaveAfterCopy: value } })}
       />
     </Row>
@@ -368,10 +369,11 @@
         onchange={(value) => patch({ snip: { pinRecoverableCount: value } })}
       />
     </Row>
-    <Row title="图片文件优先显示图像" hint="剪贴板里的图片文件直接按图片贴出">
+    <Row title="图片文件优先显示图像" hint="暂未接入（保留设置键）：暂无剪贴板项 → 贴图窗入口，开关不会影响行为">
       <Switch
         checked={settings.snip.pinDisplayImageFiles}
         label="图片文件优先显示图像"
+        disabled={true}
         onchange={(value) => patch({ snip: { pinDisplayImageFiles: value } })}
       />
     </Row>

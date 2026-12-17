@@ -28,7 +28,8 @@
   let rebuilding = $state(false);
   let saving = $state(false);
   let notice = $state("");
-  let failure = $state("");
+  let overviewError = $state("");
+  let settingsError = $state("");
   let disposed = false;
   let pollTimer: ReturnType<typeof setTimeout> | undefined;
   let eventTimer: ReturnType<typeof setTimeout> | undefined;
@@ -62,6 +63,7 @@
   );
   const events = $derived(overview ? overview.eventCount.toLocaleString("zh-CN") : "—");
   const files = $derived(overview ? `${overview.indexedFiles} / ${overview.totalFiles}` : "—");
+  const failure = $derived(overviewError || settingsError);
   const presentSources = $derived.by(() => {
     if (!overview || !settings) return 0;
     const current = settings;
@@ -89,10 +91,10 @@
       const next = await tokenSettingsOverview();
       if (disposed) return;
       overview = next;
-      failure = "";
+      overviewError = "";
     } catch (reason) {
       if (disposed) return;
-      failure = `读取 Token 状态失败：${String(reason)}`;
+      overviewError = `读取 Token 状态失败：${String(reason)}`;
     }
     clearTimeout(pollTimer);
     if (!disposed && overview?.indexing) {
@@ -106,10 +108,15 @@
       const next = await tokenSettingsGet();
       if (disposed) return;
       settings = next;
+      settingsError = "";
     } catch (reason) {
       if (disposed) return;
-      failure = `读取 Token 设置失败：${String(reason)}`;
+      settingsError = `读取 Token 设置失败：${String(reason)}`;
     }
+  }
+
+  async function retry(): Promise<void> {
+    await Promise.all([refreshOverview(), refreshSettings()]);
   }
 
   /// 索引线程每个批次都会 emit `yilan://token-updated`：250ms 合并一次，避免 IPC 风暴。
@@ -196,10 +203,10 @@
     if (!isMockMode) {
       listen("yilan://token-updated", scheduleRefresh)
         .then((off) => (disposed ? off() : (unlistenToken = off)))
-        .catch(() => {});
+        .catch((reason) => console.warn("订阅 Token 更新失败：", reason));
       listen("settings:changed", scheduleSettingsRefresh)
         .then((off) => (disposed ? off() : (unlistenSettings = off)))
-        .catch(() => {});
+        .catch((reason) => console.warn("订阅设置更新失败：", reason));
     }
     return () => {
       disposed = true;
@@ -332,7 +339,10 @@
       <Row title="DSH 会话目录" anchor="sessionsDir"><span class="set-rowvalue">—</span></Row>
     {/if}
     {#if failure}
-      <Row title="状态读取" hint={failure}><span class="set-rowvalue error">—</span></Row>
+      <Row title="状态读取" hint={failure}>
+        <span class="set-rowvalue error">—</span>
+        <button type="button" class="plain" onclick={() => void retry()}>重试</button>
+      </Row>
     {/if}
   </Card>
 

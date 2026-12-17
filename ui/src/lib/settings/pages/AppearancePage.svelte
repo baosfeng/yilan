@@ -51,12 +51,13 @@
   </Card>
 
   <Card title="渲染">
-    <Row title="渲染帧率档" hint="高帧率更顺滑但更耗电；面板与设置窗口共用同一档" anchor="renderTier">
+    <Row title="渲染帧率档" hint="暂未接入（保留设置键）：本仓暂无持续渲染帧率调度，切换不会影响界面" anchor="renderTier">
       <Select
         label="渲染帧率档"
         width={130}
         options={TIERS}
         value={settings.appearance.renderTier}
+        disabled={true}
         onchange={(value) => patch({ appearance: { renderTier: value as RenderTier } })}
       />
     </Row>

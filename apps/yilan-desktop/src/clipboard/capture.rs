@@ -1,14 +1,15 @@
 //! 采集轮询：三档节拍、暂停、单次错误只跳过本轮。
 
+use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use tauri::AppHandle;
+use tauri::{AppHandle, Manager};
 use yilan_core::clipboard::{
-    capacity_prune_ids, capture_rich, count_prune_ids, normalize_text, poll_interval_ms,
-    preview_text, sha256_hex, summarize_files, truncate_paths, CapacityEntry, ClipDraft, ClipItem,
-    ClipKind, ClipRow, MAX_FILE_PATHS, TEXT_MAX_BYTES,
+    capacity_prune_ids, capture_rich, capture_tick_ms, count_prune_ids, normalize_text,
+    preview_text, sha256_hex, should_poll_capture, summarize_files, truncate_paths, CapacityEntry,
+    ClipDraft, ClipItem, ClipKind, ClipRow, MAX_FILE_PATHS, ON_DEMAND_TICK_MS, TEXT_MAX_BYTES,
 };
 use yilan_platform::clipboard::ClipboardContent;
 
@@ -19,11 +20,22 @@ pub fn start(app: AppHandle, state: Arc<ClipboardState>) {
     thread::spawn(move || run(app, state));
 }
 
+/// 最近一次已见 / 已采集的剪贴板 change_count：轮询线程与「面板打开」按需触发共用。
+/// 按需模式启动时置哨兵 `i64::MIN`，保证首次打开面板会采到启动前已在剪贴板里的内容。
+static LAST_SEEN_COUNT: AtomicI64 = AtomicI64::new(i64::MIN);
+
 fn run(app: AppHandle, state: Arc<ClipboardState>) {
     state
         .running
         .store(true, std::sync::atomic::Ordering::Relaxed);
-    let mut last_count = state.port.change_count().unwrap_or(-1);
+    if should_poll_capture(&state.clip_settings().capture_mode) {
+        // 轮询模式沿用既有行为：启动时把当前 change_count 当已见，只采之后的变化。
+        let count = state.port.change_count().unwrap_or(-1);
+        LAST_SEEN_COUNT.store(count, Ordering::Relaxed);
+    } else {
+        // 按需模式：哨兵保证首次打开面板会采到启动前已在剪贴板里的内容。
+        LAST_SEEN_COUNT.store(i64::MIN, Ordering::Relaxed);
+    }
     let mut last_capacity = Instant::now() - Duration::from_secs(60);
     loop {
         let settings = state.clip_settings();
@@ -32,34 +44,102 @@ fn run(app: AppHandle, state: Arc<ClipboardState>) {
             continue;
         }
 
-        match state.port.change_count() {
-            Some(count) => {
-                state
-                    .clipboard_ok
-                    .store(true, std::sync::atomic::Ordering::Relaxed);
-                if count != last_count {
-                    last_count = count;
-                    match capture_once(&app, &state) {
-                        Ok(Some(_)) => {
-                            prune_count(&app, &state);
+        if should_poll_capture(&settings.capture_mode) {
+            match state.port.change_count() {
+                Some(count) => {
+                    state
+                        .clipboard_ok
+                        .store(true, std::sync::atomic::Ordering::Relaxed);
+                    if count != LAST_SEEN_COUNT.load(Ordering::Relaxed) {
+                        LAST_SEEN_COUNT.store(count, Ordering::Relaxed);
+                        match capture_once(&app, &state) {
+                            Ok(Some(_)) => {
+                                prune_count(&app, &state);
+                            }
+                            Ok(None) => {}
+                            Err(err) => eprintln!("yilan: 采集失败（本轮跳过）{err}"),
                         }
-                        Ok(None) => {}
-                        Err(err) => eprintln!("yilan: 采集失败（本轮跳过）{err}"),
                     }
                 }
+                None => state
+                    .clipboard_ok
+                    .store(false, std::sync::atomic::Ordering::Relaxed),
             }
-            None => state
+
+            if last_capacity.elapsed() >= Duration::from_secs(60) {
+                prune_capacity(&app, &state);
+                last_capacity = Instant::now();
+            }
+
+            let interval = capture_tick_ms(
+                &settings.capture_mode,
+                state.port.idle_seconds(),
+                state.port.is_app_frontmost(),
+            );
+            thread::sleep(Duration::from_millis(interval));
+        } else {
+            // 按需：不读 change_count、不读剪贴板；低频巡检暂停 / 设置切换。
+            if last_capacity.elapsed() >= Duration::from_secs(60) {
+                prune_capacity(&app, &state);
+                last_capacity = Instant::now();
+            }
+            thread::sleep(Duration::from_millis(ON_DEMAND_TICK_MS));
+        }
+    }
+}
+
+/// 按需模式下面板打开是否采集：仅 on_demand、未暂停、change_count 变化（或首次哨兵）才采。
+fn should_capture_on_demand(
+    capture_mode: &str,
+    paused: bool,
+    current: Option<i64>,
+    last_seen: i64,
+) -> bool {
+    !should_poll_capture(capture_mode)
+        && !paused
+        && matches!(current, Some(count) if count != last_seen)
+}
+
+/// 面板打开（show / show_from_hotkey 成功）后的按需采集入口。
+///
+/// 仅 `capture_mode == "on_demand"` 生效：暂停中，或 change_count 与上次已见相同（内容未变）时跳过，
+/// 避免每次开面板都把同一条重新 upsert（copy_count 虚增）。手动 `clipboard_capture_now` 不受此限。
+pub fn capture_on_panel_open(app: &AppHandle) {
+    let Some(state) = app.try_state::<Arc<ClipboardState>>() else {
+        return;
+    };
+    let settings = state.clip_settings();
+    if should_poll_capture(&settings.capture_mode) {
+        return;
+    }
+    let paused = settings.is_paused(now_secs());
+    if paused {
+        return;
+    }
+    let current = state.port.change_count();
+    if current.is_none() {
+        state
+            .clipboard_ok
+            .store(false, std::sync::atomic::Ordering::Relaxed);
+    }
+    let last_seen = LAST_SEEN_COUNT.load(Ordering::Relaxed);
+    if !should_capture_on_demand(&settings.capture_mode, paused, current, last_seen) {
+        return;
+    }
+    let Some(count) = current else {
+        return;
+    };
+    match capture_once(app, &state) {
+        Ok(item) => {
+            LAST_SEEN_COUNT.store(count, Ordering::Relaxed);
+            state
                 .clipboard_ok
-                .store(false, std::sync::atomic::Ordering::Relaxed),
+                .store(true, std::sync::atomic::Ordering::Relaxed);
+            if item.is_some() {
+                prune_count(app, &state);
+            }
         }
-
-        if last_capacity.elapsed() >= Duration::from_secs(60) {
-            prune_capacity(&app, &state);
-            last_capacity = Instant::now();
-        }
-
-        let interval = poll_interval_ms(state.port.idle_seconds(), state.port.is_app_frontmost());
-        thread::sleep(Duration::from_millis(interval.max(250)));
+        Err(err) => eprintln!("yilan: 按需采集失败（本次跳过）{err}"),
     }
 }
 
@@ -386,5 +466,30 @@ mod tests {
         assert!(text_draft("   \n", Some(RTF.as_bytes()), None, None)
             .unwrap()
             .is_none());
+    }
+
+    #[test]
+    fn on_demand_capture_only_runs_for_changed_clipboard() {
+        assert!(
+            should_capture_on_demand("on_demand", false, Some(7), i64::MIN),
+            "首次打开面板采当前内容"
+        );
+        assert!(should_capture_on_demand("on_demand", false, Some(7), 6));
+        assert!(
+            !should_capture_on_demand("on_demand", false, Some(7), 7),
+            "内容未变不重复采集"
+        );
+        assert!(
+            !should_capture_on_demand("on_demand", true, Some(7), 6),
+            "暂停中不采"
+        );
+        assert!(
+            !should_capture_on_demand("polling", false, Some(7), 6),
+            "轮询模式交给采集线程"
+        );
+        assert!(
+            !should_capture_on_demand("on_demand", false, None, 6),
+            "取不到 change_count 不采"
+        );
     }
 }

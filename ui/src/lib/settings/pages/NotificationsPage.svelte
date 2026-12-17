@@ -65,6 +65,18 @@
   function onEventChange(id: NotifyEventId, next: NotifyEventConfig) {
     patch(eventPatch(id, next));
   }
+
+  let permissionError = $state("");
+
+  async function openPermission(): Promise<void> {
+    permissionError = "";
+    try {
+      const ok = await systemPermissionOpen("notifications");
+      if (!ok) permissionError = "无法打开通知权限的系统设置";
+    } catch (reason) {
+      permissionError = `打开系统设置失败：${String(reason)}`;
+    }
+  }
 </script>
 
 <PageHeader title="通知与音效" subtitle="通知权限、应用内音量与音效库；事件行跟随功能页">
@@ -75,8 +87,9 @@
   <Card title="系统通知权限">
     <Row title="允许一览发送通知" hint="未授权时不弹横幅，只记一条日志" anchor="notifyPermission">
       <span class="set-rowvalue">{permission?.state === "granted" ? "已允许" : permission ? "未允许" : "—"}</span>
-      <button type="button" class="plain" onclick={() => systemPermissionOpen("notifications")}>打开系统设置</button>
+      <button type="button" class="plain" onclick={() => void openPermission()}>打开系统设置</button>
     </Row>
+    {#if permissionError}<p class="permission-error" role="status">{permissionError}</p>{/if}
   </Card>
 
   <Card title="应用内音量" meta={`${volume}%`}>
@@ -222,6 +235,13 @@
   .sound-error {
     margin: 0;
     padding: 6px 10px;
+    font-size: 11px;
+    color: var(--red);
+  }
+
+  .permission-error {
+    margin: 0;
+    padding: 4px 10px 8px;
     font-size: 11px;
     color: var(--red);
   }

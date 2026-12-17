@@ -24,6 +24,7 @@
   let credentialId = $state<string | null>(params.get("cred"));
   let snapshot = $state<BillingSnapshot | null>(null);
   let prefs = $state<AlertPrefs | null>(null);
+  let prefsError = $state<string | null>(null);
   let loading = $state(true);
   let failure = $state<string | null>(null);
   let refreshing = $state(false);
@@ -50,13 +51,17 @@
     toast(error instanceof Error ? error.message : String(error));
   }
 
+  function errorText(error: unknown): string {
+    return error instanceof Error ? error.message : String(error);
+  }
+
   async function load(): Promise<void> {
     loading = true;
     try {
       snapshot = await api.billingSnapshot();
       failure = null;
     } catch (error) {
-      failure = error instanceof Error ? error.message : String(error);
+      failure = errorText(error);
     }
     loading = false;
   }
@@ -68,9 +73,19 @@
       snapshot = await api.billingRefresh(true);
       failure = null;
     } catch (error) {
+      failure = errorText(error);
       fail(error);
     }
     refreshing = false;
+  }
+
+  async function loadPrefs(): Promise<void> {
+    try {
+      prefs = await api.billingAlertPrefs();
+      prefsError = null;
+    } catch (error) {
+      prefsError = errorText(error);
+    }
   }
 
   async function retry(): Promise<void> {
@@ -173,9 +188,7 @@
 
   function openInstances(): void {
     screen = "instances";
-    if (prefs == null) {
-      api.billingAlertPrefs().then((next) => (prefs = next)).catch(() => {});
-    }
+    if (prefs == null) void loadPrefs();
   }
 
   async function closePanel(): Promise<void> {
@@ -206,16 +219,13 @@
 
   onMount(() => {
     void load();
-    api
-      .billingAlertPrefs()
-      .then((next) => (prefs = next))
-      .catch(() => {});
+    void loadPrefs();
     let disposed = false;
     let stop: (() => void) | undefined;
     api
       .subscribeBilling((next) => (snapshot = next))
       .then((unlisten) => (disposed ? unlisten() : (stop = unlisten)))
-      .catch(() => {});
+      .catch((reason) => console.warn("订阅额度更新失败：", reason));
     return () => {
       disposed = true;
       stop?.();
@@ -240,19 +250,32 @@
 
 <div class="page" data-testid="billing-page">
   {#if screen === "instances"}
-    <InstancesScreen
-      {snapshot}
-      {prefs}
-      onback={() => (screen = "list")}
-      onenabled={setEnabled}
-      onrename={rename}
-      oncredential={(id) => (credentialId = id)}
-      onclear={clearCredential}
-      onremove={remove}
-      onadd={add}
-      onprefs={updatePrefs}
-      onrefresh={refresh}
-    />
+    {#if failure}
+      <div class="failed" data-testid="billing-failed">
+        <p class="failed-title">额度数据不可用</p>
+        <p class="failed-sub">{failure}</p>
+        <div class="failed-actions">
+          <button type="button" class="retry-wide" onclick={() => load()}>重试</button>
+          <button type="button" class="retry-wide" onclick={() => (screen = "list")}>返回额度</button>
+        </div>
+      </div>
+    {:else}
+      <InstancesScreen
+        {snapshot}
+        {prefs}
+        {prefsError}
+        onback={() => (screen = "list")}
+        onenabled={setEnabled}
+        onrename={rename}
+        oncredential={(id) => (credentialId = id)}
+        onclear={clearCredential}
+        onremove={remove}
+        onadd={add}
+        onprefs={updatePrefs}
+        onretryprefs={loadPrefs}
+        onrefresh={refresh}
+      />
+    {/if}
   {:else}
     <BillingHead
       {generated}
@@ -274,7 +297,13 @@
     {/if}
 
     <div class="list" data-testid="billing-list">
-      {#if groups.length > 0}
+      {#if failure}
+        <div class="failed" data-testid="billing-failed">
+          <p class="failed-title">额度数据不可用</p>
+          <p class="failed-sub">{failure}</p>
+          <button type="button" class="retry-wide" onclick={() => load()}>重试</button>
+        </div>
+      {:else if groups.length > 0}
         {#each groups as group (group.key)}
           {#if group.merged}
             <MergedCard
@@ -298,12 +327,6 @@
             />
           {/if}
         {/each}
-      {:else if failure}
-        <div class="failed" data-testid="billing-failed">
-          <p class="failed-title">额度数据不可用</p>
-          <p class="failed-sub">{failure}</p>
-          <button type="button" class="retry-wide" onclick={() => load()}>重试</button>
-        </div>
       {:else if !loading && snapshot}
         <div class="empty" data-testid="billing-empty">
           <span class="empty-ico"><Icon name="shield" size={20} /></span>
@@ -373,6 +396,8 @@
 
   .failed-title { margin: 0; font-size: 12px; color: var(--ink-2); }
   .failed-sub { margin: 0; font-size: 9.5px; color: var(--ink-3); max-width: 380px; }
+
+  .failed-actions { display: flex; gap: 6px; }
 
   .retry-wide {
     font: inherit;
