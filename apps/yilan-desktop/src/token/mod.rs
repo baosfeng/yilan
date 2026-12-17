@@ -10,9 +10,10 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, RwLock};
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Emitter, Listener, Manager};
+use yilan_core::settings2::SettingsV2;
 use yilan_core::token::cost::{self, PriceTable};
 use yilan_core::token::{
     source_of, TokenDetail, TokenDimension, TokenEvent, TokenRange, TokenSnapshot, TokenSource,
@@ -21,21 +22,33 @@ use yilan_core::token::{
 use yilan_store::Store;
 use yilan_token::{scan_sources_chunk, SourceRoots};
 
-pub const TOKEN_EVENT: &str = "yilan://token-updated";
+use crate::settings::commands::SETTINGS_CHANGED_EVENT;
+use crate::settings::SettingsStore;
 
-/// 增量轮询间隔：无变更时每轮只做目录遍历 + 元数据比对。
-const SCAN_INTERVAL: Duration = Duration::from_secs(60);
+pub const TOKEN_EVENT: &str = "yilan://token-updated";
 
 #[derive(Clone, Copy, Debug)]
 pub enum IndexRequest {
     Refresh,
     Rebuild,
+    /// 设置变更唤醒：重读设置，按需（roots 变化 / 定时器到期）扫描，不 busy loop。
+    SettingsChanged,
+}
+
+/// 一次扫描使用的配置快照：`enabled`/`interval_ms` 来自 core 归一后的设置。
+struct ScanConfig {
+    enabled: bool,
+    interval_ms: i64,
+    roots: SourceRoots,
 }
 
 pub struct TokenState {
     app: AppHandle,
     store: Option<Arc<Store>>,
-    roots: SourceRoots,
+    /// 启动时由 HOME / XDG 派生的默认根（设置覆写在每次扫描前应用）。
+    base_roots: SourceRoots,
+    /// 与设置页同一份进程内设置；拿不到时按默认设置（四类来源开、autoIndex 开/60s，取既有行为）。
+    settings: Option<Arc<SettingsStore>>,
     status: Mutex<TokenStatus>,
     events: RwLock<Arc<Vec<TokenEvent>>>,
     /// 定价表：内嵌子集 + 本地覆盖（`<config_dir>/yilan/token-pricing.json`），启动时读一次。
@@ -45,6 +58,29 @@ pub struct TokenState {
 }
 
 impl TokenState {
+    /// 当前生效的来源根（启用过滤 + rootPath / harness 覆写）；设置总览与索引线程共用。
+    pub fn effective_roots(&self) -> SourceRoots {
+        let settings = self
+            .settings
+            .as_ref()
+            .map(|store| store.current())
+            .unwrap_or_default();
+        index::effective_roots(self.base_roots.clone(), &settings)
+    }
+
+    fn scan_config(&self) -> ScanConfig {
+        let settings = self
+            .settings
+            .as_ref()
+            .map(|store| store.current())
+            .unwrap_or_default();
+        ScanConfig {
+            enabled: settings.token.auto_index.enabled,
+            interval_ms: settings.token.auto_index.interval,
+            roots: index::effective_roots(self.base_roots.clone(), &settings),
+        }
+    }
+
     pub fn status(&self) -> TokenStatus {
         self.status
             .lock()
@@ -132,13 +168,21 @@ impl TokenState {
 
 /// 注册状态并启动后台索引线程。
 pub fn init(app: &AppHandle, store: Option<Arc<Store>>) -> Arc<TokenState> {
-    let roots = index::roots_from_env();
+    let base_roots = index::roots_from_env();
+    let settings = app
+        .try_state::<Arc<SettingsStore>>()
+        .map(|state| state.inner().clone());
+    let effective = settings
+        .as_ref()
+        .map(|store| index::effective_roots(base_roots.clone(), &store.current()))
+        .unwrap_or_else(|| index::effective_roots(base_roots.clone(), &SettingsV2::default()));
     let (sender, receiver) = mpsc::channel();
-    let initial = initial_status(&roots, store.is_some());
+    let initial = initial_status(&effective, store.is_some());
     let state = Arc::new(TokenState {
         app: app.clone(),
         store,
-        roots,
+        base_roots,
+        settings,
         status: Mutex::new(initial),
         events: RwLock::new(Arc::new(Vec::new())),
         pricing: load_pricing(),
@@ -146,31 +190,83 @@ pub fn init(app: &AppHandle, store: Option<Arc<Store>>) -> Arc<TokenState> {
         rebuild: AtomicBool::new(false),
     });
     app.manage(Arc::clone(&state));
+    // 任何设置写入都会 emit settings:changed；索引线程只被唤醒重读，不立即盲扫。
+    let wake = state.request.clone();
+    app.listen(SETTINGS_CHANGED_EVENT, move |_event| {
+        let _ = wake.send(IndexRequest::SettingsChanged);
+    });
     spawn_indexer(Arc::clone(&state), receiver);
     state
 }
 
+/// 定时等待：autoIndex 关闭 → 阻塞等唤醒（None，不周期重扫）；开启 → 距上次扫描满 interval 再扫。
+fn wait_timeout(enabled: bool, interval_ms: i64, elapsed: Duration) -> Option<Duration> {
+    if !enabled {
+        return None;
+    }
+    let interval = Duration::from_millis(interval_ms.max(1) as u64);
+    Some(interval.saturating_sub(elapsed))
+}
+
 fn spawn_indexer(state: Arc<TokenState>, receiver: Receiver<IndexRequest>) {
-    std::thread::spawn(move || loop {
-        let rebuild = state.rebuild.swap(false, Ordering::SeqCst);
-        scan_once(&state, rebuild);
-        match receiver.recv_timeout(SCAN_INTERVAL) {
-            Ok(IndexRequest::Rebuild) => state.rebuild.store(true, Ordering::SeqCst),
-            Ok(IndexRequest::Refresh) | Err(RecvTimeoutError::Timeout) => {}
-            Err(RecvTimeoutError::Disconnected) => return,
+    std::thread::spawn(move || {
+        // 启动时保留一次初始扫描（既有行为）；之后 autoIndex=false 不再周期重扫。
+        let mut pending_scan = true;
+        let mut pending_rebuild = false;
+        let mut last_roots: Option<SourceRoots> = None;
+        let mut last_scan_at: Option<Instant> = None;
+        loop {
+            let config = state.scan_config();
+            if last_roots.as_ref() != Some(&config.roots) {
+                // 来源启用 / rootPath / harness 变更：即时重扫一次（即使 autoIndex 关）。
+                pending_scan = true;
+            }
+            if pending_scan {
+                let rebuild = state.rebuild.swap(false, Ordering::SeqCst) || pending_rebuild;
+                pending_rebuild = false;
+                scan_once(&state, rebuild, &config.roots);
+                last_roots = Some(config.roots.clone());
+                last_scan_at = Some(Instant::now());
+                pending_scan = false;
+                // 扫描期间设置可能又变了：回顶部重读。
+                continue;
+            }
+            let elapsed = last_scan_at.map(|at| at.elapsed()).unwrap_or_default();
+            let received = match wait_timeout(config.enabled, config.interval_ms, elapsed) {
+                Some(timeout) => match receiver.recv_timeout(timeout) {
+                    Ok(request) => Some(request),
+                    Err(RecvTimeoutError::Timeout) => {
+                        pending_scan = true;
+                        None
+                    }
+                    Err(RecvTimeoutError::Disconnected) => return,
+                },
+                None => match receiver.recv() {
+                    Ok(request) => Some(request),
+                    Err(_) => return,
+                },
+            };
+            match received {
+                Some(IndexRequest::Refresh) => pending_scan = true,
+                Some(IndexRequest::Rebuild) => {
+                    pending_rebuild = true;
+                    pending_scan = true;
+                }
+                Some(IndexRequest::SettingsChanged) | None => {}
+            }
         }
     });
 }
 
-fn scan_once(state: &TokenState, rebuild: bool) {
+fn scan_once(state: &TokenState, rebuild: bool, roots: &SourceRoots) {
     let Some(store) = state.store.as_deref() else {
         fail(state, "数据库不可用，Token 用量未索引");
         return;
     };
-    if !state.roots.any_present() {
+    if !roots.any_present() {
         fail(
             state,
-            "找不到数据源目录（~/.dsh/sessions / ~/.claude/projects / ~/.codex/sessions / ~/.local/share/opencode）",
+            "找不到启用的数据源目录（~/.dsh/sessions / ~/.claude/projects / ~/.codex/sessions / ~/.local/share/opencode；在 Token 设置里启用来源或填写根目录）",
         );
         return;
     }
@@ -182,7 +278,7 @@ fn scan_once(state: &TokenState, rebuild: bool) {
         invalidate(state);
     }
     // 四家一起发现：缺失 / 不可读的来源静默跳过（例如本机没装 Claude Code）。
-    let (files, changes) = match index::plan(store, &state.roots) {
+    let (files, changes) = match index::plan(store, roots) {
         Ok((files, changes)) => (files, changes),
         Err(err) => {
             fail(state, &format!("读取索引记录失败：{err}"));
@@ -442,6 +538,56 @@ mod tests {
         let status = initial_status(&empty, true);
         assert!(!status.available);
         assert!(status.error.unwrap_or_default().contains("数据源目录"));
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn wait_timeout_stops_periodic_scan_when_disabled_and_tracks_elapsed_interval() {
+        assert_eq!(
+            wait_timeout(false, 300_000, Duration::from_secs(10)),
+            None,
+            "autoIndex 关闭时不设周期超时"
+        );
+        assert_eq!(
+            wait_timeout(true, 300_000, Duration::ZERO),
+            Some(Duration::from_millis(300_000))
+        );
+        assert_eq!(
+            wait_timeout(true, 60_000, Duration::from_secs(20)),
+            Some(Duration::from_secs(40)),
+            "距上次扫描已过 20s → 只再等 40s"
+        );
+        assert_eq!(
+            wait_timeout(true, 60_000, Duration::from_secs(120)),
+            Some(Duration::ZERO),
+            "已超期 → 立即补扫一次（扫描后重新计时，不会 busy loop）"
+        );
+    }
+
+    #[test]
+    fn default_settings_enable_all_sources_in_effective_roots() {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|value| value.as_nanos())
+            .unwrap_or(0);
+        let base = std::env::temp_dir().join(format!(
+            "yilan-gui-settings-roots-{}-{nanos}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(base.join(".claude").join("projects")).unwrap();
+        let raw = SourceRoots::from_home(&base);
+        let defaults = SettingsV2::default();
+        let effective = index::effective_roots(raw.clone(), &defaults);
+        assert!(effective.claude_code.is_some(), "claude-code 默认启用");
+        assert!(effective.dsh.is_some());
+        assert!(effective.any_present(), "默认启用的 claude 目录应被发现");
+        let status = initial_status(&effective, true);
+        assert!(status.available);
+        assert_eq!(status.error, None);
+        // 默认 autoIndex 保持既有 60s 后台行为。
+        assert!(defaults.token.auto_index.enabled);
+        assert_eq!(defaults.token.auto_index.interval, 60_000);
         let _ = std::fs::remove_dir_all(&base);
     }
 }

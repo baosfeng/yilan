@@ -195,7 +195,8 @@ export interface ClipboardPort {
   status(): Promise<ClipStatus>;
   settings(): Promise<ClipSettings>;
   thumbnail(id: string): Promise<string | null>;
-  exportBackup(): Promise<ClipExportResult>;
+  /// 不传目录 → 默认 ~/Downloads/yilan-clipboard/；传目录（系统选择器）→ 导出到该目录。
+  exportBackup(targetDir?: string): Promise<ClipExportResult>;
   importPreview(): Promise<ClipImportPreview>;
   importBackup(dir: string): Promise<ClipImportResult>;
   reveal(path: string): Promise<boolean>;

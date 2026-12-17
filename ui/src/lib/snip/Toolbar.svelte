@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { ToolKind, WatermarkAnchor } from "./types";
+  import type { ToolMeta } from "./tools";
   import {
     COLORS,
     FONT_SIZES,
@@ -12,6 +13,8 @@
 
   interface Props {
     tool: ToolKind | null;
+    /** 经 `snip.toolbar.actions / order / hidden` 过滤排序后的可见工具（缺省 = 全部 TOOLS）。 */
+    tools?: ToolMeta[];
     color: string;
     lineWidth: number;
     fontSize: number;
@@ -48,6 +51,7 @@
 
   let {
     tool,
+    tools = TOOLS,
     color,
     lineWidth,
     fontSize,
@@ -92,7 +96,7 @@
   onpointerdown={(event) => event.stopPropagation()}
 >
   <div class="row tools">
-    {#each TOOLS as item (item.kind)}
+    {#each tools as item (item.kind)}
       <button
         type="button"
         class="tool"

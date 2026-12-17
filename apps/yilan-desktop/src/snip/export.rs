@@ -7,17 +7,16 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use yilan_core::settings2::SnipSettings;
 use yilan_core::snip::annotation::Annotation;
 use yilan_core::snip::beautify::{self, OutputStyle};
 use yilan_core::snip::budget::{self, BudgetTier, PASTEBOARD_BUDGET_BYTES};
 use yilan_core::snip::geometry::{Point, Rect};
-use yilan_core::snip::{naming, SnipFormat};
+use yilan_core::snip::{clamp_jpeg_quality, naming, SnipFormat};
 use yilan_platform::clipboard::ClipboardPort;
 use yilan_platform::snip::compose::{self, Bitmap};
 use yilan_platform::snip::SnipRect;
 
-/// 快速保存目录（契约 §1.8，键 `snip.quickSaveDirectoryPath` 的默认值）。
-pub const QUICK_SAVE_FOLDER: &str = "NetworkMonitor Snips";
 /// 剪贴板 PNG UTI。
 pub const PNG_UTI: &str = "public.png";
 /// 剪贴板 JPEG UTI。
@@ -43,9 +42,31 @@ pub struct ClipboardPayload {
     pub over_budget: bool,
 }
 
-/// `~/Pictures/NetworkMonitor Snips/`；取不到用户目录返回 None（上层显示「—」）。
-pub fn quick_save_dir() -> Option<PathBuf> {
-    dirs::home_dir().map(|home| home.join("Pictures").join(QUICK_SAVE_FOLDER))
+/// 按设置 `snip.quickSaveDirectoryPath` 解析落盘目录：支持 `~` / `~/...`；
+/// 空串回落 settings2 默认值；取不到用户目录返回 None。
+pub fn quick_save_dir_for(configured: &str) -> Option<PathBuf> {
+    let default_path = SnipSettings::default().quick_save_directory_path;
+    let text = configured.trim();
+    let text = if text.is_empty() {
+        default_path.as_str()
+    } else {
+        text
+    };
+    if text == "~" {
+        return dirs::home_dir();
+    }
+    if let Some(rest) = text.strip_prefix("~/") {
+        return dirs::home_dir().map(|home| home.join(rest));
+    }
+    Some(PathBuf::from(text))
+}
+
+/// 历史条目 / 剪贴板 UTI 用的格式标签。
+pub fn format_label(format: SnipFormat) -> &'static str {
+    match format {
+        SnipFormat::Png => "png",
+        SnipFormat::Jpeg => "jpeg",
+    }
 }
 
 pub fn now_ms() -> i64 {
@@ -96,6 +117,19 @@ pub fn apply_preset(png: &[u8], style: OutputStyle, scale: f64) -> Result<Vec<u8
         .map_err(|error| error.message())?
         .to_png()
         .map_err(|error| error.message())
+}
+
+/// 输出格式编码：PNG 原样透传；JPEG 用既有 `Bitmap::to_jpeg`，质量先钳制到 0.3–1.0。
+pub fn encode_format(png: &[u8], format: SnipFormat, jpeg_quality: f64) -> Result<Vec<u8>, String> {
+    match format {
+        SnipFormat::Png => Ok(png.to_vec()),
+        SnipFormat::Jpeg => {
+            let bitmap = Bitmap::from_png(png).map_err(|error| error.message())?;
+            bitmap
+                .to_jpeg(clamp_jpeg_quality(jpeg_quality) as f32)
+                .map_err(|error| error.message())
+        }
+    }
 }
 
 /// 整屏背景 PNG + 选区（本屏本地点）+ 标注 → 合成后的 PNG（确认 / 预览链路用）。
@@ -166,32 +200,34 @@ pub fn publish_png(
     })
 }
 
-/// M11.5 发布：先按输出预设合成成品，再剪贴板预算复制 + 模板命名落盘。
-/// 返回的像素尺寸 = 成品尺寸；`bytes` = 成品字节数。
+/// 预设已合成后的公共出口：剪贴板（给了 port 才写）+ 按格式编码 + 模板命名落盘。
 #[allow(clippy::too_many_arguments)]
-pub fn publish_png_with(
-    png: &[u8],
+fn write_saved(
+    preset_png: &[u8],
     scale: f64,
     directory: &Path,
     timestamp_ms: i64,
-    port: &dyn ClipboardPort,
-    style: OutputStyle,
+    port: Option<&dyn ClipboardPort>,
     template: &str,
+    format: SnipFormat,
+    jpeg_quality: f64,
 ) -> Result<SnipExport, String> {
-    let output = apply_preset(png, style, scale)?;
-    let bitmap = Bitmap::from_png(&output).map_err(|error| error.message())?;
-    let payload = clipboard_payload(&bitmap, scale)?;
-    if payload.over_budget {
-        eprintln!(
-            "yilan: 截图超过剪贴板 1MB 预算，已降到 {}（{} 字节）",
-            payload.tier.label(),
-            payload.bytes.len()
-        );
+    let bitmap = Bitmap::from_png(preset_png).map_err(|error| error.message())?;
+    if let Some(port) = port {
+        let payload = clipboard_payload(&bitmap, scale)?;
+        if payload.over_budget {
+            eprintln!(
+                "yilan: 截图超过剪贴板 1MB 预算，已降到 {}（{} 字节）",
+                payload.tier.label(),
+                payload.bytes.len()
+            );
+        }
+        if let Err(error) = port.write_image(&payload.bytes, clipboard_uti(payload.tier)) {
+            eprintln!("yilan: 截图复制到剪贴板失败 {error}");
+        }
     }
-    if let Err(error) = port.write_image(&payload.bytes, clipboard_uti(payload.tier)) {
-        eprintln!("yilan: 截图复制到剪贴板失败 {error}");
-    }
-    let path = save_png_with_template(directory, timestamp_ms, &output, SnipFormat::Png, template)?;
+    let output = encode_format(preset_png, format, jpeg_quality)?;
+    let path = save_png_with_template(directory, timestamp_ms, &output, format, template)?;
     Ok(SnipExport {
         path,
         bytes: output.len(),
@@ -201,13 +237,42 @@ pub fn publish_png_with(
     })
 }
 
+/// `snip_commit` / `snip_upload` 共用的选区输出口径：输出预设（可被覆盖）、
+/// 保存格式 + JPEG 质量、命名模板与快速保存目录全部取自当前设置。
+/// `port` 为 None 时只落盘不写剪贴板（上传路径）。
+#[allow(clippy::too_many_arguments)]
+pub fn save_selection_output(
+    png: &[u8],
+    scale: f64,
+    snip: &SnipSettings,
+    preset_override: Option<&str>,
+    timestamp_ms: i64,
+    port: Option<&dyn ClipboardPort>,
+) -> Result<SnipExport, String> {
+    let style = OutputStyle::from_parts(&snip.output_preset, &snip.output_background)
+        .with_override(preset_override);
+    let directory = quick_save_dir_for(&snip.quick_save_directory_path)
+        .ok_or_else(|| "找不到用户图片目录".to_string())?;
+    let preset = apply_preset(png, style, scale)?;
+    let format = SnipFormat::from_extension(&snip.save_format);
+    write_saved(
+        &preset,
+        scale,
+        &directory,
+        timestamp_ms,
+        port,
+        &snip.naming_template,
+        format,
+        snip.jpeg_quality,
+    )
+}
+
 /// 无标注路径（滚动截图 / 全屏热键）也按当前设置应用预设与命名模板，并写一条历史。
 /// `original_png` 是未烧标注的成品；`selection` 是屏本地点选区。
 #[allow(clippy::too_many_arguments)]
 pub fn publish_with_settings(
     original_png: &[u8],
     scale: f64,
-    directory: &Path,
     timestamp_ms: i64,
     port: &dyn ClipboardPort,
     selection: Rect,
@@ -216,15 +281,8 @@ pub fn publish_with_settings(
 ) -> Result<SnipExport, String> {
     let snip = crate::settings::SettingsStore::new().current().snip;
     let style = OutputStyle::from_parts(&snip.output_preset, &snip.output_background);
-    let exported = publish_png_with(
-        original_png,
-        scale,
-        directory,
-        timestamp_ms,
-        port,
-        style,
-        &snip.naming_template,
-    )?;
+    let exported =
+        save_selection_output(original_png, scale, &snip, None, timestamp_ms, Some(port))?;
     record_plain_history(
         original_png,
         &exported,
@@ -288,7 +346,7 @@ fn record_plain_history(
         scale,
         display_id,
         mode: mode.to_string(),
-        format: "png".to_string(),
+        format: format_label(SnipFormat::from_path(&exported.path.to_string_lossy())).to_string(),
         preset: preset.to_string(),
         annotation_count: 0,
     };
@@ -403,10 +461,22 @@ mod tests {
     }
 
     #[test]
-    fn quick_save_dir_points_at_pictures() {
-        let directory = quick_save_dir().expect("有用户目录");
-        assert!(directory.ends_with(QUICK_SAVE_FOLDER));
-        assert!(directory.to_string_lossy().contains("Pictures"));
+    fn quick_save_dir_for_expands_tilde_and_falls_back_to_default() {
+        let home = dirs::home_dir().expect("有用户目录");
+        assert_eq!(
+            quick_save_dir_for(""),
+            Some(home.join("Pictures").join("Yilan")),
+            "空串回落 settings2 默认值"
+        );
+        assert_eq!(quick_save_dir_for("  ~  "), Some(home.clone()));
+        assert_eq!(
+            quick_save_dir_for("~/Pictures/Yilan"),
+            Some(home.join("Pictures").join("Yilan"))
+        );
+        assert_eq!(
+            quick_save_dir_for("/tmp/yilan-shots"),
+            Some(PathBuf::from("/tmp/yilan-shots"))
+        );
     }
 
     #[test]
@@ -552,5 +622,60 @@ mod tests {
             Some("shot_2024-01-02_3.png")
         );
         let _ = fs::remove_dir_all(&directory);
+    }
+
+    #[test]
+    fn upload_and_commit_share_preset_format_and_naming() {
+        let upload_dir = temp_dir("upload-parity-a");
+        let commit_dir = temp_dir("upload-parity-b");
+        // snip_upload 与 snip_commit 都读同一份 SnipSettings（预设 / 格式 / 质量 / 模板 / 目录）。
+        let base = SnipSettings {
+            output_preset: "card".into(),
+            output_background: "#FFFFFF".into(),
+            naming_template: "shot_{date}_{time}".into(),
+            save_format: "jpeg".into(),
+            jpeg_quality: 0.7,
+            ..SnipSettings::default()
+        };
+        let upload_snip = SnipSettings {
+            quick_save_directory_path: upload_dir.to_string_lossy().into_owned(),
+            ..base.clone()
+        };
+        let commit_snip = SnipSettings {
+            quick_save_directory_path: commit_dir.to_string_lossy().into_owned(),
+            ..base.clone()
+        };
+        let source = Bitmap::new(20, 12, Rgba::new(255, 0, 0, 255))
+            .to_png()
+            .expect("编码原图");
+        let timestamp = 1_704_135_845_000;
+
+        // 上传路径：port=None，只落盘。
+        let upload = save_selection_output(&source, 1.0, &upload_snip, None, timestamp, None)
+            .expect("上传落盘");
+        // 提交路径：同口径 + 剪贴板。
+        let port = RecordingPort::default();
+        let commit =
+            save_selection_output(&source, 1.0, &commit_snip, None, timestamp, Some(&port))
+                .expect("提交落盘");
+
+        let upload_name = upload.path.file_name().and_then(|name| name.to_str());
+        let commit_name = commit.path.file_name().and_then(|name| name.to_str());
+        assert_eq!(upload_name, Some("shot_2024-01-02_03-04-05.jpg"));
+        assert_eq!(upload_name, commit_name, "两条路径同一命名模板与扩展名");
+        let upload_bytes = fs::read(&upload.path).expect("读上传产物");
+        let commit_bytes = fs::read(&commit.path).expect("读提交产物");
+        assert_eq!(upload_bytes, commit_bytes, "两条路径落盘字节一致");
+        // 字节 = 预设(card 扩画布) → JPEG(0.7) 的既有编码口径。
+        let preset =
+            apply_preset(&source, OutputStyle::from_parts("card", "#FFFFFF"), 1.0).expect("预设");
+        let expected = encode_format(&preset, SnipFormat::Jpeg, 0.7).expect("期望产物");
+        assert_eq!(upload_bytes, expected);
+        assert!(upload_bytes.starts_with(&[0xFF, 0xD8]), "JPEG 魔数");
+        assert!(upload.pixel_w > 20 && upload.bytes == upload_bytes.len());
+        assert_eq!(port.written.lock().expect("测试锁").len(), 1);
+        assert_eq!(upload.bytes, commit.bytes);
+        let _ = fs::remove_dir_all(&upload_dir);
+        let _ = fs::remove_dir_all(&commit_dir);
     }
 }

@@ -14,7 +14,11 @@
   import { parseOverlayParams } from "./lib/snip/types";
   import SettingsWindow from "./lib/settings/SettingsWindow.svelte";
   import { settingsGet } from "./lib/settings/api";
-  import type { Settings } from "./lib/settings/types";
+  import { PANEL_TABS } from "./lib/settings/defaults";
+  import { resolvePanelTabs } from "./lib/settings/panelOrder";
+  import { clampScrollTop, smoothScrollFrame, wheelScrollDelta } from "./lib/scrollSmoothing";
+  import { applyColorScheme, watchSystemScheme } from "./lib/settings/theme";
+  import type { Settings, SmoothingSettings } from "./lib/settings/types";
 
   // 覆盖层窗口用同一个前端包：URL 带 ?overlay= 就只渲染截图覆盖层，不挂面板数据流。
   const overlayParams = parseOverlayParams(location.search);
@@ -24,14 +28,9 @@
   const isSettingsWindow = windowParams.get("window") === "settings";
   const settingsTab = windowParams.get("tab");
 
-  const TABS = [
-    { id: "network", label: "网络" },
-    { id: "clipboard", label: "剪贴板" },
-    { id: "snip", label: "截图" },
-    { id: "billing", label: "额度" },
-    { id: "token", label: "Token" },
-    { id: "system", label: "系统" },
-  ] as const;
+  /// 默认顺序与文案来自 settings/defaults（与 core DEFAULT_PANEL_TABS 同步）；
+  /// 实际渲染顺序由 settings.order.panelTabs 经 resolvePanelTabs 决定（遗漏页追加在末尾）。
+  const TABS = PANEL_TABS;
 
   /// 页签即面板入口全集：transfer（局域网互传）M7 已取消，不再进面板。
   const TAB_IDS: string[] = TABS.map((item) => item.id);
@@ -46,6 +45,16 @@
   let cpuHistory = $state<number[]>([]);
   let rxHistory = $state<number[]>([]);
   let txHistory = $state<number[]>([]);
+  let contentEl = $state<HTMLElement | null>(null);
+
+  const DEFAULT_SMOOTHING: SmoothingSettings = { enabled: false, speedGain: 1, duration: 300, minStep: 0.5, reverse: false };
+  const panelTabs = $derived(resolvePanelTabs(panelSettings?.settings.order.panelTabs, TABS));
+  const smoothing = $derived(panelSettings?.scroll.smoothing ?? DEFAULT_SMOOTHING);
+
+  /// 主题：主面板与设置窗口共用 appearance.theme（system 跟随系统媒体查询，旧主题值按浅色）。
+  $effect(() => {
+    if (panelSettings) applyColorScheme(panelSettings.appearance.theme);
+  });
 
   function pushHistory(values: number[], value: number): number[] {
     const next = [...values, value];
@@ -65,6 +74,9 @@
   onMount(() => {
     if (overlayParams || isSettingsWindow) return;
     let disposed = false;
+    const stopTheme = watchSystemScheme(() => {
+      if (panelSettings) applyColorScheme(panelSettings.appearance.theme);
+    });
     settingsGet()
       .then((next) => {
         if (!disposed) panelSettings = next;
@@ -90,6 +102,7 @@
       return () => {
         disposed = true;
         stopMock?.();
+        stopTheme();
       };
     }
     let stop: (() => void) | undefined;
@@ -101,10 +114,107 @@
       disposed = true;
       stop?.();
       offSettings?.();
+      stopTheme();
     };
   });
 
   const memRatio = $derived(snap && snap.mem_total > 0 ? snap.mem_used / snap.mem_total : 0);
+
+  /// 事件目标到面板滚动容器之间的内层可滚元素（textarea / 嵌套列表）还能沿该方向滚动时，把 wheel 交还给它。
+  function innerCanScroll(root: HTMLElement, target: EventTarget | null, delta: number): boolean {
+    let node = target instanceof Element ? target : null;
+    while (node && node !== root) {
+      if (node instanceof HTMLElement) {
+        const style = getComputedStyle(node);
+        const scrollable = /(auto|scroll|overlay)/.test(style.overflowY) && node.scrollHeight > node.clientHeight + 1;
+        if (scrollable) {
+          const atTop = node.scrollTop <= 0;
+          const atBottom = node.scrollTop + node.clientHeight >= node.scrollHeight - 1;
+          if ((delta > 0 && !atBottom) || (delta < 0 && !atTop)) return true;
+        }
+      }
+      node = node.parentElement;
+    }
+    return false;
+  }
+
+  /// 平滑滚动（scroll.smoothing.*）：仅 enabled 时接管 `.content` 的纵向 wheel；
+  /// 减少动效 / 粗指针 / 横向 / 捏合 / 边界 / 内层可滚元素一律不 preventDefault。
+  $effect(() => {
+    const el = contentEl;
+    const config = smoothing;
+    if (!el || !config.enabled) return;
+    if (typeof window === "undefined" || typeof requestAnimationFrame !== "function") return;
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    if (window.matchMedia?.("(pointer: coarse)").matches) return;
+
+    let frame = 0;
+    let target = el.scrollTop;
+    let from = el.scrollTop;
+    let startedAt = 0;
+    let lastApplied = el.scrollTop;
+
+    const stop = () => {
+      if (frame) cancelAnimationFrame(frame);
+      frame = 0;
+    };
+
+    const tick = (now: number) => {
+      frame = 0;
+      /// 键盘 / 滚动条在动画期间改了 scrollTop：放弃动画，把控制权交还用户。
+      if (Math.abs(el.scrollTop - lastApplied) > 1) {
+        target = el.scrollTop;
+        return;
+      }
+      const { top, done } = smoothScrollFrame({ from, to: target, elapsed: now - startedAt, duration: config.duration });
+      const next = clampScrollTop(top, el.scrollHeight, el.clientHeight);
+      if (next !== el.scrollTop) el.scrollTop = next;
+      lastApplied = el.scrollTop;
+      if (done) {
+        target = lastApplied;
+        return;
+      }
+      frame = requestAnimationFrame(tick);
+    };
+
+    const onWheel = (event: WheelEvent) => {
+      const style = getComputedStyle(el);
+      if (!/(auto|scroll|overlay)/.test(style.overflowY)) return;
+      const delta = wheelScrollDelta(
+        {
+          deltaX: event.deltaX,
+          deltaY: event.deltaY,
+          deltaMode: event.deltaMode,
+          ctrlKey: event.ctrlKey,
+          viewportHeight: el.clientHeight,
+          scrollTop: el.scrollTop,
+          scrollHeight: el.scrollHeight,
+          clientHeight: el.clientHeight,
+        },
+        config,
+      );
+      if (delta === null || innerCanScroll(el, event.target, delta)) return;
+      event.preventDefault();
+      if (!frame) target = el.scrollTop;
+      target = clampScrollTop(target + delta, el.scrollHeight, el.clientHeight);
+      if (!(config.duration > 0)) {
+        stop();
+        el.scrollTop = target;
+        lastApplied = target;
+        return;
+      }
+      from = el.scrollTop;
+      lastApplied = from;
+      startedAt = performance.now();
+      if (!frame) frame = requestAnimationFrame(tick);
+    };
+
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => {
+      el.removeEventListener("wheel", onWheel);
+      stop();
+    };
+  });
 </script>
 
 {#if isSettingsWindow}
@@ -118,7 +228,7 @@
 {:else}
 <div class="panel">
   <header class="tabs">
-    {#each TABS as item (item.id)}
+    {#each panelTabs as item (item.id)}
       <button
         class="tab"
         class:active={tab === item.id}
@@ -127,7 +237,7 @@
     {/each}
   </header>
 
-  <main class="content" class:flush={tab === "clipboard"}>
+  <main class="content" class:flush={tab === "clipboard"} bind:this={contentEl}>
     {#if tab === "system"}
       <SystemPage
         {snap}

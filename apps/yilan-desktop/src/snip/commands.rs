@@ -5,7 +5,7 @@
 use std::sync::Arc;
 
 use serde::Serialize;
-use tauri::State;
+use tauri::{AppHandle, State};
 use yilan_core::snip::OutputStyle;
 use yilan_platform::snip::{permission, DisplayInfo, SnipRect};
 
@@ -206,18 +206,20 @@ pub async fn snip_capture_region(
     let state = state.inner().clone();
     let region = SnipRect::new(rect.x, rect.y, rect.w, rect.h);
     tauri::async_runtime::spawn_blocking(move || {
-        state.capture_region(&session_id, display_id, region)
+        let outcome = state
+            .capture_region(&session_id, display_id, region)
+            .map_err(|error| error.code().to_string())?;
+        notify_snip_captured(state.app(), &outcome.path);
+        Ok::<SnipCaptureDto, String>(SnipCaptureDto {
+            path: outcome.path.to_string_lossy().into_owned(),
+            pixel_w: outcome.pixel_w,
+            pixel_h: outcome.pixel_h,
+            scale: outcome.scale,
+            bytes: outcome.bytes,
+        })
     })
     .await
     .map_err(|error| format!("截图任务失败：{error}"))?
-    .map(|outcome| SnipCaptureDto {
-        path: outcome.path.to_string_lossy().into_owned(),
-        pixel_w: outcome.pixel_w,
-        pixel_h: outcome.pixel_h,
-        scale: outcome.scale,
-        bytes: outcome.bytes,
-    })
-    .map_err(|error| error.code().to_string())
 }
 
 /// 滚动截图结果（覆盖层卡片显示「已拼接 N 段 / 高度 H px」）。
@@ -260,6 +262,7 @@ pub async fn snip_scroll_capture(
             rect.h,
         );
         let outcome = scroll::capture(Some(state.app()), &display, global, state.port.as_ref())?;
+        notify_snip_captured(state.app(), &outcome.path);
         Ok::<ScrollCaptureDto, String>(ScrollCaptureDto {
             segments: outcome.segments,
             pixel_w: outcome.pixel_w,
@@ -438,7 +441,6 @@ fn commit_blocking(
         .map_err(|error| error.code().to_string())?;
     // 确认后立刻撤掉覆盖层：用户先看到桌面，编码与落盘在后面做。
     state.close_overlays();
-    let directory = export::quick_save_dir().ok_or_else(|| "找不到用户图片目录".to_string())?;
     let scale = display.scale();
     // 覆盖层 canvas 已按 scale 压平（所见即所得）；没有就由 export::compose_png 烧标注。
     let png = match flattened {
@@ -453,14 +455,13 @@ fn commit_blocking(
     let style =
         OutputStyle::from_parts(&snip.output_preset, &snip.output_background).with_override(preset);
     let timestamp = export::now_ms();
-    let exported = export::publish_png_with(
+    let exported = export::save_selection_output(
         &png,
         scale,
-        &directory,
+        &snip,
+        preset,
         timestamp,
-        state.port.as_ref(),
-        style,
-        &snip.naming_template,
+        Some(state.port.as_ref()),
     )?;
     let global = SnipRect::new(
         display.frame.x + rect.x,
@@ -488,6 +489,8 @@ fn commit_blocking(
         "region",
         snip.history_limit,
     );
+    // 保存 + 历史都成功后投递：失败路径（上面的 `?`）不会走到这里。
+    notify_snip_captured(state.app(), &exported.path);
     Ok(SnipCommitDto {
         path: exported.path.to_string_lossy().into_owned(),
         pixel_w: exported.pixel_w,
@@ -496,6 +499,28 @@ fn commit_blocking(
         bytes: exported.bytes,
         annotations: annotations.len(),
     })
+}
+
+/// 截图完成通知文案（纯函数，便于单测）。
+fn snip_captured_notice(path: &std::path::Path) -> (&'static str, String) {
+    let name = path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .filter(|name| !name.is_empty())
+        .unwrap_or("截图");
+    ("截图完成", format!("已保存 {name}"))
+}
+
+/// 截图成功落盘后投递 `snipCaptured`（默认关闭）：偏好合并 / 三通道计划 / 节流复用通知层。
+pub(crate) fn notify_snip_captured(app: &AppHandle, path: &std::path::Path) {
+    let (title, body) = snip_captured_notice(path);
+    let _ = crate::notify::deliver::deliver_event(
+        app,
+        yilan_core::settings2::notify::NotificationEvent::SnipCaptured,
+        "done",
+        title,
+        &body,
+    );
 }
 
 /// 标注 DTO → sidecar JSON（保留覆盖层形状：id 由序号补，空 anchor 去掉）。
@@ -566,7 +591,10 @@ fn record_history(
         scale,
         display_id,
         mode: mode.to_string(),
-        format: "png".to_string(),
+        format: export::format_label(yilan_core::snip::SnipFormat::from_path(
+            &exported.path.to_string_lossy(),
+        ))
+        .to_string(),
         preset: preset.to_string(),
         annotation_count: annotations.len(),
     };
@@ -706,6 +734,8 @@ struct FlattenedRegion {
     /// 选区左上角的全局 CG 点（贴图落点）。
     global_x: f64,
     global_y: f64,
+    /// 该屏的像素缩放（输出预设 / 剪贴板预算口径）。
+    scale: f64,
 }
 
 /// 有前端压平 PNG（所见即所得）就直接用；否则用整屏底图 + 标注在 Rust 侧合成。
@@ -734,6 +764,7 @@ fn flatten_region(
         png,
         global_x: display.frame.x + rect.x,
         global_y: display.frame.y + rect.y,
+        scale: display.scale(),
     })
 }
 
@@ -847,7 +878,7 @@ pub async fn snip_pin_from_selection(
 }
 
 /// 上传出口（M11.7）：`path`（已有图片）或覆盖层选区二选一。
-/// 选区路径先按 Snipaste_ 命名落盘，再跑 `<config_dir>/yilan/upload.json` 脚本；
+/// 选区路径按当前设置（输出预设 / 格式 / 命名模板 / 快速保存目录）落盘，再跑 `<config_dir>/yilan/upload.json` 脚本；
 /// 成功后按 format（url / markdown / path，默认取配置）写剪贴板，失败返回中文错误。
 #[tauri::command]
 // Tauri 命令的参数签名就是 IPC 契约，参数多于此阈值是正常形态。
@@ -877,9 +908,16 @@ pub async fn snip_upload(
                     &annotations.unwrap_or_default(),
                     crop_png_base64.as_deref(),
                 )?;
-                let directory =
-                    export::quick_save_dir().ok_or_else(|| "找不到用户图片目录".to_string())?;
-                export::save_png(&directory, export::now_ms(), &flattened.png)?
+                let snip = crate::settings::SettingsStore::new().current().snip;
+                export::save_selection_output(
+                    &flattened.png,
+                    flattened.scale,
+                    &snip,
+                    None,
+                    export::now_ms(),
+                    None,
+                )?
+                .path
             }
             (None, None) => return Err("缺少要上传的图片路径或选区".to_string()),
         };
@@ -893,4 +931,18 @@ pub async fn snip_upload(
     })
     .await
     .map_err(|error| format!("上传任务失败：{error}"))?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::snip_captured_notice;
+
+    #[test]
+    fn snip_captured_notice_uses_file_name_and_falls_back() {
+        let (title, body) = snip_captured_notice(std::path::Path::new("/tmp/Yilan_20261217.png"));
+        assert_eq!(title, "截图完成");
+        assert_eq!(body, "已保存 Yilan_20261217.png");
+        let (_, fallback) = snip_captured_notice(std::path::Path::new("/"));
+        assert_eq!(fallback, "已保存 截图");
+    }
 }

@@ -39,8 +39,8 @@ test("11 分类齐全，互传在表里但不进侧栏", () => {
   assert.equal(visibleSections().length, 10);
 });
 
-test("87 条设置项全部登记（M14 三页真实行替换旧占位 + M13.5 系统告警 + M11.5 输出增强），每条都归属一个分类", () => {
-  assert.equal(ITEMS.length, 87);
+test("88 条设置项全部登记（M15 菜单栏未消费键对齐 + M14 三页真实行），每条都归属一个分类", () => {
+  assert.equal(ITEMS.length, 88);
   for (const item of ITEMS) assert.ok(SECTIONS.some((section) => section.id === item.section));
 });
 
@@ -67,4 +67,29 @@ test("三页新增搜索锚点能命中真实页面行", () => {
   has("开机自启", "permissions", "permission-autostart");
   has("菜单栏密度", "general", "menubarDensity");
   has("菜单栏布局", "general", "menubarLayout");
+  has("快捷模板", "general", "menubarTemplate");
+  has("菜单栏标签档", "general", "menubarLabelStyle");
+  has("逐项自定义前缀", "general", "menubarCustomLabels");
+  has("菜单栏显示 CPU", "system", "menubarShowsCPU");
+  has("面板分页顺序", "general", "panelTabs");
+  has("数值单位", "general", "numberUnit");
+});
+
+test("剪贴板面板位置 / 高度锚点能命中真实页面行", () => {
+  const hit = (query: string, key: string) =>
+    assert.ok(
+      find(query).some((item) => item.section === "clipboard" && item.key === key),
+      `${query} 应命中 clipboard/${key}`,
+    );
+  hit("面板位置", "clipPanelPosition");
+  hit("面板高度", "clipPanelHeight");
+  hit("紧凑", "clipPanelHeight");
+  hit("activeWindow", "clipPanelPosition");
+});
+
+test("关于页更新项诚实标注未接入更新源，不再出现自动安装", () => {
+  const hits = find("检查更新");
+  assert.equal(hits[0]?.section, "about");
+  assert.match(hits[0]?.label ?? "", /未接入更新源/);
+  assert.equal(find("自动安装").length, 0);
 });

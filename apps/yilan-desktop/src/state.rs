@@ -106,15 +106,19 @@ pub fn start_sampling(app: AppHandle, settings: Arc<SettingsState>) {
                 }
             }
             let config = settings.menubar_config();
-            let mut title = yilan_core::menubar::render_title_styled(
-                &config,
-                &current.menu_bar.density,
-                &current.menu_bar.layout,
-                &snap,
-            );
+            let shows_cpu = current.system_monitor.menu_bar.shows_cpu;
+            let options = yilan_core::menubar::RenderOptions {
+                density: &current.menu_bar.density,
+                layout: &current.menu_bar.layout,
+                template: &current.menu_bar.template,
+                label_style: &current.menu_bar.label_style,
+                custom_labels: &current.menu_bar.custom_labels,
+                shows_cpu,
+            };
+            let mut title = yilan_core::menubar::render_title_with(&config, &options, &snap);
             // 托盘 sparkline：有历史就按配置选指标生成 RGBA 模板图标；
             // 系统 / Tauri 拒绝时退化为标题里的趋势箭头（只退化一次，不反复尝试）。
-            let spark = yilan_core::menubar::sparkline_metric(&config)
+            let spark = yilan_core::menubar::sparkline_metric_with(&config, shows_cpu)
                 .map(|metric| histories.series(metric))
                 .filter(|samples| samples.len() >= 2);
             if let Some(samples) = spark {

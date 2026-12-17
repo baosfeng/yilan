@@ -105,6 +105,108 @@ impl Normalize for ClipboardSettings {
     }
 }
 
+/// 面板高度档相对基准 `panelHeight` 的偏移（pt）：standard = 基准，compact −100，tall +100。
+/// 生效高度 = clamp(panelHeight + 偏移, PANEL_HEIGHT_MIN, PANEL_HEIGHT_MAX)。
+pub const PANEL_HEIGHT_MIN: i64 = 420;
+pub const PANEL_HEIGHT_MAX: i64 = 900;
+pub const PANEL_HEIGHT_COMPACT_DELTA: i64 = -100;
+pub const PANEL_HEIGHT_TALL_DELTA: i64 = 100;
+
+/// 档位偏移；未知档按 standard（0）。
+pub fn panel_layout_delta(layout: &str) -> i64 {
+    match layout {
+        "compact" => PANEL_HEIGHT_COMPACT_DELTA,
+        "tall" => PANEL_HEIGHT_TALL_DELTA,
+        _ => 0,
+    }
+}
+
+/// 剪贴板页实际生效的面板高度（pt）：基准 `panelHeight` 加档位偏移后夹到 420–900。
+/// 默认 `panelHeight=620` / `standard` → 620；`compact` → 520；`tall` → 720。
+pub fn effective_panel_height(settings: &ClipboardSettings) -> i64 {
+    let layout = if PANEL_HEIGHT_LAYOUTS.contains(&settings.panel_height_layout.as_str()) {
+        settings.panel_height_layout.as_str()
+    } else {
+        "standard"
+    };
+    (settings.panel_height + panel_layout_delta(layout)).clamp(PANEL_HEIGHT_MIN, PANEL_HEIGHT_MAX)
+}
+
+/// 一块屏幕的矩形（物理像素、左上原点、多屏可为负）。
+/// core 不依赖平台类型，桌面侧把 `tauri::Monitor` 折成它再调用下面的纯函数。
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PanelMonitor {
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+}
+
+impl PanelMonitor {
+    /// 点是否落在屏内（左闭右开，避免相邻两屏边界重复命中）。
+    pub fn contains(&self, x: f64, y: f64) -> bool {
+        x >= self.x && x < self.x + self.width && y >= self.y && y < self.y + self.height
+    }
+}
+
+/// 点落在哪块屏：按列表顺序返回第一块包含该点的屏；落在屏缝/越界返回 None。
+pub fn monitor_index_at(monitors: &[PanelMonitor], x: f64, y: f64) -> Option<usize> {
+    monitors.iter().position(|monitor| monitor.contains(x, y))
+}
+
+/// 面板位置档 → 屏幕索引。
+/// cursorScreen：鼠标所在屏（现状默认）；mainScreen：主屏；activeWindow：前台窗口所在屏。
+/// 目标缺失时逐级回落：cursor → main → fallback（托盘所在屏）→ 0；没有屏幕返回 None。
+pub fn pick_panel_monitor(
+    position: &str,
+    cursor: Option<usize>,
+    main: Option<usize>,
+    active: Option<usize>,
+    fallback: Option<usize>,
+    count: usize,
+) -> Option<usize> {
+    if count == 0 {
+        return None;
+    }
+    let valid = |index: Option<usize>| index.filter(|index| *index < count);
+    let (primary, secondary) = match position {
+        "mainScreen" => (valid(main), valid(cursor)),
+        "activeWindow" => (valid(active), valid(cursor)),
+        _ => (valid(cursor), valid(main)),
+    };
+    primary
+        .or(secondary)
+        .or(valid(main))
+        .or(valid(fallback))
+        .or(Some(0))
+}
+
+/// 把面板左上角（物理像素）夹进目标屏：整块面板留在屏内；面板比屏大时贴屏左上。
+/// 非有限输入按屏原点处理（不 panic）。
+pub fn clamp_panel_origin(
+    x: f64,
+    y: f64,
+    panel_w: f64,
+    panel_h: f64,
+    screen: PanelMonitor,
+) -> (f64, f64) {
+    let min_x = screen.x;
+    let max_x = (screen.x + screen.width - panel_w).max(screen.x);
+    let min_y = screen.y;
+    let max_y = (screen.y + screen.height - panel_h).max(screen.y);
+    let x = if x.is_finite() {
+        x.clamp(min_x, max_x)
+    } else {
+        min_x
+    };
+    let y = if y.is_finite() {
+        y.clamp(min_y, max_y)
+    } else {
+        min_y
+    };
+    (x, y)
+}
+
 pub const SAVE_FORMATS: [&str; 2] = ["png", "jpeg"];
 pub const TOOLBAR_POSITIONS: [&str; 4] = ["top", "bottom", "left", "right"];
 /// 输出增强预设（M11.5）：与 core `snip::beautify::OutputPreset` 白名单一致。
@@ -567,5 +669,146 @@ mod tests {
         };
         long.normalize();
         assert_eq!(long.naming_template.chars().count(), 120);
+    }
+
+    #[test]
+    fn panel_height_defaults_match_current_behavior() {
+        let settings = ClipboardSettings::default();
+        assert_eq!(settings.panel_position, "cursorScreen");
+        assert_eq!(settings.panel_height, 620);
+        assert_eq!(settings.panel_height_layout, "standard");
+        assert_eq!(effective_panel_height(&settings), 620);
+    }
+
+    #[test]
+    fn panel_height_layouts_offset_and_clamp() {
+        let mut settings = ClipboardSettings {
+            panel_height_layout: "compact".into(),
+            ..ClipboardSettings::default()
+        };
+        assert_eq!(effective_panel_height(&settings), 520);
+        settings.panel_height_layout = "tall".into();
+        assert_eq!(effective_panel_height(&settings), 720);
+        settings.panel_height = 800;
+        assert_eq!(effective_panel_height(&settings), 900);
+        settings.panel_height_layout = "standard".into();
+        assert_eq!(effective_panel_height(&settings), 800);
+        settings.panel_height_layout = "compact".into();
+        assert_eq!(effective_panel_height(&settings), 700);
+        settings.panel_height = 100;
+        settings.panel_height_layout = "standard".into();
+        assert_eq!(effective_panel_height(&settings), 420);
+        settings.panel_height = 2000;
+        assert_eq!(effective_panel_height(&settings), 900);
+        settings.panel_height_layout = "bogus".into();
+        assert_eq!(effective_panel_height(&settings), 900);
+    }
+
+    #[test]
+    fn panel_position_prefers_selected_screen_and_falls_back() {
+        let screens = [
+            PanelMonitor {
+                x: -1920.0,
+                y: 0.0,
+                width: 1920.0,
+                height: 1080.0,
+            },
+            PanelMonitor {
+                x: 0.0,
+                y: 0.0,
+                width: 2560.0,
+                height: 1440.0,
+            },
+        ];
+        assert_eq!(monitor_index_at(&screens, -10.0, 500.0), Some(0));
+        assert_eq!(monitor_index_at(&screens, 0.0, 0.0), Some(1));
+        assert_eq!(monitor_index_at(&screens, 5000.0, 500.0), None);
+        // cursorScreen：鼠标屏优先
+        assert_eq!(
+            pick_panel_monitor("cursorScreen", Some(0), Some(1), Some(1), Some(1), 2),
+            Some(0)
+        );
+        // mainScreen：主屏优先
+        assert_eq!(
+            pick_panel_monitor("mainScreen", Some(0), Some(1), Some(0), Some(0), 2),
+            Some(1)
+        );
+        // activeWindow：前台窗口屏优先
+        assert_eq!(
+            pick_panel_monitor("activeWindow", Some(0), Some(0), Some(1), Some(0), 2),
+            Some(1)
+        );
+        // 目标缺失逐级回落：active → cursor → main → fallback → 0
+        assert_eq!(
+            pick_panel_monitor("activeWindow", Some(0), Some(1), None, Some(1), 2),
+            Some(0)
+        );
+        assert_eq!(
+            pick_panel_monitor("mainScreen", None, None, None, Some(0), 2),
+            Some(0)
+        );
+        assert_eq!(
+            pick_panel_monitor("cursorScreen", None, None, None, None, 2),
+            Some(0)
+        );
+        // 越界索引视为缺失；未知位置档按 cursorScreen
+        assert_eq!(
+            pick_panel_monitor("mainScreen", Some(0), Some(9), None, Some(0), 2),
+            Some(0)
+        );
+        assert_eq!(
+            pick_panel_monitor("elsewhere", Some(1), Some(0), None, None, 2),
+            Some(1)
+        );
+        assert_eq!(
+            pick_panel_monitor("cursorScreen", Some(0), Some(0), None, None, 0),
+            None
+        );
+    }
+
+    #[test]
+    fn panel_origin_is_clamped_into_physical_screen() {
+        let screen = PanelMonitor {
+            x: 0.0,
+            y: 0.0,
+            width: 2560.0,
+            height: 1440.0,
+        };
+        // 正常：托盘下方居中（物理像素）
+        assert_eq!(
+            clamp_panel_origin(1020.0, 60.0, 1040.0, 1240.0, screen),
+            (1020.0, 60.0)
+        );
+        // 右/下越界：整块面板留在屏内
+        assert_eq!(
+            clamp_panel_origin(2500.0, 1400.0, 1040.0, 1240.0, screen),
+            (1520.0, 200.0)
+        );
+        // 左/上越界
+        assert_eq!(
+            clamp_panel_origin(-500.0, -20.0, 1040.0, 1240.0, screen),
+            (0.0, 0.0)
+        );
+        // 面板比屏大：贴屏原点
+        assert_eq!(
+            clamp_panel_origin(100.0, 100.0, 3000.0, 2000.0, screen),
+            (0.0, 0.0)
+        );
+        // 负坐标副屏（主屏左侧）
+        let left = PanelMonitor {
+            x: -1920.0,
+            y: 0.0,
+            width: 1920.0,
+            height: 1080.0,
+        };
+        assert_eq!(
+            clamp_panel_origin(-3000.0, 900.0, 1040.0, 1040.0, left),
+            (-1920.0, 40.0)
+        );
+        // 非有限输入不 panic，按屏原点
+        assert_eq!(
+            clamp_panel_origin(f64::NAN, f64::INFINITY, 1040.0, 1240.0, left),
+            (-1920.0, 0.0)
+        );
     }
 }

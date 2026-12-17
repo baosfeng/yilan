@@ -4,6 +4,8 @@
 //! 不同实例、不同类别互不合并。节流规则来自 `settings2::notify::NotificationEvent::throttle`：
 //! 每个事件一个时间窗，键可细分（额度提醒按实例分键，避免一家挤掉另一家）。
 //! 未授权时只记一条日志，不 panic（面板内提示条由 UI 承担）。
+//! 投递通道由 core 的纯函数 `delivery_plan` 决定：presentation / sound / haptic 与
+//! `notify.inAppVolume` 都在这里真正被消费；预览与真实投递走同一计划。
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -13,9 +15,12 @@ use tauri::{AppHandle, Manager, Runtime};
 use tauri_plugin_notification::{NotificationExt, PermissionState};
 use yilan_core::billing::notice::percent_text;
 use yilan_core::billing::{AlertEvent, AlertKind};
-use yilan_core::settings2::notify::NotificationEvent;
+use yilan_core::settings2::notify::{
+    delivery_plan, DeliveryPlan, NotificationEvent, ResolvedEventConfig,
+};
 use yilan_core::system_alert::AlertHit;
 
+use crate::notify::sounds;
 use crate::settings::SettingsStore;
 
 /// 一条待投递的通知（标题 / 正文已按冻结文案生成）。
@@ -157,19 +162,70 @@ fn collapse_group(bucket: &[&AlertEvent]) -> Notice {
 fn resolved<R: Runtime>(
     app: &AppHandle<R>,
     event: NotificationEvent,
-) -> Option<(bool, &'static str)> {
+) -> Option<(ResolvedEventConfig, f64)> {
     let store = app.try_state::<Arc<SettingsStore>>()?;
-    let config = store.current().notify.resolved(event);
-    Some((config.enabled, config.presentation))
+    let settings = store.current();
+    Some((
+        settings.notify.resolved(event),
+        settings.notify.in_app_volume,
+    ))
 }
 
-/// 预览投递：不读偏好、不记账（契约 §7 `notify_preview` 不写偏好）。
+/// 先算出需要哪些系统能力：只有计划里真的要发系统通知时才查询权限（避免仅声音的配置弹授权框）。
+fn plan_for<R: Runtime>(app: &AppHandle<R>, config: &ResolvedEventConfig) -> (bool, DeliveryPlan) {
+    let wants_system = delivery_plan(config, true).system_notification;
+    let authorized = if wants_system { permitted(app) } else { false };
+    (authorized, delivery_plan(config, authorized))
+}
+
+/// 按同一计划执行系统通知 / 音效 / 触觉；返回是否有任一通道成功。
+fn execute_plan<R: Runtime>(
+    app: &AppHandle<R>,
+    event: NotificationEvent,
+    plan: DeliveryPlan,
+    volume: f64,
+    title: &str,
+    body: &str,
+) -> bool {
+    let mut delivered = false;
+    if plan.system_notification {
+        delivered |= post(app, title, body);
+    }
+    if let Some(kind) = plan.sound {
+        match sounds::play_event_sound(kind, volume) {
+            Ok(()) => delivered = true,
+            Err(err) => eprintln!("yilan: {} 音效播放失败：{err}", event.as_str()),
+        }
+    }
+    if plan.haptic {
+        // AppKit 触觉反馈走主线程，不阻塞当前投递线程。
+        match app.run_on_main_thread(|| {
+            if !yilan_platform::feedback::haptic_standard() {
+                eprintln!("yilan: 触觉反馈不可用");
+            }
+        }) {
+            Ok(()) => delivered = true,
+            Err(err) => eprintln!("yilan: {} 触觉反馈派发失败：{err}", event.as_str()),
+        }
+    }
+    delivered
+}
+
+/// 预览投递：读取该事件合并后的偏好（不写偏好、不记账，契约 §7），走与真实投递同一计划。
+/// 未授权系统通知时：sound / bannerSound 仍播声音；纯 banner 没有任何通道可执行，返回 false。
 pub fn deliver_preview<R: Runtime>(app: &AppHandle<R>, event: NotificationEvent) -> bool {
-    if !permitted(app) {
-        eprintln!("yilan: 系统通知未授权，预览已跳过");
+    let Some((config, volume)) = resolved(app, event) else {
+        eprintln!("yilan: 设置状态未就绪，预览已跳过");
+        return false;
+    };
+    let (authorized, plan) = plan_for(app, &config);
+    if plan.is_empty() {
+        if config.enabled && !authorized && config.presentation == "banner" {
+            eprintln!("yilan: 系统通知未授权，{} 预览无可执行通道", event.as_str());
+        }
         return false;
     }
-    post(app, "一览 · 通知预览", event.as_str())
+    execute_plan(app, event, plan, volume, "一览 · 通知预览", event.as_str())
 }
 
 /// 系统指标阈值告警投递（M13.5）：与额度提醒共用同一条通道（偏好合并 + 节流 + 未授权日志）。
@@ -195,6 +251,32 @@ fn alert_key(hit: &AlertHit) -> String {
     )
 }
 
+/// 事件内细分键 → 全局节流键：带事件前缀，不同事件 / 不同动作点各自记账。
+pub fn event_throttle_key(event: NotificationEvent, part: &str) -> String {
+    format!("{}:{part}", event.as_str())
+}
+
+/// 通用事件投递入口（截图完成 / 剪贴板动作 / 面板展开收起等事件源共用）。
+///
+/// 复用 [`deliver_keyed`] 的偏好合并、三通道计划与节流；`throttle_key` 只写事件内细分键
+/// （如 `done` / `paste` / `show` / `hide`），对外自动加事件前缀。
+/// 预览不经过这里（`deliver_preview` 不记账、不写偏好）。
+pub fn deliver_event<R: Runtime>(
+    app: &AppHandle<R>,
+    event: NotificationEvent,
+    throttle_key: &str,
+    title: &str,
+    body: &str,
+) -> bool {
+    deliver_keyed(
+        app,
+        event,
+        &event_throttle_key(event, throttle_key),
+        title,
+        body,
+    )
+}
+
 /// 额度提醒投递：折叠 → 按类别与实例分键节流 → 逐条系统通知。
 pub fn deliver<R: Runtime>(app: &AppHandle<R>, events: &[AlertEvent]) -> usize {
     if events.is_empty() {
@@ -217,11 +299,19 @@ fn deliver_keyed<R: Runtime>(
     title: &str,
     body: &str,
 ) -> bool {
-    let Some((enabled, presentation)) = resolved(app, event) else {
+    let Some((config, volume)) = resolved(app, event) else {
         eprintln!("yilan: 设置状态未就绪，通知已跳过");
         return false;
     };
-    if !enabled || presentation == "none" {
+    if !config.enabled {
+        return false;
+    }
+    let (authorized, plan) = plan_for(app, &config);
+    if plan.is_empty() {
+        // banner / bannerSound 在未授权时仍可能走声音或触觉；走到这里说明三通道都空。
+        if !authorized && matches!(config.presentation, "banner" | "bannerSound") {
+            eprintln!("yilan: 系统通知未授权，{} 已跳过", event.as_str());
+        }
         return false;
     }
     if let Some(notifier) = app.try_state::<Arc<Notifier>>() {
@@ -229,11 +319,7 @@ fn deliver_keyed<R: Runtime>(
             return false;
         }
     }
-    if !permitted(app) {
-        eprintln!("yilan: 系统通知未授权，{} 已跳过", event.as_str());
-        return false;
-    }
-    post(app, title, body)
+    execute_plan(app, event, plan, volume, title, body)
 }
 
 fn post<R: Runtime>(app: &AppHandle<R>, title: &str, body: &str) -> bool {
@@ -322,5 +408,90 @@ mod tests {
         assert_eq!(alert_key(&cpu), "systemAlert:cpu");
         assert_eq!(alert_key(&disk), "systemAlert:diskFree");
         assert_ne!(alert_key(&cpu), alert_key(&disk), "不同指标各记各的账");
+    }
+
+    #[test]
+    fn new_event_sources_are_off_by_default() {
+        let settings = yilan_core::settings2::notify::NotifySettings::default();
+        for event in [
+            NotificationEvent::SnipCaptured,
+            NotificationEvent::ClipboardAction,
+            NotificationEvent::PanelToggle,
+        ] {
+            let config = settings.resolved(event);
+            assert!(!config.enabled, "{} 默认关", event.as_str());
+            assert!(
+                delivery_plan(&config, true).is_empty(),
+                "{} 默认不产生任何通道（即使已授权）",
+                event.as_str()
+            );
+        }
+    }
+
+    #[test]
+    fn enabled_event_source_consumes_all_four_columns() {
+        let mut settings = yilan_core::settings2::notify::NotifySettings::default();
+        for event in [
+            NotificationEvent::SnipCaptured,
+            NotificationEvent::ClipboardAction,
+            NotificationEvent::PanelToggle,
+        ] {
+            let mut config = event.default_config();
+            config.enabled = Some(true);
+            config.sound = Some("custom".into());
+            config.presentation = Some("bannerSound".into());
+            config.haptic = Some("standard".into());
+            settings.events.insert(event.as_str().to_string(), config);
+        }
+        for event in [
+            NotificationEvent::SnipCaptured,
+            NotificationEvent::ClipboardAction,
+            NotificationEvent::PanelToggle,
+        ] {
+            let config = settings.resolved(event);
+            let plan = delivery_plan(&config, true);
+            assert!(config.enabled);
+            assert!(!plan.system_notification, "不支持系统通知的事件不发横幅");
+            assert_eq!(
+                plan.sound,
+                Some(yilan_core::settings2::notify::SoundKind::Custom)
+            );
+            assert!(plan.haptic, "haptic=standard 必须进计划");
+            assert!(!plan.is_empty());
+        }
+    }
+
+    #[test]
+    fn event_source_throttle_keys_are_scoped_and_independent() {
+        assert_eq!(
+            event_throttle_key(NotificationEvent::PanelToggle, "show"),
+            "panelToggle:show"
+        );
+        assert_ne!(
+            event_throttle_key(NotificationEvent::PanelToggle, "show"),
+            event_throttle_key(NotificationEvent::PanelToggle, "hide")
+        );
+        assert_ne!(
+            event_throttle_key(NotificationEvent::SnipCaptured, "done"),
+            event_throttle_key(NotificationEvent::ClipboardAction, "done")
+        );
+
+        let notifier = Notifier::new();
+        let now = 1_000_000;
+        let show = event_throttle_key(NotificationEvent::PanelToggle, "show");
+        let hide = event_throttle_key(NotificationEvent::PanelToggle, "hide");
+        let snip = event_throttle_key(NotificationEvent::SnipCaptured, "done");
+        for _ in 0..120 {
+            assert!(notifier.allow(NotificationEvent::PanelToggle, &show, now));
+        }
+        assert!(!notifier.allow(NotificationEvent::PanelToggle, &show, now));
+        assert!(
+            notifier.allow(NotificationEvent::PanelToggle, &hide, now),
+            "同一事件 show / hide 各记各的账"
+        );
+        assert!(
+            notifier.allow(NotificationEvent::SnipCaptured, &snip, now),
+            "面板事件用满额度不挤占截图事件"
+        );
     }
 }

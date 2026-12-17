@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::thread;
 use std::time::Duration;
 
-use tauri::{AppHandle, Manager};
+use tauri::AppHandle;
 use yilan_core::clipboard::{is_rich, ClipPasteResult, ClipRow, PasteOutcome};
 use yilan_platform::clipboard::ClipboardPort;
 
@@ -64,9 +64,7 @@ fn finish(
             target,
         );
     }
-    if let Some(window) = app.get_webview_window(crate::panel::PANEL_LABEL) {
-        let _ = window.hide();
-    }
+    crate::panel::hide(app);
     if let Some(bundle) = target.as_deref() {
         state.port.activate(bundle);
         thread::sleep(Duration::from_millis(150));

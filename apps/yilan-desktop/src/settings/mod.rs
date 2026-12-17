@@ -28,7 +28,7 @@ const SETTINGS_BAK: &str = "settings.json.bak";
 
 /// 可由 `settings_patch` 写入的顶层字段（camelCase，与 core 的 serde 一致）。
 /// `version` / `migration` 由系统维护，禁止前端覆盖。
-pub const WRITABLE_ROOTS: [&str; 14] = [
+pub const WRITABLE_ROOTS: [&str; 15] = [
     "general",
     "appearance",
     "menuBar",
@@ -39,6 +39,7 @@ pub const WRITABLE_ROOTS: [&str; 14] = [
     "snip",
     "transfer",
     "token",
+    "harness",
     "billing",
     "notify",
     "systemMonitor",
@@ -204,7 +205,8 @@ pub fn section_roots(section: Section) -> &'static [&'static str] {
         Section::Clipboard => &["clipboard"],
         Section::Snip => &["snip"],
         Section::Transfer => &["transfer"],
-        Section::Token => &["token"],
+        // harness.sessionsRootPath 是 Token 页「DSH 兼容根目录」的顶层键（契约第 68 行），随 Token 段重置。
+        Section::Token => &["token", "harness"],
         Section::Billing => &["billing"],
         Section::Notify => &["notify"],
         Section::System => &["systemMonitor"],
@@ -355,6 +357,25 @@ mod tests {
     }
 
     #[test]
+    fn patch_accepts_rust_serde_camel_case_for_clipboard_and_transfer() {
+        let (store, path) = store("casing");
+        let next = store
+            .patch(&serde_json::json!({
+                "clipboard": { "imageOCREnabled": false, "ignoredBundleIDs": ["com.apple.safari"] },
+                "transfer": { "autoAccept": { "sizeThresholdMB": 12 } },
+            }))
+            .unwrap();
+        assert!(
+            !next.clipboard.image_ocr_enabled,
+            "imageOCREnabled 必须被 serde 接受"
+        );
+        assert_eq!(next.clipboard.ignored_bundle_ids, vec!["com.apple.safari"]);
+        assert_eq!(next.transfer.auto_accept.size_threshold_mb, 12);
+        assert_eq!(read_settings(&path), next, "落盘内容与内存一致");
+        let _ = fs::remove_dir_all(path.parent().unwrap());
+    }
+
+    #[test]
     fn patch_rejects_unknown_root_and_keeps_state() {
         let (store, path) = store("unknown");
         let before = store.current();
@@ -380,6 +401,63 @@ mod tests {
         let reset = store.reset_section(Section::Appearance).unwrap();
         assert_eq!(reset.clipboard.max_items, 42, "别的段不受影响");
         assert_eq!(reset.appearance, Default::default());
+        let _ = fs::remove_dir_all(path.parent().unwrap());
+    }
+
+    #[test]
+    fn patch_accepts_harness_sessions_root_and_trims() {
+        let (store, path) = store("harness");
+        assert!(
+            WRITABLE_ROOTS.contains(&"harness"),
+            "harness 必须是可写顶层段"
+        );
+        let next = store
+            .patch(&serde_json::json!({
+                "harness": { "sessionsRootPath": "  /tmp/dsh-sessions  " },
+            }))
+            .unwrap();
+        assert_eq!(
+            next.harness.sessions_root_path, "/tmp/dsh-sessions",
+            "非空路径 trim 后生效"
+        );
+        assert_eq!(
+            store.current().harness.sessions_root_path,
+            "/tmp/dsh-sessions"
+        );
+        assert_eq!(
+            read_settings(&path).harness.sessions_root_path,
+            "/tmp/dsh-sessions",
+            "落盘内容与内存一致"
+        );
+        let cleared = store
+            .patch(&serde_json::json!({ "harness": { "sessionsRootPath": "   " } }))
+            .unwrap();
+        assert_eq!(
+            cleared.harness.sessions_root_path, "",
+            "全空白归一为空 = 用默认根"
+        );
+        let _ = fs::remove_dir_all(path.parent().unwrap());
+    }
+
+    #[test]
+    fn reset_token_section_also_resets_harness_root() {
+        let (store, path) = store("reset-token");
+        store
+            .patch(&serde_json::json!({
+                "token": { "selectedSource": "opencode", "autoIndex": { "enabled": false } },
+                "harness": { "sessionsRootPath": "/tmp/dsh" },
+                "clipboard": { "maxItems": 42 },
+            }))
+            .unwrap();
+        let reset = store.reset_section(Section::Token).unwrap();
+        assert_eq!(reset.token, Default::default(), "token 段回默认");
+        assert_eq!(
+            reset.harness,
+            Default::default(),
+            "Token 页的 DSH 兼容根目录 harness.sessionsRootPath 随 Token 段重置"
+        );
+        assert_eq!(reset.clipboard.max_items, 42, "别的段不受影响");
+        assert!(section_roots(Section::Token).contains(&"harness"));
         let _ = fs::remove_dir_all(path.parent().unwrap());
     }
 

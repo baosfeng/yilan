@@ -27,11 +27,20 @@
   import { sampleBackdropColor } from "./sampling";
   import {
     DEFAULT_WATERMARK,
+    TOOLS,
     nextHintTier,
     readHintTier,
     toolLabel,
     writeHintTier,
   } from "./tools";
+  import { settingsGet } from "../settings/api";
+  import {
+    DEFAULT_SNIP_UI_PREFS,
+    prefsFromSnip,
+    resolveToolbarTools,
+    wheelAdjustedStyle,
+    type SnipUiPrefs,
+  } from "./prefs";
   import { cycleWindow, hitWindow, selectionForWindow } from "./windows";
   import { renderScene } from "./render";
   import type {
@@ -107,9 +116,12 @@
   }
   let scroll = $state<ScrollCard | null>(null);
   let tool = $state<ToolKind | null>(null);
-  let color = $state("#FF3B30");
-  let lineWidth = $state(4);
-  let fontSize = $state(18);
+  let color = $state(DEFAULT_SNIP_UI_PREFS.annotation.color);
+  let lineWidth = $state(DEFAULT_SNIP_UI_PREFS.annotation.lineWidth);
+  let fontSize = $state(DEFAULT_SNIP_UI_PREFS.annotation.fontSize);
+  let dashed = $state(DEFAULT_SNIP_UI_PREFS.annotation.dashed);
+  let bold = $state(DEFAULT_SNIP_UI_PREFS.annotation.bold);
+  let blurRadius = $state(DEFAULT_SNIP_UI_PREFS.annotation.blurRadius);
   /** 聚光灯羽化（点）。 */
   let feather = $state(24);
   /** 水印透明度与文字、九宫格位置。 */
@@ -117,6 +129,8 @@
   let watermarkText = $state(DEFAULT_WATERMARK);
   let anchor = $state<WatermarkAnchor>("bottomRight");
   let hintTier = $state(0);
+  /** 覆盖层消费的截图设置（字族 / 马赛克块 / 滚轮调值 / OCR 后贴图 / 工具栏动作）。 */
+  let snipPrefs = $state<SnipUiPrefs>(DEFAULT_SNIP_UI_PREFS);
   let textEdit = $state<{ x: number; y: number; value: string } | null>(null);
   let textInputEl: HTMLInputElement | undefined = $state();
   let cursor = $state<Point | null>(null);
@@ -182,25 +196,73 @@
 
   const toolbarStyle = $derived.by(() => {
     const selected = selection;
-    if (!selected) return "display:none";
+    const placement = snipPrefs.toolbar.position;
     // 14 个工具 + 选项行后工具条更宽更高：按行数估高，避免贴边被裁或钻到 Dock 下。
     const optionRows = tool === "watermark" ? 3 : tool === "spotlight" || tool === "crop" ? 1 : 0;
     const height = 96 + optionRows * 26;
+    if (!selected) {
+      if (!snipPrefs.toolbar.pinned) return "display:none";
+      // snip.toolbar.pinned：无选区也常驻；按 position 放屏内边缘。
+      if (placement === "bottom") return `left:${viewport.w / 2}px;bottom:16px;transform:translate(-50%, 0);`;
+      if (placement === "left") return `left:12px;top:${Math.max(8, viewport.h / 2 - height / 2)}px;`;
+      if (placement === "right") return `right:12px;top:${Math.max(8, viewport.h / 2 - height / 2)}px;`;
+      return `left:${viewport.w / 2}px;top:32px;transform:translate(-50%, 0);`;
+    }
+    if (placement === "left" || placement === "right") {
+      const top = Math.min(Math.max(selected.y + selected.h / 2 - height / 2, 8), Math.max(8, viewport.h - height - 8));
+      return placement === "left" ? `left:12px;top:${top}px;` : `right:12px;top:${top}px;`;
+    }
     const half = 300;
     const left = Math.min(Math.max(selected.x + selected.w / 2, half), viewport.w - half);
     const below = selected.y + selected.h + 10;
-    const above = below + height > viewport.h - 8;
-    // 整屏 / 贴顶选区：工具条放屏内顶部居中（底部会被 Dock 窗口盖住）。
-    if (above && selected.y < height + 40) {
+    const canBelow = below + height <= viewport.h - 8;
+    const canAbove = selected.y - 10 - height >= 8;
+    // position=top 优先选区上方，bottom 优先下方；放不下再换边，两边都放不下放屏内顶部居中。
+    if (!canAbove && !canBelow) {
       return `left:${viewport.w / 2}px;top:32px;transform:translate(-50%, 0);`;
     }
+    const preferAbove = placement !== "bottom";
+    const above = preferAbove ? canAbove : !canBelow;
     const top = above ? selected.y - 10 : below;
     return `left:${left}px;top:${top}px;transform:translate(-50%, ${above ? "-100%" : "0"});`;
   });
 
+  async function loadSnipPrefs() {
+    try {
+      const settings = await settingsGet();
+      snipPrefs = prefsFromSnip(settings.snip);
+      // 初始标注样式取设置（新开覆盖层生效）；工具栏提示档 / 位置 / 常驻由 snipPrefs.toolbar 驱动。
+      const annotation = snipPrefs.annotation;
+      color = annotation.color;
+      lineWidth = annotation.lineWidth;
+      fontSize = annotation.fontSize;
+      dashed = annotation.dashed;
+      bold = annotation.bold;
+      blurRadius = annotation.blurRadius;
+      hintTier = snipPrefs.toolbar.showHints ? readHintTier() : 2;
+    } catch (error) {
+      console.warn("读取截图设置失败（沿用默认）", error);
+    }
+  }
+
+  /** `snip.scrollAdjustEnabled`：当前工具下滚轮调线宽（形状类）/ 字号（文字、序号）。 */
+  function onWheel(event: WheelEvent) {
+    if (!snipPrefs.scrollAdjustEnabled) return;
+    if (busy || scroll || ocr || textEdit || isCountdown) return;
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    const next = wheelAdjustedStyle(tool, { lineWidth, fontSize }, event.deltaY);
+    if (!next) return;
+    event.preventDefault();
+    const fontChanged = next.fontSize !== fontSize;
+    lineWidth = next.lineWidth;
+    fontSize = next.fontSize;
+    notify(fontChanged ? `字号 ${next.fontSize}` : `线宽 ${next.lineWidth}`, 2000);
+  }
+
   onMount(() => {
     hintTier = readHintTier();
     updateViewport();
+    void loadSnipPrefs();
     if (isCountdown) {
       startCountdown();
     } else if (pinEditId !== null) {
@@ -219,9 +281,11 @@
     };
     window.addEventListener("focus", focus);
     window.addEventListener("keyup", onKeyUp);
+    window.addEventListener("wheel", onWheel, { passive: false });
     return () => {
       window.removeEventListener("focus", focus);
       window.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("wheel", onWheel);
       if (countdownTimer) window.clearInterval(countdownTimer);
       if (toastTimer) window.clearTimeout(toastTimer);
     };
@@ -523,11 +587,12 @@
         color,
         lineWidth,
         filled: false,
-        dashed: false,
+        dashed,
         fontSize,
-        bold: false,
-        block: 14,
-        blurRadius: 14,
+        bold,
+        fontFamily: snipPrefs.annotation.fontFamily,
+        block: snipPrefs.annotation.mosaicBlock,
+        blurRadius,
         feather,
         opacity,
       },
@@ -745,6 +810,14 @@
       };
     }
     busy = false;
+    // `snip.ocrPinResult`：识别到文字后自动走面板「贴图」同一路径（按选区原位贴图，source_text = OCR 全文）。
+    if (
+      snipPrefs.ocrPinResult &&
+      ocr?.phase === "done" &&
+      (ocr.result?.text.trim().length ?? 0) > 0
+    ) {
+      void pinOcrResult();
+    }
   }
 
   async function copyOcrAll() {
@@ -810,7 +883,7 @@
       scale,
       () => serial++,
       startZ,
-      10,
+      snipPrefs.annotation.mosaicBlock,
     );
     if (additions.length === 0) {
       notify("没有可应用的隐私候选", 3000);
@@ -1203,10 +1276,11 @@
       </label>
     {/if}
 
-    {#if selection && !scroll && !ocr}
+    {#if !scroll && !ocr && (selection || (snipPrefs.toolbar.pinned && !pinEdit && !historyEdit))}
       <div class="toolbar-anchor" style={toolbarStyle}>
         <Toolbar
           {tool}
+          tools={resolveToolbarTools(snipPrefs.toolbar, TOOLS)}
           {color}
           {lineWidth}
           {fontSize}

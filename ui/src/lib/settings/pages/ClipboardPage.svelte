@@ -41,11 +41,17 @@
     { id: "on_demand", title: "按需（打开面板时）" },
   ];
 
+  /// 高度档 = 相对基准 panelHeight 的偏移（与 core effective_panel_height 同口径）。
+  const HEIGHT_DELTAS: Record<PanelHeightLayout, number> = { compact: -100, standard: 0, tall: 100 };
+
   let confirming = $state(false);
 
   const accessTone = $derived(storage?.clipboardAccess === "ok" ? "ok" : "warn");
   const accessText = $derived(
     storage === null ? "状态未就绪" : (storage.clipboardAccess === "ok" ? "已授权" : "未授权") + " · " + storage.itemCount + " 条",
+  );
+  const effectiveHeight = $derived(
+    Math.min(900, Math.max(420, settings.clipboard.panelHeight + HEIGHT_DELTAS[settings.clipboard.panelHeightLayout])),
   );
 </script>
 
@@ -58,7 +64,7 @@
     <Row title="呼出面板快捷键" hint="全局热键，至少配一个修饰键" anchor="clipHotkey">
       <HotkeyRecorder value={settings.clipboard.hotkey} onchange={(hotkey: Hotkey) => patch({ clipboard: { hotkey } })} />
     </Row>
-    <Row title="面板位置">
+    <Row title="面板位置" hint="鼠标所在屏 / 主屏 / 前台窗口所在屏" anchor="clipPanelPosition">
       <Select
         label="面板位置"
         width={122}
@@ -67,7 +73,7 @@
         onchange={(value) => patch({ clipboard: { panelPosition: value as PanelPosition } })}
       />
     </Row>
-    <Row title="面板高度档">
+    <Row title="面板高度档" hint={`紧凑 −100 / 标准 0 / 加高 +100；生效 ${effectiveHeight} pt`} anchor="clipPanelHeightLayout">
       <Select
         label="面板高度档"
         width={96}
@@ -76,12 +82,12 @@
         onchange={(value) => patch({ clipboard: { panelHeightLayout: value as PanelHeightLayout } })}
       />
     </Row>
-    <Row title="面板高度">
+    <Row title="面板高度" hint="基准高度（pt）420–900；实际 = 基准 + 档位偏移" anchor="clipPanelHeight">
       <Stepper
         label="面板高度"
         value={settings.clipboard.panelHeight}
-        min={200}
-        max={2000}
+        min={420}
+        max={900}
         step={20}
         suffix="pt"
         onchange={(value) => patch({ clipboard: { panelHeight: value } })}
@@ -147,23 +153,23 @@
     </Row>
     <Row title="图片文字识别" hint="图片入库时顺带识别文字，便于搜索">
       <Switch
-        checked={settings.clipboard.imageOcrEnabled}
+        checked={settings.clipboard.imageOCREnabled}
         label="图片文字识别"
-        onchange={(value) => patch({ clipboard: { imageOcrEnabled: value } })}
+        onchange={(value) => patch({ clipboard: { imageOCREnabled: value } })}
       />
     </Row>
   </Card>
 
-  <Card title="忽略的应用" meta={`${settings.clipboard.ignoredBundleIds.length} 个`}>
+  <Card title="忽略的应用" meta={`${settings.clipboard.ignoredBundleIDs.length} 个`}>
     <div class="set-pad">
       <ListEditor
-        items={settings.clipboard.ignoredBundleIds}
+        items={settings.clipboard.ignoredBundleIDs}
         placeholder="com.apple.Safari"
         empty="尚未忽略任何应用——填 Bundle ID 后回车添加"
         addLabel="添加"
         validate={(value) => value.includes(".")}
         invalidHint="Bundle ID 形如 com.apple.Safari"
-        onchange={(items) => patch({ clipboard: { ignoredBundleIds: items } })}
+        onchange={(items) => patch({ clipboard: { ignoredBundleIDs: items } })}
       />
     </div>
   </Card>
@@ -200,7 +206,8 @@
 
   <p class="set-note">
     暂停到期时间（pausedUntil）是运行态，不进设置文件；剪贴板动作事件行在「通知与音效」页统一维护。
-    面板高度数值与档位同段落盘，core 会夹紧到 200–2000。
+    面板位置与高度在下次打开面板时生效；高度只作用于剪贴板页，其它页保持 620pt。
+    生效高度 = 基准 panelHeight + 档位偏移（紧凑 −100 / 标准 0 / 加高 +100），夹紧到 420–900；默认 620 → 620 / 520 / 720。
   </p>
 </div>
 

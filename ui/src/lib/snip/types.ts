@@ -50,6 +50,8 @@ export interface AnnotationStyle {
   dashed: boolean;
   fontSize: number;
   bold: boolean;
+  /** 字体族（`snip.annotation.fontFamily`；缺省用系统默认栈）。 */
+  fontFamily?: string;
   /** 马赛克块边长（像素）。 */
   block: number;
   /** 高斯模糊半径（像素）。 */

@@ -16,18 +16,22 @@
     settings,
     patch,
     sounds,
+    soundsError,
     permission,
     onPreview,
-    onUploadSound,
+    onPickSound,
+    onPreviewSound,
     onDeleteSound,
     onReset,
   }: {
     settings: Settings;
     patch: (value: DeepPartial<Settings>) => void;
     sounds: SoundEntry[];
+    soundsError: string;
     permission: PermissionState | null;
     onPreview: (event: string) => Promise<void>;
-    onUploadSound: (name: string) => Promise<void>;
+    onPickSound: () => Promise<void>;
+    onPreviewSound: (id: string) => Promise<void>;
     onDeleteSound: (id: string) => Promise<void>;
     onReset: () => Promise<void>;
   } = $props();
@@ -58,17 +62,8 @@
     patch({ notify: { systemAlertRules: { [id]: { sustain: Math.round(seconds * 1000) } } } } as DeepPartial<Settings>);
   }
 
-  let fileInput = $state<HTMLInputElement | undefined>();
-
   function onEventChange(id: NotifyEventId, next: NotifyEventConfig) {
     patch(eventPatch(id, next));
-  }
-
-  async function handleFile(event: Event) {
-    const input = event.currentTarget as HTMLInputElement;
-    const file = input.files?.[0];
-    if (file) await onUploadSound(file.name);
-    input.value = "";
   }
 </script>
 
@@ -85,7 +80,11 @@
   </Card>
 
   <Card title="应用内音量" meta={`${volume}%`}>
-    <Row title="音量" anchor="inAppVolume">
+    <Row
+      title="音量"
+      hint="「试听」按额度提醒事件的声音与提醒方式执行；未授权系统通知时仍可试听音效"
+      anchor="inAppVolume"
+    >
       <Slider
         label="应用内音量"
         min={0}
@@ -99,26 +98,21 @@
     </Row>
   </Card>
 
-  <Card title="音效库" meta={`${sounds.length} 个`}>
+  <Card title="音效库" meta={`${Math.max(sounds.length - 1, 0)} 个自定义`}>
+    {#if soundsError}
+      <p class="sound-error" role="alert">音效库读取失败：{soundsError}</p>
+    {/if}
     <Row title="内建音效" hint="随应用内置，不可删除">
       <span class="set-rowvalue">内建（咔哒）</span>
     </Row>
     {#each sounds.filter((item) => !item.builtin) as sound (sound.id)}
       <Row title={sound.title} hint="自定义音效">
-        <button type="button" class="plain" onclick={() => onPreview(sound.id)}>试听</button>
+        <button type="button" class="plain" onclick={() => onPreviewSound(sound.id)}>试听</button>
         <button type="button" class="danger" onclick={() => onDeleteSound(sound.id)}>删除</button>
       </Row>
     {/each}
-    <Row title="上传自定义音效" hint="wav / aiff / mp3，放进 …/yilan/sounds">
-      <button type="button" class="plain" onclick={() => fileInput?.click()}>选择文件…</button>
-      <input
-        bind:this={fileInput}
-        type="file"
-        accept="audio/*,.wav,.aiff,.mp3"
-        class="file"
-        onchange={handleFile}
-        aria-label="上传自定义音效"
-      />
+    <Row title="上传自定义音效" hint="wav / aiff / aif / mp3 / m4a / caf，存进 …/yilan/sounds">
+      <button type="button" class="plain" onclick={() => onPickSound()}>选择文件…</button>
     </Row>
   </Card>
 
@@ -188,6 +182,8 @@
   <p class="set-note">
     「提醒方式」只对会投系统通知的五类可用（额度三类 + 传输完成 + 系统告警），其余只走应用内；
     白名单与默认值以 core 的 notify 模块为准，界面不另立清单。
+    事件行的声音 / 提醒方式 / 触觉会真实作用于投递：仅声音不发系统通知，未授权时仍播放音效；
+    「自定义」取音效库中第一个自定义文件，库为空时回落内建音。
   </p>
 </div>
 
@@ -223,5 +219,10 @@
 
   .plain:hover { color: var(--ink); }
   .danger { color: var(--red); border-color: color-mix(in srgb, var(--red) 32%, transparent); }
-  .file { display: none; }
+  .sound-error {
+    margin: 0;
+    padding: 6px 10px;
+    font-size: 11px;
+    color: var(--red);
+  }
 </style>

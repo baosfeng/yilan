@@ -1,28 +1,51 @@
-const UNITS = ["B", "K", "M", "G", "T"];
+import type { NumberUnitStyle } from "./settings/types";
 
-/// 与 Rust 侧 format_bytes_short 同口径：十进制、三位有效数字。
-export function formatBytesShort(bytes: number): string {
+const UNITS_SHORT = ["B", "K", "M", "G", "T"];
+const UNITS_FULL = ["B", "KB", "MB", "GB", "TB"];
+
+/// 当前数值单位档（display.numberUnitStyle）：由 settings API 层每次读到/改完设置后写入。
+/// 默认 automatic 与旧输出逐字一致（容量短单位、速率完整单位），语义见 docs/m15-gap/general.md §3.3。
+let activeNumberUnitStyle: NumberUnitStyle = "automatic";
+
+export function setNumberUnitStyle(style: string | null | undefined): void {
+  activeNumberUnitStyle = style === "short" || style === "full" ? style : "automatic";
+}
+
+export function getNumberUnitStyle(): NumberUnitStyle {
+  return activeNumberUnitStyle;
+}
+
+/// 统一入口：容量/速率字节格式化（十进制、三位有效数字）。
+/// automatic = 现状（容量紧凑 K/M）；short = 全部紧凑；full = 全部完整（KB/MB）。
+export function formatBytes(bytes: number, style: NumberUnitStyle = activeNumberUnitStyle): string {
+  const units = style === "full" ? UNITS_FULL : UNITS_SHORT;
   let value = bytes;
   let unit = 0;
-  while (value >= 1000 && unit < UNITS.length - 1) {
+  while (value >= 1000 && unit < units.length - 1) {
     value /= 1000;
     unit += 1;
   }
-  if (unit === 0) return `${Math.round(value)} ${UNITS[unit]}`;
-  if (value >= 100) return `${value.toFixed(0)} ${UNITS[unit]}`;
-  if (value >= 10) return `${value.toFixed(1)} ${UNITS[unit]}`;
-  return `${value.toFixed(2)} ${UNITS[unit]}`;
+  if (unit === 0) return `${Math.round(value)} ${units[unit]}`;
+  if (value >= 100) return `${value.toFixed(0)} ${units[unit]}`;
+  if (value >= 10) return `${value.toFixed(1)} ${units[unit]}`;
+  return `${value.toFixed(2)} ${units[unit]}`;
+}
+
+/// 旧入口保留：automatic 下与旧输出逐字一致；short/full 跟随当前单位档。
+export function formatBytesShort(bytes: number): string {
+  return formatBytes(bytes, activeNumberUnitStyle);
 }
 
 export function formatPercent(ratio: number): string {
   return `${Math.round(ratio * 100)}%`;
 }
 
-/// 速率：数值口径复用 formatBytesShort，单位补全为 B/s（流量卡仍用 G/M，两者互不影响）。
-/// 例：9.29 M → 9.29 MB/s；512 B → 512 B/s。
-export function formatRate(bytesPerSecond: number): string {
-  const text = formatBytesShort(bytesPerSecond);
-  return text.endsWith(" B") ? `${text}/s` : `${text}B/s`;
+/// 速率：automatic 用短单位数值 + 完整单位（现状：9.29 M → 9.29 MB/s；512 B → 512 B/s）；
+/// short 全部紧凑（9.29 M/s）；full 全部完整（9.29 MB/s）。
+export function formatRate(bytesPerSecond: number, style: NumberUnitStyle = activeNumberUnitStyle): string {
+  if (style === "short") return `${formatBytes(bytesPerSecond, "short")}/s`;
+  const text = formatBytes(bytesPerSecond, style === "full" ? "full" : "short");
+  return text.endsWith("B") ? `${text}/s` : `${text}B/s`;
 }
 
 /// Wi-Fi 协商速率：≥100 Mbps 取整，否则保留一位小数。

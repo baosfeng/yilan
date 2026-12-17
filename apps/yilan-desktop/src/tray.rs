@@ -126,7 +126,7 @@ fn toggle_panel(app: &AppHandle, rect: tauri::Rect) {
     };
 
     if win.is_visible().unwrap_or(false) {
-        let _ = win.hide();
+        crate::panel::hide(app);
         return;
     }
 

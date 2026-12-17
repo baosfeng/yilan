@@ -219,3 +219,91 @@ fn system_alert_throttle_is_a_backstop_not_the_cooldown() {
     assert!(!throttle.allows(Some(0), 59_999, 1));
     assert!(throttle.allows(Some(0), 60_000, 1));
 }
+
+fn resolved(
+    enabled: bool,
+    sound: &'static str,
+    presentation: &'static str,
+    haptic: &'static str,
+) -> ResolvedEventConfig {
+    ResolvedEventConfig {
+        enabled,
+        sound,
+        presentation,
+        haptic,
+        system_notification: true,
+    }
+}
+
+#[test]
+fn delivery_plan_covers_four_presentations() {
+    // 四种 presentation 各自打开的通道，授权态固定为已授权。
+    let banner = delivery_plan(&resolved(true, "builtin", "banner", "off"), true);
+    assert!(banner.system_notification);
+    assert_eq!(banner.sound, None);
+    assert!(!banner.haptic);
+
+    let both = delivery_plan(&resolved(true, "builtin", "bannerSound", "off"), true);
+    assert!(both.system_notification);
+    assert_eq!(both.sound, Some(SoundKind::Builtin));
+
+    let sound = delivery_plan(&resolved(true, "builtin", "sound", "off"), true);
+    assert!(!sound.system_notification, "sound 只发声，不发系统通知");
+    assert_eq!(sound.sound, Some(SoundKind::Builtin));
+
+    let none = delivery_plan(&resolved(true, "builtin", "none", "off"), true);
+    assert!(none.is_empty(), "none 不弹横幅也不发声");
+}
+
+#[test]
+fn disabled_event_has_empty_plan_even_when_authorized_and_haptic_on() {
+    let plan = delivery_plan(&resolved(false, "builtin", "bannerSound", "standard"), true);
+    assert!(plan.is_empty());
+    assert!(!plan.system_notification);
+    assert_eq!(plan.sound, None);
+    assert!(!plan.haptic);
+}
+
+#[test]
+fn unauthorized_drops_only_system_notification() {
+    let plan = delivery_plan(&resolved(true, "builtin", "bannerSound", "standard"), false);
+    assert!(!plan.system_notification, "未授权不发系统通知");
+    assert_eq!(plan.sound, Some(SoundKind::Builtin), "未授权仍播放音效");
+    assert!(plan.haptic, "未授权不影响触觉");
+
+    let banner_only = delivery_plan(&resolved(true, "builtin", "banner", "off"), false);
+    assert!(banner_only.is_empty(), "未授权的纯横幅没有可执行的通道");
+}
+
+#[test]
+fn sound_choice_and_haptic_follow_fields() {
+    let custom = delivery_plan(&resolved(true, "custom", "sound", "standard"), false);
+    assert_eq!(custom.sound, Some(SoundKind::Custom));
+    assert!(custom.haptic, "haptic=standard 触发触觉");
+    assert!(!custom.system_notification);
+
+    let off = delivery_plan(&resolved(true, "custom", "sound", "off"), false);
+    assert!(!off.haptic);
+
+    // 未知/异常 sound 值不会来自合并层，但防御性按内建处理。
+    let fallback = delivery_plan(&resolved(true, "airhorn", "sound", "off"), false);
+    assert_eq!(fallback.sound, Some(SoundKind::Builtin));
+}
+
+#[test]
+fn non_system_event_never_posts_banner() {
+    let config = ResolvedEventConfig {
+        enabled: true,
+        sound: "builtin",
+        presentation: "banner",
+        haptic: "standard",
+        system_notification: false,
+    };
+    let plan = delivery_plan(&config, true);
+    assert!(
+        !plan.system_notification,
+        "不支持系统通知的事件不投系统通知"
+    );
+    assert_eq!(plan.sound, None, "banner 不发声");
+    assert!(plan.haptic, "触觉仍按 haptic 字段执行");
+}

@@ -404,14 +404,9 @@ fn capture_full_screen(app: &AppHandle, state: &Arc<SnipState>) {
             return;
         }
     };
-    let Some(directory) = export::quick_save_dir() else {
-        eprintln!("yilan: 全屏截图失败：找不到用户图片目录");
-        return;
-    };
     match export::publish_with_settings(
         &image.png,
         display.scale(),
-        &directory,
         export::now_ms(),
         state.port.as_ref(),
         Rect::new(
@@ -431,6 +426,7 @@ fn capture_full_screen(app: &AppHandle, state: &Arc<SnipState>) {
                 exported.pixel_h,
                 exported.bytes
             );
+            super::commands::notify_snip_captured(app, &exported.path);
             let event = SnipEvent {
                 session_id: format!("snip-fullscreen-{}", export::now_ms()),
                 phase: Phase::Done.as_str(),

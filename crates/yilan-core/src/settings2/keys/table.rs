@@ -28,17 +28,11 @@ const DEFAULT_OUTPUT_BACKGROUND: &str = "#F2F2F7";
 const SOUNDS: &[&str] = &["builtin", "custom"];
 const PRESENTATIONS: &[&str] = &["banner", "bannerSound", "sound", "none"];
 const HAPTICS: &[&str] = &["off", "standard"];
-const TOKEN_SOURCES: &[&str] = &["all", "dsh", "claude", "codex"];
+const TOKEN_SOURCES: &[&str] = &["all", "dsh", "claude-code", "codex", "opencode"];
 
 pub(super) const DEFAULT_METRICS: &[&str] = &["downlink", "uplink", "todayTotal", "weekTotal"];
-pub(super) const DEFAULT_PANEL_TABS: &[&str] = &[
-    "network",
-    "system",
-    "clipboard",
-    "snip",
-    "transfer",
-    "token",
-];
+pub(super) const DEFAULT_PANEL_TABS: &[&str] =
+    &["network", "clipboard", "snip", "billing", "token", "system"];
 pub(super) const CLIPBOARD_MODIFIERS: &[&str] = &["alt", "meta"];
 pub(super) const EMPTY: &[&str] = &[];
 
@@ -261,17 +255,18 @@ pub const KEYS: &[KeyDef] = &[
     // 60 通知全局音量
     fratio("notify.inAppVolume", 1.0, 0.0, 1.0, NOTE, 60),
     // 64–68 Token
-    b("token.autoIndex.enabled", false, TOK, 64),
+    // M15 修正：默认取既有行为（自动索引开 / 60s / 四类来源都开），键名未变。
+    b("token.autoIndex.enabled", true, TOK, 64),
     ims(
         "token.autoIndex.interval",
-        300_000,
+        60_000,
         60_000,
         3_600_000,
         TOK,
         65,
     ),
     e("token.selectedSource", TOKEN_SOURCES, "all", TOK, 66),
-    b("token.source.<id>.enabled", false, TOK, 67),
+    b("token.source.<id>.enabled", true, TOK, 67),
     t("token.source.<id>.rootPath", "", TOK, 68),
     t("harness.sessionsRootPath", "", TOK, 68),
     // 70–73 系统

@@ -145,10 +145,10 @@ export async function clipboardSources(limit = 8) {
   return invoke<ClipSource[]>("clipboard_sources", { limit });
 }
 
-/// 导出整库：不传目录 → 默认 ~/Downloads/yilan-clipboard/；返回包目录绝对路径。
-export async function clipboardExport() {
-  if (isMockMode) return (await mock()).exportBackup();
-  return invoke<ClipExportResult>("clipboard_export", {});
+/// 导出整库：不传目录 → 默认 ~/Downloads/yilan-clipboard/；传 `targetDir`（来自系统目录选择器）则导出到该目录。
+export async function clipboardExport(targetDir?: string) {
+  if (isMockMode) return (await mock()).exportBackup(targetDir);
+  return invoke<ClipExportResult>("clipboard_export", targetDir ? { targetDir } : {});
 }
 
 /// 导入预检：只读清单，给确认浮层展示「哪个包 / 多少条 / 备份落哪」。

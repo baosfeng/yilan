@@ -24,14 +24,15 @@ export const METRICS = [
   { id: "cacheHitRate", label: "缓存命中" },
 ];
 
-/// core 的 DEFAULT_PANEL_TABS（六页全开）。
+/// core 的 DEFAULT_PANEL_TABS（六页全开）。M15：与当前面板六页及顺序一致（旧 transfer 已取消，billing 已进面板），
+/// 三处同步：core general.rs / core keys/table.rs / 这里。
 export const PANEL_TABS = [
   { id: "network", label: "网络" },
-  { id: "system", label: "系统" },
   { id: "clipboard", label: "剪贴板" },
   { id: "snip", label: "截图" },
-  { id: "transfer", label: "传送" },
+  { id: "billing", label: "额度" },
   { id: "token", label: "Token" },
+  { id: "system", label: "系统" },
 ];
 
 /// 额度 provider（与 M5 组合根注册的 9 家一致，id 即 instance id 前缀）。
@@ -111,11 +112,11 @@ export function defaultSettings(): Settings {
       paused: false,
       pausedUntil: 0,
       captureMode: "polling",
-      imageOcrEnabled: true,
+      imageOCREnabled: true,
       maxItems: 500,
       retentionDays: 30,
       maxBytes: 100 * 1024 * 1024,
-      ignoredBundleIds: [],
+      ignoredBundleIDs: [],
     },
     snip: {
       hotkey: {
@@ -144,14 +145,19 @@ export function defaultSettings(): Settings {
     },
     transfer: {
       receiveDirectoryPath: "~/Downloads/局域网互传",
-      autoAccept: { enabled: false, minutes: 10, windowStart: 0, sizeThresholdMb: 0 },
+      autoAccept: { enabled: false, minutes: 10, windowStart: 0, sizeThresholdMB: 0 },
     },
     token: {
-      autoIndex: { enabled: false, interval: 300000 },
+      autoIndex: { enabled: true, interval: 60000 },
       selectedSource: "all",
-      source: { dsh: { enabled: true, rootPath: "" } },
-      harness: { sessionsRootPath: "" },
+      source: {
+        dsh: { enabled: true, rootPath: "" },
+        "claude-code": { enabled: true, rootPath: "" },
+        codex: { enabled: true, rootPath: "" },
+        opencode: { enabled: true, rootPath: "" },
+      },
     },
+    harness: { sessionsRootPath: "" },
     billing: {
       alerts: { enabled: true, reset: { enabled: true }, recovery: { enabled: true, minPercent: 10 }, recoveredKinds: [] },
       enabled: {},

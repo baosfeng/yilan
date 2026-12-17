@@ -246,7 +246,7 @@ pub fn token_settings_overview(
 ) -> TokenSettingsOverview {
     let status = state.status();
     TokenSettingsOverview {
-        sources: token_source_dirs(),
+        sources: token_source_dirs(&state.effective_roots()),
         available: status.available,
         error: status.error,
         indexing: status.indexing,
@@ -258,23 +258,23 @@ pub fn token_settings_overview(
     }
 }
 
-/// 四个来源的会话目录（与索引线程 `index::roots_from_env` 同一份 derivation）。
-/// 不另读设置里的 rootPath（现有索引器也不读），避免展示与实际索引不一致。
-fn token_source_dirs() -> Vec<TokenSourceDir> {
-    let roots = crate::token::index::roots_from_env();
-    let present = roots.present();
+/// 四个来源的会话目录：生效根（启用过滤 + rootPath / harness 覆写）与索引线程同一份。
+/// 来源被禁用时展示默认目录，但 present 只按生效根判断（禁用来源永不显示「已发现」）。
+fn token_source_dirs(effective: &yilan_token::SourceRoots) -> Vec<TokenSourceDir> {
+    let defaults = crate::token::index::roots_from_env();
+    let present = effective.present();
+    let root_of =
+        |roots: &yilan_token::SourceRoots, source: yilan_core::token::TokenSource| match source {
+            yilan_core::token::TokenSource::Dsh => roots.dsh.clone(),
+            yilan_core::token::TokenSource::ClaudeCode => roots.claude_code.clone(),
+            yilan_core::token::TokenSource::Codex => roots.codex.clone(),
+            // 与 `token.source.opencode.rootPath` 同口径：storage 根（present 仍校验其下 message/ 存在）。
+            yilan_core::token::TokenSource::OpenCode => roots.opencode_storage.clone(),
+        };
     yilan_core::token::TokenSource::ALL
         .iter()
         .map(|source| {
-            let path: Option<PathBuf> = match source {
-                yilan_core::token::TokenSource::Dsh => roots.dsh.clone(),
-                yilan_core::token::TokenSource::ClaudeCode => roots.claude_code.clone(),
-                yilan_core::token::TokenSource::Codex => roots.codex.clone(),
-                yilan_core::token::TokenSource::OpenCode => roots
-                    .opencode_storage
-                    .as_ref()
-                    .map(|dir| dir.join("message")),
-            };
+            let path = root_of(effective, *source).or_else(|| root_of(&defaults, *source));
             TokenSourceDir {
                 id: source.as_str().to_string(),
                 label: source.label().to_string(),
@@ -330,6 +330,51 @@ pub fn notify_preview(app: AppHandle, event: String) -> bool {
         Some(parsed) => crate::notify::deliver::deliver_preview(&app, parsed),
         None => false,
     }
+}
+
+/// 路径选择类型：设置页只暴露目录与单个文件两种选择器。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum PickKind {
+    Directory,
+    File,
+}
+
+/// `kind` 缺省按目录；未知值中文报错（在打开任何原生面板之前拒绝）。
+fn parse_pick_kind(kind: Option<&str>) -> Result<PickKind, String> {
+    match kind.unwrap_or("directory") {
+        "directory" => Ok(PickKind::Directory),
+        "file" => Ok(PickKind::File),
+        other => Err(format!("不支持的路径选择类型：{other}")),
+    }
+}
+
+/// 系统路径选择（契约 §7）：`kind = directory | file`，取消返回 `null`；其它 kind 中文报错。
+/// 真实原生对话框在 `yilan_platform::dialog`，这里只做分类与文件类型白名单。
+/// `NSOpenPanel` 必须在主线程运行：Tauri 同步命令若已在主线程则直接调用，
+/// 否则经 `run_on_main_thread` 投递并等结果（取消路径同样返回 `Ok(None)`）。
+#[tauri::command]
+pub fn settings_pick_directory(
+    app: AppHandle,
+    kind: Option<String>,
+) -> Result<Option<String>, String> {
+    let parsed = parse_pick_kind(kind.as_deref())?;
+    let run = move || match parsed {
+        PickKind::Directory => yilan_platform::dialog::pick_directory("选择目录"),
+        PickKind::File => {
+            yilan_platform::dialog::pick_file("选择音效文件", &yilan_core::sound::AUDIO_EXTENSIONS)
+        }
+    };
+    if yilan_platform::dialog::is_main_thread() {
+        return run();
+    }
+    let (sender, receiver) = std::sync::mpsc::channel();
+    app.run_on_main_thread(move || {
+        let _ = sender.send(run());
+    })
+    .map_err(|err| format!("无法打开路径选择器：{err}"))?;
+    receiver
+        .recv()
+        .map_err(|_| "路径选择器未返回结果".to_string())?
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -451,6 +496,29 @@ mod tests {
             assert!(value.get(key).is_some(), "缺字段 {key}");
         }
         assert!(value.get("indexed_files").is_none());
+    }
+
+    #[test]
+    fn pick_kind_defaults_to_directory_and_rejects_unknown() {
+        assert_eq!(parse_pick_kind(None), Ok(PickKind::Directory));
+        assert_eq!(parse_pick_kind(Some("directory")), Ok(PickKind::Directory));
+        assert_eq!(parse_pick_kind(Some("file")), Ok(PickKind::File));
+        let error = parse_pick_kind(Some("bogus")).unwrap_err();
+        assert!(error.contains("不支持的路径选择类型"), "{error}");
+    }
+
+    #[test]
+    fn changed_sections_reports_harness_as_a_writable_root() {
+        let sections = changed_sections(&json!({ "harness": { "sessionsRootPath": "/tmp/dsh" } }));
+        assert_eq!(
+            sections,
+            vec!["harness".to_string()],
+            "harness 顶层键原样进 settings:changed"
+        );
+        assert!(
+            super::super::WRITABLE_ROOTS.contains(&"harness"),
+            "settings_patch 校验的顶层白名单含 harness"
+        );
     }
 }
 

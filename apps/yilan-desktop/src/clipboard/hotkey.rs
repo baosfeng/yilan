@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use tauri::{AppHandle, Manager, PhysicalPosition};
+use tauri::{AppHandle, Manager};
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 use yilan_platform::clipboard::hotkey::{HotkeyModifier, HotkeySpec};
 
@@ -162,30 +162,11 @@ fn toggle_panel(app: &AppHandle, state: &ClipboardState) {
         return;
     };
     if window.is_visible().unwrap_or(false) {
-        let _ = window.hide();
+        crate::panel::hide(app);
         return;
     }
     // 必须在面板成为 key window 之前记录目标 App。
     state.record_target();
-    position_at_bottom(app, &window);
-    let _ = window.show();
-    let _ = window.set_focus();
-}
-
-fn position_at_bottom(app: &AppHandle, window: &tauri::WebviewWindow) {
-    let Ok(cursor) = app.cursor_position() else {
-        return;
-    };
-    let Ok(Some(monitor)) = app.monitor_from_point(cursor.x, cursor.y) else {
-        return;
-    };
-    let size = match window.outer_size() {
-        Ok(size) => size,
-        Err(_) => return,
-    };
-    let origin = monitor.position();
-    let bounds = monitor.size();
-    let x = origin.x as f64 + (bounds.width as f64 - size.width as f64) / 2.0;
-    let y = origin.y as f64 + bounds.height as f64 - size.height as f64 - 8.0;
-    let _ = window.set_position(PhysicalPosition::new(x, y));
+    // 定位 / 高度统一走 panel：读 clipboard.panelPosition / panelHeight*。
+    crate::panel::show_from_hotkey(app);
 }

@@ -13,6 +13,7 @@ pub mod process;
 pub mod settings;
 pub mod settings2;
 pub mod snip;
+pub mod sound;
 pub mod system;
 pub mod system_alert;
 pub mod system_proctree;

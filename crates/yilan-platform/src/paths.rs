@@ -12,6 +12,8 @@ pub const CLIPBOARD_DB: &str = "clipboard.db";
 pub const CLIPBOARD_IMAGES: &str = "images";
 /// 凭据加密用的密钥文件（32 字节随机，0600）。
 pub const CREDENTIALS_KEY: &str = "credentials.key";
+/// 自定义通知音效库：`<config_dir>/yilan/sounds`（契约 §2 第 62 行）。
+pub const SOUNDS_DIR: &str = "sounds";
 
 fn app_file(name: &str) -> Option<PathBuf> {
     dirs::config_dir().map(|dir| dir.join(APP_DIR).join(name))
@@ -47,6 +49,11 @@ pub fn credentials_key_path() -> Option<PathBuf> {
     data_dir().map(|dir| dir.join(CREDENTIALS_KEY))
 }
 
+/// 自定义音效库目录：`<config_dir>/yilan/sounds`。
+pub fn sounds_dir() -> Option<PathBuf> {
+    app_file(SOUNDS_DIR)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -67,6 +74,9 @@ mod tests {
         }
         if let Some(path) = clipboard_db_path() {
             assert_app_file(&path, CLIPBOARD_DB);
+        }
+        if let Some(path) = sounds_dir() {
+            assert_app_file(&path, SOUNDS_DIR);
         }
     }
 

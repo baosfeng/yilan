@@ -1,7 +1,9 @@
-/// 设置命令边界（契约 §7）。页面只调这一层：DEV 浏览器走 mock，Tauri 里走 invoke，命令未就绪时回落 mock 不崩。
+/// 设置命令边界（契约 §7）。页面只调这一层：DEV 浏览器走 mock，Tauri 里走 invoke；普通命令失败回落 mock，
+/// 音效库与路径选择（M15 gap 补齐）失败直接抛出，由界面显式报错，不拿 mock 数据冒充真实结果。
 /// 字段一律按 core `SettingsV2` 的 camelCase 传；命令层如回 snake_case 只在这里做一次映射。
 import { invoke } from "@tauri-apps/api/core";
 import { isMockMode } from "../mock";
+import { setNumberUnitStyle } from "../format";
 import { coreSectionOf } from "./defaults";
 import type {
   AboutInfo,
@@ -34,22 +36,29 @@ async function withMock<T>(call: () => Promise<T>, fallback: () => Promise<T>): 
   }
 }
 
+/// 每次读到设置都同步数值单位档给 format.ts 的全局格式化入口；
+/// 面板与设置窗口各自是独立 JS 上下文，放两者共同经过的 API 层。
+function applyNumberUnitStyle(settings: Settings): Settings {
+  setNumberUnitStyle(settings.display?.numberUnitStyle);
+  return settings;
+}
+
 export function settingsGet(): Promise<Settings> {
-  return withMock(() => invoke<Settings>("settings_get"), async () => (await mock()).get());
+  return withMock(() => invoke<Settings>("settings_get"), async () => (await mock()).get()).then(applyNumberUnitStyle);
 }
 
 export function settingsPatch(patch: DeepPartial<Settings>): Promise<Settings> {
   return withMock(
     () => invoke<Settings>("settings_patch", { patch }),
     async () => (await mock()).patch(patch),
-  );
+  ).then(applyNumberUnitStyle);
 }
 
 export function settingsResetSection(section: SectionId): Promise<Settings> {
   return withMock(
     () => invoke<Settings>("settings_reset_section", { section: coreSectionOf(section) }),
     async () => (await mock()).resetSection(section),
-  );
+  ).then(applyNumberUnitStyle);
 }
 
 export function settingsMigrationStatus(): Promise<{ version: number; report: unknown; error?: string | null }> {
@@ -60,7 +69,9 @@ export function settingsMigrationStatus(): Promise<{ version: number; report: un
 }
 
 export function settingsRestoreBackup(): Promise<Settings> {
-  return withMock(() => invoke<Settings>("settings_restore_backup"), async () => (await mock()).restoreBackup());
+  return withMock(() => invoke<Settings>("settings_restore_backup"), async () => (await mock()).restoreBackup()).then(
+    applyNumberUnitStyle,
+  );
 }
 
 export function autostartGet(): Promise<{ enabled: boolean; reason?: string | null }> {
@@ -144,52 +155,76 @@ export function aboutInfo(): Promise<AboutInfo> {
   return withMock(() => invoke<AboutInfo>("about_info"), async () => (await mock()).about());
 }
 
-/// 实例的运行态（凭据是否配置、刷新节奏）来自额度命令；启用开关在 settings.billing.enabled。
-export function providerRows(): Promise<ProviderRow[]> {
+/// 实例的运行态（启用位、凭据是否配置、刷新节奏）全部来自 billing_snapshot 的 InstanceView。
+/// 启用位唯一真源是 SQLite billing_instance，不再读写 settings.billing.enabled（M15 对齐）。
+export interface ProviderRowState extends ProviderRow {
+  enabled: boolean;
+}
+
+/// DEV 浏览器 mock 没有 SQLite 运行态，也不再把 settings.billing.enabled 当启用位假真源（mock.ts 不在本轮
+/// write scope）：启用位只在 API 层的 mock 内存里维护。真实 Tauri 路径唯一真源仍是 billing_snapshot。
+const mockProviderEnabled = new Map<string, boolean>();
+
+async function mockProviderRows(): Promise<ProviderRowState[]> {
+  const m = await mock();
+  return m.providers().map((row) => ({ ...row, enabled: mockProviderEnabled.get(row.id) ?? true }));
+}
+
+export function providerRows(): Promise<ProviderRowState[]> {
   return withMock(
     async () => {
       const snapshot = await invoke<Record<string, unknown>>("billing_snapshot");
       const rows = (snapshot.instances ?? snapshot.billing_instances ?? []) as Record<string, unknown>[];
-      return rows.map((row) => ({
+      return rows.map((row): ProviderRowState => ({
         id: String(row.id),
         provider: String(row.provider ?? row.kind ?? ""),
         title: String(row.title ?? row.provider ?? row.kind ?? ""),
+        enabled: Boolean(row.enabled ?? true),
         configured: Boolean(row.configured ?? row.hasCredential ?? row.has_credential),
         intervalSec: Number(row.intervalSec ?? row.interval_sec ?? 120),
         lastRefreshAt: (row.lastRefreshAt ?? row.last_refresh_at ?? null) as number | null,
       }));
     },
-    async () => (await mock()).providers(),
+    mockProviderRows,
   );
 }
 
-export function billingSetEnabled(instanceId: string, enabled: boolean): Promise<ProviderRow[]> {
+export function billingSetEnabled(instanceId: string, enabled: boolean): Promise<ProviderRowState[]> {
   return withMock(
     async () => {
       await invoke("billing_set_enabled", { instanceId, enabled });
       return providerRows();
     },
-    async () => (await mock()).billingSetEnabled(instanceId, enabled),
+    async () => {
+      mockProviderEnabled.set(instanceId, enabled);
+      return mockProviderRows();
+    },
   );
 }
 
-export function billingSaveCredential(instanceId: string, credential: string): Promise<ProviderRow[]> {
+export function billingSaveCredential(instanceId: string, credential: string): Promise<ProviderRowState[]> {
   return withMock(
     async () => {
       await invoke("billing_save_credential", { instanceId, credential });
       return providerRows();
     },
-    async () => (await mock()).billingSaveCredential(instanceId, credential),
+    async () => {
+      (await mock()).billingSaveCredential(instanceId, credential);
+      return mockProviderRows();
+    },
   );
 }
 
-export function billingClearCredential(instanceId: string): Promise<ProviderRow[]> {
+export function billingClearCredential(instanceId: string): Promise<ProviderRowState[]> {
   return withMock(
     async () => {
       await invoke("billing_clear_credential", { instanceId });
       return providerRows();
     },
-    async () => (await mock()).billingClearCredential(instanceId),
+    async () => {
+      (await mock()).billingClearCredential(instanceId);
+      return mockProviderRows();
+    },
   );
 }
 
@@ -232,32 +267,47 @@ export function notifyPreview(event: string): Promise<boolean> {
   );
 }
 
+/// 音效库：非 mock 模式直接 invoke，失败抛出（不再回落 mock 数据当好数据展示），由界面显式报错。
+/// 浏览器 mock 模式保留。
 export function notifySoundList(): Promise<SoundEntry[]> {
-  return withMock(
-    async () => invoke<SoundEntry[]>("notify_sound_list"),
-    async () => (await mock()).sounds(),
-  );
+  if (isMockMode) return mock().then((m) => m.sounds());
+  return invoke<SoundEntry[]>("notify_sound_list");
 }
 
-/// 自定义音效上传：真实实现由桌面端读文件后登记，UI 只传文件名（签名待命令层落地时对齐）。
-export function notifySoundUpload(name: string): Promise<SoundEntry[]> {
-  return withMock(
-    async () => invoke<SoundEntry[]>("notify_sound_upload", { name }),
-    async () => (await mock()).addSound(name),
-  );
+function fileNameOf(path: string): string {
+  const parts = path.split(/[\\/]/);
+  return parts[parts.length - 1] || path;
+}
+
+/// 自定义音效上传：`path` 来自系统文件选择器（`pickFile()`），后端校验并复制进 `…/yilan/sounds`。
+export function notifySoundUpload(path: string): Promise<SoundEntry[]> {
+  if (isMockMode) return mock().then((m) => m.addSound(fileNameOf(path)));
+  return invoke<SoundEntry[]>("notify_sound_upload", { path });
 }
 
 export function notifySoundDelete(id: string): Promise<SoundEntry[]> {
-  return withMock(
-    async () => invoke<SoundEntry[]>("notify_sound_delete", { id }),
-    async () => (await mock()).deleteSound(id),
-  );
+  if (isMockMode) return mock().then((m) => m.deleteSound(id));
+  return invoke<SoundEntry[]>("notify_sound_delete", { id });
 }
 
-/// 目录选择：Tauri 侧等 M8 落对话框命令；浏览器里回 mock 目录，保证按钮有反馈。
+/// 试听自定义音效：后端按 `notify.inAppVolume` 播放库内文件。
+export function notifySoundPreview(id: string): Promise<void> {
+  if (isMockMode) {
+    return mock().then((m) => {
+      m.previewSound(id);
+    });
+  }
+  return invoke<void>("notify_sound_preview", { id });
+}
+
+/// 目录选择：系统原生对话框；取消返回 null。非 mock 模式失败抛出，不回落 mock 目录。
 export function pickDirectory(): Promise<string | null> {
-  return withMock(
-    () => invoke<string | null>("settings_pick_directory", { kind: "directory" }),
-    async () => (await mock()).pickDirectory(),
-  );
+  if (isMockMode) return mock().then((m) => m.pickDirectory());
+  return invoke<string | null>("settings_pick_directory", { kind: "directory" });
+}
+
+/// 文件选择（音效上传用）：返回所选文件路径，取消返回 null。
+export function pickFile(): Promise<string | null> {
+  if (isMockMode) return Promise.resolve("~/Downloads/mock-ding.wav");
+  return invoke<string | null>("settings_pick_directory", { kind: "file" });
 }

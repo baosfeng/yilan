@@ -7,6 +7,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use yilan_core::settings2::SettingsV2;
 use yilan_store::{ScanRecord, Store};
 use yilan_token::{
     discover_all, plan_changes, scan_sources_chunk, FileScan, ScanMark, SessionFile, SourceRoots,
@@ -35,6 +36,19 @@ pub fn roots_from_env() -> SourceRoots {
         roots.opencode_storage = Some(PathBuf::from(xdg).join("opencode").join("storage"));
     }
     roots
+}
+
+/// 把设置里的来源启用 / 根目录覆写应用到默认四家根（索引线程与 CLI 播种共用）。
+pub fn effective_roots(base: SourceRoots, settings: &SettingsV2) -> SourceRoots {
+    base.apply_settings(&settings.token, &settings.harness)
+}
+
+/// 从磁盘设置文件派生生效来源根（CLI 无 Tauri state 时使用；文件缺失 → 默认设置）。
+pub fn configured_roots_from_env() -> SourceRoots {
+    let settings = yilan_platform::paths::settings_path()
+        .map(|path| crate::settings::read_settings(&path))
+        .unwrap_or_default();
+    effective_roots(roots_from_env(), &settings)
 }
 
 /// 四源一起发现（无目录 / 不可读 → 对应来源静默跳过，不返回 Err）。
@@ -106,7 +120,8 @@ pub fn ensure_seeded(db_path: &Path, now_ms: i64) -> Result<bool, String> {
     if !db_path.is_file() {
         return Ok(false);
     }
-    let roots = roots_from_env();
+    // 与 GUI 索引线程同一口径：只播种已启用来源，rootPath / harness 覆写生效。
+    let roots = configured_roots_from_env();
     if !roots.any_present() {
         return Ok(false);
     }
@@ -263,5 +278,113 @@ mod tests {
         assert!(!ensure_seeded_home(&home, &db, 1).unwrap());
         assert!(Store::open(&db).unwrap().scan_marks().unwrap().is_empty());
         let _ = fs::remove_dir_all(&home);
+    }
+
+    #[test]
+    fn default_settings_seed_all_sources_and_disabled_or_overridden_source_is_respected() {
+        use yilan_core::settings2::services::TokenSourceSettings;
+        use yilan_core::settings2::SettingsV2;
+
+        let now = 1_797_163_738_000i64;
+        let claude_line = |session_id: &str, msg_id: &str| {
+            serde_json::json!({
+                "cwd": "/Users/demo/app",
+                "sessionId": session_id,
+                "type": "assistant",
+                "message": {
+                    "id": msg_id,
+                    "model": "claude-sonnet-4-5",
+                    "usage": { "input_tokens": 11, "output_tokens": 7 }
+                },
+                "timestamp": "2026-12-13T12:00:00Z"
+            })
+            .to_string()
+        };
+
+        // 1) 默认：四类来源都启用（取既有行为）→ 只有 claude 文件的 HOME 也会被播种。
+        let home = temp("seed-settings-home");
+        let claude = home.join(".claude").join("projects").join("p");
+        fs::create_dir_all(&claude).unwrap();
+        fs::write(
+            claude.join("cc-settings-1.jsonl"),
+            format!("{}\n", claude_line("cc-settings-1", "msg_settings_1")),
+        )
+        .unwrap();
+        let db = home.join("clipboard.db");
+        Store::open(&db).unwrap();
+        let raw = SourceRoots::from_home(&home);
+        let defaults = SettingsV2::default();
+        let roots = effective_roots(raw.clone(), &defaults);
+        assert_eq!(roots.claude_code, raw.claude_code, "claude-code 默认启用");
+        assert!(seed_with_roots(&roots, &db, now).unwrap());
+        let events = Store::open(&db).unwrap().token_events_since(0).unwrap();
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0].session_id, "cc-settings-1");
+
+        // 2) 显式禁用 claude-code → 默认目录存在也不播种、不写标记。
+        let disabled_home = temp("seed-settings-disabled-home");
+        let disabled_claude = disabled_home.join(".claude").join("projects").join("p");
+        fs::create_dir_all(&disabled_claude).unwrap();
+        fs::write(
+            disabled_claude.join("cc-settings-2.jsonl"),
+            format!("{}\n", claude_line("cc-settings-2", "msg_settings_2")),
+        )
+        .unwrap();
+        let db_disabled = disabled_home.join("clipboard.db");
+        Store::open(&db_disabled).unwrap();
+        let mut disabled = SettingsV2::default();
+        disabled.token.source.insert(
+            "claude-code".into(),
+            TokenSourceSettings {
+                enabled: false,
+                root_path: String::new(),
+            },
+        );
+        let roots = effective_roots(SourceRoots::from_home(&disabled_home), &disabled);
+        assert!(roots.claude_code.is_none());
+        assert!(!seed_with_roots(&roots, &db_disabled, now).unwrap());
+        assert_eq!(
+            Store::open(&db_disabled)
+                .unwrap()
+                .token_event_count()
+                .unwrap(),
+            0
+        );
+        assert!(Store::open(&db_disabled)
+            .unwrap()
+            .scan_marks()
+            .unwrap()
+            .is_empty());
+
+        // 3) rootPath 覆盖：空 HOME 默认 claude 目录不存在，指向自定义目录 → 从覆写目录播种。
+        let empty_home = temp("seed-settings-empty-home");
+        let custom = temp("seed-settings-custom-claude");
+        fs::create_dir_all(&custom).unwrap();
+        fs::write(
+            custom.join("cc-settings-3.jsonl"),
+            format!("{}\n", claude_line("cc-settings-3", "msg_settings_3")),
+        )
+        .unwrap();
+        let db2 = empty_home.join("clipboard.db");
+        Store::open(&db2).unwrap();
+        let mut overridden = SettingsV2::default();
+        overridden.token.source.insert(
+            "claude-code".into(),
+            TokenSourceSettings {
+                enabled: true,
+                root_path: custom.to_string_lossy().into_owned(),
+            },
+        );
+        let roots = effective_roots(SourceRoots::from_home(&empty_home), &overridden);
+        assert_eq!(roots.claude_code.as_deref(), Some(custom.as_path()));
+        assert!(seed_with_roots(&roots, &db2, now).unwrap());
+        let events = Store::open(&db2).unwrap().token_events_since(0).unwrap();
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0].session_id, "cc-settings-3");
+
+        let _ = fs::remove_dir_all(&home);
+        let _ = fs::remove_dir_all(&disabled_home);
+        let _ = fs::remove_dir_all(&empty_home);
+        let _ = fs::remove_dir_all(&custom);
     }
 }

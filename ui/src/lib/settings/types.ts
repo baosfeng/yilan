@@ -88,11 +88,11 @@ export interface ClipboardSettings {
   /// 运行态：暂停到什么时候（毫秒）；不参与迁移。
   pausedUntil: number;
   captureMode: CaptureMode;
-  imageOcrEnabled: boolean;
+  imageOCREnabled: boolean;
   maxItems: number;
   retentionDays: number;
   maxBytes: number;
-  ignoredBundleIds: string[];
+  ignoredBundleIDs: string[];
 }
 
 /// 截图热键在 core 里是 accelerator 字符串（如 `ctrl+shift+s`），不是 Hotkey 结构。
@@ -156,7 +156,7 @@ export interface TransferSettings {
     enabled: boolean;
     minutes: number;
     windowStart: number;
-    sizeThresholdMb: number;
+    sizeThresholdMB: number;
   };
 }
 
@@ -164,7 +164,12 @@ export interface TokenSettings {
   autoIndex: { enabled: boolean; interval: number };
   selectedSource: string;
   source: Record<string, { enabled: boolean; rootPath: string }>;
-  harness: { sessionsRootPath: string };
+  /// 仅 DEV mock 的旧形状保留；真实后端顶层键是 `Settings.harness.sessionsRootPath`。
+  harness?: HarnessSettings;
+}
+
+export interface HarnessSettings {
+  sessionsRootPath: string;
 }
 
 export interface BillingAlerts {
@@ -265,6 +270,8 @@ export interface Settings {
   snip: SnipSettings;
   transfer: TransferSettings;
   token: TokenSettings;
+  /// 顶层键 `harness.sessionsRootPath`（与 token 段并列，契约第 68 行）。
+  harness?: HarnessSettings;
   billing: BillingSettings;
   notify: NotifySettings;
   systemMonitor: SystemMonitorSettings;

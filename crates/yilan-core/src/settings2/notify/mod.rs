@@ -11,8 +11,10 @@ use serde::{Deserialize, Serialize};
 
 use super::{clamp_f64, one_of, Normalize};
 
+mod delivery;
 mod system_alert;
 
+pub use delivery::{delivery_plan, DeliveryPlan, SoundKind};
 pub use system_alert::{AlertThreshold, SystemAlertRules};
 
 pub const SOUNDS: [&str; 2] = ["builtin", "custom"];

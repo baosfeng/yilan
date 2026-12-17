@@ -46,6 +46,11 @@ pub fn run() {
             settings::commands::token_settings_overview,
             settings::commands::about_info,
             settings::commands::notify_preview,
+            settings::commands::settings_pick_directory,
+            notify::sounds::notify_sound_list,
+            notify::sounds::notify_sound_upload,
+            notify::sounds::notify_sound_delete,
+            notify::sounds::notify_sound_preview,
             clipboard::commands::clipboard_list,
             clipboard::commands::clipboard_get,
             clipboard::commands::clipboard_search,
@@ -141,7 +146,8 @@ pub fn run() {
             system_info::system_history,
             system_info::system_process_tree,
             system_info::system_process_detail,
-            system_info::system_disk_smart
+            system_info::system_disk_smart,
+            app_commands::app_quit
         ])
         .setup(|app| {
             #[cfg(target_os = "macos")]
@@ -179,4 +185,13 @@ pub fn run() {
         })
         .run(tauri::generate_context!())
         .expect("failed to run yilan");
+}
+
+/// 应用级命令：独立子模块承载，避免 `#[tauri::command]` 宏在 crate 根重导出同名宏。
+mod app_commands {
+    /// 退出应用（设置窗口「退出应用」入口）：走 Tauri 事件循环退出，托盘与采样随进程结束。
+    #[tauri::command]
+    pub fn app_quit(app: tauri::AppHandle) {
+        app.exit(0);
+    }
 }

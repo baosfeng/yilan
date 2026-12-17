@@ -32,7 +32,9 @@
     notifyPreview,
     notifySoundDelete,
     notifySoundList,
+    notifySoundPreview,
     notifySoundUpload,
+    pickFile,
     providerRows,
     quitApp,
     settingsGet,
@@ -47,11 +49,11 @@
     ClipStorage,
     DeepPartial,
     PermissionState,
-    ProviderRow,
     SectionId,
     Settings,
     SoundEntry,
   } from "./types";
+  import type { ProviderRowState } from "./api";
 
   let { initialTab = null }: { initialTab?: string | null } = $props();
 
@@ -60,9 +62,10 @@
   let settings = $state<Settings | null>(null);
   let autostart = $state<{ enabled: boolean; reason?: string | null }>({ enabled: false });
   let storage = $state<ClipStorage | null>(null);
-  let providers = $state<ProviderRow[]>([]);
+  let providers = $state<ProviderRowState[]>([]);
   let permissions = $state<PermissionState[]>([]);
   let sounds = $state<SoundEntry[]>([]);
+  let soundsError = $state("");
   let about = $state<AboutInfo | null>(null);
   let migration = $state<{ version: number; report: unknown; error?: string | null } | null>(null);
   let loading = $state(true);
@@ -98,13 +101,12 @@
 
   async function bootstrap() {
     try {
-      const [next, auto, store, billing, perms, soundList, info, migrationInfo] = await Promise.all([
+      const [next, auto, store, billing, perms, info, migrationInfo] = await Promise.all([
         settingsGet(),
         autostartGet(),
         clipboardStorage(),
         providerRows(),
         permissionsSnapshot(),
-        notifySoundList(),
         aboutInfo(),
         settingsMigrationStatus(),
       ]);
@@ -113,13 +115,60 @@
       storage = store;
       providers = billing;
       permissions = perms;
-      sounds = soundList;
       about = info;
       migration = migrationInfo;
+      await loadSounds();
     } catch (reason) {
       error = `读取设置失败：${reason}`;
     } finally {
       loading = false;
+    }
+  }
+
+  /// 音效库失败不拖垮整个设置页：清空列表并显式报错（绝不回落 mock 音效）。
+  async function loadSounds() {
+    try {
+      sounds = await notifySoundList();
+      soundsError = "";
+    } catch (reason) {
+      sounds = [];
+      soundsError = String(reason);
+    }
+  }
+
+  async function previewSound(id: string) {
+    try {
+      await notifySoundPreview(id);
+    } catch (reason) {
+      notify(`试听音效失败：${reason}`);
+    }
+  }
+
+  /// 上传：先走系统文件选择器拿到真实路径，再交给后端校验 / 复制；取消不算错误。
+  async function chooseSound() {
+    let path: string | null = null;
+    try {
+      path = await pickFile();
+    } catch (reason) {
+      notify(`选择音效文件失败：${reason}`);
+      return;
+    }
+    if (!path) return;
+    try {
+      sounds = await notifySoundUpload(path);
+      soundsError = "";
+      notify("已添加自定义音效");
+    } catch (reason) {
+      notify(`上传音效失败：${reason}`);
+    }
+  }
+
+  async function removeSound(id: string) {
+    try {
+      sounds = await notifySoundDelete(id);
+      notify("已删除自定义音效");
+    } catch (reason) {
+      notify(`删除音效失败：${reason}`);
     }
   }
 
@@ -185,7 +234,6 @@
 
   async function toggleInstance(id: string, enabled: boolean) {
     providers = await billingSetEnabled(id, enabled);
-    patch({ billing: { enabled: { [id]: enabled } } });
   }
 
   async function saveCredential(id: string, credential: string) {
@@ -208,11 +256,6 @@
     seq += 1;
     settings = await settingsRestoreBackup();
     notify("已从 settings.json.bak 恢复");
-  }
-
-  async function checkUpdate() {
-    patch({ update: { lastCheckAt: Date.now() } });
-    return about ? `已是最新（${about.version}）` : "已是最新";
   }
 
   async function quit() {
@@ -260,14 +303,12 @@
           {settings}
           {patch}
           {sounds}
+          {soundsError}
           permission={notificationPermission}
           onPreview={(event) => notifyPreview(event).then(() => {})}
-          onUploadSound={async (name) => {
-            sounds = await notifySoundUpload(name);
-          }}
-          onDeleteSound={async (id) => {
-            sounds = await notifySoundDelete(id);
-          }}
+          onPickSound={chooseSound}
+          onPreviewSound={previewSound}
+          onDeleteSound={removeSound}
           onReset={resetNotifications}
         />
       {:else if tab === "token"}
@@ -279,10 +320,8 @@
       {:else if tab === "about"}
         <AboutPage
           {settings}
-          {patch}
           {about}
           {migration}
-          onCheckUpdate={checkUpdate}
           onRestore={restoreBackup}
           onQuit={quit}
         />

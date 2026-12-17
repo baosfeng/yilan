@@ -174,7 +174,13 @@ impl SnipState {
             port,
             inner: Mutex::new(None),
             serial: AtomicU64::new(0),
-            pins: Arc::new(Mutex::new(PinRegistry::new(1))),
+            pins: Arc::new(Mutex::new(PinRegistry::new(
+                crate::settings::SettingsStore::new()
+                    .current()
+                    .snip
+                    .pin_recoverable_count
+                    .max(1) as usize,
+            ))),
         })
     }
 
@@ -565,10 +571,11 @@ impl SnipState {
         self.close_overlays_blocking();
         std::thread::sleep(std::time::Duration::from_millis(60));
         let image = capture_region(display_id, &rect)?;
-        let dir = export::quick_save_dir()
-            .ok_or_else(|| CaptureError::Failed("找不到用户图片目录".to_string()))?;
+        let snip = crate::settings::SettingsStore::new().current().snip;
         let path =
-            export::save_png(&dir, export::now_ms(), &image.png).map_err(CaptureError::Failed)?;
+            export::save_selection_output(&image.png, scale, &snip, None, export::now_ms(), None)
+                .map_err(CaptureError::Failed)?
+                .path;
         if let Err(error) = self.port.write_image(&image.png, export::PNG_UTI) {
             eprintln!("yilan: 截图复制到剪贴板失败 {error}");
         }
@@ -607,6 +614,16 @@ impl SnipState {
     /// 新建贴图窗：调度到主线程（NSPanel 只能主线程创建）。
     #[cfg(target_os = "macos")]
     pub fn pin_create(&self, request: pin_window::PinRequest) -> Result<u64, String> {
+        // 新建贴图未显式指定透明度时，用设置 `snip.pinDefaultAlpha`；恢复池重建带原值不受影响。
+        let mut request = request;
+        if request.alpha.is_none() {
+            request.alpha = Some(
+                crate::settings::SettingsStore::new()
+                    .current()
+                    .snip
+                    .pin_default_alpha,
+            );
+        }
         let registry = self.pin_registry();
         let app = self.app().clone();
         let (sender, receiver) = std::sync::mpsc::channel();

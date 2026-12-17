@@ -210,11 +210,9 @@ pub fn capture(
         yilan_platform::snip::compose::Bitmap::from_rgba(frame.rgba, frame.width, frame.height)
             .map_err(|error| error.message())?;
     let png = bitmap.to_png().map_err(|error| error.message())?;
-    let directory = export::quick_save_dir().ok_or_else(|| "找不到用户图片目录".to_string())?;
     let exported = export::publish_with_settings(
         &png,
         scale,
-        &directory,
         export::now_ms(),
         port,
         Rect::new(rect.x, rect.y, rect.w, rect.h),

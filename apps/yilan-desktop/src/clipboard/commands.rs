@@ -354,7 +354,9 @@ pub fn clipboard_paste(
     app: AppHandle,
     state: State<'_, Arc<ClipboardState>>,
 ) -> ClipPasteResult {
-    paste::paste(&app, &state, &id, &mode, plain_text.unwrap_or(false))
+    let result = paste::paste(&app, &state, &id, &mode, plain_text.unwrap_or(false));
+    deliver_clipboard_action(&app, &result);
+    result
 }
 
 #[tauri::command]
@@ -874,7 +876,30 @@ pub fn clipboard_snippet_paste(
         }
         emit_changed(&app, reason::SNIPPETS, count_of(&state));
     }
+    deliver_clipboard_action(&app, &result);
     result
+}
+
+/// 剪贴板动作成功时的通知文案；Failed 不投递（在失败路径上不产生声音 / 触觉）。
+fn clipboard_action_notice(result: &ClipPasteResult) -> Option<(&'static str, &str)> {
+    if result.outcome == PasteOutcome::Failed {
+        return None;
+    }
+    Some(("剪贴板动作", result.message.as_str()))
+}
+
+/// 粘贴 / 片段粘贴成功后投递 `clipboardAction`（默认关闭）：偏好 / 计划 / 节流复用通知层。
+fn deliver_clipboard_action(app: &AppHandle, result: &ClipPasteResult) {
+    let Some((title, body)) = clipboard_action_notice(result) else {
+        return;
+    };
+    let _ = crate::notify::deliver::deliver_event(
+        app,
+        yilan_core::settings2::notify::NotificationEvent::ClipboardAction,
+        "paste",
+        title,
+        body,
+    );
 }
 
 fn explicit_dir(value: Option<String>) -> Option<PathBuf> {
@@ -904,4 +929,26 @@ fn emit_stack(app: &AppHandle, state: &ClipboardState) {
         .and_then(|store| store.count().ok())
         .unwrap_or(0);
     emit_changed(app, reason::STACK, count);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::clipboard_action_notice;
+    use yilan_core::clipboard::{ClipPasteResult, PasteOutcome};
+
+    #[test]
+    fn clipboard_action_notice_skips_failed_and_uses_success_message() {
+        let failed = ClipPasteResult::new(PasteOutcome::Failed, "条目不存在", None);
+        assert!(clipboard_action_notice(&failed).is_none(), "失败不投递");
+        let pasted = ClipPasteResult::new(PasteOutcome::Pasted, "已粘贴", None);
+        assert_eq!(
+            clipboard_action_notice(&pasted),
+            Some(("剪贴板动作", "已粘贴"))
+        );
+        let copied = ClipPasteResult::new(PasteOutcome::CopiedOnly, "已复制", None);
+        assert_eq!(
+            clipboard_action_notice(&copied),
+            Some(("剪贴板动作", "已复制"))
+        );
+    }
 }

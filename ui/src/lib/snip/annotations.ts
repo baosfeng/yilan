@@ -1,6 +1,7 @@
 /** 10 种标注的 Canvas 绘制 + 选区压平导出。屏幕与导出共用同一套绘制，保证所见即所得。 */
 
 import { watermarkOrigin } from "./geometry";
+import { fontStack } from "./prefs";
 import type { Annotation, Point, Rect } from "./types";
 
 export interface RenderOptions {
@@ -194,7 +195,7 @@ function drawPath(ctx: CanvasRenderingContext2D, points: Point[]): void {
 function drawText(ctx: CanvasRenderingContext2D, annotation: Annotation): void {
   const style = annotation.style;
   const size = Math.max(8, style.fontSize);
-  ctx.font = `${style.bold ? "600 " : ""}${size}px -apple-system, "PingFang SC", sans-serif`;
+  ctx.font = `${style.bold ? "600 " : ""}${size}px ${fontStack(style.fontFamily)}`;
   ctx.textBaseline = "top";
   ctx.shadowColor = "rgba(0, 0, 0, 0.45)";
   ctx.shadowBlur = 3;
@@ -214,7 +215,7 @@ function drawNumber(ctx: CanvasRenderingContext2D, annotation: Annotation): void
   ctx.arc(center.x, center.y, radius, 0, Math.PI * 2);
   ctx.fill();
   ctx.fillStyle = "#FFFFFF";
-  ctx.font = `600 ${Math.round(radius * 1.05)}px -apple-system, "PingFang SC", sans-serif`;
+  ctx.font = `600 ${Math.round(radius * 1.05)}px ${fontStack(style.fontFamily)}`;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillText(annotation.text, center.x, center.y + 0.5);
@@ -329,7 +330,7 @@ function drawWatermark(
 ): void {
   const style = annotation.style;
   const size = Math.max(8, style.fontSize);
-  ctx.font = `${style.bold ? "600 " : ""}${size}px -apple-system, "PingFang SC", sans-serif`;
+  ctx.font = `${style.bold ? "600 " : ""}${size}px ${fontStack(style.fontFamily)}`;
   ctx.textAlign = "left";
   ctx.textBaseline = "top";
   const measured = ctx.measureText(annotation.text);

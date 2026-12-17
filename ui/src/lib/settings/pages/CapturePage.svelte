@@ -8,6 +8,7 @@
   import ColorField from "../controls/ColorField.svelte";
   import EventRow from "../controls/EventRow.svelte";
   import HotkeyRecorder from "../controls/HotkeyRecorder.svelte";
+  import OrderedMetrics from "../controls/OrderedMetrics.svelte";
   import PathField from "../controls/PathField.svelte";
   import Select from "../controls/Select.svelte";
   import Slider from "../controls/Slider.svelte";
@@ -20,6 +21,8 @@
   import { formatChord, parseChord } from "../hotkey";
   import { pickDirectory } from "../api";
   import { isMockMode } from "../../mock";
+  import { TOOLS } from "../../snip/tools";
+  import { resolveToolbarTools, toolbarFromOrdered } from "../../snip/prefs";
   import type { DeepPartial, Hotkey, NotifyEventConfig, OutputPreset, SaveFormat, Settings, ToolbarPosition } from "../types";
 
   const OUTPUT_PRESETS: { id: OutputPreset; title: string }[] = [
@@ -69,6 +72,13 @@
 
   const meta = eventById("snipCaptured")!;
   const quality = $derived(settings.snip.saveFormat.toUpperCase() + " · 质量 " + settings.snip.jpegQuality.toFixed(2));
+  /// 工具条可见动作（actions / order / hidden 合并后的有序列表），编辑器用现有 OrderedMetrics。
+  const toolOptions = TOOLS.map((tool) => ({ id: tool.kind, label: tool.label }));
+  const toolbarOrder = $derived(resolveToolbarTools(settings.snip.toolbar, TOOLS).map((tool) => tool.kind));
+
+  function applyToolbarOrder(next: string[]) {
+    patch({ snip: { toolbar: toolbarFromOrdered(next) } });
+  }
 
   /// 未生效的键（被占用 / 非法 / 重复 / 不支持）：一行汇总 + 每行 hint。
   const brokenHotkeys = $derived(
@@ -139,9 +149,26 @@
     return () => unlisten?.();
   });
 
+  let pickError = $state("");
+  let pickErrorTimer: ReturnType<typeof setTimeout> | undefined;
+
+  function showPickError(message: string) {
+    pickError = message;
+    if (pickErrorTimer) clearTimeout(pickErrorTimer);
+    pickErrorTimer = setTimeout(() => (pickError = ""), 5000);
+  }
+
   async function chooseDirectory() {
-    const path = await pickDirectory();
-    if (path) patch({ snip: { quickSaveDirectoryPath: path } });
+    try {
+      const path = await pickDirectory();
+      if (path) {
+        pickError = "";
+        patch({ snip: { quickSaveDirectoryPath: path } });
+      }
+    } catch (error) {
+      // 真实目录对话框失败（主线程调度 / 超时 / 权限）：显式提示，不静默当作取消。
+      showPickError(`选择目录失败：${error instanceof Error ? error.message : String(error)}`);
+    }
   }
 </script>
 
@@ -205,6 +232,9 @@
         onchange={(value) => patch({ snip: { quickSaveDirectoryPath: value ?? "" } })}
       />
     </Row>
+    {#if pickError}
+      <div class="pick-error" role="alert">{pickError}</div>
+    {/if}
   </Card>
 
   <Card title="输出增强与历史">
@@ -286,8 +316,33 @@
         onchange={(value) => patch({ snip: { annotation: { bold: value } } })}
       />
     </Row>
-    <Row title="字体">
-      <span class="set-rowvalue">{settings.snip.annotation.fontFamily || "—"}</span>
+    <Row title="字体" hint="system = 系统默认栈；其它族名按 CSS font-family 传给画布">
+      <input
+        class="text-input"
+        aria-label="标注默认字体"
+        value={settings.snip.annotation.fontFamily}
+        onchange={(event) => patch({ snip: { annotation: { fontFamily: (event.currentTarget as HTMLInputElement).value } } })}
+      />
+    </Row>
+    <Row title="马赛克块大小">
+      <Stepper
+        label="马赛克块大小"
+        value={settings.snip.annotation.mosaicBlock}
+        min={2}
+        max={64}
+        suffix="px"
+        onchange={(value) => patch({ snip: { annotation: { mosaicBlock: Math.round(value) } } })}
+      />
+    </Row>
+    <Row title="模糊半径">
+      <Stepper
+        label="模糊半径"
+        value={settings.snip.annotation.blurRadius}
+        min={0}
+        max={64}
+        suffix="px"
+        onchange={(value) => patch({ snip: { annotation: { blurRadius: value } } })}
+      />
     </Row>
   </Card>
 
@@ -362,6 +417,13 @@
     </Row>
   </Card>
 
+  <Card title="工具条动作与顺序" meta={`${toolbarOrder.length} / ${TOOLS.length}`}>
+    <OrderedMetrics options={toolOptions} value={toolbarOrder} onchange={applyToolbarOrder} />
+    <p class="set-note">
+      勾选启用的工具，↑↓ 调整顺序；写回 snip.toolbar.actions / order（隐藏列表清空）。
+    </p>
+  </Card>
+
   <Card title="通知">
     <EventRow
       meta={meta}
@@ -398,5 +460,21 @@
 
   .text-input:focus {
     border-color: var(--blue);
+  }
+
+  .pick-error {
+    position: fixed;
+    left: 50%;
+    bottom: 14px;
+    transform: translateX(-50%);
+    max-width: 420px;
+    padding: 6px 12px;
+    border-radius: 7px;
+    background: color-mix(in srgb, var(--ink) 88%, transparent);
+    color: var(--on-accent);
+    font-size: 11px;
+    line-height: 1.5;
+    box-shadow: 0 8px 20px rgba(15, 23, 42, 0.2);
+    z-index: 30;
   }
 </style>

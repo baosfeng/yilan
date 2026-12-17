@@ -1,24 +1,46 @@
 <script lang="ts">
-  /// Token 用量设置页（M14.1）：真实会话目录、索引线程状态、重建索引与内嵌解压探针。
-  /// 数据全部来自 `token_settings_overview`（包裹现有 token 索引线程）与 `token_rebuild` 命令。
+  /// Token 用量设置页（M14.1 + M15 gap）：真实会话目录、自动索引设置、每来源启用/根目录、索引状态、重建索引与解压探针。
+  /// 运行态来自 `token_settings_overview`；设置读写走本页专用 `token_api.ts`（失败直接报错，不静默回落 mock）。
   import { onMount } from "svelte";
   import { listen } from "@tauri-apps/api/event";
   import Card from "../Card.svelte";
   import PageHeader from "../PageHeader.svelte";
   import Row from "../Row.svelte";
   import StatePill from "../StatePill.svelte";
-  import { tokenRebuildIndex, tokenSettingsOverview } from "../api";
+  import Stepper from "../controls/Stepper.svelte";
+  import Switch from "../controls/Switch.svelte";
+  import {
+    harnessRootPath,
+    tokenIntervalMs,
+    tokenIntervalSeconds,
+    tokenRebuildIndex,
+    tokenSettingsGet,
+    tokenSettingsOverview,
+    tokenSettingsPatch,
+    tokenSourceEnabled,
+    tokenSourceRootPath,
+  } from "../token_api";
   import { isMockMode } from "../../mock";
-  import type { TokenSettingsOverview } from "../types";
+  import type { DeepPartial, Settings, TokenSettingsOverview, TokenSourceDir } from "../types";
 
   let overview = $state<TokenSettingsOverview | null>(null);
+  let settings = $state<Settings | null>(null);
   let rebuilding = $state(false);
+  let saving = $state(false);
   let notice = $state("");
   let failure = $state("");
   let disposed = false;
   let pollTimer: ReturnType<typeof setTimeout> | undefined;
   let eventTimer: ReturnType<typeof setTimeout> | undefined;
+  let settingsTimer: ReturnType<typeof setTimeout> | undefined;
 
+  const autoEnabled = $derived(settings?.token.autoIndex.enabled ?? false);
+  const intervalSeconds = $derived(settings ? tokenIntervalSeconds(settings.token.autoIndex.interval) : 60);
+  const enabledCount = $derived.by(() => {
+    if (!overview || !settings) return 0;
+    const current = settings;
+    return overview.sources.filter((source) => tokenSourceEnabled(current, source.id)).length;
+  });
   const lastScan = $derived(
     overview?.lastScanMs
       ? new Date(overview.lastScanMs).toLocaleString("zh-CN", { hour12: false })
@@ -33,9 +55,33 @@
           ? `索引中 · ${overview.indexedFiles} / ${overview.totalFiles} 文件`
           : "已索引",
   );
+  const indexHint = $derived(
+    autoEnabled
+      ? `后台每 ${intervalSeconds} 秒增量重扫；重建会清空索引后重扫`
+      : "自动索引已关闭：仅启动时扫描一次，可手动重建；重建会清空索引后重扫",
+  );
   const events = $derived(overview ? overview.eventCount.toLocaleString("zh-CN") : "—");
   const files = $derived(overview ? `${overview.indexedFiles} / ${overview.totalFiles}` : "—");
-  const presentSources = $derived(overview ? overview.sources.filter((source) => source.present).length : 0);
+  const presentSources = $derived.by(() => {
+    if (!overview || !settings) return 0;
+    const current = settings;
+    return overview.sources.filter((source) => tokenSourceEnabled(current, source.id) && source.present).length;
+  });
+
+  function rootValue(id: string): string {
+    return settings ? tokenSourceRootPath(settings, id) : "";
+  }
+
+  function sourceHint(source: TokenSourceDir): string {
+    if (!settings) return source.dir;
+    const custom = tokenSourceRootPath(settings, source.id);
+    if (custom) return custom;
+    if (source.id === "dsh") {
+      const harness = harnessRootPath(settings);
+      if (harness) return harness;
+    }
+    return source.dir;
+  }
 
   async function refreshOverview(): Promise<void> {
     if (disposed) return;
@@ -54,10 +100,77 @@
     }
   }
 
+  async function refreshSettings(): Promise<void> {
+    if (disposed) return;
+    try {
+      const next = await tokenSettingsGet();
+      if (disposed) return;
+      settings = next;
+    } catch (reason) {
+      if (disposed) return;
+      failure = `读取 Token 设置失败：${String(reason)}`;
+    }
+  }
+
   /// 索引线程每个批次都会 emit `yilan://token-updated`：250ms 合并一次，避免 IPC 风暴。
   function scheduleRefresh(): void {
     clearTimeout(eventTimer);
     eventTimer = setTimeout(() => void refreshOverview(), 250);
+  }
+
+  function scheduleSettingsRefresh(): void {
+    clearTimeout(settingsTimer);
+    settingsTimer = setTimeout(() => {
+      void refreshSettings();
+      void refreshOverview();
+    }, 150);
+  }
+
+  async function save(patch: DeepPartial<Settings>, okText: string): Promise<void> {
+    saving = true;
+    notice = "";
+    try {
+      const next = await tokenSettingsPatch(patch);
+      if (disposed) return;
+      settings = next;
+      notice = okText;
+      await refreshOverview();
+    } catch (reason) {
+      notice = `保存失败：${String(reason)}`;
+    } finally {
+      saving = false;
+    }
+  }
+
+  async function toggleAuto(value: boolean): Promise<void> {
+    const message = value
+      ? `自动索引已开启：每 ${intervalSeconds} 秒增量扫描`
+      : "自动索引已关闭：仅保留启动时的一次性扫描";
+    await save({ token: { autoIndex: { enabled: value } } }, message);
+  }
+
+  async function saveInterval(seconds: number): Promise<void> {
+    const ms = tokenIntervalMs(seconds);
+    await save({ token: { autoIndex: { interval: ms } } }, `监控间隔已设为 ${tokenIntervalSeconds(ms)} 秒（${ms} ms）`);
+  }
+
+  async function toggleSource(id: string, label: string, value: boolean): Promise<void> {
+    const patch = { token: { source: { [id]: { enabled: value } } } } as DeepPartial<Settings>;
+    await save(patch, value ? `${label} 已启用，后台索引会扫描该来源` : `${label} 已停用，不再扫描/写入该来源`);
+  }
+
+  async function saveRoot(id: string, label: string, raw: string): Promise<void> {
+    const rootPath = raw.trim();
+    const patch = { token: { source: { [id]: { rootPath } } } } as DeepPartial<Settings>;
+    await save(patch, rootPath ? `${label} 根目录已设为 ${rootPath}` : `${label} 根目录已恢复默认`);
+  }
+
+  async function saveHarnessRoot(raw: string): Promise<void> {
+    const sessionsRootPath = raw.trim();
+    await save(
+      { harness: { sessionsRootPath } },
+      sessionsRootPath ? `harness.sessionsRootPath 已设为 ${sessionsRootPath}` : "harness.sessionsRootPath 已清空",
+    );
   }
 
   async function rebuild(): Promise<void> {
@@ -77,22 +190,29 @@
 
   onMount(() => {
     void refreshOverview();
-    let unlisten: (() => void) | undefined;
+    void refreshSettings();
+    let unlistenToken: (() => void) | undefined;
+    let unlistenSettings: (() => void) | undefined;
     if (!isMockMode) {
       listen("yilan://token-updated", scheduleRefresh)
-        .then((off) => (disposed ? off() : (unlisten = off)))
+        .then((off) => (disposed ? off() : (unlistenToken = off)))
+        .catch(() => {});
+      listen("settings:changed", scheduleSettingsRefresh)
+        .then((off) => (disposed ? off() : (unlistenSettings = off)))
         .catch(() => {});
     }
     return () => {
       disposed = true;
       clearTimeout(pollTimer);
       clearTimeout(eventTimer);
-      unlisten?.();
+      clearTimeout(settingsTimer);
+      unlistenToken?.();
+      unlistenSettings?.();
     };
   });
 </script>
 
-<PageHeader title="Token 用量" subtitle="四类会话目录、索引状态与解压工具">
+<PageHeader title="Token 用量" subtitle="四类会话目录、自动索引设置与解压工具">
   {#snippet pill()}
     {#if !overview}
       <StatePill tone="ghost" text="读取中" />
@@ -107,21 +227,107 @@
 </PageHeader>
 
 <div class="set-stack">
-  <Card title="会话目录" meta={overview ? `${presentSources} / ${overview.sources.length} 来源已发现` : "读取中"}>
-    {#if overview}
+  <Card
+    title="自动索引"
+    meta={settings ? (autoEnabled ? `每 ${intervalSeconds} 秒` : "已关闭") : "读取中"}
+  >
+    {#if settings}
+      <Row
+        title="后台自动监控"
+        hint="关闭：仅启动时扫描一次，不周期重扫；开启：按间隔增量重扫"
+        anchor="tokenAutoIndex"
+      >
+        <Switch
+          checked={autoEnabled}
+          label="后台自动监控"
+          disabled={saving}
+          onchange={(value) => void toggleAuto(value)}
+        />
+      </Row>
+      <Row
+        title="监控间隔"
+        hint={`60–3600 秒；写回毫秒（当前 ${settings.token.autoIndex.interval} ms）`}
+        anchor="tokenAutoIndexInterval"
+      >
+        <Stepper
+          value={intervalSeconds}
+          min={60}
+          max={3600}
+          step={60}
+          suffix="秒"
+          label="监控间隔（秒）"
+          width={44}
+          disabled={saving}
+          onchange={(value) => void saveInterval(value)}
+        />
+      </Row>
+      <p class="set-note">
+        键 <code>token.autoIndex.enabled</code>（默认 true）与 <code>token.autoIndex.interval</code>（毫秒，真实范围 60_000–3_600_000，默认 60_000 = 既有 60 秒行为）。
+        开启后索引线程按间隔增量扫描；改设置即时唤醒线程重新计时，不忙轮询。
+      </p>
+    {:else}
+      <Row title="后台自动监控" anchor="tokenAutoIndex"><span class="set-rowvalue">—</span></Row>
+    {/if}
+  </Card>
+
+  <Card
+    title="数据源"
+    meta={overview && settings ? `${enabledCount} / ${overview.sources.length} 启用 · ${presentSources} 已发现` : "读取中"}
+  >
+    {#if overview && settings}
       {#each overview.sources as source (source.id)}
+        {@const enabled = tokenSourceEnabled(settings, source.id)}
         <Row
           title={source.label}
-          hint={source.dir}
+          hint={sourceHint(source)}
           anchor={source.id === "dsh" ? "sessionsDir" : `session-${source.id}`}
         >
           <span
             class="set-rowvalue"
-            class:absent={!source.present}
+            class:absent={!enabled || !source.present}
             data-testid={`token-source-${source.id}`}
-          >{source.present ? "已发现" : "未发现"}</span>
+          >{enabled ? (source.present ? "已发现" : "未发现") : "未启用"}</span>
+          <input
+            class="text-input"
+            type="text"
+            spellcheck="false"
+            aria-label={`${source.label} 根目录`}
+            placeholder={source.dir}
+            title={sourceHint(source)}
+            value={rootValue(source.id)}
+            disabled={saving}
+            onchange={(event) =>
+              void saveRoot(source.id, source.label, (event.currentTarget as HTMLInputElement).value)}
+          />
+          <Switch
+            checked={enabled}
+            label={`${source.label} 启用`}
+            disabled={saving}
+            onchange={(value) => void toggleSource(source.id, source.label, value)}
+          />
         </Row>
       {/each}
+      <Row
+        title="DSH 兼容根目录"
+        hint="顶层键 harness.sessionsRootPath；dsh.rootPath 非空时优先"
+        anchor="harnessSessionsRoot"
+      >
+        <input
+          class="text-input wide"
+          type="text"
+          spellcheck="false"
+          aria-label="DSH 兼容根目录（harness.sessionsRootPath）"
+          placeholder={overview.sources.find((source) => source.id === "dsh")?.dir ?? "~/.dsh/sessions"}
+          value={harnessRootPath(settings)}
+          disabled={saving}
+          onchange={(event) => void saveHarnessRoot((event.currentTarget as HTMLInputElement).value)}
+        />
+      </Row>
+      <p class="set-note">
+        来源默认：DSH / Claude Code / Codex / OpenCode 四类均开启（缺失条目按开启，取既有行为）；关闭的来源不发现、不扫描、不入库。
+        根目录留空用默认目录；非空时替换默认根（OpenCode 填 storage 根，其下为 message/ 与 session/）。
+        DSH 优先级：<code>token.source.dsh.rootPath</code> → <code>harness.sessionsRootPath</code> → <code>~/.dsh/sessions</code>。
+      </p>
     {:else}
       <Row title="DSH 会话目录" anchor="sessionsDir"><span class="set-rowvalue">—</span></Row>
     {/if}
@@ -131,7 +337,7 @@
   </Card>
 
   <Card title="索引状态" meta={overview ? `${events} 事件` : "读取中"}>
-    <Row title="状态" anchor="tokenIndex" hint="后台索引线程固定 60s 增量扫描；重建会清空索引后重扫">
+    <Row title="状态" anchor="tokenIndex" hint={indexHint}>
       <span class="set-rowvalue" data-testid="token-index-state">{indexState}</span>
     </Row>
     <Row title="事件数">
@@ -187,4 +393,22 @@
   .plain:hover { color: var(--ink); }
   .plain:disabled { opacity: 0.45; cursor: default; }
   .set-note[role="status"] { color: var(--ink-2); }
+  .text-input {
+    width: 126px;
+    min-width: 0;
+    height: 22px;
+    padding: 0 7px;
+    border: 1px solid var(--set-card-border);
+    border-radius: 6px;
+    background: var(--set-card);
+    color: var(--ink);
+    font: inherit;
+    font-size: 11px;
+    text-align: left;
+    text-overflow: ellipsis;
+  }
+  .text-input.wide { width: 200px; }
+  .text-input::placeholder { color: var(--ink-3); }
+  .text-input:focus-visible { outline: 2px solid color-mix(in srgb, var(--blue) 45%, transparent); outline-offset: 1px; }
+  .text-input:disabled { opacity: 0.45; }
 </style>

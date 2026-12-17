@@ -418,6 +418,12 @@ pub fn close(id: u64) {
     entry.panel.orderOut(None);
     let registry = entry.view.ivars().registry.clone();
     if let Ok(mut pins) = registry.lock() {
+        // 关窗进恢复池前同步设置 `snip.pinRecoverableCount`（1–10，core 再钳制）。
+        let limit = crate::settings::SettingsStore::new()
+            .current()
+            .snip
+            .pin_recoverable_count;
+        pins.set_recover_limit(limit.max(1) as usize);
         pins.close(id);
     };
     remove_persisted_image(id);

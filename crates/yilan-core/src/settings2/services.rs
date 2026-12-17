@@ -6,7 +6,8 @@ use serde::{Deserialize, Serialize};
 
 use super::{clamp_f64, clamp_i64, dedupe_trim, one_of, positive_or, Normalize};
 
-pub const TOKEN_SOURCES: [&str; 4] = ["all", "dsh", "claude", "codex"];
+/// `token.selectedSource` 白名单：`all` + 四个真实来源 id（与 `TokenSource::ALL` 的 as_str 一致）。
+pub const TOKEN_SOURCES: [&str; 5] = ["all", "dsh", "claude-code", "codex", "opencode"];
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
@@ -123,15 +124,15 @@ impl Normalize for BillingSettings {
 #[serde(rename_all = "camelCase", default)]
 pub struct TokenAutoIndex {
     pub enabled: bool,
-    /// 契约第 65 行：默认 300s；模型内部统一毫秒（300_000），下限 60s。
+    /// 契约第 65 行 + M15 修正：默认取既有 60s 行为（60_000ms），范围 60_000–3_600_000。
     pub interval: i64,
 }
 
 impl Default for TokenAutoIndex {
     fn default() -> Self {
         Self {
-            enabled: false,
-            interval: 300_000,
+            enabled: true,
+            interval: 60_000,
         }
     }
 }
@@ -172,20 +173,24 @@ impl Normalize for HarnessSettings {
 pub struct TokenSettings {
     pub auto_index: TokenAutoIndex,
     pub selected_source: String,
-    /// `token.source.<id>.{enabled,rootPath}`；默认只开 dsh。
+    /// `token.source.<id>.{enabled,rootPath}`；M15 修正：四类来源默认都开（缺失条目也按 true）。
     pub source: BTreeMap<String, TokenSourceSettings>,
 }
 
 impl Default for TokenSettings {
     fn default() -> Self {
-        let mut source = BTreeMap::new();
-        source.insert(
-            "dsh".to_string(),
-            TokenSourceSettings {
-                enabled: true,
-                root_path: String::new(),
-            },
-        );
+        let source = ["dsh", "claude-code", "codex", "opencode"]
+            .into_iter()
+            .map(|id| {
+                (
+                    id.to_string(),
+                    TokenSourceSettings {
+                        enabled: true,
+                        root_path: String::new(),
+                    },
+                )
+            })
+            .collect();
         Self {
             auto_index: TokenAutoIndex::default(),
             selected_source: "all".into(),
@@ -413,10 +418,48 @@ mod tests {
     }
 
     #[test]
-    fn token_default_only_enables_dsh() {
+    fn token_selected_source_keeps_all_five_valid_values() {
+        for id in ["all", "dsh", "claude-code", "codex", "opencode"] {
+            let mut token = TokenSettings {
+                selected_source: id.into(),
+                ..TokenSettings::default()
+            };
+            token.normalize();
+            assert_eq!(token.selected_source, id, "{id} 是合法来源，不得被重置");
+        }
+        for old in ["claude", "opencode-go", ""] {
+            let mut token = TokenSettings {
+                selected_source: old.into(),
+                ..TokenSettings::default()
+            };
+            token.normalize();
+            assert_eq!(token.selected_source, "all", "{old} 不是当前来源 id");
+        }
+    }
+
+    #[test]
+    fn token_default_enables_all_four_sources() {
         let token = TokenSettings::default();
-        assert!(token.source.get("dsh").unwrap().enabled);
-        assert_eq!(token.source.len(), 1);
+        for id in ["dsh", "claude-code", "codex", "opencode"] {
+            assert!(token.source.get(id).unwrap().enabled, "{id} 默认应启用");
+            assert!(token.source.get(id).unwrap().root_path.is_empty());
+        }
+        assert_eq!(token.source.len(), 4);
+    }
+
+    #[test]
+    fn token_auto_index_defaults_on_at_60s_and_clamps_both_ends() {
+        let mut token = TokenSettings::default();
+        assert!(
+            token.auto_index.enabled,
+            "autoIndex 默认开启（取既有 60s 行为）"
+        );
+        assert_eq!(token.auto_index.interval, 60_000);
+        for (raw, clamped) in [(i64::MIN, 60_000), (-1, 60_000), (i64::MAX, 3_600_000)] {
+            token.auto_index.interval = raw;
+            token.normalize();
+            assert_eq!(token.auto_index.interval, clamped, "raw={raw}");
+        }
     }
 
     #[test]

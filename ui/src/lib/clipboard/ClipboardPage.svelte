@@ -33,6 +33,7 @@
   import StackBar from "./StackBar.svelte";
   import TrashDialog from "./TrashDialog.svelte";
   import { isMockMode } from "../mock";
+  import { pickDirectory } from "../settings/api";
 
   /// 视图状态。列表、栈、状态全部来自命令层；mock 与真实后端同一条路径。
   let items = $state<ClipItem[]>([]);
@@ -367,21 +368,40 @@
     setMode(MODE_ORDER[(index + 1) % MODE_ORDER.length]);
   }
 
-  async function exportBackup(): Promise<void> {
+  async function exportBackup(targetDir?: string): Promise<void> {
     menuOpen = false;
     busy = true;
     try {
-      const result = await api.clipboardExport();
+      const result = await api.clipboardExport(targetDir);
       backupNotice = { kind: "export", ok: result.ok, text: result.message, path: result.dir };
       showToast(
         result.ok
           ? `已导出 ${result.items} 条到 ${result.dir}（标签 / 片段不随包迁移）`
           : result.message,
       );
-    } catch {
-      showToast("导出失败");
+    } catch (reason) {
+      showToast(`导出失败：${reason}`);
     }
     busy = false;
+  }
+
+  /// 导出到自选目录：先弹系统目录选择器；取消（null）不做任何事。
+  async function exportBackupTo(): Promise<void> {
+    menuOpen = false;
+    busy = true;
+    let dir: string | null = null;
+    try {
+      dir = await pickDirectory();
+    } catch (reason) {
+      showToast(`选择导出目录失败：${reason}`);
+      busy = false;
+      return;
+    }
+    if (!dir) {
+      busy = false;
+      return;
+    }
+    await exportBackup(dir);
   }
 
   /// 导入前先读清单并弹确认浮层：路径 / 条数 / 图片数 / 备份落哪都先给用户看。
@@ -745,7 +765,8 @@
   {#if menuOpen}
     <div class="menu-mask" role="presentation" onclick={() => (menuOpen = false)}></div>
     <div class="menu" role="menu" aria-label="剪贴板操作">
-      <button type="button" role="menuitem" disabled={busy} onclick={exportBackup}>导出备份…</button>
+      <button type="button" role="menuitem" disabled={busy} onclick={() => exportBackup()}>导出备份…</button>
+      <button type="button" role="menuitem" disabled={busy} onclick={exportBackupTo}>导出备份到…</button>
       <button type="button" role="menuitem" disabled={busy} onclick={startImport}>导入备份…</button>
       <button type="button" role="menuitem" onclick={() => { menuOpen = false; trashOpen = true; }}>最近删除…</button>
       <p class="menu-hint">默认目录 ~/Downloads/yilan-clipboard</p>

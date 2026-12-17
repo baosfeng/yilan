@@ -1,41 +1,23 @@
 <script lang="ts">
-  /// 关于：版本 / 构建号 / 项目地址、检查更新与自动安装（core 的 update 段）、迁移状态与备份恢复、退出。
+  /// 关于：版本 / 构建号 / 项目地址、更新检查（当前构建未接入更新源，只读说明）、迁移状态与备份恢复、退出。
   import Card from "../Card.svelte";
   import PageHeader from "../PageHeader.svelte";
   import Row from "../Row.svelte";
-  import Switch from "../controls/Switch.svelte";
-  import type { AboutInfo, DeepPartial, Settings } from "../types";
+  import type { AboutInfo, Settings } from "../types";
 
   let {
     settings,
-    patch,
     about,
     migration,
-    onCheckUpdate,
     onRestore,
     onQuit,
   }: {
     settings: Settings;
-    patch: (value: DeepPartial<Settings>) => void;
     about: AboutInfo | null;
     migration: { version: number; report: unknown; error?: string | null } | null;
-    onCheckUpdate: () => Promise<string>;
     onRestore: () => Promise<void>;
     onQuit: () => Promise<void>;
   } = $props();
-
-  let updateState = $state("");
-
-  const lastCheck = $derived(
-    settings.update.lastCheckAt
-      ? new Date(settings.update.lastCheckAt).toLocaleString("zh-CN", { hour12: false })
-      : "从未检查",
-  );
-
-  async function check() {
-    updateState = "检查中…";
-    updateState = await onCheckUpdate();
-  }
 </script>
 
 <PageHeader title="关于" subtitle="版本信息与项目地址" />
@@ -55,16 +37,8 @@
   </Card>
 
   <Card title="更新">
-    <Row title="上次检查"><span class="set-rowvalue">{lastCheck}</span></Row>
-    <Row title="检查更新" hint={updateState || "手动检查一次，不自动下载"}>
-      <button type="button" class="plain" onclick={check} disabled={updateState === "检查中…"}>检查更新</button>
-    </Row>
-    <Row title="自动安装" hint="下载完成后静默安装，下次启动生效">
-      <Switch
-        checked={settings.update.autoInstall}
-        label="自动安装更新"
-        onchange={(value) => patch({ update: { autoInstall: value } })}
-      />
+    <Row title="检查更新" hint="当前构建未接入更新源，请手动安装新版本">
+      <span class="set-rowvalue">未接入</span>
     </Row>
   </Card>
 

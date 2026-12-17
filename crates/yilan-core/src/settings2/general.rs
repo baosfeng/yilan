@@ -52,9 +52,9 @@ impl Normalize for AppearanceSettings {
 /// 菜单栏密度 / 单位 / 标签 / 布局档（契约 §2 第 4–9 行）。
 pub const DENSITIES: [&str; 3] = crate::menubar::DENSITIES;
 pub const UNIT_STYLES: [&str; 2] = ["short", "full"];
-pub const LABEL_STYLES: [&str; 3] = ["full", "compact", "hidden"];
+pub const LABEL_STYLES: [&str; 3] = crate::menubar::LABEL_STYLES;
 pub const LAYOUTS: [&str; 2] = crate::menubar::LAYOUTS;
-pub const TEMPLATES: [&str; 3] = ["default", "minimal", "custom"];
+pub const TEMPLATES: [&str; 3] = crate::menubar::TEMPLATES;
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
@@ -148,14 +148,10 @@ impl Normalize for DisplaySettings {
 }
 
 /// 面板六页默认全开；页 id 与 UI 面板一致。
-pub const DEFAULT_PANEL_TABS: [&str; 6] = [
-    "network",
-    "system",
-    "clipboard",
-    "snip",
-    "transfer",
-    "token",
-];
+/// M15：与当前面板实际六页（网络 / 剪贴板 / 截图 / 额度 / Token / 系统）及顺序一致；
+/// 旧值里的 transfer 随 M7 取消，billing 已进面板，默认值以现状为准。
+pub const DEFAULT_PANEL_TABS: [&str; 6] =
+    ["network", "clipboard", "snip", "billing", "token", "system"];
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
@@ -377,6 +373,14 @@ mod tests {
         ];
         order.normalize();
         assert_eq!(order.order.panel_tabs, vec!["token", "network"]);
+    }
+
+    #[test]
+    fn panel_tabs_default_matches_current_panel() {
+        assert_eq!(
+            OrderLists::default().panel_tabs,
+            vec!["network", "clipboard", "snip", "billing", "token", "system",]
+        );
     }
 
     #[test]

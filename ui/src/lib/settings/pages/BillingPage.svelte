@@ -1,6 +1,7 @@
 <script lang="ts">
   /// 额度 Provider：启用只影响查询与展示（凭据保留）、凭据替换 / 清除、刷新节奏只读、三类额度通知与回升阈值。
-  /// 启用位在 settings.billing.enabled；凭据状态与刷新节奏由额度命令提供（ProviderRow）。
+  /// 启用位唯一真源是 SQLite billing_instance，经 billing_snapshot 的 enabled 提供（ProviderRowState）；
+  /// 设置页不再读写 settings.billing.enabled（M15 对齐）。
   import Card from "../Card.svelte";
   import EventRow from "../controls/EventRow.svelte";
   import Stepper from "../controls/Stepper.svelte";
@@ -9,7 +10,8 @@
   import Row from "../Row.svelte";
   import StatePill from "../StatePill.svelte";
   import { eventById, eventPatch, resolveEvent } from "../events";
-  import type { DeepPartial, NotifyEventConfig, NotifyEventId, ProviderRow, Settings } from "../types";
+  import type { ProviderRowState } from "../api";
+  import type { DeepPartial, NotifyEventConfig, NotifyEventId, Settings } from "../types";
 
   let {
     settings,
@@ -21,20 +23,19 @@
   }: {
     settings: Settings;
     patch: (value: DeepPartial<Settings>) => void;
-    providers: ProviderRow[];
+    providers: ProviderRowState[];
     onToggle: (id: string, enabled: boolean) => Promise<void>;
     onSaveCredential: (id: string, credential: string) => Promise<void>;
     onClearCredential: (id: string) => Promise<void>;
   } = $props();
 
   const NOTIFY_EVENTS: NotifyEventId[] = ["billingAlert", "billingWindowReset", "billingRecovery"];
-  const enabledOf = (id: string) => settings.billing.enabled[id] ?? true;
 
   let editing = $state<string | null>(null);
   let secret = $state("");
 
-  const enabledCount = $derived(providers.filter((item) => enabledOf(item.id)).length);
-  const configuredCount = $derived(providers.filter((item) => item.configured && enabledOf(item.id)).length);
+  const enabledCount = $derived(providers.filter((item) => item.enabled).length);
+  const configuredCount = $derived(providers.filter((item) => item.configured && item.enabled).length);
   const pillText = $derived(`${configuredCount} 个已配置 · ${enabledCount} 个启用`);
 
   function onEventChange(id: NotifyEventId, next: NotifyEventConfig) {
@@ -54,7 +55,7 @@
       </Row>
     {/if}
     {#each providers as item, index (item.id)}
-      {@const enabled = enabledOf(item.id)}
+      {@const enabled = item.enabled}
       <Row
         title={item.title}
         hint={`${item.provider} · 刷新 ${item.intervalSec}s`}

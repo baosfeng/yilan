@@ -347,16 +347,14 @@ pub fn snip_history_commit(
     };
     let snip = snip_settings();
     let style = OutputStyle::from_parts(&snip.output_preset, &snip.output_background);
-    let directory = export::quick_save_dir().ok_or_else(|| "找不到用户图片目录".to_string())?;
     let timestamp = now_ms();
-    let exported = export::publish_png_with(
+    let exported = export::save_selection_output(
         &flattened,
         edit.scale,
-        &directory,
+        &snip,
+        None,
         timestamp,
-        state.port.as_ref(),
-        style,
-        &snip.naming_template,
+        Some(state.port.as_ref()),
     )?;
     let history_id = match history_store::store() {
         Some(store) => {
@@ -385,7 +383,10 @@ pub fn snip_history_commit(
                 scale: edit.scale,
                 display_id: 0,
                 mode: "historyEdit".to_string(),
-                format: "png".to_string(),
+                format: export::format_label(yilan_core::snip::SnipFormat::from_path(
+                    &exported.path.to_string_lossy(),
+                ))
+                .to_string(),
                 preset: style.preset.slug().to_string(),
                 annotation_count: annotations.len(),
             };
@@ -407,6 +408,8 @@ pub fn snip_history_commit(
     close_window(&app, &edit.id);
     #[cfg(not(target_os = "macos"))]
     let _ = &app;
+    // 保存成功后再投递；上面的 `?` 失败路径不会走到这里。
+    super::commands::notify_snip_captured(&app, &exported.path);
     Ok(HistoryCommitDto {
         path: exported.path.to_string_lossy().into_owned(),
         pixel_w: exported.pixel_w,

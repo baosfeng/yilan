@@ -14,6 +14,8 @@
   import { isMockMode } from "../mock";
   import { formatRelativeTime } from "../format";
   import { formatCount, formatClock } from "./format";
+  import { tokenSettingsGet, tokenSettingsPatch } from "../settings/token_api";
+  import { normalizeSourceFilter, resolveSourceFilter } from "./sourceFilter";
   import Segmented from "./Segmented.svelte";
   import OverviewScreen from "./OverviewScreen.svelte";
   import DistroScreen from "./DistroScreen.svelte";
@@ -42,10 +44,10 @@
   let range = $state<TokenRange>(initialRange);
   const initialScreen = initialParams.get("screen");
   let screen = $state<"overview" | "distro">(initialScreen === "distro" ? "distro" : "overview");
-  /// 来源筛选：all / dsh / claude-code / codex / opencode（也是截图直达参数 ?source=）。
-  const KNOWN_SOURCES = ["all", "dsh", "claude-code", "codex", "opencode"];
-  const initialSourceRaw = initialParams.get("source") ?? "all";
-  let source = $state<string>(KNOWN_SOURCES.includes(initialSourceRaw) ? initialSourceRaw : "all");
+  /// 来源筛选：all / dsh / claude-code / codex / opencode。
+  /// ?source= 直达优先（非法也回 all）；无参数时加载 settings.token.selectedSource。
+  const initialSourceParam = initialParams.get("source");
+  let source = $state<string>(resolveSourceFilter(initialSourceParam, null));
   const initialDetailRaw = initialParams.get("detail");
   const initialDetail: TokenDetailKind | null =
     initialDetailRaw === "cache" || initialDetailRaw === "bucket" || initialDetailRaw === "hourly" || initialDetailRaw === "trend"
@@ -147,10 +149,36 @@
   }
 
   function setSource(id: string): void {
-    if (id === source) return;
-    source = id;
+    const next = normalizeSourceFilter(id);
+    if (next === source) return;
+    source = next;
     closeDetail();
-    void load(range, dimension, id);
+    void load(range, dimension, next);
+    void persistSource(next);
+  }
+
+  /// 选中来源写回 settings.token.selectedSource；真实环境失败只告警，不阻塞界面。
+  async function persistSource(next: string): Promise<void> {
+    try {
+      await tokenSettingsPatch({ token: { selectedSource: next } });
+    } catch (error) {
+      console.warn("保存 Token 来源筛选失败", error);
+    }
+  }
+
+  /// 没有 ?source= 直达参数时，用持久化的 settings.token.selectedSource 作为初始筛选。
+  async function initSourceFromSettings(): Promise<void> {
+    if (initialSourceParam !== null) return;
+    try {
+      const settings = await tokenSettingsGet();
+      const persisted = normalizeSourceFilter(settings.token?.selectedSource);
+      if (persisted !== source) {
+        source = persisted;
+        closeDetail();
+      }
+    } catch (error) {
+      console.warn("读取 Token 来源筛选设置失败", error);
+    }
   }
 
   /// Esc：二级页返回；主屏再按 Esc 收起面板（DEV 浏览器退化为失焦）。
@@ -171,9 +199,12 @@
   }
 
   onMount(() => {
-    void load();
+    void (async () => {
+      await initSourceFromSettings();
+      await load();
+      if (initialDetail) void openDetail(initialDetail, 0);
+    })();
     void loadStatus();
-    if (initialDetail) void openDetail(initialDetail, 0);
     if (isMockMode) return;
     let disposed = false;
     let stop: (() => void) | undefined;

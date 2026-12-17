@@ -450,10 +450,10 @@ export const mockClipboard: ClipboardPort = {
     return rows.find((item) => item.id === id)?.thumb_path ?? null;
   },
 
-  async exportBackup(): Promise<ClipExportResult> {
+  async exportBackup(targetDir?: string): Promise<ClipExportResult> {
     await delay(120);
     const stamp = mockStamp(new Date());
-    const dir = `${EXPORT_ROOT}/yilan-clipboard-${stamp}`;
+    const dir = `${targetDir || EXPORT_ROOT}/yilan-clipboard-${stamp}`;
     lastExport = { dir, items: rows.map((item) => ({ ...item })) };
     const images = rows.filter((item) => item.kind === "image").length;
     return {

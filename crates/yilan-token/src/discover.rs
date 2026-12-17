@@ -105,6 +105,60 @@ impl SourceRoots {
     pub fn any_present(&self) -> bool {
         !self.present().is_empty()
     }
+
+    /// 按设置派生真正生效的来源根（索引线程与 CLI 播种共用同一口径）：
+    /// - `token.source.<id>.enabled`：缺失条目按 true（M15 修正：四类默认都开，取既有行为）；false → 根置空，不发现/扫描/写入；
+    /// - `token.source.<id>.rootPath`：非空时替换该来源默认根（opencode 为 storage 根，其下 message/ 与 session/）；
+    /// - `harness.sessionsRootPath`：dsh 根的兼容覆盖；优先级 `token.source.dsh.rootPath` > `harness.sessionsRootPath` > 默认根。
+    pub fn apply_settings(
+        &self,
+        token: &yilan_core::settings2::TokenSettings,
+        harness: &yilan_core::settings2::HarnessSettings,
+    ) -> Self {
+        fn enabled(token: &yilan_core::settings2::TokenSettings, id: &str) -> bool {
+            token
+                .source
+                .get(id)
+                .map(|item| item.enabled)
+                .unwrap_or(true)
+        }
+        fn root_or(
+            token: &yilan_core::settings2::TokenSettings,
+            id: &str,
+            fallback: Option<PathBuf>,
+        ) -> Option<PathBuf> {
+            let custom = token
+                .source
+                .get(id)
+                .map(|item| item.root_path.trim())
+                .unwrap_or("");
+            if custom.is_empty() {
+                fallback
+            } else {
+                Some(PathBuf::from(custom))
+            }
+        }
+        let harness_root = harness.sessions_root_path.trim();
+        let dsh_default = if harness_root.is_empty() {
+            self.dsh.clone()
+        } else {
+            Some(PathBuf::from(harness_root))
+        };
+        Self {
+            dsh: enabled(token, "dsh")
+                .then(|| root_or(token, "dsh", dsh_default))
+                .flatten(),
+            claude_code: enabled(token, "claude-code")
+                .then(|| root_or(token, "claude-code", self.claude_code.clone()))
+                .flatten(),
+            codex: enabled(token, "codex")
+                .then(|| root_or(token, "codex", self.codex.clone()))
+                .flatten(),
+            opencode_storage: enabled(token, "opencode")
+                .then(|| root_or(token, "opencode", self.opencode_storage.clone()))
+                .flatten(),
+        }
+    }
 }
 
 /// 递归收集指定扩展名的文件（最多 6 层，避免异常目录树）。
@@ -333,6 +387,8 @@ fn mtime_ms(meta: &fs::Metadata) -> i64 {
 mod tests {
     use super::*;
     use std::io::Write;
+    use yilan_core::settings2::services::TokenSourceSettings;
+    use yilan_core::settings2::{HarnessSettings, Normalize, TokenSettings};
 
     struct TempTree(PathBuf);
 
@@ -501,5 +557,105 @@ mod tests {
         assert_eq!(files.len(), 2);
         assert_eq!(files[0].source, TokenSource::ClaudeCode);
         assert_eq!(files[1].source, TokenSource::Codex);
+    }
+
+    #[test]
+    fn settings_default_enables_all_sources_and_keeps_default_roots() {
+        let home = Path::new("/tmp/demo-home");
+        let base = SourceRoots::from_home(home);
+        let effective = base.apply_settings(&TokenSettings::default(), &HarnessSettings::default());
+        // 默认四类都开，且逐个保持默认根（取 M13.4 既有四源扫描行为）。
+        assert_eq!(effective, base);
+        // 缺失条目也按 true：空 map / 删除某个来源条目都不应关闭该来源。
+        let mut sparse = TokenSettings::default();
+        sparse.source.clear();
+        let effective = base.apply_settings(&sparse, &HarnessSettings::default());
+        assert_eq!(effective, base, "缺失来源条目按启用处理");
+    }
+
+    #[test]
+    fn settings_enable_filter_keeps_only_enabled_sources() {
+        let base = SourceRoots::from_home(Path::new("/tmp/demo-home"));
+        let mut token = TokenSettings::default();
+        token.source.insert(
+            "claude-code".into(),
+            TokenSourceSettings {
+                enabled: true,
+                root_path: String::new(),
+            },
+        );
+        token.source.insert(
+            "codex".into(),
+            TokenSourceSettings {
+                enabled: false,
+                root_path: "/tmp/ignored".into(),
+            },
+        );
+        token.source.insert(
+            "opencode".into(),
+            TokenSourceSettings {
+                enabled: true,
+                root_path: "/tmp/custom-opencode".into(),
+            },
+        );
+        let effective = base.apply_settings(&token, &HarnessSettings::default());
+        assert_eq!(effective.dsh, base.dsh);
+        assert_eq!(effective.claude_code, base.claude_code);
+        assert_eq!(effective.codex, None, "禁用来源的 rootPath 也不应生效");
+        assert_eq!(
+            effective.opencode_storage,
+            Some(PathBuf::from("/tmp/custom-opencode"))
+        );
+        token.source.get_mut("dsh").unwrap().enabled = false;
+        let effective = base.apply_settings(&token, &HarnessSettings::default());
+        assert_eq!(effective.dsh, None);
+        assert!(effective.claude_code.is_some());
+    }
+
+    #[test]
+    fn settings_root_path_overrides_and_harness_fallback_priority() {
+        let base = SourceRoots::from_home(Path::new("/tmp/demo-home"));
+        let harness = HarnessSettings {
+            sessions_root_path: "/tmp/harness-sessions".into(),
+        };
+        // 只填 harness：dsh 用 harness 根；其余仍默认启用并保持默认根。
+        let effective = base.apply_settings(&TokenSettings::default(), &harness);
+        assert_eq!(effective.dsh, Some(PathBuf::from("/tmp/harness-sessions")));
+        assert_eq!(effective.claude_code, base.claude_code);
+        assert_eq!(effective.codex, base.codex);
+        assert_eq!(effective.opencode_storage, base.opencode_storage);
+        // 同时填 token.source.dsh.rootPath：更具体的来源键优先。
+        let mut token = TokenSettings::default();
+        token.source.get_mut("dsh").unwrap().root_path = "/tmp/source-dsh".into();
+        let effective = base.apply_settings(&token, &harness);
+        assert_eq!(effective.dsh, Some(PathBuf::from("/tmp/source-dsh")));
+        // 其它来源 rootPath 覆盖默认根（claude-code / codex / opencode）。
+        let mut token = TokenSettings::default();
+        for (id, path) in [
+            ("claude-code", "/tmp/cc"),
+            ("codex", "/tmp/codex"),
+            ("opencode", "/tmp/oc-storage"),
+        ] {
+            token.source.insert(
+                id.into(),
+                TokenSourceSettings {
+                    enabled: true,
+                    root_path: path.into(),
+                },
+            );
+        }
+        let effective = base.apply_settings(&token, &HarnessSettings::default());
+        assert_eq!(effective.claude_code, Some(PathBuf::from("/tmp/cc")));
+        assert_eq!(effective.codex, Some(PathBuf::from("/tmp/codex")));
+        assert_eq!(
+            effective.opencode_storage,
+            Some(PathBuf::from("/tmp/oc-storage"))
+        );
+        // 空白 rootPath 经设置归一后为空 → 回落默认根。
+        let mut token = TokenSettings::default();
+        token.source.get_mut("dsh").unwrap().root_path = "  ".into();
+        token.normalize();
+        let effective = base.apply_settings(&token, &HarnessSettings::default());
+        assert_eq!(effective.dsh, base.dsh);
     }
 }

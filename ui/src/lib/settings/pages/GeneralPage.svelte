@@ -1,13 +1,15 @@
 <script lang="ts">
-  /// 通用：启动行为、额度提醒、菜单栏（指标顺序 + 单位档）、平滑滚动。改一项即生效。
+  /// 通用：启动行为、额度提醒、菜单栏（指标顺序 + 单位档）、数值单位、平滑滚动、面板分页顺序。改一项即生效。
   import Card from "../Card.svelte";
   import OrderedMetrics from "../controls/OrderedMetrics.svelte";
+  import PanelTabOrder from "../controls/PanelTabOrder.svelte";
   import Segmented from "../controls/Segmented.svelte";
   import Stepper from "../controls/Stepper.svelte";
   import Switch from "../controls/Switch.svelte";
   import PageHeader from "../PageHeader.svelte";
   import Row from "../Row.svelte";
-  import { METRICS } from "../defaults";
+  import { METRICS, PANEL_TABS } from "../defaults";
+  import { resolvePanelTabs } from "../panelOrder";
   import type { DeepPartial, NumberUnitStyle, Settings } from "../types";
 
   let {
@@ -44,6 +46,48 @@
     { id: "singleLine", label: "单行" },
     { id: "twoLine", label: "双行" },
   ];
+
+  /// 快捷模板三档：core `menubar::render_title_with` 消费（default/custom 同管线，minimal 强制精简）。
+  const MENU_TEMPLATES = [
+    { id: "default", label: "默认" },
+    { id: "minimal", label: "极简" },
+    { id: "custom", label: "自定义" },
+  ];
+
+  /// 标签档三档：full 现状 / compact 短标签 / hidden 只留数值。
+  const MENU_LABEL_STYLES = [
+    { id: "full", label: "完整" },
+    { id: "compact", label: "短标签" },
+    { id: "hidden", label: "纯数值" },
+  ];
+
+  /// 逐项自定义前缀的占位提示：给出该指标内置标签，便于对照。
+  const PREFIX_HINTS: Record<string, string> = {
+    downlink: "↓",
+    uplink: "↑",
+    todayTotal: "Σ",
+    cpu: "CPU",
+    memory: "MEM",
+  };
+
+  /// 自定义前缀只对当前勾选的指标开放输入（顺序与菜单栏一致）。
+  const selectedMetrics = $derived.by(() => {
+    const byId = new Map(METRICS.map((metric) => [metric.id, metric]));
+    return settings.menuBar.metrics
+      .map((id) => byId.get(id))
+      .filter((metric): metric is (typeof METRICS)[number] => !!metric);
+  });
+
+  const customCount = $derived(
+    settings.menuBar.metrics.filter((id) => (settings.menuBar.customLabels[id] ?? "").trim() !== "").length,
+  );
+
+  /// 生效顺序 = 设置里的已知 id 在前 + 遗漏默认页按默认顺序追加 + 未知忽略。
+  const panelTabs = $derived(resolvePanelTabs(settings.settings.order.panelTabs, PANEL_TABS));
+
+  function setCustomLabel(id: string, value: string) {
+    patch({ menuBar: { customLabels: { [id]: value } } });
+  }
 </script>
 
 <PageHeader title="通用" subtitle="启动行为、额度提醒、通知与显示排序" />
@@ -53,7 +97,11 @@
     <Row title="开机自启动" hint={autostart.reason ?? "读系统登录项登记态；注册失败会回滚并在此显示原因"}>
       <Switch checked={autostart.enabled} label="开机自启动" onchange={onAutostart} />
     </Row>
-    <Row title="数值单位" hint="自动按量级切换 B / KB / MB" anchor="numberUnit">
+    <Row
+      title="数值单位"
+      hint="自动沿用现状：容量紧凑（K/M）、速率完整（KB/s、MB/s）；短：全部紧凑；完整：全部完整"
+      anchor="numberUnit"
+    >
       <Segmented
         label="数值单位"
         options={UNITS}
@@ -74,6 +122,14 @@
   </Card>
 
   <Card title="菜单栏" meta={`${settings.menuBar.metrics.length} 项`}>
+    <Row title="快捷模板" hint="默认按下列样式；极简单行紧凑只留数值；自定义只看已填前缀" anchor="menubarTemplate">
+      <Segmented
+        label="菜单栏快捷模板"
+        options={MENU_TEMPLATES}
+        value={settings.menuBar.template}
+        onchange={(value) => patch({ menuBar: { template: value } })}
+      />
+    </Row>
     <Row title="单位档" hint="菜单栏标题里用短单位还是完整单位" anchor="menubarUnit">
       <Segmented
         label="菜单栏单位档"
@@ -98,6 +154,34 @@
         onchange={(value) => patch({ menuBar: { layout: value } })}
       />
     </Row>
+    <Row title="标签档" hint="完整 CPU/MEM；短标签 C/M；纯数值不显示标签" anchor="menubarLabelStyle">
+      <Segmented
+        label="菜单栏标签档"
+        options={MENU_LABEL_STYLES}
+        value={settings.menuBar.labelStyle}
+        onchange={(value) => patch({ menuBar: { labelStyle: value } })}
+      />
+    </Row>
+    <Row
+      title="逐项自定义前缀"
+      hint="默认模板下覆盖标签前缀（留空沿用标签档）；极简与自定义模板未填只留数值"
+      anchor="menubarCustomLabels"
+      value={customCount > 0 ? `已自定义 ${customCount} 项` : "未自定义"}
+    />
+    <div class="prefix-list">
+      {#each selectedMetrics as metric (metric.id)}
+        <label class="prefix-row">
+          <span class="prefix-name">{metric.label}</span>
+          <input
+            class="text-input"
+            aria-label={`${metric.label} 自定义前缀`}
+            placeholder={PREFIX_HINTS[metric.id] ?? "默认无标签"}
+            value={settings.menuBar.customLabels[metric.id] ?? ""}
+            onchange={(event) => setCustomLabel(metric.id, (event.currentTarget as HTMLInputElement).value)}
+          />
+        </label>
+      {/each}
+    </div>
     <Row title="菜单栏指标" hint="勾选即显示，序号即排列顺序" anchor="menubarMetrics">
       <span class="value">前 {settings.menuBar.metrics.length} 项</span>
     </Row>
@@ -164,12 +248,65 @@
     </Row>
   </Card>
 
+  <Card title="面板" meta={`${panelTabs.length} 页`}>
+    <Row
+      title="面板分页顺序"
+      hint="↑↓ 调整页签顺序；六页始终保留，遗漏的页按默认顺序追加"
+      anchor="panelTabs"
+    >
+      <span class="value">{panelTabs.map((tab) => tab.label).join(" › ")}</span>
+    </Row>
+    <PanelTabOrder
+      options={PANEL_TABS}
+      value={settings.settings.order.panelTabs}
+      onchange={(value) => patch({ settings: { order: { panelTabs: value } } })}
+    />
+  </Card>
+
   <p class="set-note">
-    菜单栏标签档 / 逐项自定义前缀、快捷模板、超限告警与面板分页顺序列 P1：
-    排版函数要先支持多档，界面不先于实现。
+    菜单栏超限告警列 P1，待 core 消费后再出控件。
   </p>
 </div>
 
 <style>
   .value { font-size: 11.5px; color: var(--ink-2); }
+
+  .prefix-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px 12px;
+    padding: 6px 10px 10px;
+  }
+
+  .prefix-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .prefix-name {
+    flex: 0 0 64px;
+    font-size: 11px;
+    color: var(--ink-2);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .text-input {
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 22px;
+    padding: 0 7px;
+    border: 1px solid var(--set-card-border);
+    border-radius: 6px;
+    background: var(--set-card);
+    color: var(--ink);
+    font: inherit;
+    font-size: 11px;
+  }
+
+  .text-input::placeholder { color: var(--ink-3); }
+  .text-input:focus { outline: none; border-color: var(--blue); }
 </style>

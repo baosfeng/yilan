@@ -1,5 +1,7 @@
 //! 菜单栏 17 项指标：id 白名单、配置与标题排版。
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::metrics::MetricsSnapshot;
@@ -12,6 +14,10 @@ pub const MISSING: &str = "—";
 pub const DENSITIES: [&str; 3] = ["compact", "comfortable", "spacious"];
 /// 单行 / 双行（均衡分两行）布局。
 pub const LAYOUTS: [&str; 2] = ["singleLine", "twoLine"];
+/// 快捷模板：default 按全部样式键（现状）；minimal 单行紧凑无标签；custom 显式走自定义前缀管线。
+pub const TEMPLATES: [&str; 3] = ["default", "minimal", "custom"];
+/// 标签档：full 现状 / compact 短标签 / hidden 只留数值。
+pub const LABEL_STYLES: [&str; 3] = ["full", "compact", "hidden"];
 /// 标题里内嵌趋势用的采样点数；与托盘 sparkline 同宽。
 pub const HISTORY_LEN: usize = 24;
 /// 托盘图标里的火花线像素尺寸（1× 点，与 Tauri Image 同单位）。
@@ -151,21 +157,81 @@ impl Default for MenubarConfig {
     }
 }
 
+/// 菜单栏渲染的全部样式输入：由桌面端从 v2 设置段映射，不改变 `MenubarConfig` 的序列化形状。
+#[derive(Clone, Debug)]
+pub struct RenderOptions<'a> {
+    pub density: &'a str,
+    pub layout: &'a str,
+    pub template: &'a str,
+    pub label_style: &'a str,
+    pub custom_labels: &'a BTreeMap<String, String>,
+    /// true 时把 CPU 追加进有效指标列表（已勾选则不重复）。
+    pub shows_cpu: bool,
+}
+
+/// 有效指标列表：`metrics` 原顺序 + `showsCPU` 强制注入 CPU（仅当未勾选时追加到末尾）。
+pub fn effective_enabled(config: &MenubarConfig, shows_cpu: bool) -> Vec<MetricId> {
+    let mut ids = config.enabled.clone();
+    if shows_cpu && !ids.contains(&MetricId::Cpu) {
+        ids.push(MetricId::Cpu);
+    }
+    ids
+}
+
 /// 单项指标的显示文本；数据缺失返回 `—`。
 pub fn format_metric(id: MetricId, snap: &MetricsSnapshot, unit_compact: bool) -> String {
+    let empty = BTreeMap::new();
+    format_metric_styled(id, snap, unit_compact, "full", &empty)
+}
+
+/// 按标签档 / 自定义前缀渲染单项。标签档非法回落 `full`；空/全空白自定义前缀回落内置标签。
+/// `"custom"` 是模板专用的内部档：有自定义前缀则显示前缀，未填写只留数值。
+pub fn format_metric_styled(
+    id: MetricId,
+    snap: &MetricsSnapshot,
+    unit_compact: bool,
+    label_style: &str,
+    custom_labels: &BTreeMap<String, String>,
+) -> String {
+    let style = match label_style {
+        "compact" => "compact",
+        "hidden" => "hidden",
+        "custom" => "custom",
+        _ => "full",
+    };
+    let value = metric_value(id, snap, unit_compact);
+    if style == "hidden" {
+        return value;
+    }
+    let custom = custom_labels
+        .get(id.as_str())
+        .map(|text| text.trim())
+        .filter(|text| !text.is_empty());
+    if let Some(label) = custom {
+        return format!("{label} {value}");
+    }
+    if style == "custom" {
+        return value;
+    }
+    match builtin_label(id, style) {
+        Some((label, true)) if value != MISSING => format!("{label} {value}"),
+        Some((label, false)) if value != MISSING => format!("{label}{value}"),
+        _ => value,
+    }
+}
+
+/// 指标数值部分（不含标签）：网络带 `/s`，今日总量只给字节文本。
+fn metric_value(id: MetricId, snap: &MetricsSnapshot, unit_compact: bool) -> String {
     let network = snap.network.as_ref();
     match id {
-        MetricId::Downlink => rate_text("↓", network.map(|n| n.rx_rate), unit_compact),
-        MetricId::Uplink => rate_text("↑", network.map(|n| n.tx_rate), unit_compact),
+        MetricId::Downlink => rate_value(network.map(|n| n.rx_rate), unit_compact),
+        MetricId::Uplink => rate_value(network.map(|n| n.tx_rate), unit_compact),
         MetricId::TodayTotal => match network {
-            Some(n) => format!(
-                "Σ{}",
-                units::format_bytes(n.today_rx.saturating_add(n.today_tx), unit_compact)
-            ),
+            Some(n) => units::format_bytes(n.today_rx.saturating_add(n.today_tx), unit_compact),
             None => MISSING.to_string(),
         },
-        MetricId::Cpu => format!("CPU {}", units::format_percent(snap.cpu)),
-        MetricId::Memory => format!("MEM {}", units::format_percent(snap.mem_ratio())),
+        MetricId::Cpu => units::format_percent(snap.cpu),
+        MetricId::Memory => units::format_percent(snap.mem_ratio()),
         // M1 未采集的指标：整项保留，值显示占位。
         MetricId::WeekTotal
         | MetricId::Gpu
@@ -182,13 +248,26 @@ pub fn format_metric(id: MetricId, snap: &MetricsSnapshot, unit_compact: bool) -
     }
 }
 
-fn rate_text(label: &str, rate: Option<f64>, unit_compact: bool) -> String {
+fn rate_value(rate: Option<f64>, unit_compact: bool) -> String {
     match rate {
         Some(bps) => format!(
-            "{label}{}/s",
+            "{}/s",
             units::format_bytes(bps.max(0.0).round() as u64, unit_compact)
         ),
         None => MISSING.to_string(),
+    }
+}
+
+/// 内置标签（full / compact）；返回 `(标签, 是否与数值间留空格)`。隐藏档不调用。
+fn builtin_label(id: MetricId, label_style: &str) -> Option<(&'static str, bool)> {
+    let compact = label_style == "compact";
+    match id {
+        MetricId::Downlink => Some(("↓", false)),
+        MetricId::Uplink => Some(("↑", false)),
+        MetricId::TodayTotal => Some(("Σ", false)),
+        MetricId::Cpu => Some((if compact { "C" } else { "CPU" }, true)),
+        MetricId::Memory => Some((if compact { "M" } else { "MEM" }, true)),
+        _ => None,
     }
 }
 
@@ -217,10 +296,54 @@ pub fn render_title_styled(
     layout: &str,
     snap: &MetricsSnapshot,
 ) -> String {
-    let parts: Vec<String> = config
-        .enabled
+    let empty = BTreeMap::new();
+    let options = RenderOptions {
+        density,
+        layout,
+        template: "default",
+        label_style: "full",
+        custom_labels: &empty,
+        shows_cpu: false,
+    };
+    render_title_with(config, &options, snap)
+}
+
+/// 全量渲染：消费 template / density / layout / labelStyle / customLabels / showsCPU。
+/// `minimal` 强制单行紧凑且隐藏标签（忽略四个样式键）；`custom` 保留密度/布局，只显示有自定义
+/// 前缀的标签、未填写只留数值（忽略 labelStyle）；`default` 全部样式键生效（现状）。
+/// 未知 template 回落 `default`，未知 labelStyle 回落 `full`，未知 density/layout 沿用既有回落。
+pub fn render_title_with(
+    config: &MenubarConfig,
+    options: &RenderOptions,
+    snap: &MetricsSnapshot,
+) -> String {
+    let template = match options.template {
+        "minimal" => "minimal",
+        "custom" => "custom",
+        _ => "default",
+    };
+    let empty = BTreeMap::new();
+    let (density, layout, label_style, custom_labels) = match template {
+        // 极简：无视全部样式键，固定单行紧凑无标签。
+        "minimal" => ("compact", "singleLine", "hidden", &empty),
+        // 自定义：只显示有自定义前缀的标签，未填写的指标只留数值（标签档不参与）。
+        "custom" => (
+            options.density,
+            options.layout,
+            "custom",
+            options.custom_labels,
+        ),
+        // 默认：密度 / 布局 / 标签档 / 自定义前缀全部生效（现状）。
+        _ => (
+            options.density,
+            options.layout,
+            options.label_style,
+            options.custom_labels,
+        ),
+    };
+    let parts: Vec<String> = effective_enabled(config, options.shows_cpu)
         .iter()
-        .map(|id| format_metric(*id, snap, config.unit_compact))
+        .map(|id| format_metric_styled(*id, snap, config.unit_compact, label_style, custom_labels))
         .collect();
     if parts.is_empty() {
         return String::new();
@@ -237,9 +360,15 @@ pub fn render_title_styled(
 
 /// 内嵌火花线选哪个指标：优先 CPU → 内存 → 下载速率；都没勾选或没有历史时不显示。
 pub fn sparkline_metric(config: &MenubarConfig) -> Option<MetricId> {
+    sparkline_metric_with(config, false)
+}
+
+/// 与标题同一份有效指标列表（含 `showsCPU` 强制注入的 CPU）选火花线指标。
+pub fn sparkline_metric_with(config: &MenubarConfig, shows_cpu: bool) -> Option<MetricId> {
+    let enabled = effective_enabled(config, shows_cpu);
     [MetricId::Cpu, MetricId::Memory, MetricId::Downlink]
         .into_iter()
-        .find(|id| config.enabled.contains(id))
+        .find(|id| enabled.contains(id))
 }
 
 /// 生成 `width × height` 的白字 RGBA 火花线（模板图只用 alpha，RGB 固定 255）。
@@ -590,5 +719,184 @@ mod tests {
         assert_eq!(trend_arrow(&[0.6, 0.2, 0.1]), "↓");
         assert_eq!(trend_arrow(&[100.0, 101.0]), "→");
         assert_eq!(trend_arrow(&[0.0, 10.0]), "↑");
+    }
+
+    fn config_with(ids: &[MetricId]) -> MenubarConfig {
+        MenubarConfig {
+            enabled: ids.to_vec(),
+            unit_compact: true,
+        }
+    }
+
+    fn base_options<'a>(custom_labels: &'a BTreeMap<String, String>) -> RenderOptions<'a> {
+        RenderOptions {
+            density: "compact",
+            layout: "singleLine",
+            template: "default",
+            label_style: "full",
+            custom_labels,
+            shows_cpu: false,
+        }
+    }
+
+    #[test]
+    fn default_render_options_match_the_existing_styled_renderer() {
+        let snap = snapshot_with_network();
+        let config = config_with(&[MetricId::Downlink, MetricId::Uplink, MetricId::Cpu]);
+        let empty = BTreeMap::new();
+        let options = base_options(&empty);
+        assert_eq!(
+            render_title_with(&config, &options, &snap),
+            render_title_styled(&config, "compact", "singleLine", &snap)
+        );
+        // 旧入口的 format_metric 仍等于 full 档、无自定义前缀
+        assert_eq!(
+            format_metric(MetricId::Cpu, &snap, true),
+            format_metric_styled(MetricId::Cpu, &snap, true, "full", &empty)
+        );
+    }
+
+    #[test]
+    fn label_styles_full_compact_hidden_and_unknown_fallback() {
+        let snap = snapshot_with_network();
+        let config = config_with(&[MetricId::Downlink, MetricId::Cpu, MetricId::Memory]);
+        let empty = BTreeMap::new();
+        let render = |style: &str| {
+            let mut options = base_options(&empty);
+            options.label_style = style;
+            render_title_with(&config, &options, &snap)
+        };
+        let full = render("full");
+        assert_eq!(full, "↓12.5 K/s CPU 12% MEM 50%");
+        assert_eq!(render("compact"), "↓12.5 K/s C 12% M 50%");
+        assert_eq!(render("hidden"), "12.5 K/s 12% 50%");
+        // 未知档回落 full，不吞项
+        assert_eq!(render("tiny"), full);
+        // 隐藏档：今日总量去 Σ、缺失仍为 —
+        let totals = config_with(&[MetricId::TodayTotal, MetricId::Load]);
+        let mut hidden = base_options(&empty);
+        hidden.label_style = "hidden";
+        assert_eq!(render_title_with(&totals, &hidden, &snap), "1.50 M —");
+    }
+
+    #[test]
+    fn custom_labels_override_prefix_and_blank_falls_back() {
+        let snap = snapshot_with_network();
+        let config = config_with(&[
+            MetricId::Downlink,
+            MetricId::Cpu,
+            MetricId::Memory,
+            MetricId::Load,
+        ]);
+        let mut custom = BTreeMap::new();
+        custom.insert("downlink".to_string(), "下载".to_string());
+        custom.insert("cpu".to_string(), "处理器".to_string());
+        custom.insert("memory".to_string(), "   ".to_string());
+        custom.insert("load".to_string(), "负载".to_string());
+        let options = base_options(&custom);
+        assert_eq!(
+            render_title_with(&config, &options, &snap),
+            "下载 12.5 K/s 处理器 12% MEM 50% 负载 —"
+        );
+        // 短标签档下自定义前缀同样覆盖；空白项回落内置短标签
+        let mut compact = base_options(&custom);
+        compact.label_style = "compact";
+        assert_eq!(
+            render_title_with(&config, &compact, &snap),
+            "下载 12.5 K/s 处理器 12% M 50% 负载 —"
+        );
+        // hidden 优先：只留数值，不显示自定义前缀
+        let mut hidden = base_options(&custom);
+        hidden.label_style = "hidden";
+        assert_eq!(
+            render_title_with(&config, &hidden, &snap),
+            "12.5 K/s 12% 50% —"
+        );
+    }
+
+    #[test]
+    fn templates_default_minimal_custom_and_unknown_fallback() {
+        let snap = snapshot_with_network();
+        let config = config_with(&[MetricId::Downlink, MetricId::Cpu, MetricId::Memory]);
+        let mut custom = BTreeMap::new();
+        custom.insert("cpu".to_string(), "芯片".to_string());
+        let mut base = base_options(&custom);
+        base.density = "spacious";
+        base.layout = "twoLine";
+        let default = render_title_with(&config, &base, &snap);
+        assert_eq!(default, "↓12.5 K/s · 芯片 12%\nMEM 50%");
+        // custom：保留密度/布局；有自定义前缀的显示前缀，未填的只留数值
+        let custom_template = RenderOptions {
+            template: "custom",
+            ..base
+        };
+        let custom_title = render_title_with(&config, &custom_template, &snap);
+        assert_eq!(custom_title, "12.5 K/s · 芯片 12%\n50%");
+        assert_ne!(custom_title, default);
+        // minimal：单行、1 空格、无标签，忽略密度/布局/标签档/自定义前缀
+        let minimal = RenderOptions {
+            template: "minimal",
+            ..base
+        };
+        let minimal_title = render_title_with(&config, &minimal, &snap);
+        assert_eq!(minimal_title, "12.5 K/s 12% 50%");
+        assert_ne!(minimal_title, default);
+        assert_ne!(minimal_title, custom_title);
+        // 未知模板回落 default
+        let bogus = RenderOptions {
+            template: "fancy",
+            ..base
+        };
+        assert_eq!(render_title_with(&config, &bogus, &snap), default);
+    }
+
+    #[test]
+    fn shows_cpu_forces_cpu_without_duplicating() {
+        let snap = snapshot_with_network();
+        let config = config_with(&[MetricId::Downlink, MetricId::Uplink]);
+        let empty = BTreeMap::new();
+        let mut options = base_options(&empty);
+        assert_eq!(
+            render_title_with(&config, &options, &snap),
+            "↓12.5 K/s ↑800 B/s"
+        );
+        options.shows_cpu = true;
+        assert_eq!(
+            effective_enabled(&config, true),
+            vec![MetricId::Downlink, MetricId::Uplink, MetricId::Cpu]
+        );
+        assert_eq!(
+            render_title_with(&config, &options, &snap),
+            "↓12.5 K/s ↑800 B/s CPU 12%"
+        );
+        // 已勾选 CPU：保持原位、不重复
+        let with_cpu = config_with(&[MetricId::Cpu, MetricId::Downlink]);
+        assert_eq!(
+            effective_enabled(&with_cpu, true),
+            vec![MetricId::Cpu, MetricId::Downlink]
+        );
+        assert_eq!(
+            render_title_with(&with_cpu, &options, &snap),
+            "CPU 12% ↓12.5 K/s"
+        );
+        // 关闭时不删用户勾选的 CPU
+        options.shows_cpu = false;
+        assert_eq!(
+            render_title_with(&with_cpu, &options, &snap),
+            "CPU 12% ↓12.5 K/s"
+        );
+        // minimal 同样包含强制注入的 CPU；sparkline 使用同一有效列表
+        let mut minimal = base_options(&empty);
+        minimal.template = "minimal";
+        minimal.shows_cpu = true;
+        assert_eq!(
+            render_title_with(&config, &minimal, &snap),
+            "12.5 K/s 800 B/s 12%"
+        );
+        assert_eq!(sparkline_metric_with(&config, true), Some(MetricId::Cpu));
+        assert_eq!(
+            sparkline_metric_with(&config, false),
+            Some(MetricId::Downlink)
+        );
     }
 }
