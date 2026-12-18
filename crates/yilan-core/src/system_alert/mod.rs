@@ -10,6 +10,7 @@
 //!   不拿睡眠时间凑满「持续 10 秒」。
 
 use crate::metrics::MetricsSnapshot;
+use crate::{SensorCategory, SensorKind};
 
 /// 采样断档阈值：相邻两次评估间隔超过它就不再算「连续越线」。
 pub const MAX_GAP_MS: u64 = 5_000;
@@ -21,14 +22,22 @@ pub enum AlertMetric {
     Memory,
     DiskFree,
     Thermal,
+    Swap,
+    Battery,
+    GpuTemp,
+    FanRpm,
 }
 
 impl AlertMetric {
-    pub const ALL: [AlertMetric; 4] = [
+    pub const ALL: [AlertMetric; 8] = [
         AlertMetric::Cpu,
         AlertMetric::Memory,
         AlertMetric::DiskFree,
         AlertMetric::Thermal,
+        AlertMetric::Swap,
+        AlertMetric::Battery,
+        AlertMetric::GpuTemp,
+        AlertMetric::FanRpm,
     ];
 
     /// 稳定 id：节流键、日志与设置页共用（键名一经冻结不改）。
@@ -38,6 +47,10 @@ impl AlertMetric {
             AlertMetric::Memory => "memory",
             AlertMetric::DiskFree => "diskFree",
             AlertMetric::Thermal => "thermal",
+            AlertMetric::Swap => "swap",
+            AlertMetric::Battery => "battery",
+            AlertMetric::GpuTemp => "gpuTemp",
+            AlertMetric::FanRpm => "fanRpm",
         }
     }
 
@@ -48,6 +61,10 @@ impl AlertMetric {
             AlertMetric::Memory => "内存占用",
             AlertMetric::DiskFree => "根卷剩余",
             AlertMetric::Thermal => "SoC 温度",
+            AlertMetric::Swap => "交换空间占用",
+            AlertMetric::Battery => "电池电量",
+            AlertMetric::GpuTemp => "GPU 温度",
+            AlertMetric::FanRpm => "风扇转速",
         }
     }
 
@@ -58,22 +75,41 @@ impl AlertMetric {
             AlertMetric::Memory => "内存占用持续偏高",
             AlertMetric::DiskFree => "磁盘剩余不足",
             AlertMetric::Thermal => "SoC 温度偏高",
+            AlertMetric::Swap => "交换空间占用偏高",
+            AlertMetric::Battery => "电池电量偏低",
+            AlertMetric::GpuTemp => "GPU 温度偏高",
+            AlertMetric::FanRpm => "风扇转速偏低",
+        }
+    }
+
+    /// 恢复通知标题。
+    pub const fn recovery_title(self) -> &'static str {
+        match self {
+            AlertMetric::Cpu => "CPU 占用已恢复",
+            AlertMetric::Memory => "内存占用已恢复",
+            AlertMetric::DiskFree => "磁盘剩余已恢复",
+            AlertMetric::Thermal => "SoC 温度已恢复",
+            AlertMetric::Swap => "交换空间占用已恢复",
+            AlertMetric::Battery => "电池电量已恢复",
+            AlertMetric::GpuTemp => "GPU 温度已恢复",
+            AlertMetric::FanRpm => "风扇转速已恢复",
         }
     }
 
     /// 方向是指标固有属性：磁盘看「剩余」，其余看「占用 / 温度」。
     pub const fn direction(self) -> Direction {
         match self {
-            AlertMetric::DiskFree => Direction::Below,
+            AlertMetric::DiskFree | AlertMetric::Battery | AlertMetric::FanRpm => Direction::Below,
             _ => Direction::Above,
         }
     }
 
-    /// 数值文案：比例带 `%`，温度带 `℃`，最多一位小数。
+    /// 数值文案：比例带 `%`，温度带 `℃`，风扇带 ` RPM`，最多一位小数。
     pub fn format_value(self, value: f64) -> String {
         let text = trim_number(value);
         match self {
-            AlertMetric::Thermal => format!("{text}℃"),
+            AlertMetric::Thermal | AlertMetric::GpuTemp => format!("{text}℃"),
+            AlertMetric::FanRpm => format!("{text} RPM"),
             _ => format!("{text}%"),
         }
     }
@@ -95,6 +131,19 @@ impl Direction {
             Direction::Below => value <= threshold,
         }
     }
+
+    /// 回差恢复：Above 需降到 `threshold - recover` 以下，Below 需升到 `threshold + recover` 以上。
+    pub fn recovered(self, value: f64, threshold: f64, recover: f64) -> bool {
+        let margin = if recover.is_finite() && recover > 0.0 {
+            recover
+        } else {
+            0.0
+        };
+        match self {
+            Direction::Above => value < threshold - margin,
+            Direction::Below => value > threshold + margin,
+        }
+    }
 }
 
 /// 一条阈值规则；`sustain_ms = 0` 表示首次越线即触发。
@@ -104,6 +153,9 @@ pub struct AlertRule {
     pub threshold: f64,
     pub sustain_ms: u64,
     pub cooldown_ms: u64,
+    pub enabled: bool,
+    /// 回差带宽（与阈值同单位）；0 = 不再越线即恢复。
+    pub recover: f64,
 }
 
 impl AlertRule {
@@ -118,7 +170,19 @@ impl AlertRule {
             threshold,
             sustain_ms,
             cooldown_ms,
+            enabled: true,
+            recover: 0.0,
         }
+    }
+
+    pub const fn with_enabled(mut self, enabled: bool) -> Self {
+        self.enabled = enabled;
+        self
+    }
+
+    pub const fn with_recover(mut self, recover: f64) -> Self {
+        self.recover = recover;
+        self
     }
 
     pub const fn direction(&self) -> Direction {
@@ -127,6 +191,11 @@ impl AlertRule {
 
     pub fn breached(&self, value: f64) -> bool {
         self.direction().breached(value, self.threshold)
+    }
+
+    pub fn recovered(&self, value: f64) -> bool {
+        self.direction()
+            .recovered(value, self.threshold, self.recover)
     }
 }
 
@@ -137,6 +206,14 @@ pub struct Reading {
     pub memory_percent: Option<f64>,
     pub disk_free_percent: Option<f64>,
     pub thermal_celsius: Option<f64>,
+    /// swap 已用 / 总量（%）；无 swap 或读不到为 None
+    pub swap_percent: Option<f64>,
+    /// 电池电量 0..=100；无电池为 None
+    pub battery_percent: Option<f64>,
+    /// GPU 温度传感器最大值；拿不到为 None
+    pub gpu_temp_celsius: Option<f64>,
+    /// 所有风扇的最小转速；无风扇为 None
+    pub fan_rpm: Option<f64>,
 }
 
 impl Reading {
@@ -156,6 +233,34 @@ impl Reading {
                 .thermal
                 .and_then(|thermal| thermal.cpu_temp_c)
                 .map(f64::from),
+            swap_percent: snapshot
+                .memory
+                .swap_used_bytes
+                .zip(snapshot.memory.swap_total_bytes)
+                .filter(|(_, total)| *total > 0)
+                .map(|(used, total)| used.min(total) as f64 / total as f64 * 100.0),
+            battery_percent: snapshot.battery.map(|battery| f64::from(battery.percent)),
+            gpu_temp_celsius: snapshot.sensors.as_ref().and_then(|sensors| {
+                sensors
+                    .sensors
+                    .iter()
+                    .filter(|sensor| {
+                        sensor.category == SensorCategory::Gpu
+                            && sensor.kind == SensorKind::Temperature
+                    })
+                    .filter_map(|sensor| sensor.value)
+                    .filter(|value| value.is_finite())
+                    .map(f64::from)
+                    .reduce(f64::max)
+            }),
+            fan_rpm: snapshot.sensors.as_ref().and_then(|sensors| {
+                sensors
+                    .fans
+                    .iter()
+                    .filter_map(|fan| fan.rpm)
+                    .map(f64::from)
+                    .reduce(f64::min)
+            }),
         }
     }
 
@@ -165,9 +270,20 @@ impl Reading {
             AlertMetric::Memory => self.memory_percent,
             AlertMetric::DiskFree => self.disk_free_percent,
             AlertMetric::Thermal => self.thermal_celsius,
+            AlertMetric::Swap => self.swap_percent,
+            AlertMetric::Battery => self.battery_percent,
+            AlertMetric::GpuTemp => self.gpu_temp_celsius,
+            AlertMetric::FanRpm => self.fan_rpm,
         }?;
         value.is_finite().then_some(value)
     }
+}
+
+/// 告警事件类型：触发或恢复。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AlertKind {
+    Triggered,
+    Recovered,
 }
 
 /// 一次「应当触发」：文案与数值都在这里定，投递层不再拼字符串。
@@ -178,22 +294,42 @@ pub struct AlertHit {
     pub value: f64,
     pub threshold: f64,
     pub sustain_ms: u64,
+    pub kind: AlertKind,
 }
 
 impl AlertHit {
     pub fn title(&self) -> &'static str {
-        self.metric.title()
+        match self.kind {
+            AlertKind::Triggered => self.metric.title(),
+            AlertKind::Recovered => self.metric.recovery_title(),
+        }
     }
 
     /// 正文：`CPU 占用 95%，已持续 10 秒（阈值 90%）`。
     pub fn body(&self) -> String {
-        format!(
-            "{} {}，已持续 {}（阈值 {}）",
-            self.metric.label(),
-            self.metric.format_value(self.value),
-            duration_text(self.sustain_ms),
-            self.metric.format_value(self.threshold)
-        )
+        match self.kind {
+            AlertKind::Triggered => format!(
+                "{} {}，已持续 {}（阈值 {}）",
+                self.metric.label(),
+                self.metric.format_value(self.value),
+                duration_text(self.sustain_ms),
+                self.metric.format_value(self.threshold)
+            ),
+            AlertKind::Recovered => {
+                let (relation, verb) = match self.metric.direction() {
+                    Direction::Above => ("以下", "回落至"),
+                    Direction::Below => ("以上", "回升至"),
+                };
+                format!(
+                    "{} {}，已{}阈值 {} {}，告警解除",
+                    self.metric.label(),
+                    self.metric.format_value(self.value),
+                    verb,
+                    self.metric.format_value(self.threshold),
+                    relation
+                )
+            }
+        }
     }
 }
 
@@ -244,14 +380,35 @@ impl AlertEngine {
 
         let mut hits = Vec::new();
         for (rule, state) in self.rules.iter().zip(self.states.iter_mut()) {
+            if !rule.enabled {
+                state.breach_since_ms = None;
+                state.latched = false;
+                continue;
+            }
             let Some(value) = reading.value(rule.metric) else {
                 // 缺读数：不当作恢复，只中断本轮连续计时。
                 state.breach_since_ms = None;
                 continue;
             };
+            if state.latched {
+                if rule.recovered(value) {
+                    state.latched = false;
+                    state.breach_since_ms = None;
+                    hits.push(AlertHit {
+                        metric: rule.metric,
+                        value,
+                        threshold: rule.threshold,
+                        sustain_ms: rule.sustain_ms,
+                        kind: AlertKind::Recovered,
+                    });
+                } else if !rule.breached(value) {
+                    // 回差带内：保持闩锁，但连续越线已断。
+                    state.breach_since_ms = None;
+                }
+                continue;
+            }
             if !rule.breached(value) {
                 state.breach_since_ms = None;
-                state.latched = false;
                 continue;
             }
             let since = *state.breach_since_ms.get_or_insert(now_ms);
@@ -271,6 +428,7 @@ impl AlertEngine {
                 value,
                 threshold: rule.threshold,
                 sustain_ms: rule.sustain_ms,
+                kind: AlertKind::Triggered,
             });
         }
         hits

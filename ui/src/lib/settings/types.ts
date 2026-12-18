@@ -47,9 +47,6 @@ export interface MenuBarSettings {
   layout: string;
   customLabels: Record<string, string>;
   metrics: string[];
-  alertsEnabled: boolean;
-  cpuAlert: boolean;
-  memoryAlert: boolean;
 }
 
 export interface DisplaySettings {
@@ -217,10 +214,13 @@ export interface NotifyEventConfig {
   haptic?: string;
 }
 
-/// 单条系统告警规则：阈值（百分比或摄氏度）+ 持续时长（毫秒）。
+/// 单条系统告警规则：阈值（% / ℃ / RPM）+ 持续时长（毫秒）+ 开关 + 回差 + 独立冷却（0 = 沿用全局）。
 export interface AlertThreshold {
   threshold: number;
   sustain: number;
+  enabled: boolean;
+  recover: number;
+  cooldown: number;
 }
 
 /// `notify.systemAlertRules.*`（core 的 SystemAlertRules）。
@@ -229,6 +229,10 @@ export interface SystemAlertRules {
   memory: AlertThreshold;
   diskFree: AlertThreshold;
   thermal: AlertThreshold;
+  swap: AlertThreshold;
+  battery: AlertThreshold;
+  gpuTemp: AlertThreshold;
+  fanRpm: AlertThreshold;
   /// 两条告警的最小间隔（毫秒）
   cooldown: number;
 }

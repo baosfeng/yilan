@@ -64,12 +64,8 @@ pub const CONTRACT_ROWS: &[ContractRow] = &[
     row(
         12,
         Section::General,
-        "菜单栏超限告警",
-        &[
-            "menuBar.alertsEnabled",
-            "menuBar.cpuAlert",
-            "menuBar.memoryAlert",
-        ],
+        "菜单栏超限告警（M16.2 已迁移至第 77 行系统告警）",
+        &[],
     ),
     row(
         13,

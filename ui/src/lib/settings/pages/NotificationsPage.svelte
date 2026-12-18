@@ -8,6 +8,7 @@
   import Row from "../Row.svelte";
   import StatePill from "../StatePill.svelte";
   import Stepper from "../controls/Stepper.svelte";
+  import Switch from "../controls/Switch.svelte";
   import { EVENTS, eventPatch, resolveEvent } from "../events";
   import { systemPermissionOpen } from "../api";
   import type { DeepPartial, NotifyEventConfig, NotifyEventId, PermissionState, Settings, SoundEntry } from "../types";
@@ -40,14 +41,30 @@
   const authorized = $derived(permission?.state === "granted");
   const pillText = $derived((authorized ? "已授权" : "未授权") + " · 音量 " + volume + "%");
 
-  type AlertRuleId = "cpu" | "memory" | "diskFree" | "thermal";
 
-  /// 四条规则的名字 / 量程 / 方向文案；阈值与持续时长的真值在 settings.notify.systemAlertRules。
-  const ALERT_RULES: { id: AlertRuleId; title: string; hint: string; unit: string; min: number; max: number }[] = [
-    { id: "cpu", title: "CPU 占用", hint: "连续高于阈值触发", unit: "%", min: 10, max: 100 },
-    { id: "memory", title: "内存占用", hint: "连续高于阈值触发", unit: "%", min: 10, max: 100 },
-    { id: "diskFree", title: "磁盘剩余", hint: "连续低于阈值触发", unit: "%", min: 1, max: 100 },
-    { id: "thermal", title: "SoC 温度", hint: "连续高于阈值触发；拿不到传感器时跳过", unit: "℃", min: 30, max: 120 },
+  type AlertRuleId = "cpu" | "memory" | "diskFree" | "thermal" | "swap" | "battery" | "gpuTemp" | "fanRpm";
+  const ALERT_GROUPS = ["基础指标", "扩展指标（默认关闭）"] as const;
+
+  /// 八条规则的名字 / 量程 / 方向文案；阈值、开关、持续、回差的真值在 settings.notify.systemAlertRules。
+  /// 扩展指标只用既有快照真值，拿不到时引擎跳过（不塞假 0）。
+  const ALERT_RULES: {
+    id: AlertRuleId;
+    title: string;
+    hint: string;
+    unit: string;
+    min: number;
+    max: number;
+    recoverMax: number;
+    group: (typeof ALERT_GROUPS)[number];
+  }[] = [
+    { id: "cpu", title: "CPU 占用", hint: "连续高于阈值触发", unit: "%", min: 10, max: 100, recoverMax: 100, group: "基础指标" },
+    { id: "memory", title: "内存占用", hint: "连续高于阈值触发", unit: "%", min: 10, max: 100, recoverMax: 100, group: "基础指标" },
+    { id: "diskFree", title: "磁盘剩余", hint: "连续低于阈值触发", unit: "%", min: 1, max: 100, recoverMax: 100, group: "基础指标" },
+    { id: "thermal", title: "SoC 温度", hint: "连续高于阈值触发；拿不到传感器时跳过", unit: "℃", min: 30, max: 120, recoverMax: 90, group: "基础指标" },
+    { id: "swap", title: "交换空间", hint: "swap 使用率连续高于阈值；无 swap 或读不到时跳过", unit: "%", min: 10, max: 100, recoverMax: 100, group: "扩展指标（默认关闭）" },
+    { id: "battery", title: "电池电量", hint: "电量连续低于阈值；无电池时跳过", unit: "%", min: 0, max: 100, recoverMax: 100, group: "扩展指标（默认关闭）" },
+    { id: "gpuTemp", title: "GPU 温度", hint: "GPU 温度传感器最大值连续高于阈值；无传感器时跳过", unit: "℃", min: 30, max: 120, recoverMax: 90, group: "扩展指标（默认关闭）" },
+    { id: "fanRpm", title: "风扇转速", hint: "任一风扇转速连续低于阈值（停转告警）；无风扇时跳过", unit: "RPM", min: 0, max: 10_000, recoverMax: 10_000, group: "扩展指标（默认关闭）" },
   ];
 
   function alertRule(id: AlertRuleId) {
@@ -60,6 +77,14 @@
 
   function setAlertSustain(id: AlertRuleId, seconds: number) {
     patch({ notify: { systemAlertRules: { [id]: { sustain: Math.round(seconds * 1000) } } } } as DeepPartial<Settings>);
+  }
+
+  function setAlertEnabled(id: AlertRuleId, enabled: boolean) {
+    patch({ notify: { systemAlertRules: { [id]: { enabled } } } } as DeepPartial<Settings>);
+  }
+
+  function setAlertRecover(id: AlertRuleId, recover: number) {
+    patch({ notify: { systemAlertRules: { [id]: { recover } } } } as DeepPartial<Settings>);
   }
 
   function onEventChange(id: NotifyEventId, next: NotifyEventConfig) {
@@ -146,32 +171,57 @@
     {/each}
   </Card>
 
-  <Card title="系统告警阈值" meta="CPU / 内存 / 磁盘 / 温度">
-    {#each ALERT_RULES as rule (rule.id)}
-      <Row
-        title={rule.title}
-        hint={rule.hint}
-        anchor={rule.id === "cpu" ? "systemAlert" : `systemAlert-${rule.id}`}
-      >
-        <Slider
-          label={`${rule.title}阈值`}
-          min={rule.min}
-          max={rule.max}
-          step={1}
-          value={alertRule(rule.id).threshold}
-          format={(value) => `${value}${rule.unit}`}
-          onchange={(value) => setAlertThreshold(rule.id, value)}
-        />
-        <Stepper
-          label={`${rule.title}持续时长`}
-          value={alertRule(rule.id).sustain / 1000}
-          min={0}
-          max={600}
-          step={1}
-          suffix="秒"
-          onchange={(seconds) => setAlertSustain(rule.id, seconds)}
-        />
-      </Row>
+  <Card title="系统告警阈值" meta="基础 4 条 + 扩展 4 条">
+    {#each ALERT_GROUPS as group (group)}
+      <div class="alert-group">{group}</div>
+      {#each ALERT_RULES.filter((rule) => rule.group === group) as rule (rule.id)}
+        <Row
+          title={rule.title}
+          hint={rule.hint}
+          anchor={rule.id === "cpu" ? "systemAlert" : `systemAlert-${rule.id}`}
+          dimmed={!alertRule(rule.id).enabled}
+        >
+          <div class="alert-ctl">
+            <Switch
+              checked={alertRule(rule.id).enabled}
+              label={`${rule.title}启用`}
+              onchange={(value) => setAlertEnabled(rule.id, value)}
+            />
+            <Slider
+              label={`${rule.title}阈值`}
+              min={rule.min}
+              max={rule.max}
+              step={1}
+              width={120}
+              value={alertRule(rule.id).threshold}
+              format={(value) => `${value}${rule.unit}`}
+              disabled={!alertRule(rule.id).enabled}
+              onchange={(value) => setAlertThreshold(rule.id, value)}
+            />
+            <Stepper
+              label={`${rule.title}持续时长`}
+              value={alertRule(rule.id).sustain / 1000}
+              min={0}
+              max={600}
+              step={1}
+              suffix="秒"
+              disabled={!alertRule(rule.id).enabled}
+              onchange={(seconds) => setAlertSustain(rule.id, seconds)}
+            />
+            <Stepper
+              label={`${rule.title}回差`}
+              value={alertRule(rule.id).recover}
+              min={0}
+              max={rule.recoverMax}
+              step={1}
+              suffix={rule.unit}
+              width={42}
+              disabled={!alertRule(rule.id).enabled}
+              onchange={(value) => setAlertRecover(rule.id, value)}
+            />
+          </div>
+        </Row>
+      {/each}
     {/each}
     <Row title="冷却期" hint="两条告警的最小间隔；恢复后再次越线也要等满它" anchor="systemAlertCooldown">
       <Stepper
@@ -200,7 +250,22 @@
   </p>
 </div>
 
-<style>
+  <style>
+  .alert-group {
+    padding: 8px 10px 2px;
+    font-size: 10px;
+    letter-spacing: 0.02em;
+    color: var(--ink-3);
+  }
+
+  .alert-ctl {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
   .event-head {
     display: grid;
     grid-template-columns: 1fr 34px 76px 92px 64px;

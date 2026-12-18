@@ -15,11 +15,11 @@ fn covers(pattern: &str, path: &str) -> bool {
 
 #[test]
 fn key_table_size_is_stable() {
-    // 契约 §2 的 122 键 + M13.5 系统告警 13 键 + M11.5 截图输出/历史 4 键 + M16.2 体验包 4 键。
+    // 契约 §2 的 122 键 - M16.2 删除 3 个旧菜单栏告警键 + 系统告警 45 键 + M11.5 4 键 + M16.2 体验包 4 键。
     assert_eq!(
         KEYS.len(),
-        143,
-        "契约 §2 + M13.5 + M11.5 + M16.2 展开后的具体键数"
+        172,
+        "契约 §2 + M13.5/M16.2 + M11.5 + 体验包展开后的具体键数"
     );
     assert_eq!(all_keys().len(), KEYS.len());
 }
@@ -131,7 +131,7 @@ fn every_key_is_covered_by_a_contract_row() {
 
 #[test]
 fn every_row_has_at_least_one_key_except_readonly_rows() {
-    let no_key_rows: [u8; 9] = [21, 37, 52, 59, 61, 62, 63, 69, 74];
+    let no_key_rows: [u8; 10] = [12, 21, 37, 52, 59, 61, 62, 63, 69, 74];
     for row in CONTRACT_ROWS {
         if no_key_rows.contains(&row.row) {
             assert!(row.keys.is_empty(), "第 {} 行应为无键行", row.row);
@@ -236,6 +236,18 @@ fn durations_use_millisecond_unit() {
         "notify.systemAlertRules.memory.sustain",
         "notify.systemAlertRules.diskFree.sustain",
         "notify.systemAlertRules.thermal.sustain",
+        "notify.systemAlertRules.swap.sustain",
+        "notify.systemAlertRules.battery.sustain",
+        "notify.systemAlertRules.gpuTemp.sustain",
+        "notify.systemAlertRules.fanRpm.sustain",
+        "notify.systemAlertRules.cpu.cooldown",
+        "notify.systemAlertRules.memory.cooldown",
+        "notify.systemAlertRules.diskFree.cooldown",
+        "notify.systemAlertRules.thermal.cooldown",
+        "notify.systemAlertRules.swap.cooldown",
+        "notify.systemAlertRules.battery.cooldown",
+        "notify.systemAlertRules.gpuTemp.cooldown",
+        "notify.systemAlertRules.fanRpm.cooldown",
         "notify.systemAlertRules.cooldown",
     ] {
         let key = key_by_path(path).unwrap();
@@ -286,4 +298,41 @@ fn every_json_key_default_matches_model_default() {
             pointer
         );
     }
+}
+
+#[test]
+fn legacy_menu_bar_alert_keys_migrate_then_disappear() {
+    let raw = serde_json::json!({
+        "version": 2,
+        "menuBar": { "alertsEnabled": true, "cpuAlert": false, "memoryAlert": true },
+    });
+    let migrated = SettingsV2::from_value(&raw).normalized();
+    assert!(!migrated.notify.system_alert_rules.cpu.enabled);
+    assert!(migrated.notify.system_alert_rules.memory.enabled);
+    assert!(
+        migrated.notify.system_alert_rules.disk_free.enabled,
+        "未映射的旧规则保持启用"
+    );
+    assert!(!migrated.notify.system_alert_rules.swap.enabled);
+    let value = migrated.to_value();
+    assert!(value["menuBar"].get("alertsEnabled").is_none());
+    assert!(value["menuBar"].get("cpuAlert").is_none());
+    assert!(value["menuBar"].get("memoryAlert").is_none());
+    // 幂等：迁移后的 JSON 再解析结果一致。
+    let again = SettingsV2::from_value(&value).normalized();
+    assert_eq!(again, migrated);
+
+    // 旧默认全 false（或字段缺失）：不动新默认，旧 4 条仍启用。
+    let old_default = serde_json::json!({
+        "version": 2,
+        "menuBar": { "alertsEnabled": false, "cpuAlert": false, "memoryAlert": false },
+    });
+    let untouched = SettingsV2::from_value(&old_default).normalized();
+    assert!(untouched.notify.system_alert_rules.cpu.enabled);
+    assert!(untouched.notify.system_alert_rules.memory.enabled);
+
+    let missing = serde_json::json!({ "version": 2 });
+    let defaults = SettingsV2::from_value(&missing).normalized();
+    assert!(defaults.notify.system_alert_rules.cpu.enabled);
+    assert!(!defaults.notify.system_alert_rules.battery.enabled);
 }

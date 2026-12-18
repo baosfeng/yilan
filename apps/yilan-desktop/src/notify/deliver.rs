@@ -244,11 +244,16 @@ pub fn deliver_alert<R: Runtime>(app: &AppHandle<R>, hit: &AlertHit) -> bool {
 }
 
 fn alert_key(hit: &AlertHit) -> String {
-    format!(
+    let base = format!(
         "{}:{}",
         NotificationEvent::SystemAlert.as_str(),
         hit.metric.as_str()
-    )
+    );
+    match hit.kind {
+        yilan_core::system_alert::AlertKind::Triggered => base,
+        // 恢复通知不占触发的 60s 节流窗口，避免刚触发就恢复时被吞。
+        yilan_core::system_alert::AlertKind::Recovered => format!("{base}:recover"),
+    }
 }
 
 /// 事件内细分键 → 全局节流键：带事件前缀，不同事件 / 不同动作点各自记账。
@@ -398,16 +403,27 @@ mod tests {
             value: 95.0,
             threshold: 90.0,
             sustain_ms: 10_000,
+            kind: yilan_core::system_alert::AlertKind::Triggered,
         };
         let disk = AlertHit {
             metric: yilan_core::system_alert::AlertMetric::DiskFree,
             value: 4.0,
             threshold: 10.0,
             sustain_ms: 10_000,
+            kind: yilan_core::system_alert::AlertKind::Triggered,
         };
         assert_eq!(alert_key(&cpu), "systemAlert:cpu");
         assert_eq!(alert_key(&disk), "systemAlert:diskFree");
         assert_ne!(alert_key(&cpu), alert_key(&disk), "不同指标各记各的账");
+        let recovered = AlertHit {
+            kind: yilan_core::system_alert::AlertKind::Recovered,
+            ..cpu.clone()
+        };
+        assert_eq!(
+            alert_key(&recovered),
+            "systemAlert:cpu:recover",
+            "恢复通知不占触发的节流窗口"
+        );
     }
 
     #[test]

@@ -72,10 +72,14 @@ function defaultNotify(): NotifySettings {
     /// core 的 SystemAlertRules::default()：CPU 90% / 内存 90% / 磁盘剩余 10% / 温度 95℃，
     /// 持续 10s，冷却 300s。
     systemAlertRules: {
-      cpu: { threshold: 90, sustain: 10_000 },
-      memory: { threshold: 90, sustain: 10_000 },
-      diskFree: { threshold: 10, sustain: 10_000 },
-      thermal: { threshold: 95, sustain: 10_000 },
+      cpu: { threshold: 90, sustain: 10_000, enabled: true, recover: 0, cooldown: 0 },
+      memory: { threshold: 90, sustain: 10_000, enabled: true, recover: 0, cooldown: 0 },
+      diskFree: { threshold: 10, sustain: 10_000, enabled: true, recover: 0, cooldown: 0 },
+      thermal: { threshold: 95, sustain: 10_000, enabled: true, recover: 0, cooldown: 0 },
+      swap: { threshold: 80, sustain: 10_000, enabled: false, recover: 5, cooldown: 0 },
+      battery: { threshold: 20, sustain: 10_000, enabled: false, recover: 5, cooldown: 0 },
+      gpuTemp: { threshold: 95, sustain: 10_000, enabled: false, recover: 5, cooldown: 0 },
+      fanRpm: { threshold: 100, sustain: 10_000, enabled: false, recover: 100, cooldown: 0 },
       cooldown: 300_000,
     },
   } as NotifySettings;
@@ -96,9 +100,6 @@ export function defaultSettings(): Settings {
       layout: "singleLine",
       customLabels: {},
       metrics: ["downlink", "uplink", "todayTotal", "weekTotal"],
-      alertsEnabled: false,
-      cpuAlert: false,
-      memoryAlert: false,
     },
     display: { numberUnitStyle: "automatic" },
     settings: { order: { panelTabs: PANEL_TABS.map((tab) => tab.id), menuBar: { metrics: ["downlink", "uplink", "todayTotal", "weekTotal"] } } },

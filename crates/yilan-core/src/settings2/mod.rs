@@ -149,7 +149,25 @@ impl SettingsV2 {
 
     /// 从 JSON 值解析；损坏或类型不符时整份回默认（保留 `settings.rs:25-30` 口径）。
     pub fn from_value(value: &serde_json::Value) -> Self {
-        serde_json::from_value(value.clone()).unwrap_or_default()
+        let legacy = value.get("menuBar");
+        let mut next: Self = serde_json::from_value(value.clone()).unwrap_or_default();
+        // M16.2：旧菜单栏三键（alertsEnabled / cpuAlert / memoryAlert）已从键表与模型删除。
+        // 仅当旧总开关为 true 时把 cpu / memory 两个子开关 opt-in 映射进 systemAlertRules；
+        // 旧默认全 false 或字段缺失时不动新默认（旧 4 条仍启用）。读取后旧字段自然被忽略，幂等。
+        let master = legacy
+            .and_then(|menu_bar| menu_bar.get("alertsEnabled"))
+            .and_then(serde_json::Value::as_bool);
+        if master == Some(true) {
+            let flag = |key: &str| {
+                legacy
+                    .and_then(|menu_bar| menu_bar.get(key))
+                    .and_then(serde_json::Value::as_bool)
+                    .unwrap_or(false)
+            };
+            next.notify.system_alert_rules.cpu.enabled = flag("cpuAlert");
+            next.notify.system_alert_rules.memory.enabled = flag("memoryAlert");
+        }
+        next
     }
 
     /// 序列化为 JSON 值；失败时回默认对象的序列化结果（纯逻辑不 panic）。

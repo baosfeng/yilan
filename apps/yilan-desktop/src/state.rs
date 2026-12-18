@@ -10,7 +10,7 @@ use std::time::Duration;
 use tauri::{AppHandle, Emitter, Listener, Manager};
 use yilan_core::menubar::MetricId;
 use yilan_core::settings2::notify::SystemAlertRules;
-use yilan_core::system_alert::{AlertEngine, Reading};
+use yilan_core::system_alert::{AlertEngine, AlertKind, Reading};
 use yilan_core::{MetricsSnapshot, WifiLink};
 use yilan_metrics::{NetworkSampler, Sampler};
 
@@ -178,7 +178,11 @@ pub fn start_sampling(app: AppHandle, settings: Arc<SettingsState>) {
             for hit in engine.update(&reading, snap.sampled_at_ms) {
                 let delivered = crate::notify::deliver::deliver_alert(&app, &hit);
                 eprintln!(
-                    "yilan: 系统告警命中 {} {}（阈值 {}，持续 {}）→ {}",
+                    "yilan: 系统告警{} {} {}（阈值 {}，持续 {}）→ {}",
+                    match hit.kind {
+                        AlertKind::Triggered => "命中",
+                        AlertKind::Recovered => "恢复",
+                    },
                     hit.metric.as_str(),
                     hit.metric.format_value(hit.value),
                     hit.metric.format_value(hit.threshold),
@@ -315,6 +319,7 @@ mod selftest {
                 disk_free_percent: Some(if breach { 4.0 } else { 60.0 }),
                 // 温度不参与自检（保持阈值内），免得第三条告警混进来。
                 thermal_celsius: Some(45.0),
+                ..Reading::default()
             }
         }
     }

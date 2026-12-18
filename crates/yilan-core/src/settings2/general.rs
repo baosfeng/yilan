@@ -69,9 +69,6 @@ pub struct MenuBarSettings {
     pub custom_labels: BTreeMap<String, String>,
     /// 勾选 + 顺序（有序数组）；与 `settings.order.menuBar.metrics` 镜像。
     pub metrics: Vec<String>,
-    pub alerts_enabled: bool,
-    pub cpu_alert: bool,
-    pub memory_alert: bool,
 }
 
 /// 契约第 10 行默认「前 4 项」；取 `MetricId::ALL` 的前四项。
@@ -94,9 +91,6 @@ impl Default for MenuBarSettings {
             layout: "singleLine".to_string(),
             custom_labels: BTreeMap::new(),
             metrics: default_menu_bar_metrics(),
-            alerts_enabled: false,
-            cpu_alert: false,
-            memory_alert: false,
         }
     }
 }
