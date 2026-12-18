@@ -510,3 +510,136 @@ fn magnify_plan_uses_bubble_rect_and_half_size_source() {
         other => panic!("应为 Magnify：{other:?}"),
     }
 }
+
+#[test]
+fn bubble_plan_emits_body_tail_and_text_metrics() {
+    let mut annotation = region(AnnotationKind::SpeechBubble, 30.0, 40.0, 130.0, 90.0);
+    annotation.text = "hi".to_string();
+    annotation.style.line_width = 2.0;
+    annotation.style.text.size = Some(20.0);
+    annotation.style.text.bold = true;
+    let commands = plan_one(&annotation, view_at((10.0, 20.0), 2.0));
+    assert_eq!(commands.len(), 1);
+    match &commands[0] {
+        DrawCmd::SpeechBubble {
+            rect,
+            tail,
+            radius,
+            padding,
+            fill,
+            border,
+            width,
+            text,
+            text_size,
+            bold,
+        } => {
+            // (30,40)-(130,90)pt − 原点 (10,20) → 像素 (40,40) 200×100。
+            assert_eq!(*rect, Rect::new(40.0, 40.0, 200.0, 100.0));
+            assert!(close(*radius, 20.0));
+            assert!(close(*padding, 20.0));
+            assert_eq!(*fill, BUBBLE_FILL);
+            assert_eq!(*border, annotation.style.color);
+            assert!(close(*width, 4.0));
+            assert_eq!(text, "hi");
+            assert!(close(*text_size, 40.0));
+            assert!(*bold);
+            // 尾巴两底点在主体底边 y=140；half=clamp(200×0.08=16,4,10)=10，
+            // baseX=40+200×0.22=84，drop=clamp(100×0.22=22,6,18)=18。
+            let bottom = rect.max_y();
+            assert_eq!(tail[0], Point::new(74.0, bottom));
+            assert_eq!(tail[1], Point::new(62.0, bottom + 18.0));
+            assert_eq!(tail[2], Point::new(94.0, bottom));
+        }
+        other => panic!("应为 SpeechBubble：{other:?}"),
+    }
+    // 空文字 / 退化 / 完全越界不画。
+    assert!(plan_one(
+        &region(AnnotationKind::SpeechBubble, 0.0, 0.0, 100.0, 50.0),
+        view(1.0)
+    )
+    .is_empty());
+    let mut outside = region(AnnotationKind::SpeechBubble, 900.0, 600.0, 1000.0, 700.0);
+    outside.text = "x".to_string();
+    assert!(plan_one(&outside, view(2.0)).is_empty());
+}
+
+#[test]
+fn sticker_plan_passes_bytes_and_skips_without_image() {
+    let mut annotation = region(AnnotationKind::Sticker, 10.0, 20.0, 110.0, 70.0);
+    annotation.image = vec![0x89, b'P', b'N', b'G'];
+    let commands = plan_one(&annotation, view_at((10.0, 20.0), 2.0));
+    assert_eq!(commands.len(), 1);
+    match &commands[0] {
+        DrawCmd::Sticker { rect, data } => {
+            assert_eq!(*rect, Rect::new(0.0, 0.0, 200.0, 100.0));
+            assert_eq!(data, &vec![0x89, b'P', b'N', b'G']);
+        }
+        other => panic!("应为 Sticker：{other:?}"),
+    }
+    annotation.image.clear();
+    assert!(
+        plan_one(&annotation, view(2.0)).is_empty(),
+        "无图片字节不出指令"
+    );
+    let mut outside = region(AnnotationKind::Sticker, 900.0, 600.0, 1000.0, 700.0);
+    outside.image = vec![1];
+    assert!(plan_one(&outside, view(2.0)).is_empty());
+}
+
+#[test]
+fn eraser_plan_uses_sampled_color_and_min_width() {
+    let mut annotation = stroke(AnnotationKind::Eraser, &[(10.0, 10.0), (60.0, 10.0)]);
+    annotation.style.line_width = 2.0;
+    annotation.style.color = Rgba::new(10, 20, 30, 255);
+    annotation.style.dashed = true;
+    annotation.style.smooth = true;
+    let commands = plan_one(&annotation, view_at((10.0, 10.0), 2.0));
+    match &commands[0] {
+        DrawCmd::StrokePath {
+            points,
+            width,
+            color,
+            dashed,
+            closed,
+        } => {
+            assert_eq!(points, &vec![Point::new(0.0, 0.0), Point::new(100.0, 0.0)]);
+            // max(2 × 4, 12) × 2 = 24px。
+            assert!(close(*width, 24.0));
+            assert_eq!(*color, Rgba::new(10, 20, 30, 255));
+            assert!(!*dashed, "擦除忽略虚线");
+            assert!(!*closed);
+        }
+        other => panic!("擦除应出 StrokePath：{other:?}"),
+    }
+    // 粗线宽走 ×4：8 × 4 = 32pt。
+    annotation.style.line_width = 8.0;
+    let commands = plan_one(&annotation, view(1.0));
+    let DrawCmd::StrokePath { width, .. } = &commands[0] else {
+        panic!("擦除应出 StrokePath");
+    };
+    assert!(close(*width, 32.0));
+}
+
+#[test]
+fn rounded_rect_and_bubble_tail_follow_contract() {
+    let rect = Rect::new(10.0, 20.0, 100.0, 40.0);
+    let tail = bubble_tail(rect);
+    // half=clamp(8,4,10)=8，baseX=10+22=32，drop=clamp(8.8,6,18)=8.8。
+    assert_eq!(tail[0], Point::new(24.0, 60.0));
+    assert!(close(tail[1].x, 32.0 - 17.6));
+    assert!(close(tail[1].y, 68.8));
+    assert_eq!(tail[2], Point::new(40.0, 60.0));
+
+    let points = rounded_rect_points(rect, 10.0);
+    assert_eq!(points.len(), 4 * 7);
+    assert!(points
+        .iter()
+        .all(|p| p.x >= 10.0 && p.x <= 110.0 && p.y >= 20.0 && p.y <= 60.0));
+    // 半径 0 退化为四角；超大半径夹到短边一半（不越出矩形）。
+    assert_eq!(rounded_rect_points(rect, 0.0).len(), 4);
+    let large = rounded_rect_points(rect, 999.0);
+    assert_eq!(large.len(), 28);
+    assert!(large
+        .iter()
+        .all(|p| p.x >= 10.0 && p.x <= 110.0 && p.y >= 20.0 && p.y <= 60.0));
+}

@@ -14,6 +14,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use tauri::{AppHandle, Emitter, Listener, Manager};
 use yilan_core::settings2::SettingsV2;
+#[cfg(test)]
 use yilan_core::token::cost::PriceTable;
 use yilan_core::token::{
     source_of, TokenDetail, TokenDimension, TokenEvent, TokenRange, TokenSnapshot, TokenSource,
@@ -52,7 +53,7 @@ pub struct TokenState {
     status: Mutex<TokenStatus>,
     events: RwLock<Arc<Vec<TokenEvent>>>,
     /// 定价表：内嵌 / 远端缓存快照 + 本地覆盖；后台刷新成功后替换并发事件。
-    pricing: RwLock<PriceTable>,
+    pricing: pricing::PricingState,
     request: Sender<IndexRequest>,
     rebuild: AtomicBool,
 }
@@ -112,11 +113,7 @@ impl TokenState {
         source: Option<&str>,
     ) -> TokenSnapshot {
         let events = self.events_snapshot();
-        let pricing = self
-            .pricing
-            .read()
-            .map(|slot| slot.clone())
-            .unwrap_or_default();
+        let pricing = self.pricing.table();
         // 显式传定价表：让「覆盖表 / 快照缓存」在面板里真的生效（不依赖进程内全局表）。
         yilan_core::token::aggregate::snapshot_with_source(
             TokenRange::parse(range.unwrap_or("today")),
@@ -169,6 +166,40 @@ impl TokenState {
         }
         status
     }
+
+    /// 当前生效定价快照的状态（只读，不发网络）。
+    pub fn pricing_status(&self) -> pricing::TokenPricingStatus {
+        self.pricing.status(pricing::cache_path().as_deref())
+    }
+
+    /// 立即强制联网刷新定价快照（阻塞，Tauri 命令里放 `spawn_blocking`）。
+    /// 失败保留旧表与旧缓存，中文原因在返回的 `error` 里。
+    pub fn refresh_pricing(&self) -> pricing::TokenPricingStatus {
+        let override_path = pricing::override_path();
+        let cache_path = pricing::cache_path();
+        let (status, changed) = self.pricing.refresh_now(
+            pricing::now_ms(),
+            override_path.as_deref(),
+            cache_path.as_deref(),
+            pricing::fetch_snapshot,
+        );
+        if changed {
+            self.emit();
+        }
+        status
+    }
+
+    /// 启动 / 定时后台刷新：新鲜缓存直接用，过期才联网，失败回落内嵌。
+    fn refresh_pricing_if_stale(&self) -> bool {
+        let override_path = pricing::override_path();
+        let cache_path = pricing::cache_path();
+        self.pricing.refresh_if_stale(
+            pricing::now_ms(),
+            override_path.as_deref(),
+            cache_path.as_deref(),
+            pricing::fetch_snapshot,
+        )
+    }
 }
 
 /// 注册状态并启动后台索引线程。
@@ -190,7 +221,7 @@ pub fn init(app: &AppHandle, store: Option<Arc<Store>>) -> Arc<TokenState> {
         settings,
         status: Mutex::new(initial),
         events: RwLock::new(Arc::new(Vec::new())),
-        pricing: RwLock::new(pricing::load_cached(
+        pricing: pricing::PricingState::new(pricing::load_cached(
             pricing::now_ms(),
             pricing::override_path().as_deref(),
             pricing::cache_path().as_deref(),
@@ -401,27 +432,7 @@ fn initial_status(roots: &SourceRoots, db_ready: bool) -> TokenStatus {
 /// 后台按 24h TTL 刷新定价快照（新鲜缓存 / 离线时不发请求）；变化后发事件让面板重取。
 fn spawn_pricing_refresh(state: Arc<TokenState>) {
     tauri::async_runtime::spawn_blocking(move || {
-        let override_path = pricing::override_path();
-        let cache_path = pricing::cache_path();
-        let table = pricing::load_pricing(
-            pricing::now_ms(),
-            override_path.as_deref(),
-            cache_path.as_deref(),
-            false,
-            pricing::fetch_snapshot,
-        );
-        let changed = match state.pricing.write() {
-            Ok(mut slot) => {
-                if *slot == table {
-                    false
-                } else {
-                    *slot = table;
-                    true
-                }
-            }
-            Err(_) => false,
-        };
-        if changed {
+        if state.refresh_pricing_if_stale() {
             state.emit();
         }
     });

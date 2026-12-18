@@ -13,6 +13,8 @@
     harnessRootPath,
     tokenIntervalMs,
     tokenIntervalSeconds,
+    tokenPricingRefresh,
+    tokenPricingStatus,
     tokenRebuildIndex,
     tokenSettingsGet,
     tokenSettingsOverview,
@@ -21,6 +23,8 @@
     tokenSourceRootPath,
   } from "../token_api";
   import { isMockMode } from "../../mock";
+  import { formatPricingDay, formatPricingTime, pricingSourceLabel } from "../../token/pricing";
+  import type { TokenPricingStatus } from "../../token/types";
   import type { DeepPartial, Settings, TokenSettingsOverview, TokenSourceDir } from "../types";
 
   let overview = $state<TokenSettingsOverview | null>(null);
@@ -34,6 +38,12 @@
   let pollTimer: ReturnType<typeof setTimeout> | undefined;
   let eventTimer: ReturnType<typeof setTimeout> | undefined;
   let settingsTimer: ReturnType<typeof setTimeout> | undefined;
+  let pricing = $state<TokenPricingStatus | null>(null);
+  let pricingLoading = $state(false);
+  let pricingNotice = $state("");
+  let pricingStatusError = $state("");
+  let pricingPoll: ReturnType<typeof setTimeout> | undefined;
+  let pricingStatusSeq = 0;
 
   const autoEnabled = $derived(settings?.token.autoIndex.enabled ?? false);
   const intervalSeconds = $derived(settings ? tokenIntervalSeconds(settings.token.autoIndex.interval) : 60);
@@ -68,6 +78,14 @@
     if (!overview || !settings) return 0;
     const current = settings;
     return overview.sources.filter((source) => tokenSourceEnabled(current, source.id) && source.present).length;
+  });
+  const pricingRefreshing = $derived(pricingLoading || (pricing?.refreshing ?? false));
+  const pricingNote = $derived.by((): { text: string; error: boolean } | null => {
+    if (pricingLoading || pricing?.refreshing) return { text: "正在刷新定价快照…", error: false };
+    if (pricing?.error) return { text: pricing.error, error: true };
+    if (pricing?.overrideError) return { text: `用户覆盖未生效：${pricing.overrideError}`, error: true };
+    if (pricing?.snapshotError) return { text: `定价快照无效已回落内嵌：${pricing.snapshotError}`, error: true };
+    return pricingNotice ? { text: pricingNotice, error: false } : null;
   });
 
   function rootValue(id: string): string {
@@ -122,7 +140,10 @@
   /// 索引线程每个批次都会 emit `yilan://token-updated`：250ms 合并一次，避免 IPC 风暴。
   function scheduleRefresh(): void {
     clearTimeout(eventTimer);
-    eventTimer = setTimeout(() => void refreshOverview(), 250);
+    eventTimer = setTimeout(() => {
+      void refreshOverview();
+      void refreshPricingStatus();
+    }, 250);
   }
 
   function scheduleSettingsRefresh(): void {
@@ -195,9 +216,56 @@
     }
   }
 
+  /// 只读定价快照状态；若有刷新在进行（启动后台或他处触发），600ms 后轮询直到结束。
+  async function refreshPricingStatus(): Promise<void> {
+    const seq = ++pricingStatusSeq;
+    clearTimeout(pricingPoll);
+    // 手动刷新进行中：中间态由刷新命令的返回值统一落地，不在这里覆盖。
+    if (pricingLoading) return;
+    try {
+      const next = await tokenPricingStatus();
+      if (disposed || seq !== pricingStatusSeq || pricingLoading) return;
+      pricing = next;
+      pricingStatusError = "";
+    } catch (reason) {
+      if (disposed || seq !== pricingStatusSeq || pricingLoading) return;
+      pricingStatusError = `读取定价状态失败：${String(reason)}`;
+    }
+    if (!disposed && seq === pricingStatusSeq && !pricingLoading && pricing?.refreshing) {
+      pricingPoll = setTimeout(() => void refreshPricingStatus(), 600);
+    }
+  }
+
+  /// 立即刷新：后端失败以 `status.error` 返回中文原因（旧缓存 / 内嵌仍生效），IPC 错误单独提示。
+  async function refreshPricing(): Promise<void> {
+    if (pricingRefreshing) return;
+    pricingStatusSeq += 1;
+    clearTimeout(pricingPoll);
+    pricingLoading = true;
+    pricingNotice = "";
+    pricingStatusError = "";
+    try {
+      const next = await tokenPricingRefresh();
+      if (disposed) return;
+      pricing = next;
+      if (!next.error) {
+        pricingNotice = `定价快照已更新 · ${formatPricingTime(next.updatedAt)} · ${next.snapshotModels.toLocaleString("zh-CN")} 模型`;
+      }
+    } catch (reason) {
+      if (disposed) return;
+      pricingStatusError = `刷新定价快照失败：${String(reason)}`;
+    } finally {
+      if (!disposed) {
+        pricingLoading = false;
+        if (pricing?.refreshing) pricingPoll = setTimeout(() => void refreshPricingStatus(), 600);
+      }
+    }
+  }
+
   onMount(() => {
     void refreshOverview();
     void refreshSettings();
+    void refreshPricingStatus();
     let unlistenToken: (() => void) | undefined;
     let unlistenSettings: (() => void) | undefined;
     if (!isMockMode) {
@@ -213,6 +281,7 @@
       clearTimeout(pollTimer);
       clearTimeout(eventTimer);
       clearTimeout(settingsTimer);
+      clearTimeout(pricingPoll);
       unlistenToken?.();
       unlistenSettings?.();
     };
@@ -367,6 +436,66 @@
     {#if notice}<p class="set-note" role="status">{notice}</p>{/if}
   </Card>
 
+  <Card title="定价快照" meta={pricing ? pricingSourceLabel(pricing.source) : "读取中"}>
+    <Row
+      title="定价来源"
+      hint="查表优先级：用户覆盖 > 本机钉值 > 显式未定价 > 联网缓存 / 内嵌快照"
+      anchor="tokenPricingSource"
+    >
+      <span class="set-rowvalue" data-testid="token-pricing-source">{pricingSourceLabel(pricing?.source)}</span>
+    </Row>
+    <Row title="快照更新时间" hint="联网缓存取缓存文件时间；内嵌快照取内嵌抓取时间">
+      <span class="set-rowvalue" data-testid="token-pricing-updated">{formatPricingTime(pricing?.updatedAt)}</span>
+    </Row>
+    <Row title="快照模型数" hint="生效快照可定价的模型数（不含本机钉值与用户覆盖）">
+      <span class="set-rowvalue" data-testid="token-pricing-models">
+        {pricing ? pricing.snapshotModels.toLocaleString("zh-CN") : "—"}
+      </span>
+    </Row>
+    <Row title="内嵌快照日期" hint="当前生效来源为联网缓存时，内嵌快照仍作为刷新失败的回落">
+      <span class="set-rowvalue" data-testid="token-pricing-embedded">{formatPricingDay(pricing?.embeddedCapturedAt)}</span>
+    </Row>
+    <Row title="本机钉值 / 用户覆盖" hint="钉值优先于快照；用户覆盖可改写钉值或为未定价模型定价">
+      <span class="set-rowvalue" data-testid="token-pricing-pins">
+        {pricing ? `钉值 ${pricing.pinnedCount} · 覆盖 ${pricing.overrideCount}` : "—"}
+      </span>
+    </Row>
+    <Row title="缓存文件" hint="联网刷新成功后原子写入；失败保留旧文件">
+      <span class="pricing-path" title={pricing?.cachePath ?? ""} data-testid="token-pricing-cache">
+        {pricing?.cachePath ?? "—"}
+      </span>
+    </Row>
+    <Row
+      title="立即刷新"
+      hint="忽略 24h TTL，立即联网拉取 LiteLLM 价目快照；失败保留现有缓存 / 内嵌并给出原因"
+      anchor="tokenPricing"
+    >
+      <button
+        type="button"
+        class="plain"
+        data-testid="token-pricing-refresh"
+        onclick={refreshPricing}
+        disabled={pricingRefreshing}
+      >
+        {pricingRefreshing ? "刷新中…" : "立即刷新"}
+      </button>
+    </Row>
+    {#if pricingNote}
+      <p
+        class="set-note pricing-note"
+        class:error={pricingNote.error}
+        role="status"
+        data-testid="token-pricing-note"
+      >{pricingNote.text}</p>
+    {/if}
+    {#if pricingStatusError}
+      <Row title="定价状态" hint={pricingStatusError}>
+        <span class="set-rowvalue error">—</span>
+        <button type="button" class="plain" onclick={() => void refreshPricingStatus()}>重试</button>
+      </Row>
+    {/if}
+  </Card>
+
   <Card title="解压工具" meta={overview?.decompressor.available ? "就绪" : "—"}>
     <Row
       title={overview?.decompressor.name ?? "解压工具"}
@@ -403,6 +532,17 @@
   .plain:hover { color: var(--ink); }
   .plain:disabled { opacity: 0.45; cursor: default; }
   .set-note[role="status"] { color: var(--ink-2); }
+  .set-note.pricing-note { margin: 0; padding: 4px 10px 8px; }
+  .set-note.pricing-note.error { color: var(--red); }
+  .pricing-path {
+    max-width: 230px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink-2);
+  }
   .text-input {
     width: 126px;
     min-width: 0;

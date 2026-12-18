@@ -3,6 +3,7 @@
 //! 设置本体（v2 读写、原子落盘、写入顺序）在 `crate::settings`；这里只保留
 //! 「采样线程 / 托盘」需要的那一层适配，避免两处各持一份设置。
 
+use std::collections::BTreeMap;
 use std::sync::mpsc::RecvTimeoutError;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -184,12 +185,14 @@ pub fn start_sampling(app: AppHandle, settings: Arc<SettingsState>) {
                 template: &current.menu_bar.template,
                 label_style: &current.menu_bar.label_style,
                 custom_labels: &current.menu_bar.custom_labels,
+                metric_templates: &current.menu_bar.metric_templates,
+                sparkline_metric: &current.menu_bar.sparkline_metric,
                 shows_cpu,
             };
             let mut title = yilan_core::menubar::render_title_with(&config, &options, &snap);
             // 托盘 sparkline：有历史就按配置选指标生成 RGBA 模板图标；
             // 系统 / Tauri 拒绝时退化为标题里的趋势箭头（只退化一次，不反复尝试）。
-            let spark = yilan_core::menubar::sparkline_metric_with(&config, shows_cpu)
+            let spark = yilan_core::menubar::sparkline_metric_for(&config, &options)
                 .map(|metric| histories.series(metric))
                 .filter(|samples| samples.len() >= 2);
             if let Some(samples) = spark {
@@ -300,27 +303,21 @@ pub fn start_sampling(app: AppHandle, settings: Arc<SettingsState>) {
 /// 菜单栏趋势历史（最多 24 点）：CPU 比例 / 内存比例 / 下载速率（字节/秒）。
 #[derive(Default)]
 struct Histories {
-    cpu: Vec<f32>,
-    memory: Vec<f32>,
-    rx: Vec<f32>,
+    series: BTreeMap<MetricId, Vec<f32>>,
 }
 
 impl Histories {
     fn record(&mut self, snap: &MetricsSnapshot) {
-        push_capped(&mut self.cpu, snap.cpu);
-        push_capped(&mut self.memory, snap.mem_ratio());
-        if let Some(network) = snap.network.as_ref() {
-            push_capped(&mut self.rx, network.rx_rate as f32);
+        // 每个指标独立记录 core 给出的可得值；None（尚未采集）不写假 0。
+        for id in MetricId::ALL {
+            if let Some(value) = yilan_core::menubar::sparkline_value(id, snap) {
+                push_capped(self.series.entry(id).or_default(), value);
+            }
         }
     }
 
     fn series(&self, metric: MetricId) -> &[f32] {
-        match metric {
-            MetricId::Cpu => &self.cpu,
-            MetricId::Memory => &self.memory,
-            MetricId::Downlink => &self.rx,
-            _ => &[],
-        }
+        self.series.get(&metric).map(Vec::as_slice).unwrap_or(&[])
     }
 }
 

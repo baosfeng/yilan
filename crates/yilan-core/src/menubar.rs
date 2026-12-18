@@ -23,9 +23,34 @@ pub const HISTORY_LEN: usize = 24;
 /// 托盘图标里的火花线像素尺寸（1× 点，与 Tauri Image 同单位）。
 pub const SPARKLINE_WIDTH: u32 = 24;
 pub const SPARKLINE_HEIGHT: u32 = 18;
+/// 每指标模板的长度上限（Unicode 字符数）；超长的模板在归一化时整条丢弃（不截断）。
+pub const METRIC_TEMPLATE_MAX_CHARS: usize = 64;
+/// sparkline 指标选择：自动（沿用旧逻辑 CPU → 内存 → 下载）。
+pub const SPARKLINE_AUTO: &str = "auto";
+/// sparkline 指标选择的全部合法值：`auto` + 17 指标（顺序同 `MetricId::ALL`）。
+pub const SPARKLINE_SELECTIONS: [&str; 18] = [
+    "auto",
+    "downlink",
+    "uplink",
+    "todayTotal",
+    "weekTotal",
+    "cpu",
+    "gpu",
+    "memory",
+    "pressure",
+    "disk",
+    "temp",
+    "power",
+    "wifi",
+    "battery",
+    "load",
+    "tokenToday",
+    "token7d",
+    "cacheHitRate",
+];
 
 /// 菜单栏指标 id；顺序即默认展示顺序，也是白名单的唯一来源。
-#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum MetricId {
     #[serde(rename = "downlink")]
     Downlink,
@@ -165,6 +190,10 @@ pub struct RenderOptions<'a> {
     pub template: &'a str,
     pub label_style: &'a str,
     pub custom_labels: &'a BTreeMap<String, String>,
+    /// 每指标模板：metricId -> 白名单占位符模板串；空 map = 全部回退全局模板。
+    pub metric_templates: &'a BTreeMap<String, String>,
+    /// sparkline 指标选择：`auto` 或 17 指标 id 之一。
+    pub sparkline_metric: &'a str,
     /// true 时把 CPU 追加进有效指标列表（已勾选则不重复）。
     pub shows_cpu: bool,
 }
@@ -222,16 +251,80 @@ pub fn format_metric_styled(
 
 /// 指标数值部分（不含标签）：网络带 `/s`，今日总量只给字节文本。
 fn metric_value(id: MetricId, snap: &MetricsSnapshot, unit_compact: bool) -> String {
+    let parts = metric_parts(id, snap, unit_compact);
+    format!("{}{}", parts.value, parts.unit)
+}
+
+/// 单项指标的数值与单位两段（模板占位符 `{value}` / `{unit}` 的来源）；缺失为 `—` + 空串。
+#[derive(Clone, Debug, PartialEq)]
+pub struct MetricParts {
+    pub value: String,
+    pub unit: String,
+}
+
+fn missing_parts() -> MetricParts {
+    MetricParts {
+        value: MISSING.to_string(),
+        unit: String::new(),
+    }
+}
+
+/// `"12.5 K"` → (`"12.5"`, `" K"`)：保留单位前导空格，拼回去逐字节等于原格式化输出。
+fn split_bytes_unit(text: &str) -> MetricParts {
+    match text.rsplit_once(' ') {
+        Some((value, unit)) => MetricParts {
+            value: value.to_string(),
+            unit: format!(" {unit}"),
+        },
+        None => MetricParts {
+            value: text.to_string(),
+            unit: String::new(),
+        },
+    }
+}
+
+fn percent_parts(ratio: f32) -> MetricParts {
+    let text = units::format_percent(ratio);
+    match text.strip_suffix('%') {
+        Some(value) => MetricParts {
+            value: value.to_string(),
+            unit: "%".to_string(),
+        },
+        None => MetricParts {
+            value: text,
+            unit: String::new(),
+        },
+    }
+}
+
+fn rate_parts(rate: Option<f64>, unit_compact: bool) -> MetricParts {
+    match rate {
+        Some(bps) => {
+            let bytes = bps.max(0.0).round() as u64;
+            let parts = split_bytes_unit(&units::format_bytes(bytes, unit_compact));
+            MetricParts {
+                unit: format!("{}/s", parts.unit),
+                ..parts
+            }
+        }
+        None => missing_parts(),
+    }
+}
+
+fn metric_parts(id: MetricId, snap: &MetricsSnapshot, unit_compact: bool) -> MetricParts {
     let network = snap.network.as_ref();
     match id {
-        MetricId::Downlink => rate_value(network.map(|n| n.rx_rate), unit_compact),
-        MetricId::Uplink => rate_value(network.map(|n| n.tx_rate), unit_compact),
+        MetricId::Downlink => rate_parts(network.map(|n| n.rx_rate), unit_compact),
+        MetricId::Uplink => rate_parts(network.map(|n| n.tx_rate), unit_compact),
         MetricId::TodayTotal => match network {
-            Some(n) => units::format_bytes(n.today_rx.saturating_add(n.today_tx), unit_compact),
-            None => MISSING.to_string(),
+            Some(n) => split_bytes_unit(&units::format_bytes(
+                n.today_rx.saturating_add(n.today_tx),
+                unit_compact,
+            )),
+            None => missing_parts(),
         },
-        MetricId::Cpu => units::format_percent(snap.cpu),
-        MetricId::Memory => units::format_percent(snap.mem_ratio()),
+        MetricId::Cpu => percent_parts(snap.cpu),
+        MetricId::Memory => percent_parts(snap.mem_ratio()),
         // M1 未采集的指标：整项保留，值显示占位。
         MetricId::WeekTotal
         | MetricId::Gpu
@@ -244,18 +337,90 @@ fn metric_value(id: MetricId, snap: &MetricsSnapshot, unit_compact: bool) -> Str
         | MetricId::Load
         | MetricId::TokenToday
         | MetricId::Token7d
-        | MetricId::CacheHitRate => MISSING.to_string(),
+        | MetricId::CacheHitRate => missing_parts(),
     }
 }
 
-fn rate_value(rate: Option<f64>, unit_compact: bool) -> String {
-    match rate {
-        Some(bps) => format!(
-            "{}/s",
-            units::format_bytes(bps.max(0.0).round() as u64, unit_compact)
-        ),
-        None => MISSING.to_string(),
+/// 单条模板归一化：trim 后非空且 ≤64 个 Unicode 字符才保留；空白 / 超长返回 `None`（回退全局模板）。
+pub fn normalize_template(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed.chars().count() > METRIC_TEMPLATE_MAX_CHARS {
+        return None;
     }
+    Some(trimmed.to_string())
+}
+
+/// 每指标模板 map 归一化：丢弃未知指标 key / 空白 / 超长；key 规范为 `MetricId::as_str()`。
+pub fn normalize_metric_templates(raw: &BTreeMap<String, String>) -> BTreeMap<String, String> {
+    raw.iter()
+        .filter_map(|(key, value)| {
+            let id = MetricId::parse(key.trim())?;
+            let template = normalize_template(value)?;
+            Some((id.as_str().to_string(), template))
+        })
+        .collect()
+}
+
+/// 模板替换：只认 `{label}` / `{labelShort}` / `{value}` / `{unit}` 四个白名单占位符；
+/// 其它 `{...}` 与未闭合的 `{` 原样保留，替换结果不再递归扫描。
+pub fn render_metric_template(
+    template: &str,
+    label: &str,
+    label_short: &str,
+    value: &str,
+    unit: &str,
+) -> String {
+    let mut out = String::new();
+    let mut rest = template;
+    while let Some(open) = rest.find('{') {
+        out.push_str(&rest[..open]);
+        let after = &rest[open + 1..];
+        let Some(close) = after.find('}') else {
+            out.push_str(&rest[open..]);
+            return out;
+        };
+        let name = &after[..close];
+        match name {
+            "label" => out.push_str(label),
+            "labelShort" => out.push_str(label_short),
+            "value" => out.push_str(value),
+            "unit" => out.push_str(unit),
+            _ => {
+                out.push('{');
+                out.push_str(name);
+                out.push('}');
+            }
+        }
+        rest = &after[close + 1..];
+    }
+    out.push_str(rest);
+    out
+}
+
+/// 有合法 per-metric 模板时按模板渲染单项；缺失数据固定 `—`（不套模板）。
+/// `{label}` = customLabels 优先、否则内置 full 标签；`{labelShort}` = 内置 compact 标签。
+fn format_metric_template(
+    id: MetricId,
+    snap: &MetricsSnapshot,
+    unit_compact: bool,
+    template: &str,
+    custom_labels: &BTreeMap<String, String>,
+) -> String {
+    let parts = metric_parts(id, snap, unit_compact);
+    if parts.value == MISSING {
+        return MISSING.to_string();
+    }
+    let custom = custom_labels
+        .get(id.as_str())
+        .map(|text| text.trim())
+        .filter(|text| !text.is_empty());
+    let label = custom
+        .or_else(|| builtin_label(id, "full").map(|(label, _)| label))
+        .unwrap_or("");
+    let label_short = builtin_label(id, "compact")
+        .map(|(label, _)| label)
+        .unwrap_or("");
+    render_metric_template(template, label, label_short, &parts.value, &parts.unit)
 }
 
 /// 内置标签（full / compact）；返回 `(标签, 是否与数值间留空格)`。隐藏档不调用。
@@ -303,6 +468,8 @@ pub fn render_title_styled(
         template: "default",
         label_style: "full",
         custom_labels: &empty,
+        metric_templates: &empty,
+        sparkline_metric: SPARKLINE_AUTO,
         shows_cpu: false,
     };
     render_title_with(config, &options, snap)
@@ -343,7 +510,24 @@ pub fn render_title_with(
     };
     let parts: Vec<String> = effective_enabled(config, options.shows_cpu)
         .iter()
-        .map(|id| format_metric_styled(*id, snap, config.unit_compact, label_style, custom_labels))
+        .map(|id| {
+            let template = options
+                .metric_templates
+                .get(id.as_str())
+                .and_then(|raw| normalize_template(raw));
+            match template {
+                Some(template) => format_metric_template(
+                    *id,
+                    snap,
+                    config.unit_compact,
+                    &template,
+                    options.custom_labels,
+                ),
+                None => {
+                    format_metric_styled(*id, snap, config.unit_compact, label_style, custom_labels)
+                }
+            }
+        })
         .collect();
     if parts.is_empty() {
         return String::new();
@@ -369,6 +553,44 @@ pub fn sparkline_metric_with(config: &MenubarConfig, shows_cpu: bool) -> Option<
     [MetricId::Cpu, MetricId::Memory, MetricId::Downlink]
         .into_iter()
         .find(|id| enabled.contains(id))
+}
+
+/// 按 `menuBar.sparklineMetric` 选择：显式指标 id 直接用（不受 `menuBar.metrics` / showsCPU 限制）；
+/// `auto` / 未知 / 空 → 旧逻辑（有效启用指标里 CPU → 内存 → 下载）。
+pub fn sparkline_metric_for(config: &MenubarConfig, options: &RenderOptions) -> Option<MetricId> {
+    match MetricId::parse(options.sparkline_metric.trim()) {
+        Some(id) => Some(id),
+        None => sparkline_metric_with(config, options.shows_cpu),
+    }
+}
+
+/// 桌面端 Histories 每 tick 记录的 sparkline 当前值；`None` = 没有可画的数据（不写假 0）。
+/// 只用于趋势（尺度无关）：disk 取磁盘空闲百分比（与「磁盘空闲」同向），wifi 取 RSSI。
+pub fn sparkline_value(id: MetricId, snap: &MetricsSnapshot) -> Option<f32> {
+    let network = snap.network.as_ref();
+    let value = match id {
+        MetricId::Downlink => network.map(|n| n.rx_rate as f32),
+        MetricId::Uplink => network.map(|n| n.tx_rate as f32),
+        MetricId::TodayTotal => network.map(|n| n.today_rx.saturating_add(n.today_tx) as f32),
+        MetricId::WeekTotal => None,
+        MetricId::Cpu => Some(snap.cpu),
+        MetricId::Gpu => snap.gpu.map(|gpu| gpu.usage),
+        MetricId::Memory => Some(snap.mem_ratio()),
+        MetricId::Pressure => snap.memory.pressure_percent,
+        MetricId::Disk => snap.disk.and_then(|disk| {
+            (disk.total > 0)
+                .then(|| disk.total.saturating_sub(disk.used) as f32 / disk.total as f32 * 100.0)
+        }),
+        MetricId::Temp => snap.thermal.and_then(|thermal| thermal.cpu_temp_c),
+        MetricId::Power => snap.thermal.and_then(|thermal| thermal.gpu_power_w),
+        MetricId::Wifi => network
+            .and_then(|n| n.wifi.as_ref())
+            .map(|wifi| wifi.rssi as f32),
+        MetricId::Battery => snap.battery.map(|battery| battery.percent as f32),
+        MetricId::Load => Some(snap.load.one),
+        MetricId::TokenToday | MetricId::Token7d | MetricId::CacheHitRate => None,
+    };
+    value.filter(|value| value.is_finite())
 }
 
 /// 生成 `width × height` 的白字 RGBA 火花线（模板图只用 alpha，RGB 固定 255）。
@@ -487,6 +709,15 @@ pub fn trend_arrow(samples: &[f32]) -> &'static str {
 mod tests {
     use super::*;
     use crate::network::NetworkSnapshot;
+
+    static EMPTY_TEMPLATES: BTreeMap<String, String> = BTreeMap::new();
+
+    fn templates(pairs: &[(&str, &str)]) -> BTreeMap<String, String> {
+        pairs
+            .iter()
+            .map(|(id, template)| (id.to_string(), template.to_string()))
+            .collect()
+    }
 
     fn snapshot_with_network() -> MetricsSnapshot {
         MetricsSnapshot {
@@ -735,6 +966,8 @@ mod tests {
             template: "default",
             label_style: "full",
             custom_labels,
+            metric_templates: &EMPTY_TEMPLATES,
+            sparkline_metric: SPARKLINE_AUTO,
             shows_cpu: false,
         }
     }
@@ -898,5 +1131,267 @@ mod tests {
             sparkline_metric_with(&config, false),
             Some(MetricId::Downlink)
         );
+    }
+
+    #[test]
+    fn metric_template_normalizes_trim_drops_unknown_blank_and_overlong() {
+        assert_eq!(
+            normalize_template("  {value}  "),
+            Some("{value}".to_string())
+        );
+        assert_eq!(normalize_template("   "), None);
+        let at_limit = "值".repeat(METRIC_TEMPLATE_MAX_CHARS);
+        assert_eq!(normalize_template(&at_limit), Some(at_limit));
+        let over_limit = "值".repeat(METRIC_TEMPLATE_MAX_CHARS + 1);
+        assert_eq!(normalize_template(&over_limit), None);
+
+        let raw = templates(&[
+            ("cpu", " C:{value}{unit} "),
+            ("bogus", "{value}"),
+            ("load", "   "),
+            ("memory", &over_limit),
+            ("downlink", "↓ {value}{unit}"),
+        ]);
+        let normalized = normalize_metric_templates(&raw);
+        assert_eq!(normalized.len(), 2);
+        assert_eq!(normalized.get("cpu").unwrap(), "C:{value}{unit}");
+        assert_eq!(normalized.get("downlink").unwrap(), "↓ {value}{unit}");
+        assert!(!normalized.contains_key("bogus"));
+        assert!(!normalized.contains_key("load"));
+        assert!(!normalized.contains_key("memory"));
+    }
+
+    #[test]
+    fn metric_template_replaces_only_whitelist_and_keeps_unknown_verbatim() {
+        assert_eq!(
+            render_metric_template("{label}|{labelShort}|{value}|{unit}", "CPU", "C", "12", "%"),
+            "CPU|C|12|%"
+        );
+        // 未知占位符 / 未闭合的 `{` 原样保留；替换结果不递归展开。
+        assert_eq!(
+            render_metric_template(
+                "[{label}] {value}{unit} {foo} {CPU} {} {value",
+                "CPU",
+                "C",
+                "12",
+                "%"
+            ),
+            "[CPU] 12% {foo} {CPU} {} {value"
+        );
+        assert_eq!(
+            render_metric_template("{label}", "{value}", "", "12", "%"),
+            "{value}"
+        );
+    }
+
+    #[test]
+    fn per_metric_templates_override_global_and_blank_or_overlong_fall_back() {
+        let snap = snapshot_with_network();
+        let config = config_with(&[
+            MetricId::Downlink,
+            MetricId::Cpu,
+            MetricId::Memory,
+            MetricId::Load,
+        ]);
+        let custom = templates(&[("cpu", "芯片")]);
+        let metric_templates = templates(&[
+            ("downlink", ""),
+            ("cpu", " {labelShort}: {value}{unit} "),
+            ("memory", "M={value}{unit}"),
+            ("load", "{label}: {value}{unit}"),
+        ]);
+        let mut options = base_options(&custom);
+        options.metric_templates = &metric_templates;
+        assert_eq!(
+            render_title_with(&config, &options, &snap),
+            "↓12.5 K/s C: 12% M=50% —"
+        );
+
+        // {label} 取自定义前缀、{labelShort} 仍是内置短标签
+        let renamed = templates(&[("cpu", "{label} {value}{unit}")]);
+        let mut options = base_options(&custom);
+        options.metric_templates = &renamed;
+        assert_eq!(
+            render_title_with(&config, &options, &snap),
+            "↓12.5 K/s 芯片 12% MEM 50% —"
+        );
+
+        // 超长模板被渲染层丢弃 → 回退全局标签档
+        let overlong = "x".repeat(METRIC_TEMPLATE_MAX_CHARS + 1);
+        let overlong_templates = templates(&[("memory", &overlong)]);
+        let mut options = base_options(&custom);
+        options.metric_templates = &overlong_templates;
+        assert_eq!(
+            render_title_with(&config, &options, &snap),
+            "↓12.5 K/s 芯片 12% MEM 50% —"
+        );
+
+        // per-metric 模板优先于全局 template=minimal，未设置模板的项仍按 minimal
+        let memory_only = templates(&[("memory", "mem={value}{unit}")]);
+        let mut minimal = base_options(&custom);
+        minimal.template = "minimal";
+        minimal.metric_templates = &memory_only;
+        assert_eq!(
+            render_title_with(&config, &minimal, &snap),
+            "12.5 K/s 12% mem=50% —"
+        );
+
+        // 密度 / 布局仍在拼接层生效
+        let mut spaced = base_options(&custom);
+        spaced.density = "spacious";
+        spaced.layout = "twoLine";
+        spaced.metric_templates = &renamed;
+        assert_eq!(
+            render_title_with(&config, &spaced, &snap),
+            "↓12.5 K/s · 芯片 12%\nMEM 50% · —"
+        );
+    }
+
+    #[test]
+    fn sparkline_selections_are_auto_plus_every_metric_id() {
+        assert_eq!(SPARKLINE_SELECTIONS.len(), MetricId::ALL.len() + 1);
+        assert_eq!(SPARKLINE_SELECTIONS[0], SPARKLINE_AUTO);
+        let ids: Vec<&str> = MetricId::ALL.iter().map(|id| id.as_str()).collect();
+        assert_eq!(&SPARKLINE_SELECTIONS[1..], ids.as_slice());
+    }
+
+    #[test]
+    fn sparkline_metric_for_uses_explicit_selection_and_falls_back_to_auto() {
+        let config = config_with(&[MetricId::Downlink]);
+        let empty = BTreeMap::new();
+        let mut options = base_options(&empty);
+        assert_eq!(
+            sparkline_metric_for(&config, &options),
+            Some(MetricId::Downlink)
+        );
+        // 显式选择不要求该指标在 enabled 里
+        options.sparkline_metric = "gpu";
+        assert_eq!(sparkline_metric_for(&config, &options), Some(MetricId::Gpu));
+        options.sparkline_metric = "cpu";
+        assert_eq!(sparkline_metric_for(&config, &options), Some(MetricId::Cpu));
+        // auto / 未知 / 空 → 旧逻辑
+        for selection in ["auto", "AUTO", "bogus", ""] {
+            options.sparkline_metric = selection;
+            assert_eq!(
+                sparkline_metric_for(&config, &options),
+                Some(MetricId::Downlink),
+                "选择 {selection:?} 应回落 auto"
+            );
+        }
+        options.sparkline_metric = "auto";
+        options.shows_cpu = true;
+        assert_eq!(sparkline_metric_for(&config, &options), Some(MetricId::Cpu));
+    }
+
+    #[test]
+    fn sparkline_value_maps_snapshot_and_never_fabricates_missing_series() {
+        let snap = MetricsSnapshot {
+            cpu: 0.25,
+            mem_used: 3_000,
+            mem_total: 10_000,
+            network: Some(NetworkSnapshot {
+                rx_rate: 1_500.0,
+                tx_rate: 250.0,
+                today_rx: 10_000,
+                today_tx: 5_000,
+                wifi: Some(crate::network::WifiLink {
+                    ssid: "test".into(),
+                    rssi: -61,
+                    channel: 6,
+                    tx_rate_mbps: 120.0,
+                }),
+                ..Default::default()
+            }),
+            gpu: Some(crate::system::GpuStats {
+                usage: 0.4,
+                ..Default::default()
+            }),
+            disk: Some(crate::system::DiskStats {
+                used: 40,
+                total: 100,
+                ..Default::default()
+            }),
+            thermal: Some(crate::system::ThermalStats {
+                cpu_temp_c: Some(52.0),
+                gpu_power_w: Some(7.5),
+            }),
+            battery: Some(crate::system::BatteryStats {
+                percent: 88,
+                ..Default::default()
+            }),
+            memory: crate::system::MemoryBreakdown {
+                pressure_percent: Some(35.0),
+                ..Default::default()
+            },
+            load: crate::system::LoadAverage {
+                one: 1.5,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        assert_eq!(sparkline_value(MetricId::Downlink, &snap), Some(1_500.0));
+        assert_eq!(sparkline_value(MetricId::Uplink, &snap), Some(250.0));
+        assert_eq!(sparkline_value(MetricId::TodayTotal, &snap), Some(15_000.0));
+        assert_eq!(sparkline_value(MetricId::Cpu, &snap), Some(0.25));
+        assert_eq!(sparkline_value(MetricId::Gpu, &snap), Some(0.4));
+        assert_eq!(
+            sparkline_value(MetricId::Memory, &snap),
+            Some(snap.mem_ratio())
+        );
+        assert_eq!(sparkline_value(MetricId::Pressure, &snap), Some(35.0));
+        let disk_free = sparkline_value(MetricId::Disk, &snap).unwrap();
+        assert!(
+            (disk_free - 60.0).abs() < 0.01,
+            "磁盘空闲应为 60%，实际 {disk_free}"
+        );
+        assert_eq!(sparkline_value(MetricId::Temp, &snap), Some(52.0));
+        assert_eq!(sparkline_value(MetricId::Power, &snap), Some(7.5));
+        assert_eq!(sparkline_value(MetricId::Wifi, &snap), Some(-61.0));
+        assert_eq!(sparkline_value(MetricId::Battery, &snap), Some(88.0));
+        assert_eq!(sparkline_value(MetricId::Load, &snap), Some(1.5));
+        for id in [
+            MetricId::WeekTotal,
+            MetricId::TokenToday,
+            MetricId::Token7d,
+            MetricId::CacheHitRate,
+        ] {
+            assert_eq!(
+                sparkline_value(id, &snap),
+                None,
+                "{} 尚无序列，不能伪造",
+                id.as_str()
+            );
+        }
+
+        // 空快照：拿不到的整块都是 None；不把缺失画成 0
+        let empty = MetricsSnapshot::default();
+        for id in [
+            MetricId::Downlink,
+            MetricId::Uplink,
+            MetricId::TodayTotal,
+            MetricId::Gpu,
+            MetricId::Pressure,
+            MetricId::Disk,
+            MetricId::Temp,
+            MetricId::Power,
+            MetricId::Wifi,
+            MetricId::Battery,
+        ] {
+            assert_eq!(
+                sparkline_value(id, &empty),
+                None,
+                "{} 缺失应为 None",
+                id.as_str()
+            );
+        }
+        assert_eq!(sparkline_value(MetricId::Cpu, &empty), Some(0.0));
+        assert_eq!(sparkline_value(MetricId::Memory, &empty), Some(0.0));
+        assert_eq!(sparkline_value(MetricId::Load, &empty), Some(0.0));
+        // disk.total == 0 不能除零伪造
+        let no_disk = MetricsSnapshot {
+            disk: Some(crate::system::DiskStats::default()),
+            ..Default::default()
+        };
+        assert_eq!(sparkline_value(MetricId::Disk, &no_disk), None);
     }
 }

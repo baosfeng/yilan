@@ -51,6 +51,14 @@
     onScroll: () => void;
     onOcr: () => void;
     onUpload: () => void;
+    /** M16.4：打开贴纸文件选择器（PNG / JPEG）。 */
+    onSticker?: () => void;
+    /** M16.4：选择工具下有选中对象时启用复制 / 层级 / 删除。 */
+    selected?: boolean;
+    onDuplicate?: () => void;
+    onRaise?: () => void;
+    onLower?: () => void;
+    onDelete?: () => void;
     /** 贴图内再标注：隐藏滚动 / 上传入口（那些依赖截图会话）。 */
     pinEdit?: boolean;
     uploading?: boolean;
@@ -91,6 +99,12 @@
     onScroll,
     onOcr,
     onUpload,
+    onSticker,
+    selected = false,
+    onDuplicate,
+    onRaise,
+    onLower,
+    onDelete,
     pinEdit = false,
     uploading = false,
   }: Props = $props();
@@ -183,6 +197,9 @@
     </div>
     <div class="divider"></div>
     <div class="group actions">
+      {#if onSticker}
+        <button type="button" class="action wide" title="添加贴纸（PNG / JPEG，≤ 2 MB）" onclick={onSticker}>贴纸</button>
+      {/if}
       {#if !pinEdit}
         <button type="button" class="action wide" title="滚动截图（长截图）" onclick={onScroll}>长截图</button>
         <button type="button" class="action wide" title="识别选区文字（⌘O / 或整屏识别）" onclick={onOcr}>识别</button>
@@ -278,6 +295,15 @@
   {:else if tool === "crop"}
     <div class="row options">
       <span class="opt-hint">拖动选区边框裁剪，标注随之平移</span>
+    </div>
+  {:else if tool === "select"}
+    <div class="row options">
+      <span class="opt-label">选中</span>
+      <button type="button" class="opt" disabled={!selected} title="复制选中对象（⌘D）" onclick={() => onDuplicate?.()}>复制</button>
+      <button type="button" class="opt" disabled={!selected} title="上移一层（⌘]）" onclick={() => onRaise?.()}>上移</button>
+      <button type="button" class="opt" disabled={!selected} title="下移一层（⌘[）" onclick={() => onLower?.()}>下移</button>
+      <button type="button" class="opt" disabled={!selected} title="删除选中对象（Delete）" onclick={() => onDelete?.()}>删除</button>
+      <span class="opt-hint">{selected ? "拖四角缩放 · 双击改字" : "点选标注后可缩放 / 复制 / 层级"}</span>
     </div>
   {/if}
 
@@ -427,6 +453,7 @@
 
   .opt:hover { background: rgba(255, 255, 255, 0.16); }
   .opt.active { background: #0a84ff; color: #fff; }
+  .opt:disabled { opacity: 0.32; }
 
   .opt-input {
     width: 130px;

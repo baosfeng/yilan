@@ -1,10 +1,15 @@
-/** M16.3 选择 / 移动 / 样式纯逻辑：与覆盖层 Canvas 同坐标系（屏本地点），无 DOM / Tauri 依赖。 */
+/** M16.3/M16.4 选择 / 移动 / 缩放 / 复制 / 层级 / 样式纯逻辑：与覆盖层 Canvas 同坐标系（屏本地点），无 DOM / Tauri 依赖。 */
 
-import { watermarkOrigin } from "./geometry.ts";
-import type { Annotation, AnnotationStyle, Point, Rect } from "./types.ts";
+import { HANDLE_ANCHOR, resizeRect, watermarkOrigin } from "./geometry.ts";
+import type { Annotation, AnnotationStyle, Handle, Point, Rect } from "./types.ts";
 
 /** 命中容差（点）：包围盒向四周外扩后做点包含。 */
 export const HIT_TOLERANCE = 6;
+/** 对象缩放手柄的最小边长（点）。 */
+export const MIN_ANNOTATION_SIDE = 8;
+/** 字号可调范围（对象缩放 / 工具栏样式共用）。 */
+export const ANNOTATION_FONT_MIN = 8;
+export const ANNOTATION_FONT_MAX = 200;
 
 function normRect(a: Point, b: Point): Rect {
   return {
@@ -43,7 +48,8 @@ export function annotationBounds(annotation: Annotation, area?: Rect | null): Re
       return { x: origin.x, y: origin.y, w: size.w, h: size.h };
     }
     case "freehand":
-    case "highlight": {
+    case "highlight":
+    case "eraser": {
       const points = annotation.points.length > 0 ? annotation.points : [annotation.start, annotation.end];
       let minX = points[0].x;
       let minY = points[0].y;
@@ -125,5 +131,133 @@ export function updateAnnotationStyle(
     annotation.id === id
       ? { ...annotation, style: { ...annotation.style, ...patch } }
       : annotation,
+  );
+}
+
+/** 四角手柄命中（与 renderScene 画的四角方块一致）：距离角点 <= tolerance 取最近者。 */
+export function hitAnnotationHandle(
+  annotation: Annotation,
+  point: Point,
+  area?: Rect | null,
+  tolerance: number = HANDLE_ANCHOR,
+): Handle | null {
+  if (annotation.kind === "watermark") return null;
+  const bounds = annotationBounds(annotation, area);
+  if (!(bounds.w > 0 && bounds.h > 0)) return null;
+  const corners: { handle: Handle; point: Point }[] = [
+    { handle: "nw", point: { x: bounds.x, y: bounds.y } },
+    { handle: "ne", point: { x: bounds.x + bounds.w, y: bounds.y } },
+    { handle: "sw", point: { x: bounds.x, y: bounds.y + bounds.h } },
+    { handle: "se", point: { x: bounds.x + bounds.w, y: bounds.y + bounds.h } },
+  ];
+  let best: Handle | null = null;
+  let bestDistance = tolerance;
+  for (const corner of corners) {
+    const distance = Math.hypot(point.x - corner.point.x, point.y - corner.point.y);
+    if (distance <= bestDistance) {
+      best = corner.handle;
+      bestDistance = distance;
+    }
+  }
+  return best;
+}
+
+function clampFontSize(value: number): number {
+  return Math.min(ANNOTATION_FONT_MAX, Math.max(ANNOTATION_FONT_MIN, Math.round(value)));
+}
+
+/** 拖四角手柄缩放对象（纯函数）：bbox 用 `resizeRect`，目标点夹到 `area` 内。
+ * 轨迹型 / 区域型按新旧 bbox 线性映射所有点；text 按高度比、number 按宽度比缩放字号；
+ * watermark 不参与缩放（原样返回）。 */
+export function resizedAnnotation(
+  annotation: Annotation,
+  handle: Handle,
+  point: Point,
+  area?: Rect | null,
+): Annotation {
+  if (annotation.kind === "watermark") return annotation;
+  const bounds = annotationBounds(annotation, area);
+  if (!(bounds.w > 0 && bounds.h > 0)) return annotation;
+  const target = area
+    ? {
+        x: Math.min(Math.max(point.x, area.x), area.x + area.w),
+        y: Math.min(Math.max(point.y, area.y), area.y + area.h),
+      }
+    : point;
+  const next = resizeRect(bounds, handle, target, MIN_ANNOTATION_SIDE);
+  if (annotation.kind === "text") {
+    const ratio = next.h / bounds.h;
+    const fontSize = clampFontSize(annotation.style.fontSize * ratio);
+    const start = { x: next.x, y: next.y };
+    return { ...annotation, start, end: { ...start }, style: { ...annotation.style, fontSize } };
+  }
+  if (annotation.kind === "number") {
+    const ratio = next.w / bounds.w;
+    const fontSize = clampFontSize(annotation.style.fontSize * ratio);
+    const center = { x: next.x + next.w / 2, y: next.y + next.h / 2 };
+    return { ...annotation, start: center, end: { ...center }, style: { ...annotation.style, fontSize } };
+  }
+  const mapPoint = (p: Point): Point => ({
+    x: bounds.w > 0 ? next.x + ((p.x - bounds.x) / bounds.w) * next.w : next.x,
+    y: bounds.h > 0 ? next.y + ((p.y - bounds.y) / bounds.h) * next.h : next.y,
+  });
+  return {
+    ...annotation,
+    start: mapPoint(annotation.start),
+    end: mapPoint(annotation.end),
+    points: annotation.points.map(mapPoint),
+  };
+}
+
+/** 复制选中标注：新 id、z = 现有最大 + 1、默认偏移 (12,12) 并夹在选区内。 */
+export function duplicateAnnotation(
+  annotations: Annotation[],
+  id: number,
+  newId: number,
+  dx: number = 12,
+  dy: number = 12,
+  area?: Rect | null,
+): Annotation[] {
+  const source = annotations.find((annotation) => annotation.id === id);
+  if (!source) return annotations;
+  const delta = area ? clampMoveDelta(annotationBounds(source, area), area, dx, dy) : { x: dx, y: dy };
+  const copy = translateAnnotation(source, delta.x, delta.y);
+  const z = annotations.reduce((max, annotation) => Math.max(max, annotation.z), 0) + 1;
+  return [...annotations, { ...copy, id: newId, z, style: { ...copy.style } }];
+}
+
+/** 层级上移：与最近的更高 z 互换；没有更高层则不变。 */
+export function raiseAnnotation(annotations: Annotation[], id: number): Annotation[] {
+  const target = annotations.find((annotation) => annotation.id === id);
+  if (!target) return annotations;
+  const higher = annotations
+    .filter((annotation) => annotation.z > target.z)
+    .map((annotation) => annotation.z);
+  if (higher.length === 0) return annotations;
+  const next = Math.min(...higher);
+  return annotations.map((annotation) =>
+    annotation.id === target.id
+      ? { ...annotation, z: next }
+      : annotation.z === next
+        ? { ...annotation, z: target.z }
+        : annotation,
+  );
+}
+
+/** 层级下移：与最近的更低 z 互换；已在最底层则不变。 */
+export function lowerAnnotation(annotations: Annotation[], id: number): Annotation[] {
+  const target = annotations.find((annotation) => annotation.id === id);
+  if (!target) return annotations;
+  const lower = annotations
+    .filter((annotation) => annotation.z < target.z)
+    .map((annotation) => annotation.z);
+  if (lower.length === 0) return annotations;
+  const previous = Math.max(...lower);
+  return annotations.map((annotation) =>
+    annotation.id === target.id
+      ? { ...annotation, z: previous }
+      : annotation.z === previous
+        ? { ...annotation, z: target.z }
+        : annotation,
   );
 }

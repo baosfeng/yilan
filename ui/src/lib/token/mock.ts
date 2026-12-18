@@ -12,6 +12,7 @@ import type {
   TokenDimension,
   TokenDistroRow,
   TokenHourlyDetail,
+  TokenPricingStatus,
   TokenRange,
   TokenSnapshot,
   TokenSourceRow,
@@ -398,6 +399,30 @@ export const mockTokenStatus: TokenStatus = {
   event_count: 72683,
   last_scan_ms: Date.now() - 42_000,
 };
+
+/// 定价快照 mock：固定内嵌口径（2026-12-16 / 5152 模型 / 钉值 6），不联网、不随时间变化。
+export const mockTokenPricingStatus: TokenPricingStatus = {
+  source: "embedded",
+  updatedAt: 1797425593016,
+  snapshotModels: 5152,
+  embeddedCapturedAt: 1797425593016,
+  cachePath: "~/Library/Application Support/yilan/pricing.litellm.json",
+  pinnedCount: 6,
+  overrideCount: 0,
+  overrideError: null,
+  snapshotError: null,
+  refreshing: false,
+  error: null,
+};
+
+/// mock 的读取与刷新返回同一固定状态（不假装联网成功更新了时间）。
+export async function mockPricingStatus(): Promise<TokenPricingStatus> {
+  return { ...mockTokenPricingStatus };
+}
+
+export async function mockPricingRefresh(): Promise<TokenPricingStatus> {
+  return { ...mockTokenPricingStatus };
+}
 
 /// 来源切换条的 mock 切分（与后端 sources 字段同形；份额和为 1）。
 const SOURCE_SPLITS = [

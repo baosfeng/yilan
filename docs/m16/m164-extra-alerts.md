@@ -64,8 +64,8 @@
 
 - `SystemAlertRules` 结构体新增 `gpu_usage / memory_pressure / network_down / smart_status`（serde camelCase + 逐字段 default），`Default` 与 `Normalize` 同步；`threshold(metric)` / `rules()` 覆盖 12 条。旧 JSON 缺新字段按整项默认（新 4 条 enabled=false）。
 - 归一化：`threshold` 夹到上表范围（NaN → fallback）；`sustain ≤ 600000`；`recover` 夹到 0–recover_max（NaN → 0）；`cooldown ≤ 86400000`；`enabled` 原样。
-- 键表：合并 main（进程网络 +2 键）后 `KEYS` 184 → **204**（本轮 +20）；`CONTRACT_ROWS` 仍 **84** 行（全部新键仍由第 77 行 `notify.systemAlertRules.*` 通配覆盖，不新增行 / 无键行名单不变）；`keys/tests.rs` 的 `durations_use_millisecond_unit` 补 4 个 sustain + 4 个 cooldown。
-- UI 同步：`ui/src/lib/settings/defaults.ts`（4 条默认值；`./events` 改 `./events.ts` 以便 node 测试直接导入 defaults）、`types.ts`（`SystemAlertRules` 4 字段）、`catalog.ts`（搜索条目补 4 条 → 合 main 后 `ITEMS` 99 → 103，`search.test.ts` 断言同步）、`mock.ts` 自动经 `defaultSettings()` 拿到（无独立清单，未另改）。
+- 键表：合并 main（进程网络 +2、菜单栏每指标模板 +1、sparkline 指标 +1）后 `KEYS` 186 → **206**（本轮 +20）；`CONTRACT_ROWS` 仍 **84** 行（全部新键仍由第 77 行 `notify.systemAlertRules.*` 通配覆盖，不新增行 / 无键行名单不变）；`keys/tests.rs` 的 `durations_use_millisecond_unit` 补 4 个 sustain + 4 个 cooldown。
+- UI 同步：`ui/src/lib/settings/defaults.ts`（4 条默认值；`./events` 改 `./events.ts` 以便 node 测试直接导入 defaults）、`types.ts`（`SystemAlertRules` 4 字段）、`catalog.ts`（搜索条目补 4 条 → 合 main 后 `ITEMS` 102 → 106，`search.test.ts` 断言同步）、`mock.ts` 自动经 `defaultSettings()` 拿到（无独立清单，未另改）。
 
 ## 5 UI（`NotificationsPage.svelte`）
 
@@ -81,28 +81,28 @@
 | `crates/yilan-core/src/system_alert/mod.rs` | `AlertMetric` 枚举 / `ALL: [AlertMetric; 12]` :20–55；文案 / `format_value` / `is_binary` :132–149；`Reading` 新字段 :238；`from_snapshot`（gpuUsage / memoryPressure）:263；`with_network_down` :322；`with_smart_status` :328；`value` :333；`smart_status_value` :353；`body` 布尔分支 :388；`boolean_text` :542 |
 | `crates/yilan-core/src/system_alert/tests.rs` | `assert_lifecycle` 辅助；`gpu_usage_lifecycle...` :55、`memory_pressure_lifecycle...` :65、`network_down_lifecycle...` :75、`smart_status_lifecycle...` :85、`new_metrics_missing_readings_never_fire` :100、`binary_readings_map_to_zero_or_one` :144；原有 `reading_from_snapshot...` / `hit_text...` / `metric_ids...` 扩展 |
 | `crates/yilan-core/src/settings2/notify/system_alert.rs` | 默认值函数 :96–110；`SystemAlertRules` 新字段 :120；`threshold()` :189；`Normalize` :207；测试扩展 |
-| `crates/yilan-core/src/settings2/keys/table.rs` | 新 20 键 :588–730（`KEYS.len()` 仍为常量数组，`KEYS` 定义 :51） |
-| `crates/yilan-core/src/settings2/keys/tests.rs` | 计数 184→204 :20–21；时长断言补 8 项 :251–258 |
+| `crates/yilan-core/src/settings2/keys/table.rs` | 新 20 键 :598–740（`KEYS.len()` 仍为常量数组，`KEYS` 定义 :51） |
+| `crates/yilan-core/src/settings2/keys/tests.rs` | 计数 186→206 :20–21；时长断言补 8 项 :272–279 |
 | `crates/yilan-platform/src/net.rs` | `has_default_route` :36（Unix UDP connect 查路由 / errno 映射）；非 Unix :69；真机探测测试 :106 |
 | `crates/yilan-metrics/src/system.rs` | `SmartCache` :21；`SMART_INTERVAL` 60s；`spawn_smart_probe` :230 |
 | `crates/yilan-metrics/src/lib.rs` | 导出 `spawn_smart_probe` / `SmartCache` :20 |
-| `apps/yilan-desktop/src/state.rs` | SMART 惰性启动 :242–250；默认路由按需探测 :251–256；`Reading::from_snapshot(...).with_network_down(...).with_smart_status(...)` :257–259；保留 debug selftest 分流 :261–266 |
+| `apps/yilan-desktop/src/state.rs` | SMART 惰性启动 :245–253；默认路由按需探测 :254–259；`Reading::from_snapshot(...).with_network_down(...).with_smart_status(...)` :260–262；保留 debug selftest 分流 :264–269 |
 | `ui/src/lib/settings/alertRules.ts` | `AlertRuleId` :6；`ALERT_GROUPS` :8；`ALERT_RULES`（12 条）:25；`alertRulesInGroup` :41 |
 | `ui/src/lib/settings/pages/NotificationsPage.svelte` | 引入 alertRules :12；分组渲染 :154–156；布尔指标固定说明 / 阈值滑杆分支 :169–181；回差分支 :197–209 |
-| `ui/src/lib/settings/defaults.ts` | `EVENTS` 导入 `.ts` :3；4 条默认值 :91–94 |
-| `ui/src/lib/settings/types.ts` | `SystemAlertRules` 4 字段 :262–265 |
-| `ui/src/lib/settings/catalog.ts` | 4 条搜索项 :138–141 |
+| `ui/src/lib/settings/defaults.ts` | `EVENTS` 导入 `.ts` :3；4 条默认值 :100–103 |
+| `ui/src/lib/settings/types.ts` | `SystemAlertRules` 4 字段 :266–269 |
+| `ui/src/lib/settings/catalog.ts` | 4 条搜索项 :140–143 |
 | `ui/src/lib/settings/alertRules.test.ts` | 3 条 UI 纯逻辑测试 |
-| `ui/src/lib/settings/search.test.ts` | `ITEMS.length` 99→103 :44 |
+| `ui/src/lib/settings/search.test.ts` | `ITEMS.length` 102→106 :44 |
 
 ## 7 测试与验收
 
 - 核心（`yilan-core::system_alert`）：4 个新指标各 1 条合成序列「正常不触发 → 连续越线满 sustain 触发 → 闩锁 / 冷却内不重复 → 恢复发 Recovered → 冷却满后再次越线再触发」；None（无 GPU / 无压力读数 / 探针失败 / SMART Unknown 与 Unsupported）不触发；`from_snapshot` 的 gpuUsage / memoryPressure 与 None；布尔文案 / format_value 冻结。
 - 设置（`settings2::notify::system_alert`）：新 4 条默认值（关 / 阈值 / 回差）；`rules()` 长度 12；局部对象缺新字段回落默认；归一化 clamp（含 NaN）。
-- 键表（`settings2::keys::tests`）：`KEYS.len()==204`、总键数 204；时长列表补 8 项；每键默认与模型默认一致（自动覆盖新 20 键）。
+- 键表（`settings2::keys::tests`）：`KEYS.len()==206`、总键数 206；时长列表补 8 项；每键默认与模型默认一致（自动覆盖新 20 键）。
 - 平台：`yilan-platform::net` 新增真机调用测试（`has_default_route().is_some()`）；现有测试全绿。
 - 桌面：`cargo test -p yilan-desktop --lib alert`（通知层节流键测试，确认 desktop 测试目标编译且通过）。
-- UI：`pnpm --dir ui check`、`pnpm --dir ui test`（157 passed，含 `alertRules.test.ts` 3 条）、`pnpm --dir ui build`。
+- UI：`pnpm --dir ui check`、`pnpm --dir ui test`（171 passed，含 `alertRules.test.ts` 3 条）、`pnpm --dir ui build`。
 - 门禁：`cargo test -p yilan-core system_alert`、`cargo test -p yilan-core settings2`、`cargo test -p yilan-platform net`、`cargo test -p yilan-desktop --lib alert`、`cargo ck`、`cargo lint`、`cargo fmt --all -- --check`。真实 exit code / passed 数见 §9。
 
 ## 8 未验证 / 未做 / 风险
@@ -123,18 +123,18 @@
 
 | 命令 | 真实结果 |
 |---|---|
-| `cargo ck` | exit 0（`Finished dev profile ... in 26.02s`） |
+| `cargo ck` | exit 0（`Finished dev profile ... in 7.23s`） |
 | `cargo test -p yilan-core system_alert` | exit 0：30 passed, 0 failed（其中 `system_alert::tests::` 22 条、`settings2::notify::system_alert::tests::` 5 条 + 3 条名称命中） |
-| `cargo test -p yilan-core settings2` | exit 0：112 passed, 0 failed |
+| `cargo test -p yilan-core settings2` | exit 0：115 passed, 0 failed |
 | `cargo test -p yilan-platform net` | exit 0：9 passed, 0 failed, 1 ignored |
 | `cargo test -p yilan-desktop --lib alert` | exit 0：1 passed, 0 failed |
 | `YILAN_DUMP_SENSORS=1 cargo test -p yilan-metrics dump_acceptance_readings -- --nocapture` | exit 0：1 passed；`SMART {"status":"verified","device":"disk3"}` |
-| `cargo lint` | exit 0（`Finished dev profile ... in 14.06s`） |
+| `cargo lint` | exit 0（`Finished dev profile ... in 23.63s`） |
 | `cargo fmt --all -- --check` | exit 0 |
 | `pnpm --dir ui check` | exit 0：`svelte-check found 0 errors and 0 warnings` |
-| `pnpm --dir ui test` | exit 0：157 tests, 157 pass, 0 fail（含新增 `alertRules.test.ts` 3 条） |
-| `pnpm --dir ui build` | exit 0（`✓ built in 2.60s`） |
+| `pnpm --dir ui test` | exit 0：171 tests, 171 pass, 0 fail（含新增 `alertRules.test.ts` 3 条） |
+| `pnpm --dir ui build` | exit 0（`✓ built in 3.82s`） |
 
 备注：`cargo test -p yilan-core system_alert` 的 30 条包含 `settings2::notify::tests::system_alert_*` 名称命中的 3 条既有测试；新指标核心测试为 4 条生命周期序列 + 缺读数 / 布尔映射 / 文案与快照断言扩展。
 
-合并备注：以上为合入 main（`5fc9d9d`，进程网络 / 控件级窗口识别）后的重跑结果；自动合并 `keys/table.rs`、`state.rs`、`defaults.ts`、`types.ts`、`catalog.ts` 无冲突，手工解决 `keys/tests.rs`（184→204）与 `search.test.ts`（99→103）两处计数冲突。
+合并备注：以上为合入 main 最新（`ca9de7f`，含标注气泡 / Token 定价 / 菜单栏每指标等）后的重跑结果；自动合并 `keys/table.rs`、`state.rs`、`defaults.ts`、`types.ts`、`catalog.ts` 无冲突，先后两轮合并均只需手工解决 `keys/tests.rs`（最终 186→206）与 `search.test.ts`（最终 102→106）两处计数冲突。

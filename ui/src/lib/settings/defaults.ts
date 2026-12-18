@@ -24,6 +24,15 @@ export const METRICS = [
   { id: "cacheHitRate", label: "缓存命中" },
 ];
 
+/// 每指标模板上限：与 core `menubar::METRIC_TEMPLATE_MAX_CHARS` 一致（64 个 Unicode 字符）；超长 core 整条丢弃。
+export const MENU_TEMPLATE_MAX_CHARS = 64;
+
+/// sparkline 指标选择：`auto` = core 旧逻辑（CPU → 内存 → 下载），其余 17 项按指标 id。
+export const SPARKLINE_OPTIONS = [
+  { id: "auto", title: "自动（CPU → 内存 → 下载）" },
+  ...METRICS.map((metric) => ({ id: metric.id, title: metric.label })),
+];
+
 /// core 的 DEFAULT_PANEL_TABS（六页全开）。M15：与当前面板六页及顺序一致（旧 transfer 已取消，billing 已进面板），
 /// 三处同步：core general.rs / core keys/table.rs / 这里。
 export const PANEL_TABS = [
@@ -111,6 +120,8 @@ export function defaultSettings(): Settings {
       labelStyle: "full",
       layout: "singleLine",
       customLabels: {},
+      metricTemplates: {},
+      sparklineMetric: "auto",
       metrics: ["downlink", "uplink", "todayTotal", "weekTotal"],
     },
     display: { numberUnitStyle: "automatic" },

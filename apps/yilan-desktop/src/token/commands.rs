@@ -5,6 +5,7 @@ use std::sync::Arc;
 use tauri::State;
 use yilan_core::token::{TokenDetail, TokenSnapshot, TokenStatus};
 
+use super::pricing::TokenPricingStatus;
 use super::TokenState;
 
 #[tauri::command]
@@ -48,6 +49,24 @@ pub fn token_refresh(state: State<'_, Arc<TokenState>>) -> TokenStatus {
 #[tauri::command]
 pub fn token_rebuild(state: State<'_, Arc<TokenState>>) -> TokenStatus {
     state.request(super::IndexRequest::Rebuild)
+}
+
+/// 只读：当前生效的定价快照来源 / 时间 / 模型数 / 钉值与覆盖统计；不发网络。
+#[tauri::command]
+pub fn token_pricing_status(state: State<'_, Arc<TokenState>>) -> TokenPricingStatus {
+    state.pricing_status()
+}
+
+/// 立即强制联网刷新 LiteLLM 快照（忽略 24h TTL）；阻塞拉取放到 `spawn_blocking`。
+/// 网络 / 校验 / 写盘失败保留旧表与旧缓存，中文原因在 `status.error` 里；仅任务 join 失败返回 Err。
+#[tauri::command]
+pub async fn token_pricing_refresh(
+    state: State<'_, Arc<TokenState>>,
+) -> Result<TokenPricingStatus, String> {
+    let state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || state.refresh_pricing())
+        .await
+        .map_err(|error| format!("刷新定价快照任务失败：{error}"))
 }
 
 fn bucket_start(value: Option<serde_json::Value>) -> Option<i64> {

@@ -26,15 +26,21 @@
     scrollFinish,
     uploadSelection,
   } from "./api";
-  import { flattenSelection, isDegenerate } from "./annotations";
+  import { flattenSelection, isDegenerate, normRect, preloadSticker, setStickerRedraw } from "./annotations";
   import {
     annotationBounds,
     clampMoveDelta,
     deleteAnnotation,
+    duplicateAnnotation,
     hitAnnotation,
+    hitAnnotationHandle,
+    lowerAnnotation,
+    raiseAnnotation,
+    resizedAnnotation,
     translateAnnotation,
     updateAnnotationStyle,
   } from "./editing";
+  import { fitStickerRect, stickerFileError, stickerSizeError } from "./sticker";
   import { runAutotest as runAutotestDrive } from "./autotest";
   import { record, redo as redoHistory, takeSnapshot, undo as undoHistory, type Snapshot } from "./history";
   import { resolveKey } from "./keys";
@@ -190,8 +196,9 @@
   let hintTier = $state(0);
   /** 覆盖层消费的截图设置（字族 / 马赛克块 / 滚轮调值 / OCR 后贴图 / 工具栏动作）。 */
   let snipPrefs = $state<SnipUiPrefs>(DEFAULT_SNIP_UI_PREFS);
-  let textEdit = $state<{ x: number; y: number; value: string } | null>(null);
+  let textEdit = $state<{ x: number; y: number; value: string; rect?: Rect; targetId?: number } | null>(null);
   let textInputEl: HTMLInputElement | undefined = $state();
+  let stickerInputEl: HTMLInputElement | undefined = $state();
   let cursor = $state<Point | null>(null);
   let shiftHeld = $state(false);
   let hoverWindow = $state<WindowView | null>(null);
@@ -232,7 +239,7 @@
   let quickActionBusy = $state<QuickActionKind | null>(null);
   let toastTimer: number | undefined;
 
-  type DragMode = "create" | "move" | "resize" | "draw" | "moveAnnotation";
+  type DragMode = "create" | "move" | "resize" | "draw" | "moveAnnotation" | "resizeAnnotation";
   interface DragState {
     mode: DragMode;
     anchor: Point;
@@ -296,7 +303,7 @@
     const optionRows =
       tool === "watermark"
         ? 3
-        : tool === "spotlight" || tool === "crop" || tool === "arrow" || tool === "freehand" || tool === "highlight"
+        : tool === "spotlight" || tool === "crop" || tool === "arrow" || tool === "freehand" || tool === "highlight" || tool === "select"
           ? 1
           : 0;
     const height = 96 + optionRows * 26;
@@ -388,10 +395,12 @@
     window.addEventListener("focus", focus);
     window.addEventListener("keyup", onKeyUp);
     window.addEventListener("wheel", onWheel, { passive: false });
+    setStickerRedraw(scheduleDraw);
     return () => {
       window.removeEventListener("focus", focus);
       window.removeEventListener("keyup", onKeyUp);
       window.removeEventListener("wheel", onWheel);
+      setStickerRedraw(null);
       if (countdownTimer) window.clearInterval(countdownTimer);
       if (toastTimer) window.clearTimeout(toastTimer);
       if (probeTimer) window.clearTimeout(probeTimer);
@@ -552,7 +561,7 @@
     });
   }
 
-  function pointOf(event: PointerEvent): Point {
+  function pointOf(event: { clientX: number; clientY: number }): Point {
     const bounds = canvasEl?.getBoundingClientRect();
     const left = bounds?.left ?? 0;
     const top = bounds?.top ?? 0;
@@ -668,6 +677,12 @@
     if (tool === "select") {
       const area = selection;
       if (!area) return;
+      const current = annotations.find((item) => item.id === selectedId) ?? null;
+      const dragHandle = current ? hitAnnotationHandle(current, point, area) : null;
+      if (current && dragHandle) {
+        drag = { mode: "resizeAnnotation", anchor: point, handle: dragHandle, originAnnotation: current };
+        return;
+      }
       const hit = hitAnnotation(annotations, point, area);
       if (hit) {
         selectedId = hit.id;
@@ -763,7 +778,7 @@
       selection = clampRect(resizeRect(drag.origin, drag.handle, point), viewport.w, viewport.h);
     } else if (drag.mode === "draw" && drag.annotation) {
       const annotation = drag.annotation;
-      if (annotation.kind === "freehand" || annotation.kind === "highlight") {
+      if (annotation.kind === "freehand" || annotation.kind === "highlight" || annotation.kind === "eraser") {
         annotation.points = [...annotation.points, point];
       }
       annotation.end = point;
@@ -784,6 +799,20 @@
       }
       annotations = annotations.map((item) =>
         item.id === origin.id ? translateAnnotation(origin, moved.x, moved.y) : item,
+      );
+      drag = { ...drag };
+      scheduleDraw();
+    } else if (drag.mode === "resizeAnnotation" && drag.originAnnotation && drag.handle) {
+      const area = selection;
+      if (!area) return;
+      const origin = drag.originAnnotation;
+      const handle = drag.handle as Handle;
+      if (!drag.historyPushed) {
+        pushHistory();
+        drag.historyPushed = true;
+      }
+      annotations = annotations.map((item) =>
+        item.id === origin.id ? resizedAnnotation(origin, handle, point, area) : item,
       );
       drag = { ...drag };
       scheduleDraw();
@@ -815,22 +844,29 @@
         }
       }
     }
-    if (current.mode === "draw" && current.annotation && !isDegenerate(current.annotation)) {
-      pushHistory();
-      annotations = [...annotations, current.annotation];
-      bumpHint();
+    if (current.mode === "draw" && current.annotation) {
+      const annotation = current.annotation;
+      if (annotation.kind === "bubble") {
+        // 气泡先拖出主体矩形，再弹出文字输入；提交文字时落表。
+        const rect = normRect(annotation.start, annotation.end);
+        if (rect.w >= 2 && rect.h >= 2) void openBubbleText(rect);
+      } else if (!isDegenerate(annotation)) {
+        pushHistory();
+        annotations = [...annotations, annotation];
+        bumpHint();
+      }
     }
     clickCandidate = null;
     scheduleDraw();
   }
 
   function makeAnnotation(kind: ToolKind, start: Point): Annotation {
-    return {
+    const annotation: Annotation = {
       id: serial++,
       kind,
       start,
       end: start,
-      points: kind === "freehand" || kind === "highlight" ? [start] : [],
+      points: kind === "freehand" || kind === "highlight" || kind === "eraser" ? [start] : [],
       text: "",
       rotation: 0,
       style: {
@@ -850,6 +886,12 @@
       },
       z: annotations.reduce((max, item) => Math.max(max, item.z), 0) + 1,
     };
+    if (kind === "eraser") {
+      // 智能擦除：落笔取起点底图像素色，之后整条轨迹都用这个颜色覆盖。
+      const sampled = sampleBackdropColor(backdrop, start, scale);
+      if (sampled) annotation.style.color = formatHex(sampled.r, sampled.g, sampled.b);
+    }
+    return annotation;
   }
 
   async function openText(point: Point) {
@@ -858,10 +900,33 @@
     textInputEl?.focus();
   }
 
+  async function openBubbleText(rect: Rect) {
+    textEdit = { x: rect.x + 8, y: rect.y + 8, value: "", rect };
+    await tick();
+    textInputEl?.focus();
+  }
+
   function submitText() {
     const edit = textEdit;
     textEdit = null;
     if (!edit || edit.value.trim().length === 0) return;
+    if (edit.targetId !== undefined) {
+      if (!annotations.some((item) => item.id === edit.targetId)) return;
+      pushHistory();
+      annotations = annotations.map((item) =>
+        item.id === edit.targetId ? { ...item, text: edit.value } : item,
+      );
+      return;
+    }
+    if (edit.rect) {
+      pushHistory();
+      const annotation = makeAnnotation("bubble", { x: edit.rect.x, y: edit.rect.y });
+      annotation.end = { x: edit.rect.x + edit.rect.w, y: edit.rect.y + edit.rect.h };
+      annotation.text = edit.value;
+      annotations = [...annotations, annotation];
+      bumpHint();
+      return;
+    }
     pushHistory();
     const annotation = makeAnnotation("text", { x: edit.x, y: edit.y });
     annotation.text = edit.value;
@@ -886,6 +951,68 @@
     annotation.style.opacity = opacity;
     annotations = [...annotations, annotation];
     bumpHint();
+  }
+
+  /** 贴纸：选文件 → 校验格式 / 体积 → 解码校验尺寸 → 等比居中放入选区并选中。 */
+  async function onStickerFile(event: Event) {
+    const input = event.currentTarget as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = "";
+    if (!file) return;
+    const metaError = stickerFileError({ name: file.name, type: file.type, size: file.size });
+    if (metaError) {
+      notify(metaError, 6000);
+      return;
+    }
+    const area = selection;
+    if (!area) {
+      notify("请先框选区域再添加贴纸", 5000);
+      return;
+    }
+    let dataUrl = "";
+    try {
+      dataUrl = await readFileAsDataUrl(file);
+    } catch {
+      notify("无法读取贴纸图片", 5000);
+      return;
+    }
+    const image = await preloadSticker(dataUrl);
+    if (!image) {
+      notify("贴纸仅支持 PNG / JPEG 图片", 6000);
+      return;
+    }
+    const sizeError = stickerSizeError(image.naturalWidth, image.naturalHeight);
+    if (sizeError) {
+      notify(sizeError, 6000);
+      return;
+    }
+    const rect = fitStickerRect(area, image.naturalWidth, image.naturalHeight, scale);
+    pushHistory();
+    const annotation = makeAnnotation("sticker", { x: rect.x, y: rect.y });
+    annotation.end = { x: rect.x + rect.w, y: rect.y + rect.h };
+    annotation.image = dataUrl;
+    annotations = [...annotations, annotation];
+    selectedId = annotation.id;
+    tool = "select";
+    bumpHint();
+    notify("已添加贴纸 · 拖四角缩放 / 移动", 4000);
+  }
+
+  function readFileAsDataUrl(file: File): Promise<string> {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(typeof reader.result === "string" ? reader.result : "");
+      reader.onerror = () => reject(reader.error ?? new Error("读取失败"));
+      reader.readAsDataURL(file);
+    });
+  }
+
+  /** 压平前确保所有贴纸图片已解码（历史重开时图片是异步加载的）。 */
+  async function ensureStickersLoaded(): Promise<void> {
+    const sources = annotations
+      .filter((item) => item.kind === "sticker" && item.image)
+      .map((item) => item.image as string);
+    if (sources.length > 0) await Promise.all(sources.map((source) => preloadSticker(source)));
   }
 
   function snapshot(): Snapshot {
@@ -963,6 +1090,66 @@
     }
     pushHistory();
     annotations = updateAnnotationStyle(annotations, target.id, { lineWidth: next });
+  }
+
+  /** 工具栏字号：有选中对象时改它的字号（可撤销），否则改新标注默认值。 */
+  function applyFontSize(next: number) {
+    const target = selectedAnnotation;
+    if (!target) {
+      fontSize = next;
+      return;
+    }
+    pushHistory();
+    annotations = updateAnnotationStyle(annotations, target.id, { fontSize: next });
+  }
+
+  function duplicateSelected() {
+    const id = selectedId;
+    if (id === null || !annotations.some((item) => item.id === id)) return;
+    const newId = serial++;
+    const next = duplicateAnnotation(annotations, id, newId, 12, 12, selection);
+    if (next === annotations) return;
+    pushHistory();
+    annotations = next;
+    selectedId = newId;
+    scheduleDraw();
+  }
+
+  function raiseSelected() {
+    const id = selectedId;
+    if (id === null) return;
+    const next = raiseAnnotation(annotations, id);
+    if (next === annotations) return;
+    pushHistory();
+    annotations = next;
+    scheduleDraw();
+  }
+
+  function lowerSelected() {
+    const id = selectedId;
+    if (id === null) return;
+    const next = lowerAnnotation(annotations, id);
+    if (next === annotations) return;
+    pushHistory();
+    annotations = next;
+    scheduleDraw();
+  }
+
+  /** 选择工具下双击 text / bubble：打开文字输入框预填现有文字，提交后更新该对象。 */
+  function onDoubleClick(event: MouseEvent) {
+    if (tool !== "select" || !selection) return;
+    const point = pointOf(event);
+    const hit = hitAnnotation(annotations, point, selection);
+    if (!hit || (hit.kind !== "bubble" && hit.kind !== "text")) return;
+    selectedId = hit.id;
+    const rect = hit.kind === "bubble" ? normRect(hit.start, hit.end) : null;
+    textEdit = {
+      x: rect ? rect.x + 8 : hit.start.x,
+      y: rect ? rect.y + 8 : hit.start.y,
+      value: hit.text,
+      targetId: hit.id,
+    };
+    void tick().then(() => textInputEl?.focus());
   }
 
   function bumpHint() {
@@ -1147,6 +1334,7 @@
     ocr = ocrFlowReduce(ocr, { type: "start", selection: { ...target } });
     const runId = ocr.runId;
     const options = requestOptions(ocr);
+    await ensureStickersLoaded();
     await tick();
     await nextPaint();
     try {
@@ -1207,6 +1395,7 @@
     if (!state.open || !state.selection || !result || busy) return;
     busy = true;
     try {
+      await ensureStickersLoaded();
       const payload = flattenSelection(backdrop, state.selection, annotations, scale);
       const id = await pinFromSelection({
         sessionId,
@@ -1284,6 +1473,7 @@
     if (!selected || uploading || busy || scroll || pinEdit) return;
     uploading = true;
     notify("正在上传…", 1500);
+    await ensureStickersLoaded();
     try {
       const payload = flattenSelection(backdrop, selected, annotations, scale);
       const result = await uploadSelection({
@@ -1432,6 +1622,15 @@
         } else {
           removeLast();
         }
+        break;
+      case "duplicate":
+        duplicateSelected();
+        break;
+      case "raiseZ":
+        raiseSelected();
+        break;
+      case "lowerZ":
+        lowerSelected();
         break;
       case "cancel":
         void cancel();
@@ -1639,6 +1838,7 @@
     if (!selected || busy) return;
     busy = true;
     try {
+      await ensureStickersLoaded();
       const payload = flattenSelection(backdrop, selected, annotations, scale);
       if (pinEdit && pinEditId !== null) {
         if (!payload) throw new Error("压平贴图结果失败");
@@ -1724,6 +1924,7 @@
       bind:this={canvasEl}
       tabindex="-1"
       onpointerdown={onPointerDown}
+      ondblclick={onDoubleClick}
       onpointerleave={() => {
         cursor = null;
         pendingProbePoint = null;
@@ -1795,7 +1996,7 @@
           tools={resolveToolbarTools(snipPrefs.toolbar, TOOLS)}
           color={selectedAnnotation ? selectedAnnotation.style.color : color}
           lineWidth={selectedAnnotation ? selectedAnnotation.style.lineWidth : lineWidth}
-          {fontSize}
+          fontSize={selectedAnnotation ? selectedAnnotation.style.fontSize : fontSize}
           {hintTier}
           {canUndo}
           {canRedo}
@@ -1813,7 +2014,7 @@
           }}
           onColor={applyColor}
           onLineWidth={applyLineWidth}
-          onFontSize={(next) => (fontSize = next)}
+          onFontSize={applyFontSize}
           onUndo={undo}
           onRedo={redo}
           onClear={clearAll}
@@ -1830,6 +2031,12 @@
           onScroll={() => void startScrollCapture()}
           onOcr={() => void runOcr()}
           onUpload={() => void uploadCurrent()}
+          onSticker={() => stickerInputEl?.click()}
+          selected={selectedAnnotation !== null}
+          onDuplicate={duplicateSelected}
+          onRaise={raiseSelected}
+          onLower={lowerSelected}
+          onDelete={deleteSelected}
         />
       </div>
     {/if}
@@ -1857,6 +2064,14 @@
         <div class="quick-hint">Esc 关闭 · 不会重复保存或复制</div>
       </div>
     {/if}
+
+    <input
+      type="file"
+      accept="image/png,image/jpeg"
+      hidden
+      bind:this={stickerInputEl}
+      onchange={onStickerFile}
+    />
 
     {#if textEdit}
       <input

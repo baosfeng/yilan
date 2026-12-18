@@ -369,3 +369,87 @@ fn watermark_burns_text_at_bottom_right() {
         .unwrap();
     assert!((120..=135).contains(&sample), "半透明应为中灰：{sample}");
 }
+
+#[test]
+fn speech_bubble_fills_white_strokes_style_color_and_draws_tail() {
+    let background = Bitmap::new(160, 120, Rgba::new(0, 0, 0, 255));
+    let mut bubble = region(AnnotationKind::SpeechBubble, 20.0, 20.0, 120.0, 80.0);
+    bubble.text = "hi".to_string();
+    bubble.style.color = Rgba::new(255, 0, 0, 255);
+    bubble.style.line_width = 2.0;
+    let out = compose(&background, Point::new(0.0, 0.0), 1.0, &[bubble]);
+    // 主体内部为纯白填充。
+    assert_eq!(pixel(&out, 50, 40), Rgba::new(255, 255, 255, 255));
+    // 左缘描边为样式色（红）。
+    let edge = pixel(&out, 20, 50);
+    assert!(edge.r > 200 && edge.g < 80, "应描红边：{edge:?}");
+    // 尾巴：主体底边 y=80 以下、尖端朝左下；x=35,y=85 在三角内 → 白色。
+    assert_eq!(pixel(&out, 35, 85), Rgba::new(255, 255, 255, 255));
+    // 主体 / 尾巴之外保持底图。
+    assert_eq!(pixel(&out, 5, 5), Rgba::new(0, 0, 0, 255));
+    assert_eq!(pixel(&out, 150, 110), Rgba::new(0, 0, 0, 255));
+}
+
+#[test]
+fn sticker_scales_source_image_into_target_rect() {
+    // 2×2 源图：左上红、右上蓝、左下蓝、右下红。
+    let source = Bitmap::from_rgba(
+        vec![
+            255, 0, 0, 255, 0, 0, 255, 255, 0, 0, 255, 255, 255, 0, 0, 255,
+        ],
+        2,
+        2,
+    )
+    .expect("2×2 位图");
+    let png = source.to_png().expect("编码 PNG");
+    let mut sticker = region(AnnotationKind::Sticker, 0.0, 0.0, 40.0, 40.0);
+    sticker.image = png;
+    let out = compose(
+        &Bitmap::new(40, 40, Rgba::new(255, 255, 255, 255)),
+        Point::new(0.0, 0.0),
+        1.0,
+        &[sticker],
+    );
+    assert_eq!(pixel(&out, 10, 10), Rgba::new(255, 0, 0, 255));
+    assert_eq!(pixel(&out, 30, 10), Rgba::new(0, 0, 255, 255));
+    assert_eq!(pixel(&out, 10, 30), Rgba::new(0, 0, 255, 255));
+    assert_eq!(pixel(&out, 30, 30), Rgba::new(255, 0, 0, 255));
+}
+
+#[test]
+fn sticker_with_invalid_or_empty_bytes_is_skipped_without_panic() {
+    let background = white(20, 20);
+    let mut sticker = region(AnnotationKind::Sticker, 2.0, 2.0, 18.0, 18.0);
+    sticker.image = b"not-an-image".to_vec();
+    let out = compose(&background, Point::new(0.0, 0.0), 1.0, &[sticker.clone()]);
+    assert_eq!(pixel(&out, 10, 10), Rgba::new(255, 255, 255, 255));
+    sticker.image.clear();
+    let out = compose(&background, Point::new(0.0, 0.0), 1.0, &[sticker]);
+    assert_eq!(pixel(&out, 10, 10), Rgba::new(255, 255, 255, 255));
+}
+
+#[test]
+fn eraser_paints_sampled_color_over_background() {
+    // 底图左半红、右半蓝；擦除标注的 style.color 是落笔时采到的红。
+    let mut background = Bitmap::new(100, 60, Rgba::new(0, 0, 255, 255));
+    background.apply(&[DrawCmd::FillRect {
+        rect: Rect::new(0.0, 0.0, 50.0, 60.0),
+        color: Rgba::new(255, 0, 0, 255),
+    }]);
+    let mut eraser = Annotation::stroke(
+        1,
+        AnnotationKind::Eraser,
+        vec![Point::new(10.0, 30.0), Point::new(90.0, 30.0)],
+    );
+    eraser.style.color = Rgba::new(255, 0, 0, 255);
+    eraser.style.line_width = 2.0;
+    let out = compose(&background, Point::new(0.0, 0.0), 1.0, &[eraser]);
+    assert_eq!(
+        pixel(&out, 70, 30),
+        Rgba::new(255, 0, 0, 255),
+        "右半蓝底被采样红覆盖"
+    );
+    // 笔刷宽度 max(2×4,12)=12 → 半径 6：y=30 上下 6px 内覆盖，远处保持蓝。
+    assert_eq!(pixel(&out, 70, 37), Rgba::new(0, 0, 255, 255));
+    assert_eq!(pixel(&out, 70, 10), Rgba::new(0, 0, 255, 255));
+}

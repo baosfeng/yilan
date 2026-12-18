@@ -46,8 +46,8 @@ pub const CONTRACT_ROWS: &[ContractRow] = &[
     row(
         9,
         Section::General,
-        "逐项自定义前缀",
-        &["menuBar.customLabels"],
+        "逐项自定义前缀 / 每指标模板",
+        &["menuBar.customLabels", "menuBar.metricTemplates"],
     ),
     row(
         10,
@@ -432,5 +432,11 @@ pub const CONTRACT_ROWS: &[ContractRow] = &[
             "systemMonitor.processNet.enabled",
             "systemMonitor.processNet.intervalSecs",
         ],
+    ),
+    row(
+        86,
+        Section::General,
+        "菜单栏 sparkline 指标（M16.4）",
+        &["menuBar.sparklineMetric"],
     ),
 ];

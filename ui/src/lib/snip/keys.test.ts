@@ -19,3 +19,12 @@ test("⌘⇧C 解析为 copyOnly，不占用默认确认与其它组合", () => 
   assert.deepEqual(resolveKey({ key: "Tab", meta: false, shift: false }), { type: "layerToggle" });
   assert.deepEqual(resolveKey({ key: "Tab", meta: false, shift: true }), { type: "windowCycle" });
 });
+
+test("M16.4：⌘D 复制 / ⌘] 上移 / ⌘[ 下移，裸 p / e 切气泡 / 擦除工具", () => {
+  assert.deepEqual(resolveKey({ key: "d", meta: true, shift: false }), { type: "duplicate" });
+  assert.deepEqual(resolveKey({ key: "D", meta: true, shift: false }), { type: "duplicate" });
+  assert.deepEqual(resolveKey({ key: "]", meta: true, shift: false }), { type: "raiseZ" });
+  assert.deepEqual(resolveKey({ key: "[", meta: true, shift: false }), { type: "lowerZ" });
+  assert.deepEqual(resolveKey({ key: "p", meta: false, shift: false }), { type: "tool", tool: "bubble" });
+  assert.deepEqual(resolveKey({ key: "e", meta: false, shift: false }), { type: "tool", tool: "eraser" });
+});
