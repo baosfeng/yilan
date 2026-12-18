@@ -2,7 +2,7 @@
 /// 只用 stroke=currentColor，颜色全部走 app.css 变量。
 export const ICONS: Record<string, string> = {
   dot: '<circle cx="8" cy="8" r="1.4" fill="currentColor" stroke="none"/>',
-  // ── 13 家 provider symbol（契约「symbol」列 + M13.10 追加 4 家） ──
+  // ── 16 家 provider symbol（契约「symbol」列 + M13.10 追加 4 家 + M16.4 追加 3 家） ──
   sparkles:
     '<path d="M7 2.6l1.15 3.05L11.2 6.8 8.15 7.95 7 11l-1.15-3.05L2.8 6.8l3.05-1.15z"/><path d="M12.2 10.4l.55 1.45 1.45.55-1.45.55-.55 1.45-.55-1.45L10.2 12.4l1.45-.55z"/>',
   "terminal.fill":
@@ -28,6 +28,12 @@ export const ICONS: Record<string, string> = {
     '<rect x="2.4" y="2.4" width="11.2" height="11.2" rx="3"/><path d="M5.4 5.8h5.2l-5.2 4.4h5.2"/>',
   grok:
     '<path d="M3.2 12.8l9.6-9.6"/><path d="M4.2 4.2c1.7-1.5 4.1-1.7 6-.7M11.8 11.8c-1.7 1.5-4.1 1.7-6 .7"/>',
+  amp:
+    '<path d="M9.4 1.8L3.4 8.8h3.8l-.6 5.4 6-7.2H8.7z"/>',
+  devin:
+    '<rect x="2.4" y="4.4" width="11.2" height="8" rx="2.2"/><path d="M8 1.8v2.6M5.7 8.2h.01M10.3 8.2h.01"/><path d="M5.8 10.3c1.3.8 3.1.8 4.4 0"/>',
+  muse:
+    '<path d="M2.4 12V4.2L8 8.4l5.6-4.2V12"/><path d="M5.2 12h5.6"/>',
   // ── UI 图标 ──
   refresh: '<path d="M13 8a5 5 0 1 1-1.6-3.7M13 2.6V6h-3.4"/>',
   "chevron-down": '<path d="M4 6l4 4 4-4"/>',

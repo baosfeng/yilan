@@ -48,8 +48,20 @@ impl MockServer {
                             Ok(0) => break,
                             Ok(read) => {
                                 buffer.extend_from_slice(&chunk[..read]);
-                                if buffer.windows(4).any(|window| window == b"\r\n\r\n") {
-                                    break;
+                                if let Some(header_end) =
+                                    buffer.windows(4).position(|window| window == b"\r\n\r\n")
+                                {
+                                    // 把 POST body 也读完（按 Content-Length），测试才能断言请求体。
+                                    let headers = String::from_utf8_lossy(&buffer[..header_end])
+                                        .to_ascii_lowercase();
+                                    let length = headers
+                                        .lines()
+                                        .find_map(|line| line.strip_prefix("content-length:"))
+                                        .and_then(|value| value.trim().parse::<usize>().ok())
+                                        .unwrap_or(0);
+                                    if buffer.len() >= header_end + 4 + length {
+                                        break;
+                                    }
                                 }
                             }
                             Err(_) => break,
@@ -147,6 +159,37 @@ const GROK_BODY: &str = r#"{
     "currentPeriod":{"type":"USAGE_PERIOD_TYPE_WEEKLY","start":"2026-06-30T21:36:52.140114+00:00","end":"2026-07-07T21:36:52.140114+00:00"},
     "creditUsagePercent":99,
     "onDemandCap":{"val":2500}
+  }
+}"#;
+
+const AMP_BODY: &str = r#"{
+  "ok": true,
+  "result": {"displayText": "Signed in as amp@example.com (example)\nAmp Megawatt Tier: agent usage $19.98 of $20.00 remaining (100%), orb usage 737.6h of 750h a1.small orb hours remaining (98%) - period 2026-11-09 to 2026-12-09, ends in 29 days\nAmp Free: 61% remaining today (resets daily)\nIndividual credits: $57.45 remaining"}
+}"#;
+
+const DEVIN_BODY: &str = r#"{
+  "userStatus": {
+    "email": "devin@example.com",
+    "teamId": "team_1",
+    "planStatus": {
+      "planInfo": {"planName": "Max", "hideDailyQuota": false},
+      "dailyQuotaRemainingPercent": 100,
+      "dailyQuotaResetAtUnix": "1774080000",
+      "weeklyQuotaRemainingPercent": 40,
+      "weeklyQuotaResetAtUnix": "1774166400",
+      "overageBalanceMicros": "964220000"
+    }
+  }
+}"#;
+
+const MUSE_BODY: &str = r#"{
+  "api_key": "LLM|1234|SYNTHETIC-inference-key",
+  "user_email": "muse@example.com",
+  "is_subs_active": true,
+  "subs_tier_name": "Power Usage",
+  "subs_usage": {
+    "window": {"used_percent": 42, "resets_at": 1793800800, "window_duration_mins": 300},
+    "weekly": {"used_percent": 18, "resets_at": 1794049200}
   }
 }"#;
 
@@ -258,7 +301,7 @@ async fn http_statuses_map_to_domain_error_kinds_through_fetcher() {
         .fetch(&request("copilot", &server.base_url, "tok"))
         .await
         .expect_err("401 must fail");
-    assert_eq!(error.kind_str(), "unauthorized");
+    assert_eq!(error.kind_str(), "unauthorized", "{error:?}");
 
     let server = MockServer::start(403, &[], r#"{"message":"no access"}"#);
     let error = fetcher()
@@ -278,7 +321,7 @@ async fn http_statuses_map_to_domain_error_kinds_through_fetcher() {
 }
 
 #[tokio::test(flavor = "current_thread")]
-async fn gemini_decodes_antigravity_cli_json_offline_and_fetch_states_limitation() {
+async fn gemini_runs_injected_agy_cli_and_missing_cli_is_actionable() {
     let body = r#"{
       "status":"SUCCESS",
       "command":{"name":"usage","data":{"groups":[
@@ -294,15 +337,191 @@ async fn gemini_decodes_antigravity_cli_json_offline_and_fetch_states_limitation
         decoded.balance.limit("gemini-weekly").unwrap().remaining,
         Some(0.25)
     );
-    let error = fetcher()
-        .fetch(&request("gemini", "http://127.0.0.1:9", "tok"))
+    let error = Fetcher::with_agy_path(None, None)
+        .expect("fetcher without agy")
+        .fetch(&request("gemini", "", "placeholder"))
         .await
-        .expect_err("gemini has no HTTP endpoint");
+        .expect_err("missing agy must fail");
     assert_eq!(error.kind_str(), "invalid");
     assert!(
         error.user_message().contains("Antigravity CLI"),
         "{}",
         error.user_message()
     );
-    println!("gemini: offline decode 2 windows; fetch clearly reports CLI-only limitation");
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!(
+            "yilan-agy-it-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("clock")
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("agy");
+        std::fs::write(&path, format!("#!/bin/sh\ncat <<'EOF'\n{body}\nEOF\n")).unwrap();
+        let mut permissions = std::fs::metadata(&path).unwrap().permissions();
+        permissions.set_mode(0o755);
+        std::fs::set_permissions(&path, permissions).unwrap();
+        let fetcher = Fetcher::with_agy_path(None, Some(path)).expect("fetcher with agy");
+        let live = fetcher
+            .fetch(&request("gemini", "", "placeholder"))
+            .await
+            .expect("fake agy output decodes through Fetcher");
+        assert_eq!(live.balance.limits.len(), 2);
+        assert_eq!(
+            live.balance.limit("gemini-weekly").unwrap().remaining,
+            Some(0.25)
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+    println!("gemini: offline decode 2 windows; CLI path runs fake agy; missing CLI actionable");
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn amp_refresh_posts_json_rpc_and_decodes_windows() {
+    let server = MockServer::start(200, &[], AMP_BODY);
+    let decoded = fetcher()
+        .fetch(&request("amp", &server.base_url, "amp_FAKE_TOKEN"))
+        .await
+        .expect("amp synthetic fetch");
+    let request = server.last_request();
+    let lower = request.to_ascii_lowercase();
+    assert!(
+        request.starts_with("POST /api/internal?userDisplayBalanceInfo HTTP/1.1"),
+        "{request}"
+    );
+    assert!(
+        lower.contains("authorization: bearer amp_fake_token"),
+        "{request}"
+    );
+    assert!(lower.contains("accept: application/json"), "{request}");
+    assert!(
+        request.contains(r#"{"method":"userDisplayBalanceInfo","params":{}}"#),
+        "POST body: {request}"
+    );
+    assert_eq!(decoded.balance.limits.len(), 3);
+    let agent = decoded.balance.limit("amp-agent").unwrap();
+    assert_eq!(agent.unit.as_deref(), Some("currency"));
+    assert_eq!(agent.limit, Some(20.0));
+    assert_eq!(decoded.balance.purchased, Some(57.45));
+    println!(
+        "amp: POST RPC body + bearer OK / agent remaining {:?} / credits {:?}",
+        agent.remaining, decoded.balance.purchased
+    );
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn devin_refresh_posts_connect_metadata_and_decodes_daily_weekly() {
+    let server = MockServer::start(200, &[], DEVIN_BODY);
+    let decoded = fetcher()
+        .fetch(&request("devin", &server.base_url, "raw-devin-token"))
+        .await
+        .expect("devin synthetic fetch");
+    let request = server.last_request();
+    let lower = request.to_ascii_lowercase();
+    assert!(
+        request.starts_with(
+            "POST /exa.seat_management_pb.SeatManagementService/GetUserStatus HTTP/1.1"
+        ),
+        "{request}"
+    );
+    assert!(lower.contains("connect-protocol-version: 1"), "{request}");
+    assert!(
+        lower.contains("content-type: application/json"),
+        "{request}"
+    );
+    assert!(
+        !lower.contains("authorization:"),
+        "Devin 凭据在 body 不在头: {request}"
+    );
+    assert!(
+        request.contains(r#""apiKey":"devin-session-token$raw-devin-token""#),
+        "metadata apiKey 需补前缀: {request}"
+    );
+    assert_eq!(
+        decoded.balance.limit("devin-daily").unwrap().remaining,
+        Some(1.0)
+    );
+    assert_eq!(
+        decoded.balance.limit("devin-weekly").unwrap().remaining,
+        Some(0.4)
+    );
+    assert_eq!(decoded.balance.purchased, Some(964.22));
+    println!(
+        "devin: Connect POST metadata OK / weekly remaining {:?} / overage {:?}",
+        decoded.balance.limit("devin-weekly").unwrap().remaining,
+        decoded.balance.purchased
+    );
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn muse_refresh_posts_key_request_and_drops_inference_key() {
+    let server = MockServer::start(200, &[], MUSE_BODY);
+    let decoded = fetcher()
+        .fetch(&request("muse", &server.base_url, "dca:FAKE_TOKEN"))
+        .await
+        .expect("muse synthetic fetch");
+    let request = server.last_request();
+    let lower = request.to_ascii_lowercase();
+    assert!(
+        request.starts_with("POST /muse-code/key HTTP/1.1"),
+        "{request}"
+    );
+    assert!(
+        lower.contains("authorization: bearer dca:fake_token"),
+        "{request}"
+    );
+    assert!(lower.contains("x-api-version: 1.0.0"), "{request}");
+    assert!(request.contains(r#"{"onboard":false}"#), "{request}");
+    let session = decoded
+        .balance
+        .limit("muse-session")
+        .unwrap()
+        .remaining
+        .unwrap();
+    assert!((session - 0.58).abs() < 1e-9, "session remaining {session}");
+    let weekly = decoded
+        .balance
+        .limit("muse-weekly")
+        .unwrap()
+        .remaining
+        .unwrap();
+    assert!((weekly - 0.82).abs() < 1e-9, "weekly remaining {weekly}");
+    assert!(!format!("{decoded:?}").contains("SYNTHETIC-inference-key"));
+    println!(
+        "muse: key POST OK / session {:?} / weekly {:?} / inference key not in model",
+        decoded.balance.limit("muse-session").unwrap().remaining,
+        decoded.balance.limit("muse-weekly").unwrap().remaining
+    );
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn new_http_providers_map_401_429_and_timeout() {
+    for kind in ["amp", "devin", "muse"] {
+        let server = MockServer::start(401, &[], r#"{"code":401}"#);
+        let error = fetcher()
+            .fetch(&request(kind, &server.base_url, "tok"))
+            .await
+            .expect_err("401 must fail");
+        assert_eq!(error.kind_str(), "unauthorized", "{kind}");
+
+        let server = MockServer::start(429, &[("Retry-After", "30")], r#"{"code":429}"#);
+        let error = fetcher()
+            .fetch(&request(kind, &server.base_url, "tok"))
+            .await
+            .expect_err("429 must fail");
+        assert_eq!(error.kind_str(), "rate_limited", "{kind}");
+        assert_eq!(error.retry_after_secs, Some(30), "{kind}");
+    }
+    // 连接被拒（未监听端口）→ transport（超时走同一个 reqwest 错误分支）。
+    let error = fetcher()
+        .fetch(&request("muse", "http://127.0.0.1:9", "tok"))
+        .await
+        .expect_err("unreachable must fail");
+    assert_eq!(error.kind_str(), "transport");
+    println!("new providers: 401/429/transport mapped; 429 retry_after honored");
 }

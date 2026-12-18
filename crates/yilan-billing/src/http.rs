@@ -47,6 +47,8 @@ pub struct HttpRequest {
     pub headers: Vec<(String, String)>,
     /// 单请求超时（秒）；`None` = 用客户端默认。
     pub timeout_secs: Option<u64>,
+    /// POST body；`None` = GET（Amp / Devin / Muse 是 JSON-RPC 风格的 POST）。
+    pub body: Option<String>,
 }
 
 impl HttpRequest {
@@ -55,6 +57,7 @@ impl HttpRequest {
             url: url.into(),
             headers: Vec::new(),
             timeout_secs: None,
+            body: None,
         }
     }
 
@@ -65,6 +68,12 @@ impl HttpRequest {
 
     pub fn with_timeout_secs(mut self, secs: u64) -> Self {
         self.timeout_secs = Some(secs);
+        self
+    }
+
+    /// 带 body → 用 POST 发送。
+    pub fn with_body(mut self, body: impl Into<String>) -> Self {
+        self.body = Some(body.into());
         self
     }
 }
@@ -102,7 +111,15 @@ impl Client {
 
     /// GET 并返回响应体；非 2xx 映射成领域错误（不把响应体拼进错误文案）。
     pub async fn get(&self, request: &HttpRequest) -> Result<String, BillingError> {
-        let mut builder = self.inner.get(&request.url);
+        self.send(request).await
+    }
+
+    /// 发请求并返回响应体：有 body 时 POST，否则 GET；非 2xx 映射成领域错误。
+    pub async fn send(&self, request: &HttpRequest) -> Result<String, BillingError> {
+        let mut builder = match request.body.as_deref() {
+            Some(body) => self.inner.post(&request.url).body(body.to_string()),
+            None => self.inner.get(&request.url),
+        };
         if let Some(secs) = request.timeout_secs {
             builder = builder.timeout(Duration::from_secs(secs));
         }
@@ -244,6 +261,15 @@ pub fn auth_headers(kind: &str, credential: &str) -> Result<Vec<(String, String)
             ("Authorization".to_string(), format!("Bearer {token}")),
             ("Accept".to_string(), "application/json".to_string()),
         ],
+        "amp" => vec![
+            ("Authorization".to_string(), format!("Bearer {token}")),
+            ("Accept".to_string(), "application/json".to_string()),
+        ],
+        "muse" => vec![
+            ("Authorization".to_string(), format!("Bearer {token}")),
+            ("Accept".to_string(), "application/json".to_string()),
+            ("x-api-version".to_string(), MUSE_API_VERSION.to_string()),
+        ],
         "claude" => vec![
             ("Authorization".to_string(), format!("Bearer {token}")),
             ("anthropic-beta".to_string(), CLAUDE_BETA.to_string()),
@@ -277,6 +303,12 @@ pub fn request_for(
     credential: &str,
     range: &str,
 ) -> Result<HttpRequest, BillingError> {
+    match kind {
+        "amp" => return amp_request(base_url, credential),
+        "devin" => return devin_request(base_url, credential),
+        "muse" => return muse_request(base_url, credential),
+        _ => {}
+    }
     let spec = kinds::spec(kind)
         .ok_or_else(|| BillingError::new(ErrorKind::Invalid, "未知的 provider"))?;
     let path = spec
@@ -286,6 +318,85 @@ pub fn request_for(
     let path = path.replace("{range}", range);
     let mut request = HttpRequest::get(format!("{base}{path}"));
     for (name, value) in auth_headers(kind, credential)? {
+        request = request.header(&name, value);
+    }
+    Ok(request)
+}
+
+/// Amp 余额 JSON-RPC over HTTP：`POST /api/internal?userDisplayBalanceInfo`。
+pub const AMP_BALANCE_PATH: &str = "/api/internal?userDisplayBalanceInfo";
+/// Amp 请求体（与 `amp usage` 同一条 RPC）。
+pub const AMP_BALANCE_BODY: &str = r#"{"method":"userDisplayBalanceInfo","params":{}}"#;
+
+/// Amp 额度请求：Bearer access token + JSON body。
+pub fn amp_request(base_url: &str, credential: &str) -> Result<HttpRequest, BillingError> {
+    let mut request = HttpRequest::get(format!(
+        "{}{}",
+        normalize_base("amp", base_url),
+        AMP_BALANCE_PATH
+    ))
+    .with_body(AMP_BALANCE_BODY);
+    for (name, value) in auth_headers("amp", credential)? {
+        request = request.header(&name, value);
+    }
+    Ok(request)
+}
+
+/// Devin 会话 token 前缀（Devin CLI 登录返回裸 token 时由客户端补上）。
+pub const DEVIN_SESSION_TOKEN_PREFIX: &str = "devin-session-token$";
+/// Devin CLI 的 cloud compat 版本（OpenUsage 固定在 1.108.2）。
+pub const DEVIN_CLOUD_COMPAT_VERSION: &str = "1.108.2";
+/// Devin GetUserStatus 路径（Connect RPC over HTTP JSON）。
+pub const DEVIN_USER_STATUS_PATH: &str =
+    "/exa.seat_management_pb.SeatManagementService/GetUserStatus";
+
+/// Devin 额度请求：Connect POST，apiKey 在 metadata JSON 里（不是 Authorization 头）。
+pub fn devin_request(base_url: &str, credential: &str) -> Result<HttpRequest, BillingError> {
+    let raw = credential.trim();
+    if raw.is_empty() {
+        return Err(BillingError::new(ErrorKind::Unauthorized, "未配置凭据"));
+    }
+    let token = if raw.starts_with(DEVIN_SESSION_TOKEN_PREFIX) {
+        raw.to_string()
+    } else {
+        format!("{DEVIN_SESSION_TOKEN_PREFIX}{raw}")
+    };
+    let body = serde_json::json!({
+        "metadata": {
+            "apiKey": token,
+            "ideName": "devin",
+            "ideVersion": DEVIN_CLOUD_COMPAT_VERSION,
+            "extensionName": "devin",
+            "extensionVersion": DEVIN_CLOUD_COMPAT_VERSION,
+            "locale": "en",
+        }
+    });
+    Ok(HttpRequest::get(format!(
+        "{}{}",
+        normalize_base("devin", base_url),
+        DEVIN_USER_STATUS_PATH
+    ))
+    .header("Content-Type", "application/json")
+    .header("Connect-Protocol-Version", "1")
+    .with_body(body.to_string()))
+}
+
+/// Muse Code key 路径。
+pub const MUSE_KEY_PATH: &str = "/muse-code/key";
+/// Muse key 接口的 API 版本头。
+pub const MUSE_API_VERSION: &str = "1.0.0";
+/// Muse 请求体（与 Muse CLI 启动时一致）。
+pub const MUSE_KEY_BODY: &str = r#"{"onboard":false}"#;
+
+/// Muse Code 额度请求：Bearer token + x-api-version + JSON body。
+pub fn muse_request(base_url: &str, credential: &str) -> Result<HttpRequest, BillingError> {
+    let mut request = HttpRequest::get(format!(
+        "{}{}",
+        normalize_base("muse", base_url),
+        MUSE_KEY_PATH
+    ))
+    .with_body(MUSE_KEY_BODY);
+    for (name, value) in auth_headers("muse", credential)? {
         request = request.header(&name, value);
     }
     Ok(request)
@@ -607,5 +718,86 @@ mod tests {
         assert_eq!(team.user_message(), "团队账号没有个人额度");
         let other = error_for_status_body(412, None, r#"{"error":"precondition failed"}"#).unwrap();
         assert_eq!(other.kind_str(), "invalid");
+    }
+
+    #[test]
+    fn amp_request_is_json_rpc_post_with_bearer() {
+        let request = request_for("amp", "", "amp-token", "").unwrap();
+        assert_eq!(
+            request.url,
+            "https://ampcode.com/api/internal?userDisplayBalanceInfo"
+        );
+        assert_eq!(request.body.as_deref(), Some(AMP_BALANCE_BODY));
+        assert!(request
+            .headers
+            .contains(&("Authorization".to_string(), "Bearer amp-token".to_string())));
+        assert!(request
+            .headers
+            .contains(&("Accept".to_string(), "application/json".to_string())));
+        assert!(!request.url.contains("amp-token"));
+        assert_eq!(
+            amp_request("", "  ").unwrap_err().kind_str(),
+            "unauthorized"
+        );
+        let custom = amp_request("http://127.0.0.1:9/", "tok").unwrap();
+        assert!(custom.url.starts_with("http://127.0.0.1:9/api/internal"));
+    }
+
+    #[test]
+    fn devin_request_puts_prefixed_token_in_metadata_body_only() {
+        let request = request_for("devin", "", "raw-token", "").unwrap();
+        assert_eq!(
+            request.url,
+            "https://server.codeium.com/exa.seat_management_pb.SeatManagementService/GetUserStatus"
+        );
+        assert!(request
+            .headers
+            .contains(&("Connect-Protocol-Version".to_string(), "1".to_string())));
+        assert!(request
+            .headers
+            .contains(&("Content-Type".to_string(), "application/json".to_string())));
+        assert!(request
+            .headers
+            .iter()
+            .all(|(name, _)| !name.eq_ignore_ascii_case("authorization")));
+        let body: serde_json::Value =
+            serde_json::from_str(request.body.as_deref().unwrap()).unwrap();
+        let metadata = &body["metadata"];
+        assert_eq!(metadata["apiKey"], "devin-session-token$raw-token");
+        assert_eq!(metadata["ideName"], "devin");
+        assert_eq!(metadata["ideVersion"], "1.108.2");
+        assert_eq!(metadata["extensionName"], "devin");
+        assert_eq!(metadata["extensionVersion"], "1.108.2");
+        assert_eq!(metadata["locale"], "en");
+        assert!(!request.url.contains("raw-token"));
+
+        let prefixed = devin_request("", "devin-session-token$already").unwrap();
+        let body: serde_json::Value =
+            serde_json::from_str(prefixed.body.as_deref().unwrap()).unwrap();
+        assert_eq!(
+            body["metadata"]["apiKey"], "devin-session-token$already",
+            "已带前缀不重复加"
+        );
+        assert_eq!(
+            devin_request("", "  ").unwrap_err().kind_str(),
+            "unauthorized"
+        );
+    }
+
+    #[test]
+    fn muse_request_carries_bearer_version_header_and_onboard_body() {
+        let request = request_for("muse", "", "dca:token", "").unwrap();
+        assert_eq!(request.url, "https://api.meta.ai/muse-code/key");
+        assert_eq!(request.body.as_deref(), Some(MUSE_KEY_BODY));
+        assert!(request
+            .headers
+            .contains(&("Authorization".to_string(), "Bearer dca:token".to_string())));
+        assert!(request
+            .headers
+            .contains(&("x-api-version".to_string(), "1.0.0".to_string())));
+        assert!(request
+            .headers
+            .contains(&("Accept".to_string(), "application/json".to_string())));
+        assert_eq!(muse_request("", "").unwrap_err().kind_str(), "unauthorized");
     }
 }

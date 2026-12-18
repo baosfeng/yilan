@@ -71,6 +71,10 @@ impl DecodeError {
         Self::new(ErrorKind::Unauthorized, "")
     }
 
+    pub fn unavailable(message: impl Into<String>) -> Self {
+        Self::new(ErrorKind::Unavailable, message)
+    }
+
     pub fn kind(&self) -> ErrorKind {
         self.kind
     }

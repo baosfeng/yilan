@@ -1,4 +1,4 @@
-/// 13 家 provider 的展示元数据（M5 9 家 + M13.10 追加 Copilot / Gemini(Antigravity) / Z.ai / Grok）。
+/// 16 家 provider 的展示元数据（M5 9 家 + M13.10 追加 4 家 + M16.4 追加 Amp / Devin / Muse Code）。
 /// 只放 UI 需要的：展示名、symbol、凭据提示。端点 / 认证 / 解析全部在后端。
 import type { BillingRange } from "./types";
 
@@ -99,7 +99,7 @@ export const PROVIDERS: ProviderMeta[] = [
     name: "Gemini (Antigravity)",
     symbol: "gemini",
     credentialHint: "本地 Antigravity CLI（agy usage --json）",
-    credentialNote: "需安装并登录 Antigravity CLI；当前版本只提供 CLI JSON 离线解码，不自动刷新（保存占位凭据可启用实例）",
+    credentialNote: "需安装 agy 1.5.22+ 并登录；刷新时在本机执行 agy usage --json（30s 超时）；凭据栏保存任意占位文本即可启用实例，它不会被发送",
     supportsUsage: false,
   },
   {
@@ -116,6 +116,30 @@ export const PROVIDERS: ProviderMeta[] = [
     symbol: "grok",
     credentialHint: "Grok CLI 的 OAuth access token",
     credentialNote: "Grok CLI 登录后的 access token（Bearer + X-XAI-Token-Auth: xai-grok-cli；非公开接口，需真实凭据验证）",
+    supportsUsage: false,
+  },
+  {
+    kind: "amp",
+    name: "Amp",
+    symbol: "amp",
+    credentialHint: "Amp access token",
+    credentialNote: "Amp CLI 登录后的 access token（约 5 分钟有效，本版本不做自动续期）；请求走 ampcode.com 内部 RPC（非公开接口）",
+    supportsUsage: false,
+  },
+  {
+    kind: "devin",
+    name: "Devin",
+    symbol: "devin",
+    credentialHint: "Devin CLI 会话 token",
+    credentialNote: "Devin 登录后的 session token（裸 token 会自动补 devin-session-token$ 前缀；请求 metadata 在 body 里，非公开接口）",
+    supportsUsage: false,
+  },
+  {
+    kind: "muse",
+    name: "Muse Code",
+    symbol: "muse",
+    credentialHint: "Muse Code 登录 token（dca:…）",
+    credentialNote: "Meta 设备码登录后的 token（Bearer + x-api-version: 1.0.0）；响应里的推理 api_key 不读取、不落盘",
     supportsUsage: false,
   },
 ];

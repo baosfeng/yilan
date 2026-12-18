@@ -63,12 +63,12 @@ fn settings_flags_default_true_and_parse_loose_values() {
     assert_eq!(number(&store, KEY_RECOVERY_MIN, 10.0), 10.0);
 }
 
-/// 验收「无凭据」链路：13 家provider 全部 unconfigured / configured=false，且不报错。
+/// 验收「无凭据」链路：16 家 provider 全部 unconfigured / configured=false，且不报错。
 #[test]
 fn no_credentials_marks_all_nine_instances_unconfigured() {
     let store = seeded();
     let snapshot = snapshot_of_seeded(&store);
-    assert_eq!(snapshot.instances.len(), 13, "13 家都要出现在实例列表里");
+    assert_eq!(snapshot.instances.len(), 16, "16 家都要出现在实例列表里");
     for view in &snapshot.instances {
         assert_eq!(view.state, "unconfigured", "{} 状态错", view.id);
         assert!(!view.configured, "{} 不该是已配置", view.id);
@@ -81,7 +81,7 @@ fn no_credentials_marks_all_nine_instances_unconfigured() {
             view.id
         );
     }
-    assert_eq!(snapshot.aggregate.instance_count, 13);
+    assert_eq!(snapshot.aggregate.instance_count, 16);
     assert_eq!(snapshot.aggregate.visible_count, 0);
     assert_eq!(snapshot.aggregate.window_count, 0);
     assert!(!snapshot.paused);
@@ -126,14 +126,14 @@ fn invalid_credential_lands_in_error_state() {
     assert!(view.visible, "已配置且已启用 → 可见");
     assert!(view.balance.is_none(), "没有可用余额，不塞假 0");
     assert_eq!(view.last_success_ms, None);
-    // 其余 12 家仍是未配置（13 家 - 已配置的 deepseek）
+    // 其余 15 家仍是未配置（16 家 - 已配置的 deepseek）
     assert_eq!(
         snapshot
             .instances
             .iter()
             .filter(|view| view.state == "unconfigured")
             .count(),
-        12
+        15
     );
 }
 

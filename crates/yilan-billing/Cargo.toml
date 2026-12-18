@@ -13,6 +13,8 @@ serde_json.workspace = true
 time = { version = "0.3", features = ["parsing"] }
 # 体积优先：rustls 而非 native-tls，关掉默认 feature
 reqwest = { version = "0.13", default-features = false, features = ["rustls", "webpki-roots"] }
+# Antigravity 实时：本地 `agy usage --json` 在 blocking pool 里跑（不阻塞 1s 刷新节拍）
+tokio = { version = "1", features = ["rt"] }
 
 [dev-dependencies]
 # 隔离端到端：本地 HTTP 合成响应走 Fetcher 全流程（crates/yilan-billing/tests/synthetic_refresh.rs）

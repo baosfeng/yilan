@@ -35,7 +35,7 @@ export const PANEL_TABS = [
   { id: "system", label: "系统" },
 ];
 
-/// 额度 provider（与 M5 组合根注册的 9 家一致，id 即 instance id 前缀）。
+/// 额度 provider（与 yilan-billing KINDS 16 家一致，id 即 instance id 前缀）。
 export const BILLING_KINDS = [
   { id: "claude", title: "Claude" },
   { id: "codex", title: "Codex" },
@@ -50,6 +50,9 @@ export const BILLING_KINDS = [
   { id: "gemini", title: "Gemini (Antigravity)" },
   { id: "zai", title: "Z.ai" },
   { id: "grok", title: "Grok" },
+  { id: "amp", title: "Amp" },
+  { id: "devin", title: "Devin" },
+  { id: "muse", title: "Muse Code" },
 ];
 
 export const PANEL_ITEMS = [
