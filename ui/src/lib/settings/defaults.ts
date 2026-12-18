@@ -174,6 +174,7 @@ export function defaultSettings(): Settings {
       menuBar: { showsCPU: false },
       sampleInterval: 1000,
       historyRetentionDays: 7,
+      sensorHistoryEnabled: true,
     },
     update: { autoInstall: false, lastCheckAt: 0 },
     migration: { legacyPreferences: "", fromSqlite: false, lastError: null },

@@ -10,6 +10,7 @@ pub mod metrics;
 pub mod network;
 pub mod ocr;
 pub mod process;
+pub mod sensor_history;
 pub mod settings;
 pub mod settings2;
 pub mod snip;
@@ -26,6 +27,11 @@ pub use menubar::{MenubarConfig, MetricId};
 pub use metrics::MetricsSnapshot;
 pub use network::{NetworkSnapshot, ProcessTraffic, WifiLink};
 pub use process::{top_by_cpu, top_by_mem, ProcessLoad};
+pub use sensor_history::{
+    sensor_history_readings, sensor_history_targets, SensorHistory, SensorHistoryGate,
+    SensorHistoryKind, SensorHistoryPoint, SensorHistoryRange, SensorHistoryReading,
+    SensorHistorySeries,
+};
 pub use settings::Settings;
 pub use system::{
     battery_from_capacity, disk_rates, disk_stats, load_from_raw, pages_to_bytes,

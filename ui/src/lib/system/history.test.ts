@@ -2,8 +2,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { historySegments, historyValue, latestValue } from "./history.ts";
-import type { MetricHistoryPoint } from "./api.ts";
+import { historySegments, historyValue, latestValue, sensorHistoryRows } from "./history.ts";
+import type { MetricHistoryPoint, SensorHistory } from "./api.ts";
 
 function point(ts_ms: number, rx_bps: number | null, cpu = 0.5): MetricHistoryPoint {
   return {
@@ -47,4 +47,39 @@ test("single point yields a move segment (no division by zero)", () => {
   const segments = historySegments([point(1, 150)], "rx_bps", 300, 300, 88, 2);
   assert.equal(segments.length, 1);
   assert.ok(segments[0].startsWith("M0.00,"));
+});
+
+test("sensor history merges per-series points into timestamp rows", () => {
+  const history: SensorHistory = {
+    range: "24h",
+    from_ms: 0,
+    to_ms: 100,
+    bucket_ms: 300_000,
+    series: [
+      {
+        key: "PMU tdie0",
+        label: "CPU · PMU tdie0",
+        kind: "temperature",
+        sensor_key: "PMU tdie0",
+        fan_index: null,
+        points: [{ ts_ms: 30, value: 49.5 }, { ts_ms: 10, value: 48.5 }],
+      },
+      {
+        key: "fan.0.rpm",
+        label: "风扇 1",
+        kind: "rpm",
+        sensor_key: null,
+        fan_index: 0,
+        points: [{ ts_ms: 10, value: 2_400 }],
+      },
+    ],
+  };
+  const rows = sensorHistoryRows(history);
+  assert.deepEqual(rows.map((row) => row.ts_ms), [10, 30], "合并后按时间升序");
+  assert.equal(historyValue(rows[0], "PMU tdie0"), 48.5);
+  assert.equal(historyValue(rows[0], "fan.0.rpm"), 2_400);
+  assert.equal(historyValue(rows[1], "fan.0.rpm"), null, "缺失序列是 null，不补 0");
+  const fanSegments = historySegments(rows, "fan.0.rpm", 3_000, 64, 24, 2);
+  assert.equal(fanSegments.length, 1, "第二行缺失处断线");
+  assert.equal(latestValue(rows, "fan.0.rpm"), 2_400);
 });

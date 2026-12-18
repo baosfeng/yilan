@@ -133,6 +133,7 @@ const RAW: Raw[] = [
   ["token", "重建索引", "tokenRebuild"],
   ["token", "解压工具", "decompressor"],
   ["system", "采样周期", "sampleInterval"],
+  ["system", "传感器历史（10s 节流 / 24h 保留）", "sensorHistoryEnabled"],
   ["system", "菜单栏显示 CPU", "menubarShowsCPU"],
   ["system", "面板显示项（CPU / GPU / 内存 / 磁盘 / 温度）", "panelCpu"],
   ["system", "面板显示 CPU", "panelCpu"],

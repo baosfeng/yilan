@@ -65,6 +65,9 @@ pub fn start_sampling(app: AppHandle, settings: Arc<SettingsState>) {
         let mut sampler = Sampler::with_caches(wifi, traffic, thermal);
         let mut history_failure_logged = false;
         let mut history_unavailable_logged = false;
+        // M16.4 · S7：白名单温度 / 风扇历史 10s 节流；开关关闭时不采样。
+        let mut sensor_gate = yilan_core::sensor_history::SensorHistoryGate::default();
+        let mut sensor_history_failure_logged = false;
         // 阈值告警引擎：只在设置变化时重建，正常 tick 不读盘、也不清掉连续越线计时。
         let mut rules = SystemAlertRules::default();
         let mut engine = AlertEngine::new(rules.rules());
@@ -104,6 +107,32 @@ pub fn start_sampling(app: AppHandle, settings: Arc<SettingsState>) {
                     if !history_unavailable_logged {
                         eprintln!("yilan: 历史库不可用（剪贴板 store 未打开），系统指标不落库");
                         history_unavailable_logged = true;
+                    }
+                }
+            }
+            // M16.4 · S7：白名单传感器（CPU×2 / GPU / SSD 温度 + 风扇×4）每 10s 落一条历史；
+            // 成功才推进闸门；无读数 / 枚举失败不写行（不写假 0），失败只记一次日志。
+            if current.system_monitor.sensor_history_enabled && sensor_gate.due(snap.sampled_at_ms)
+            {
+                if let (Some(store), Some(sensor_snap)) =
+                    (history_store.as_deref(), snap.sensors.as_ref())
+                {
+                    let readings = yilan_core::sensor_history::sensor_history_readings(sensor_snap);
+                    if !readings.is_empty() {
+                        match store.sensor_history_insert(snap.sampled_at_ms, &readings) {
+                            Ok(()) => {
+                                sensor_gate.mark(snap.sampled_at_ms);
+                                sensor_history_failure_logged = false;
+                            }
+                            Err(err) => {
+                                if !sensor_history_failure_logged {
+                                    eprintln!(
+                                        "yilan: 传感器历史写入失败（后续失败不再重复记录）：{err}"
+                                    );
+                                    sensor_history_failure_logged = true;
+                                }
+                            }
+                        }
                     }
                 }
             }

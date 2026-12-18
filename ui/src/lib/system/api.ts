@@ -1,6 +1,6 @@
 /// 系统页按需命令边界：页面只调这一层；DEV（无 Tauri 宿主）下给内存 mock。
 import { invoke } from "@tauri-apps/api/core";
-import { isMockMode, mockMemoryParts } from "../mock";
+import { isMockMode, mockMemoryParts, mockSensorHistoryAnchors } from "../mock";
 import type { DiskSmart, ProcessDetail, ProcessTreeNode } from "../types";
 
 /// 浏览器里预览用的假进程树（结构与真数据一致，用于布局自检）。
@@ -110,7 +110,8 @@ export type HistoryMetricKey =
   | "mem_compressed";
 
 export interface HistorySeriesSpec {
-  key: HistoryMetricKey;
+  /// 指标历史用 HistoryMetricKey；传感器历史用任意序列 key（M16.4）。
+  key: string;
   label: string;
   color: string;
 }
@@ -213,4 +214,94 @@ export async function systemHistoryExport(
 ): Promise<string> {
   if (isMockMode) throw new Error("mock 模式不支持历史导出");
   return invoke<string>("system_history_export", { range, format, dir });
+}
+
+/* ---- M16.4 传感器历史（契约 docs/m16/m164-sensors-history.md §3） ---- */
+
+/// 与 Rust `SensorHistoryKind` 一一对应（serde lowercase）。
+export type SensorHistoryKind = "temperature" | "rpm";
+
+/// 只支持 1h / 6h / 24h（固定保留 24h）。
+export type SensorHistoryRange = "1h" | "6h" | "24h";
+
+export const SENSOR_HISTORY_RANGES: SensorHistoryRange[] = ["1h", "6h", "24h"];
+
+/// 与 Rust `SensorHistoryPoint` 一一对应。
+export interface SensorHistoryPoint {
+  ts_ms: number;
+  value: number;
+}
+
+/// 与 Rust `SensorHistorySeries` 一一对应。
+export interface SensorHistorySeries {
+  key: string;
+  label: string;
+  kind: SensorHistoryKind;
+  /// 温度序列对应的 SensorReading.key（取 live 当前值）；风扇为 null。
+  sensor_key: string | null;
+  /// 风扇序号（取 snap.fans 当前值）；温度为 null。
+  fan_index: number | null;
+  points: SensorHistoryPoint[];
+}
+
+/// 与 Rust `SensorHistory` 一一对应。
+export interface SensorHistory {
+  range: SensorHistoryRange;
+  from_ms: number;
+  to_ms: number;
+  bucket_ms: number;
+  series: SensorHistorySeries[];
+}
+
+/// 桶宽与 Rust `SensorHistoryRange::bucket_ms` 同口径（每序列 ≤300 点）。
+const SENSOR_HISTORY_BUCKETS: Record<SensorHistoryRange, { spanMs: number; bucketMs: number }> = {
+  "1h": { spanMs: 3_600_000, bucketMs: 15_000 },
+  "6h": { spanMs: 21_600_000, bucketMs: 90_000 },
+  "24h": { spanMs: 86_400_000, bucketMs: 300_000 },
+};
+
+/// 浏览器预览用的确定性传感器历史：对应 `ui/src/lib/mock.ts` 快照里白名单会选中的
+/// PMU TP0s / PMU tdie0 / NAND CH0 temp + 两个风扇，值与 mock 当前读数大致对齐。
+const MOCK_SENSOR_SERIES: Array<{
+  spec: Omit<SensorHistorySeries, "points">;
+  base: number;
+  amp: number;
+  phase: number;
+}> = [
+  { spec: { key: "PMU TP0s", label: "CPU · PMU TP0s", kind: "temperature", sensor_key: "PMU TP0s", fan_index: null }, base: 50.1, amp: 2.4, phase: 0.3 },
+  { spec: { key: "PMU tdie0", label: "CPU · PMU tdie0", kind: "temperature", sensor_key: "PMU tdie0", fan_index: null }, base: 49.4, amp: 3.0, phase: 0.5 },
+  { spec: { key: "NAND CH0 temp", label: "SSD · NAND CH0 temp", kind: "temperature", sensor_key: "NAND CH0 temp", fan_index: null }, base: 42.1, amp: 1.2, phase: 0.8 },
+  { spec: { key: "fan.0.rpm", label: "风扇 1", kind: "rpm", sensor_key: null, fan_index: 0 }, base: 2_334, amp: 180, phase: 0.4 },
+  { spec: { key: "fan.1.rpm", label: "风扇 2", kind: "rpm", sensor_key: null, fan_index: 1 }, base: 2_506, amp: 200, phase: 0.6 },
+];
+
+function mockSensorHistory(range: SensorHistoryRange): SensorHistory {
+  const { spanMs, bucketMs } = SENSOR_HISTORY_BUCKETS[range];
+  const now = Date.now();
+  const from = now - spanMs;
+  const slots = Math.floor(spanMs / bucketMs);
+  /// 末段线性收尾到 mock 实时卡上的当前值：曲线末点与「重点传感器历史」行的当前值一致。
+  const anchors = mockSensorHistoryAnchors();
+  const series: SensorHistorySeries[] = MOCK_SENSOR_SERIES.map(({ spec, base, amp, phase }) => {
+    const raw: number[] = [];
+    for (let i = 0; i < slots; i++) {
+      const angle = i / Math.max(1, slots / 10);
+      raw.push(base + amp * Math.sin(angle + phase));
+    }
+    const last = raw[raw.length - 1] ?? 0;
+    const delta = (anchors[spec.key] ?? last) - last;
+    const points: SensorHistoryPoint[] = raw.map((value, i) => ({
+      ts_ms: from + i * bucketMs,
+      value: Math.max(0, value + delta * (raw.length > 1 ? i / (raw.length - 1) : 1)),
+    }));
+    return { ...spec, points };
+  });
+  return { range, from_ms: from, to_ms: now, bucket_ms: bucketMs, series };
+}
+
+/// 逐路传感器 / 风扇历史（SQLite 降采样）：只接受 1h / 6h / 24h，每序列 ≤300 点。
+/// 真实模式返回当前白名单序列（可能无 points）；浏览器预览返回确定性合成数据。
+export async function systemSensorHistory(range: SensorHistoryRange): Promise<SensorHistory> {
+  if (isMockMode) return mockSensorHistory(range);
+  return invoke<SensorHistory>("system_sensor_history", { range });
 }

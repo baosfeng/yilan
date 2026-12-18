@@ -69,6 +69,18 @@ export function mockMemoryParts() {
   return { appMem, wiredMem, compressedMem, cachedMem, memUsed: appMem + wiredMem + compressedMem + cachedMem, memTotal: 16e9 };
 }
 
+/// M16.4 传感器历史白名单对应的 mock 当前值（与 nextSnapshot 的公式同源）；
+/// `mockSensorHistory` 的末点对齐它，保证图例行与历史图例同口径。
+export function mockSensorHistoryAnchors(): Record<string, number> {
+  return {
+    "PMU TP0s": 50.1 + wave(7, 0.3) * 5,
+    "PMU tdie0": 49.4 + wave(8, 0.5) * 6,
+    "NAND CH0 temp": 42.1,
+    "fan.0.rpm": 2334,
+    "fan.1.rpm": 2506,
+  };
+}
+
 function nextSnapshot(): MetricsSnapshot {
   tick += 1;
   const rx = 1.2e6 + wave(4, 0) * 9.5e6 + Math.random() * 4e5;

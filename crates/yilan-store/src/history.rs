@@ -3,9 +3,14 @@
 //! 与剪贴板共用同一个 SQLite 文件；只增表，不改旧表。字段与口径见 docs/24。
 
 use rusqlite::{params, Connection, Row};
+use std::collections::HashMap;
 use yilan_core::metrics::{
     history_retention_ms, HistoryRange, MetricHistory, MetricHistoryPoint, MetricHistorySample,
     HISTORY_RETENTION_DAYS,
+};
+use yilan_core::sensor_history::{
+    SensorHistory, SensorHistoryPoint, SensorHistoryRange, SensorHistoryReading,
+    SensorHistorySeries, SENSOR_HISTORY_RETENTION_MS,
 };
 
 use crate::Store;
@@ -74,6 +79,24 @@ pub(crate) fn migrate_v10(conn: &Connection) -> rusqlite::Result<()> {
         }
     }
     Ok(())
+}
+
+/// schema v11（M16.4 · S7）：逐路传感器历史表 + `(key, ts_ms)` 索引（表名 / 列名冻结，
+/// 见 docs/m16/m164-sensors-history.md §1）。固定保留 24h，只写真实读到的有限值。
+pub const V11: &str = r#"
+CREATE TABLE IF NOT EXISTS system_sensor_history (
+  ts_ms INTEGER NOT NULL,
+  key   TEXT NOT NULL,
+  value REAL NOT NULL,
+  PRIMARY KEY (ts_ms, key)
+);
+CREATE INDEX IF NOT EXISTS idx_system_sensor_history_key_ts
+  ON system_sensor_history(key, ts_ms);
+"#;
+
+/// v10→v11 迁移：新表 + 索引全部 `IF NOT EXISTS`，可重复执行（幂等）；不动旧表 / 旧行。
+pub(crate) fn migrate_v11(conn: &Connection) -> rusqlite::Result<()> {
+    conn.execute_batch(V11)
 }
 
 impl Store {
@@ -172,6 +195,96 @@ impl Store {
             to_ms: now_ms,
             bucket_ms,
             points,
+        })
+    }
+}
+
+impl Store {
+    /// 写入一拍传感器读数（多序列）并在同一事务里裁掉 24h 前的旧行；
+    /// 非有限值直接跳过（不写 NaN / 假 0），空读数也会执行一次清理。
+    pub fn sensor_history_insert(
+        &self,
+        ts_ms: u64,
+        readings: &[SensorHistoryReading],
+    ) -> rusqlite::Result<()> {
+        let mut conn = self.lock()?;
+        let tx = conn.transaction()?;
+        {
+            let mut stmt = tx.prepare_cached(
+                "INSERT OR REPLACE INTO system_sensor_history (ts_ms, key, value) VALUES (?1, ?2, ?3)",
+            )?;
+            for reading in readings {
+                if !reading.value.is_finite() {
+                    continue;
+                }
+                stmt.execute(params![ts_ms as i64, reading.key, reading.value])?;
+            }
+        }
+        let cutoff = ts_ms.saturating_sub(SENSOR_HISTORY_RETENTION_MS) as i64;
+        tx.execute(
+            "DELETE FROM system_sensor_history WHERE ts_ms < ?1",
+            params![cutoff],
+        )?;
+        tx.commit()
+    }
+
+    /// 当前传感器历史表行数（测试 / 诊断用）。
+    pub fn sensor_history_count(&self) -> rusqlite::Result<i64> {
+        self.lock()?
+            .query_row("SELECT COUNT(*) FROM system_sensor_history", [], |row| {
+                row.get(0)
+            })
+    }
+
+    /// 按 range 查询窗口 [now - span, now] 内每个白名单序列的降采样点（桶内 AVG）。
+    /// 返回顺序 = targets 顺序，每条序列都有 points（可空）；库里有但不在 targets 的 key 不返回。
+    pub fn sensor_history_query(
+        &self,
+        range: SensorHistoryRange,
+        now_ms: u64,
+        targets: &[SensorHistorySeries],
+    ) -> rusqlite::Result<SensorHistory> {
+        let from_ms = now_ms.saturating_sub(range.span_ms());
+        let bucket_ms = range.bucket_ms();
+        let slots = (range.span_ms() / bucket_ms).max(1) as i64;
+        let conn = self.lock()?;
+        let mut stmt = conn.prepare_cached(
+            "SELECT key, ?1 + MIN((ts_ms - ?1) / ?2, ?4 - 1) * ?2 AS bucket_ts, AVG(value) AS value
+             FROM system_sensor_history
+             WHERE ts_ms >= ?1 AND ts_ms <= ?3
+             GROUP BY key, bucket_ts
+             ORDER BY key ASC, bucket_ts ASC",
+        )?;
+        let mut by_key: HashMap<String, Vec<SensorHistoryPoint>> = HashMap::new();
+        let mut rows = stmt.query(params![
+            from_ms as i64,
+            bucket_ms as i64,
+            now_ms as i64,
+            slots
+        ])?;
+        while let Some(row) = rows.next()? {
+            let key: String = row.get(0)?;
+            let bucket_ts: i64 = row.get(1)?;
+            let value: f64 = row.get(2)?;
+            by_key.entry(key).or_default().push(SensorHistoryPoint {
+                ts_ms: bucket_ts as u64,
+                value,
+            });
+        }
+        let series = targets
+            .iter()
+            .cloned()
+            .map(|mut target| {
+                target.points = by_key.remove(&target.key).unwrap_or_default();
+                target
+            })
+            .collect();
+        Ok(SensorHistory {
+            range: range.as_str().to_string(),
+            from_ms,
+            to_ms: now_ms,
+            bucket_ms,
+            series,
         })
     }
 }
@@ -462,5 +575,150 @@ mod tests {
             .history_insert_with_retention(&sample(NOW + 1_000, 0.3), 1)
             .unwrap();
         assert_eq!(store.history_count().unwrap(), 3);
+    }
+
+    fn sensor_target(key: &str, label: &str) -> SensorHistorySeries {
+        SensorHistorySeries {
+            key: key.to_string(),
+            label: label.to_string(),
+            kind: yilan_core::sensor_history::SensorHistoryKind::Temperature,
+            sensor_key: Some(key.to_string()),
+            fan_index: None,
+            points: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn sensor_history_persists_reopen_and_prunes_beyond_24h() {
+        let path = temp_db("sensor-reopen");
+        let boundary = NOW - SENSOR_HISTORY_RETENTION_MS;
+        {
+            let store = Store::open(&path).unwrap();
+            let old = [
+                SensorHistoryReading {
+                    key: "PMU tdie0".into(),
+                    value: 40.0,
+                },
+                SensorHistoryReading {
+                    key: "fan.0.rpm".into(),
+                    value: 1_000.0,
+                },
+            ];
+            // 先写 24h 外的旧行（以它自身为 now，不被裁剪），再写边界与当前。
+            store.sensor_history_insert(boundary - 1_000, &old).unwrap();
+            store.sensor_history_insert(boundary, &old).unwrap();
+            store
+                .sensor_history_insert(
+                    NOW,
+                    &[
+                        SensorHistoryReading {
+                            key: "PMU tdie0".into(),
+                            value: 48.5,
+                        },
+                        SensorHistoryReading {
+                            key: "fan.0.rpm".into(),
+                            value: 0.0,
+                        },
+                    ],
+                )
+                .unwrap();
+            // 边界保留 + 当前 = 4 行；24h 外的 2 行被裁。
+            assert_eq!(store.sensor_history_count().unwrap(), 4);
+        }
+        let reopened = Store::open(&path).unwrap();
+        assert_eq!(reopened.sensor_history_count().unwrap(), 4, "重开持久化");
+        let targets = [sensor_target("PMU tdie0", "CPU · PMU tdie0")];
+        let day = reopened
+            .sensor_history_query(SensorHistoryRange::Day, NOW, &targets)
+            .unwrap();
+        assert_eq!(day.range, "24h");
+        assert_eq!(day.bucket_ms, 300_000);
+        assert_eq!(day.series.len(), 1);
+        assert_eq!(day.series[0].points.len(), 2, "边界与当前各一桶");
+        assert_eq!(day.series[0].points[0].ts_ms, boundary);
+        assert_eq!(day.series[0].points[0].value, 40.0);
+        assert_eq!(day.series[0].points[1].ts_ms, NOW - 300_000);
+        assert_eq!(day.series[0].points[1].value, 48.5);
+        drop(reopened);
+        remove_db(&path);
+    }
+
+    #[test]
+    fn sensor_history_query_averages_buckets_per_series_and_keeps_target_order() {
+        let store = Store::open_in_memory().unwrap();
+        let from = NOW - 3_600_000;
+        let write = |ts: u64, key: &str, value: f64| {
+            store
+                .sensor_history_insert(
+                    ts,
+                    &[SensorHistoryReading {
+                        key: key.into(),
+                        value,
+                    }],
+                )
+                .unwrap();
+        };
+        // 1h 窗口内同一 15s 桶两点 + 下一桶一点；另写不在白名单的 key。
+        write(from + 1_000, "PMU tdie0", 50.0);
+        write(from + 2_000, "PMU tdie0", 60.0);
+        write(from + 1_000, "fan.0.rpm", 0.0);
+        write(from + 2_000, "fan.0.rpm", 2_000.0);
+        write(from + 16_000, "PMU tdie0", 55.0);
+        write(from - 1, "PMU tdie0", 99.0);
+        write(from + 1_000, "not.whitelisted", 1.0);
+        // 空读数也会清理 24h 外的旧行，但不会产生新行。
+        store.sensor_history_insert(NOW, &[]).unwrap();
+        let targets = [
+            sensor_target("fan.0.rpm", "风扇 1"),
+            sensor_target("PMU tdie0", "CPU · PMU tdie0"),
+        ];
+        let hour = store
+            .sensor_history_query(SensorHistoryRange::Hour, NOW, &targets)
+            .unwrap();
+        assert_eq!(hour.range, "1h");
+        assert_eq!(hour.bucket_ms, 15_000);
+        assert_eq!(
+            hour.series
+                .iter()
+                .map(|s| s.key.as_str())
+                .collect::<Vec<_>>(),
+            vec!["fan.0.rpm", "PMU tdie0"],
+            "顺序跟 targets，不跟 SQL key 排序"
+        );
+        let fan = &hour.series[0];
+        assert_eq!(fan.points.len(), 1, "第二个桶只有 PMU tdie0");
+        assert_eq!(fan.points[0].value, 1_000.0, "AVG(0, 2000)，0 是真实值");
+        let temp = &hour.series[1];
+        assert_eq!(temp.points.len(), 2);
+        assert_eq!(temp.points[0].ts_ms, from);
+        assert_eq!(temp.points[0].value, 55.0);
+        assert_eq!(temp.points[1].ts_ms, from + 15_000);
+        assert_eq!(temp.points[1].value, 55.0);
+        // 24h 查询桶宽 5min：from - 1ms 单独落进前一桶（ts 回退到 from - 5min），
+        // from 起的 3 个点在同一个桶取 AVG(50, 60, 55) = 55。
+        let day = store
+            .sensor_history_query(SensorHistoryRange::Day, NOW, &targets)
+            .unwrap();
+        assert_eq!(day.series[1].points.len(), 2);
+        assert_eq!(day.series[1].points[0].ts_ms, from - 300_000);
+        assert_eq!(day.series[1].points[0].value, 99.0);
+        assert_eq!(day.series[1].points[1].ts_ms, from);
+        assert_eq!(day.series[1].points[1].value, 55.0);
+        for range in SensorHistoryRange::ALL {
+            let history = store.sensor_history_query(range, NOW, &targets).unwrap();
+            assert_eq!(history.bucket_ms, range.bucket_ms());
+            assert!(history.series.iter().all(|s| s.points.len() <= 300));
+            assert!(history
+                .series
+                .iter()
+                .all(|s| s.points.windows(2).all(|w| w[0].ts_ms < w[1].ts_ms)));
+        }
+        // 不在 targets 的 key 不返回；没有数据的 target 返回空 points。
+        let only = [sensor_target("absent", "—")];
+        let none = store
+            .sensor_history_query(SensorHistoryRange::Day, NOW, &only)
+            .unwrap();
+        assert_eq!(none.series.len(), 1);
+        assert!(none.series[0].points.is_empty());
     }
 }

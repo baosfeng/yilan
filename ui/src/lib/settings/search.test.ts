@@ -39,8 +39,8 @@ test("11 分类齐全，互传在表里但不进侧栏", () => {
   assert.equal(visibleSections().length, 10);
 });
 
-test("88 条设置项全部登记（M15 菜单栏未消费键对齐 + M14 三页真实行），每条都归属一个分类", () => {
-  assert.equal(ITEMS.length, 88);
+test("89 条设置项全部登记（M15 菜单栏未消费键对齐 + M14 三页真实行 + M16.4 传感器历史），每条都归属一个分类", () => {
+  assert.equal(ITEMS.length, 89);
   for (const item of ITEMS) assert.ok(SECTIONS.some((section) => section.id === item.section));
 });
 
@@ -62,6 +62,7 @@ test("三页新增搜索锚点能命中真实页面行", () => {
   has("重建索引", "token", "tokenRebuild");
   has("解压", "token", "decompressor");
   has("采样周期", "system", "sampleInterval");
+  has("传感器历史", "system", "sensorHistoryEnabled");
   // 「屏幕录制」「开机自启」在截图 / 通用页也有同名行：权限页必须同时可命中。
   has("屏幕录制", "permissions", "permission-screen_recording");
   has("开机自启", "permissions", "permission-autostart");
