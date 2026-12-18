@@ -5,6 +5,7 @@
 
 pub mod base64;
 pub mod commands;
+pub mod commit_flow;
 pub mod export;
 pub mod history_commands;
 pub mod history_store;
@@ -528,7 +529,7 @@ impl SnipState {
         global: SnipRect,
         pixel_w: u32,
         pixel_h: u32,
-        path: &std::path::Path,
+        path: Option<&std::path::Path>,
     ) {
         self.close_overlays();
         self.finish(Phase::Done, Some(session_id.to_string()));
@@ -537,7 +538,7 @@ impl SnipState {
             Phase::Done,
             None,
             Some((display_id, global, pixel_w, pixel_h)),
-            Some(path.to_string_lossy().into_owned()),
+            path.map(|path| path.to_string_lossy().into_owned()),
         );
     }
 

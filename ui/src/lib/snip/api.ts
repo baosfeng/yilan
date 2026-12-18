@@ -11,6 +11,8 @@ export interface CommitResult {
   scale: number;
   bytes: number;
   annotations: number;
+  /** M16.1：是否落盘；仅复制且未开启 autoSaveAfterCopy 时为 false（旧后端缺省按 true 读）。 */
+  saved?: boolean;
 }
 
 /** 覆盖层启动载荷：整屏底图（data URL）+ 该屏窗口候选。 */
@@ -35,6 +37,8 @@ export function commitSnip(payload: {
   cropPngBase64: string | null;
   /** 覆盖层可选更佳输出预设（缺省走设置 snip.outputPreset）。 */
   preset?: string | null;
+  /** M16.1：仅复制（不落盘的口径由 snip.autoSaveAfterCopy 决定）；缺省 false = 默认确认。 */
+  copyOnly?: boolean | null;
 }): Promise<CommitResult> {
   return invoke<CommitResult>("snip_commit", payload);
 }

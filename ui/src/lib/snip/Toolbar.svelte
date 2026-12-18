@@ -36,6 +36,8 @@
     onClear: () => void;
     onCancel: () => void;
     onCommit: () => void;
+    /** M16.1：显式仅复制动作；贴图/历史再标注不传（不显示按钮）。 */
+    onCopyOnly?: () => void;
     onCycleHint: () => void;
     onFeather: (value: number) => void;
     onOpacity: (value: number) => void;
@@ -67,6 +69,7 @@
     onClear,
     onCancel,
     onCommit,
+    onCopyOnly,
     onCycleHint,
     feather,
     opacity,
@@ -247,6 +250,9 @@
   <div class="row footer">
     <div class="spacer"></div>
     <button type="button" class="text-btn cancel" onclick={onCancel}>取消</button>
+    {#if onCopyOnly}
+      <button type="button" class="text-btn copy-only" title="仅复制到剪贴板（⌘⇧C）；是否同时保存由「仅复制时同时保存」设置决定" onclick={onCopyOnly}>仅复制</button>
+    {/if}
     <button type="button" class="text-btn confirm" onclick={onCommit}>完成</button>
   </div>
 </div>
@@ -364,6 +370,7 @@
   }
 
   .cancel { background: rgba(255, 255, 255, 0.12); color: #f5f5f7; }
+  .copy-only { background: rgba(255, 255, 255, 0.12); color: #f5f5f7; }
   .confirm { background: #0a84ff; color: #fff; }
 
   .action.wide { width: auto; padding: 0 7px; font-size: 10px; }

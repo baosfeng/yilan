@@ -217,11 +217,10 @@
         onchange={(value) => patch({ snip: { jpegQuality: value } })}
       />
     </Row>
-    <Row title="复制后自动保存" hint="待拍板：与「确认即保存并复制」的现有流程冲突，暂未生效（保留设置键）">
+    <Row title="仅复制时同时保存" hint="关闭（默认）：按「仅复制」（⌘⇧C）只写剪贴板，不落盘、不写历史；开启：仅复制时也保存文件并写入历史。Enter /「完成」始终保存并复制。">
       <Switch
         checked={settings.snip.autoSaveAfterCopy}
-        label="复制后自动保存"
-        disabled={true}
+        label="仅复制时同时保存"
         onchange={(value) => patch({ snip: { autoSaveAfterCopy: value } })}
       />
     </Row>

@@ -99,7 +99,7 @@ const RAW: Raw[] = [
   ["clipboard", "剪贴板访问 + 辅助功能权限"],
   ["clipboard", "剪贴板动作事件行"],
   ["capture", "截图快捷键（六个）", "snipHotkeys"],
-  ["capture", "复制后自动保存"],
+  ["capture", "仅复制时同时保存"],
   ["capture", "输出格式", "saveFormat"],
   ["capture", "JPEG 质量", "jpegQuality"],
   ["capture", "快速保存目录", "quickSaveDir"],

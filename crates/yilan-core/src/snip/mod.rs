@@ -2,6 +2,7 @@
 //!
 //! 红线（契约 §8）：不出现 objc2 / tauri / cfg(target_os)，坐标一律 f64（点或像素）。
 
+pub mod after_capture;
 pub mod annotation;
 pub mod beautify;
 pub mod budget;

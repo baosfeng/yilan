@@ -1,6 +1,6 @@
 /** 覆盖层键位解析：纯函数，便于单测；解析顺序与 core `key_command` 一致。 */
 
-import { TOOL_BY_KEY } from "./tools";
+import { TOOL_BY_KEY } from "./tools.ts";
 import type { ToolKind } from "./types";
 
 export type KeyAction =
@@ -9,6 +9,7 @@ export type KeyAction =
   | { type: "clear" }
   | { type: "cancel" }
   | { type: "commit" }
+  | { type: "copyOnly" }
   | { type: "delete" }
   | { type: "move" }
   | { type: "selectAll" }
@@ -19,6 +20,7 @@ export type KeyAction =
 
 /**
  * 冻结口径（契约 §1.11）：⌘Z 撤销 / ⌘Y 重做 / **⌘⇧Z 清空** / Esc 取消 / 回车确认 /
+ * M16.1：**⌘⇧C 仅复制**（不落盘的口径由 snip.autoSaveAfterCopy 决定）/ 回车仍走默认「保存并复制」。
  * 退格删最后一条 / 空格回到移动模式 / 裸字母切工具。
  * 带 ⌘ 的组合必须先判，否则 ⌘Z 之外的字母会被裸字母分支吃掉。
  */
@@ -36,6 +38,8 @@ export function resolveKey(input: {
     if (key === "f") return { type: "fullScreen" };
     // M11.6：⌘O 对当前选区（无选区 = 整屏）跑本地 OCR，结果面板在 Overlay 里。
     if (key === "o") return { type: "ocr" };
+    // M16.1：显式「仅复制」动作；默认确认仍走 Enter / 「完成」，逐字节不变。
+    if (key === "c" && input.shift) return { type: "copyOnly" };
     // ⌘S / ⌘⇧S 在 core 契约里是另存 / 快速保存，不占用给滚动截图（入口在工具条）。
     return null;
   }

@@ -6,10 +6,9 @@ use std::sync::Arc;
 
 use serde::Serialize;
 use tauri::{AppHandle, State};
-use yilan_core::snip::OutputStyle;
 use yilan_platform::snip::{permission, DisplayInfo, SnipRect};
 
-use super::{base64, export, scroll, upload, RectDto, SnipMode, SnipState};
+use super::{base64, commit_flow, export, scroll, upload, RectDto, SnipMode, SnipState};
 
 #[derive(Clone, Debug, Serialize)]
 pub struct DisplayDto {
@@ -91,6 +90,9 @@ pub struct SnipCommitDto {
     pub scale: f64,
     pub bytes: usize,
     pub annotations: usize,
+    /// M16.1：是否落盘。仅复制且未开启 autoSaveAfterCopy 时为 false（path 为空、bytes 为剪贴板载荷字节数）。
+    #[serde(default)]
+    pub saved: bool,
 }
 
 /// 点（屏本地点，左上原点）。
@@ -359,6 +361,7 @@ pub fn snip_overlay_backdrop(
 /// `crop_png_base64` 是覆盖层 canvas 按 scale 压平的整张选区 PNG（含标注）。
 /// 有它就直接用（所见即所得，不依赖 Rust 侧合成）；没有就退回「整屏背景裁选区」。
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn snip_commit(
     state: State<'_, Arc<SnipState>>,
     session_id: String,
@@ -368,6 +371,8 @@ pub async fn snip_commit(
     crop_png_base64: Option<String>,
     // 覆盖层可选更佳输出预设（缺省走设置 `snip.outputPreset`）。
     preset: Option<String>,
+    // M16.1：仅复制动作（显式）。缺省/false = 默认确认（保存 + 复制 + 历史 + 关窗），行为不变。
+    copy_only: Option<bool>,
 ) -> Result<SnipCommitDto, String> {
     let state = state.inner().clone();
     let region = SnipRect::new(rect.x, rect.y, rect.w, rect.h);
@@ -384,6 +389,7 @@ pub async fn snip_commit(
             &annotations,
             flattened,
             preset.as_deref(),
+            copy_only.unwrap_or(false),
         )
     })
     .await
@@ -427,6 +433,7 @@ pub async fn snip_compose_preview(
     .map_err(|error| format!("预览任务失败：{error}"))?
 }
 
+#[allow(clippy::too_many_arguments)]
 fn commit_blocking(
     state: &Arc<SnipState>,
     session_id: &str,
@@ -435,33 +442,47 @@ fn commit_blocking(
     annotations: &[AnnotationDto],
     flattened: Option<Vec<u8>>,
     preset: Option<&str>,
+    copy_only: bool,
 ) -> Result<SnipCommitDto, String> {
     let (display, backdrop) = state
         .commit_target(session_id, display_id)
         .map_err(|error| error.code().to_string())?;
-    // 确认后立刻撤掉覆盖层：用户先看到桌面，编码与落盘在后面做。
-    state.close_overlays();
+    let snip = crate::settings::SettingsStore::new().current().snip;
+    let plan = commit_flow::plan_commit(copy_only, &snip);
+    // 默认确认（含仅复制且 autoSaveAfterCopy=true）：与既有行为一致，确认后立刻撤掉覆盖层。
+    // 仅复制且不落盘：等剪贴板写入成功再关窗；失败时覆盖层保留，用户可重试。
+    if plan.save_file {
+        state.close_overlays();
+    }
     let scale = display.scale();
     // 覆盖层 canvas 已按 scale 压平（所见即所得）；没有就由 export::compose_png 烧标注。
     let png = match flattened {
         Some(bytes) => bytes,
         None => export::compose_png(&backdrop, rect, &to_core_annotations(annotations), scale)?,
     };
-    // 历史原图：同一选区、不烧标注的裁切（失败只跳过历史，不影响保存）。
-    let original_png = export::compose_png(&backdrop, rect, &[], scale)
-        .map_err(|error| eprintln!("yilan: 历史原图合成失败：{error}"))
-        .ok();
-    let snip = crate::settings::SettingsStore::new().current().snip;
-    let style =
-        OutputStyle::from_parts(&snip.output_preset, &snip.output_background).with_override(preset);
+    // 历史原图：同一选区、不烧标注的裁切（失败只跳过历史，不影响保存）；仅复制不落盘时跳过合成。
+    let original_png = if plan.save_file {
+        export::compose_png(&backdrop, rect, &[], scale)
+            .map_err(|error| eprintln!("yilan: 历史原图合成失败：{error}"))
+            .ok()
+    } else {
+        None
+    };
     let timestamp = export::now_ms();
-    let exported = export::save_selection_output(
+    let history = crate::snip::history_store::store();
+    let commit = commit_flow::finalize_commit(
         &png,
+        original_png.as_deref(),
         scale,
         &snip,
         preset,
         timestamp,
-        Some(state.port.as_ref()),
+        state.port.as_ref(),
+        history.as_ref(),
+        annotations,
+        rect,
+        display_id,
+        copy_only,
     )?;
     let global = SnipRect::new(
         display.frame.x + rect.x,
@@ -473,32 +494,37 @@ fn commit_blocking(
         session_id,
         display_id,
         global,
-        exported.pixel_w,
-        exported.pixel_h,
-        &exported.path,
+        commit.pixel_w,
+        commit.pixel_h,
+        commit
+            .exported
+            .as_ref()
+            .map(|exported| exported.path.as_path()),
     );
-    record_history(
-        original_png.as_deref(),
-        annotations,
-        rect,
-        display_id,
-        scale,
-        timestamp,
-        &exported,
-        style.preset.slug(),
-        "region",
-        snip.history_limit,
-    );
-    // 保存 + 历史都成功后投递：失败路径（上面的 `?`）不会走到这里。
-    notify_snip_captured(state.app(), &exported.path);
-    Ok(SnipCommitDto {
-        path: exported.path.to_string_lossy().into_owned(),
-        pixel_w: exported.pixel_w,
-        pixel_h: exported.pixel_h,
-        scale: exported.scale,
-        bytes: exported.bytes,
-        annotations: annotations.len(),
-    })
+    match commit.exported {
+        Some(exported) => {
+            // 保存 + 历史都成功后投递：失败路径（上面的 `?`）不会走到这里。
+            notify_snip_captured(state.app(), &exported.path);
+            Ok(SnipCommitDto {
+                path: exported.path.to_string_lossy().into_owned(),
+                pixel_w: exported.pixel_w,
+                pixel_h: exported.pixel_h,
+                scale: exported.scale,
+                bytes: exported.bytes,
+                annotations: annotations.len(),
+                saved: true,
+            })
+        }
+        None => Ok(SnipCommitDto {
+            path: String::new(),
+            pixel_w: commit.pixel_w,
+            pixel_h: commit.pixel_h,
+            scale: commit.scale,
+            bytes: commit.copied_bytes,
+            annotations: annotations.len(),
+            saved: false,
+        }),
+    }
 }
 
 /// 截图完成通知文案（纯函数，便于单测）。
@@ -521,90 +547,6 @@ pub(crate) fn notify_snip_captured(app: &AppHandle, path: &std::path::Path) {
         title,
         &body,
     );
-}
-
-/// 标注 DTO → sidecar JSON（保留覆盖层形状：id 由序号补，空 anchor 去掉）。
-fn annotation_sidecar_json(dto: &AnnotationDto, index: usize) -> serde_json::Value {
-    let mut value = serde_json::to_value(dto).unwrap_or_else(|_| serde_json::json!({}));
-    if let Some(object) = value.as_object_mut() {
-        object.insert("id".to_string(), serde_json::json!(index + 1));
-        if dto.anchor.trim().is_empty() {
-            object.remove("anchor");
-        }
-    }
-    value
-}
-
-/// 记录一条历史（失败只打日志，不影响保存成功）。
-#[allow(clippy::too_many_arguments)]
-fn record_history(
-    original_png: Option<&[u8]>,
-    annotations: &[AnnotationDto],
-    rect: SnipRect,
-    display_id: u32,
-    scale: f64,
-    timestamp: i64,
-    exported: &export::SnipExport,
-    preset: &str,
-    mode: &str,
-    history_limit: i64,
-) {
-    let Some(original) = original_png else {
-        return;
-    };
-    let Some(store) = crate::snip::history_store::store() else {
-        return;
-    };
-    use yilan_core::snip::history::{AnnotationSidecar, RectJson, SIDECAR_VERSION};
-    let file = store.load();
-    let id = file.next_id(timestamp, &[]);
-    let selection = RectJson {
-        x: rect.x,
-        y: rect.y,
-        w: rect.w,
-        h: rect.h,
-    };
-    let sidecar = AnnotationSidecar {
-        version: SIDECAR_VERSION,
-        annotations: annotations
-            .iter()
-            .enumerate()
-            .map(|(index, dto)| annotation_sidecar_json(dto, index))
-            .collect(),
-        selection,
-        crop: selection,
-        scale,
-    };
-    let entry = yilan_core::snip::history::SnipHistoryEntry {
-        id: id.clone(),
-        created_at: timestamp,
-        width: rect.w,
-        height: rect.h,
-        pixel_width: exported.pixel_w,
-        pixel_height: exported.pixel_h,
-        original_path: crate::snip::history_store::HistoryStore::rel_original(&id),
-        output_path: exported.path.to_string_lossy().into_owned(),
-        thumbnail_path: crate::snip::history_store::HistoryStore::rel_thumbnail(&id),
-        sidecar_path: crate::snip::history_store::HistoryStore::rel_sidecar(&id),
-        selection,
-        crop: selection,
-        scale,
-        display_id,
-        mode: mode.to_string(),
-        format: export::format_label(yilan_core::snip::SnipFormat::from_path(
-            &exported.path.to_string_lossy(),
-        ))
-        .to_string(),
-        preset: preset.to_string(),
-        annotation_count: annotations.len(),
-    };
-    let limit = history_limit.clamp(1, 20) as usize;
-    if let Err(error) = sidecar
-        .to_json_pretty()
-        .and_then(|json| store.push_with_assets(entry, original, &json, limit))
-    {
-        eprintln!("yilan: 写截图历史失败（不影响保存）：{error}");
-    }
 }
 
 /// 覆盖层 DTO → core 标注（kind slug / color hex / font_size 一一对应）。

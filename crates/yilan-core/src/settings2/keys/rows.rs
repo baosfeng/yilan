@@ -207,7 +207,7 @@ pub const CONTRACT_ROWS: &[ContractRow] = &[
     row(
         40,
         Section::Snip,
-        "复制后自动保存",
+        "仅复制时同时保存",
         &["snip.autoSaveAfterCopy"],
     ),
     row(41, Section::Snip, "输出格式", &["snip.saveFormat"]),

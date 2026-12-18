@@ -267,6 +267,46 @@ pub fn save_selection_output(
     )
 }
 
+/// 仅复制出口（M16.1）：预设 → 剪贴板预算选档 → 写剪贴板；
+/// 不读/不创建保存目录、不写文件、不写历史。
+#[derive(Clone, Debug)]
+pub struct CopiedImage {
+    /// 写入剪贴板的载荷字节数。
+    pub bytes: usize,
+    pub pixel_w: u32,
+    pub pixel_h: u32,
+    pub scale: f64,
+}
+
+pub fn copy_selection_output(
+    png: &[u8],
+    scale: f64,
+    snip: &SnipSettings,
+    preset_override: Option<&str>,
+    port: &dyn ClipboardPort,
+) -> Result<CopiedImage, String> {
+    let style = OutputStyle::from_parts(&snip.output_preset, &snip.output_background)
+        .with_override(preset_override);
+    let preset = apply_preset(png, style, scale)?;
+    let bitmap = Bitmap::from_png(&preset).map_err(|error| error.message())?;
+    let payload = clipboard_payload(&bitmap, scale)?;
+    if payload.over_budget {
+        eprintln!(
+            "yilan: 截图超过剪贴板 1MB 预算，已降到 {}（{} 字节）",
+            payload.tier.label(),
+            payload.bytes.len()
+        );
+    }
+    port.write_image(&payload.bytes, clipboard_uti(payload.tier))
+        .map_err(|error| format!("复制到剪贴板失败：{error}"))?;
+    Ok(CopiedImage {
+        bytes: payload.bytes.len(),
+        pixel_w: bitmap.width(),
+        pixel_h: bitmap.height(),
+        scale,
+    })
+}
+
 /// 无标注路径（滚动截图 / 全屏热键）也按当前设置应用预设与命名模板，并写一条历史。
 /// `original_png` 是未烧标注的成品；`selection` 是屏本地点选区。
 #[allow(clippy::too_many_arguments)]

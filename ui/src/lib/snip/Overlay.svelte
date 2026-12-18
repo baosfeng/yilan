@@ -1024,6 +1024,9 @@
       case "commit":
         void commit();
         break;
+      case "copyOnly":
+        void commit(undefined, true);
+        break;
       case "move":
         tool = null;
         break;
@@ -1152,7 +1155,7 @@
     }
   }
 
-  async function commit(rectOverride?: Rect) {
+  async function commit(rectOverride?: Rect, copyOnly = false) {
     const selected = rectOverride ?? selection;
     if (!selected || busy) return;
     busy = true;
@@ -1191,6 +1194,7 @@
         annotations,
         cropPngBase64: payload,
         preset: outputPreset || null,
+        copyOnly,
       });
     } catch (error) {
       console.error(pinEdit ? "贴图再标注提交失败" : "确认截图失败", error);
@@ -1302,6 +1306,7 @@
           onClear={clearAll}
           onCancel={() => void cancel()}
           onCommit={() => void commit()}
+          onCopyOnly={!pinEdit && !historyEdit ? () => void commit(undefined, true) : undefined}
           onCycleHint={cycleHint}
           onFeather={(value) => (feather = value)}
           onOpacity={(value) => (opacity = value)}
