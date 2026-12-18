@@ -109,6 +109,30 @@ fn apply_one(bitmap: &mut Bitmap, command: &DrawCmd, source: &Bitmap) {
             border,
             width,
         } => bitmap.magnify(*rect, source, *source_rect, *border, *width),
+        DrawCmd::SpeechBubble {
+            rect,
+            tail,
+            radius,
+            padding,
+            fill,
+            border,
+            width,
+            text: content,
+            text_size,
+            bold,
+        } => bitmap.speech_bubble(BubbleSpec {
+            rect: *rect,
+            tail: *tail,
+            radius: *radius,
+            padding: *padding,
+            fill: *fill,
+            border: *border,
+            width: *width,
+            content,
+            text_size: *text_size,
+            bold: *bold,
+        }),
+        DrawCmd::Sticker { rect, data } => bitmap.sticker(*rect, data),
     }
 }
 
@@ -121,6 +145,20 @@ struct WatermarkSpec<'a> {
     bold: bool,
     rotation: f64,
     margin: f64,
+}
+
+/// 气泡绘制参数（字段多，打包传入）。
+struct BubbleSpec<'a> {
+    rect: Rect,
+    tail: [Point; 3],
+    radius: f64,
+    padding: f64,
+    fill: Rgba,
+    border: Rgba,
+    width: f64,
+    content: &'a str,
+    text_size: f64,
+    bold: bool,
 }
 
 impl Bitmap {
@@ -456,6 +494,82 @@ impl Bitmap {
         }
         let outline = ellipse_outline(rect);
         self.stroke_path(&outline, border, width, false, true);
+    }
+
+    /// 气泡：圆角矩形主体 + 左下尾巴 + 自动换行居中文字。
+    ///
+    /// 画序与 Canvas 一致：主体填充 → 主体描边 → 尾巴填充（盖住根部描边）→ 尾巴两腰描边。
+    fn speech_bubble(&mut self, spec: BubbleSpec<'_>) {
+        let radius = if spec.radius.is_finite() {
+            spec.radius.clamp(0.0, spec.rect.w.min(spec.rect.h) / 2.0)
+        } else {
+            0.0
+        };
+        let outline = render::rounded_rect_points(spec.rect, radius);
+        self.fill_polygon(&outline, spec.fill);
+        self.stroke_path(&outline, spec.border, spec.width, false, true);
+        self.fill_polygon(&spec.tail, spec.fill);
+        self.stroke_path(&spec.tail, spec.border, spec.width, false, false);
+        let max_width = (spec.rect.w - spec.padding * 2.0).max(1.0);
+        let lines = text::wrap_lines(spec.content, spec.text_size, max_width);
+        let line_height = spec.text_size * render::BUBBLE_LINE_HEIGHT;
+        let total_height = line_height * lines.len() as f64;
+        let mut top = spec.rect.y + (spec.rect.h - total_height) / 2.0;
+        for line in lines {
+            let (line_width, _) = text::measure(&line, spec.text_size);
+            let origin = Point::new(spec.rect.x + (spec.rect.w - line_width) / 2.0, top);
+            self.text(origin, &line, spec.border, spec.text_size, spec.bold, 0.0);
+            top += line_height;
+        }
+    }
+
+    /// 贴纸：解码原始 PNG/JPEG，按目标矩形最近邻缩放并 source-over 混合。
+    /// 空数据 / 超限 / 解码失败静默跳过（不崩、不改其它图元）。
+    fn sticker(&mut self, rect: Rect, data: &[u8]) {
+        if rect.w <= 0.0
+            || rect.h <= 0.0
+            || data.is_empty()
+            || data.len() > render::MAX_STICKER_BYTES
+        {
+            return;
+        }
+        let Ok(decoded) = image::load_from_memory(data) else {
+            return;
+        };
+        let source = decoded.to_rgba8();
+        let (source_width, source_height) = source.dimensions();
+        if source_width == 0
+            || source_height == 0
+            || source_width > render::MAX_STICKER_SIDE
+            || source_height > render::MAX_STICKER_SIDE
+        {
+            return;
+        }
+        let Some((x0, y0, x1, y1)) = self.bounds(rect) else {
+            return;
+        };
+        let max_x = source_width - 1;
+        let max_y = source_height - 1;
+        let pixels = source.as_raw();
+        for y in y0..y1 {
+            let v = (y as f64 + 0.5 - rect.y) / rect.h;
+            let sy = ((v * source_height as f64).floor() as i64).clamp(0, max_y as i64) as u32;
+            for x in x0..x1 {
+                let u = (x as f64 + 0.5 - rect.x) / rect.w;
+                let sx = ((u * source_width as f64).floor() as i64).clamp(0, max_x as i64) as u32;
+                let index = ((sy * source_width + sx) * 4) as usize;
+                self.blend(
+                    x,
+                    y,
+                    Rgba::new(
+                        pixels[index],
+                        pixels[index + 1],
+                        pixels[index + 2],
+                        pixels[index + 3],
+                    ),
+                );
+            }
+        }
     }
 
     /// 模糊：区域内两轮盒式模糊（横 + 纵），窗口在区域内夹边。

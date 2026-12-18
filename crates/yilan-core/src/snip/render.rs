@@ -31,6 +31,22 @@ pub const WATERMARK_MARGIN: f64 = 24.0;
 pub const MAGNIFY_FACTOR: f64 = 2.0;
 /// 二次曲线平滑每段采样步数（画笔 / 折线，与 Canvas 曲线近似）。
 pub const SMOOTH_STEPS: usize = 8;
+/// 气泡圆角半径（pt，按 scale 缩放）。
+pub const BUBBLE_CORNER_RADIUS: f64 = 10.0;
+/// 气泡文字到主体边缘的内边距（pt）。
+pub const BUBBLE_PADDING: f64 = 10.0;
+/// 气泡文字行高 = 字号 × 该比例。
+pub const BUBBLE_LINE_HEIGHT: f64 = 1.25;
+/// 气泡主体填充色（固定纯白，描边 / 文字取样式色）。
+pub const BUBBLE_FILL: Rgba = Rgba::new(255, 255, 255, 255);
+/// 擦除笔宽 = 标注线宽 × 该系数。
+pub const ERASER_WIDTH_FACTOR: f64 = 4.0;
+/// 擦除笔宽下限（pt）。
+pub const ERASER_MIN_WIDTH: f64 = 12.0;
+/// 贴纸原始字节上限（与 UI 校验同值）。
+pub const MAX_STICKER_BYTES: usize = 2 * 1024 * 1024;
+/// 贴纸解码后单边尺寸上限（px，与 UI 校验同值）。
+pub const MAX_STICKER_SIDE: u32 = 4096;
 
 /// 一次合成的视图：选区原点、缩放比、输出位图像素尺寸。
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -190,6 +206,24 @@ pub enum DrawCmd {
         source: Rect,
         border: Rgba,
         width: f64,
+    },
+    /// 气泡：圆角矩形主体 + 尾巴 + 自动换行文字（文字布局由光栅化阶段按字形度量完成）。
+    SpeechBubble {
+        rect: Rect,
+        tail: [Point; 3],
+        radius: f64,
+        padding: f64,
+        fill: Rgba,
+        border: Rgba,
+        width: f64,
+        text: String,
+        text_size: f64,
+        bold: bool,
+    },
+    /// 贴纸：把原始 PNG/JPEG 字节等比铺满 `rect`（平台层解码并缩放）。
+    Sticker {
+        rect: Rect,
+        data: Vec<u8>,
     },
 }
 
@@ -422,6 +456,54 @@ pub fn plan_one(annotation: &Annotation, view: ComposeView) -> Vec<DrawCmd> {
                 width,
             }]
         }
+        AnnotationKind::SpeechBubble => {
+            let rect = view.rect_to_pixel(annotation.rect());
+            if view.clip(rect).is_none() {
+                return Vec::new();
+            }
+            vec![DrawCmd::SpeechBubble {
+                tail: bubble_tail(rect),
+                rect,
+                radius: BUBBLE_CORNER_RADIUS * view.scale,
+                padding: BUBBLE_PADDING * view.scale,
+                fill: BUBBLE_FILL,
+                border: color,
+                width,
+                text: annotation.text.clone(),
+                text_size: view.font_size(annotation.style.text.size),
+                bold: annotation.style.text.bold,
+            }]
+        }
+        AnnotationKind::Sticker => {
+            let rect = view.rect_to_pixel(annotation.rect());
+            if view.clip(rect).is_none() || annotation.image.is_empty() {
+                return Vec::new();
+            }
+            vec![DrawCmd::Sticker {
+                rect,
+                data: annotation.image.clone(),
+            }]
+        }
+        AnnotationKind::Eraser => {
+            let points: Vec<Point> = annotation
+                .points
+                .iter()
+                .map(|point| view.to_pixel(*point))
+                .collect();
+            if !path_visible(&points, view) {
+                return Vec::new();
+            }
+            let width = view
+                .stroke_width(annotation.style.line_width * ERASER_WIDTH_FACTOR)
+                .max(ERASER_MIN_WIDTH * view.scale);
+            vec![DrawCmd::StrokePath {
+                points,
+                color,
+                width,
+                dashed: false,
+                closed: false,
+            }]
+        }
     }
 }
 
@@ -468,6 +550,56 @@ pub fn magnify_source(rect: Rect) -> Rect {
         w,
         h,
     )
+}
+
+/// 气泡尾巴三点（像素坐标）：左下角两个底点 + 朝左下的尖点（与 UI `bubbleTail` 同公式）。
+pub fn bubble_tail(rect: Rect) -> [Point; 3] {
+    let half = (rect.w * 0.08).clamp(4.0, 10.0);
+    let base_x = rect.x + rect.w * 0.22;
+    let bottom = rect.max_y();
+    let drop = (rect.h * 0.22).clamp(6.0, 18.0);
+    [
+        Point::new(base_x - half, bottom),
+        Point::new(base_x - half * 2.2, bottom + drop),
+        Point::new(base_x + half, bottom),
+    ]
+}
+
+/// 圆角矩形轮廓采样点（顺时针，从右上角弧的顶端开始；不重复首点）。
+///
+/// 半径夹到 `min(w, h) / 2`；半径 <= 0 时退化为四角矩形。
+pub fn rounded_rect_points(rect: Rect, radius: f64) -> Vec<Point> {
+    let r = if radius.is_finite() {
+        radius.clamp(0.0, rect.w.min(rect.h) / 2.0)
+    } else {
+        0.0
+    };
+    if r <= 0.0 {
+        return vec![
+            Point::new(rect.x, rect.y),
+            Point::new(rect.max_x(), rect.y),
+            Point::new(rect.max_x(), rect.max_y()),
+            Point::new(rect.x, rect.max_y()),
+        ];
+    }
+    const SEGMENTS: usize = 6;
+    let corners = [
+        (rect.max_x() - r, rect.y + r, -std::f64::consts::FRAC_PI_2),
+        (rect.max_x() - r, rect.max_y() - r, 0.0),
+        (rect.x + r, rect.max_y() - r, std::f64::consts::FRAC_PI_2),
+        (rect.x + r, rect.y + r, std::f64::consts::PI),
+    ];
+    let mut points = Vec::with_capacity(4 * (SEGMENTS + 1));
+    for (center_x, center_y, start) in corners {
+        for step in 0..=SEGMENTS {
+            let angle = start + step as f64 / SEGMENTS as f64 * std::f64::consts::FRAC_PI_2;
+            points.push(Point::new(
+                center_x + r * angle.cos(),
+                center_y + r * angle.sin(),
+            ));
+        }
+    }
+    points
 }
 
 /// 聚光灯的压暗覆盖率：区域内 0，区域外随 `feather` 线性升到 1（硬边时一步到 1）。
