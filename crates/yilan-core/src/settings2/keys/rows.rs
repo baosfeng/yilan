@@ -439,4 +439,10 @@ pub const CONTRACT_ROWS: &[ContractRow] = &[
         "菜单栏 sparkline 指标（M16.4）",
         &["menuBar.sparklineMetric"],
     ),
+    row(
+        87,
+        Section::Clipboard,
+        "剪贴板置顶项位置 / 面板最后位置（M16.4）",
+        &["clipboard.pinTo", "panel.lastPosition"],
+    ),
 ];

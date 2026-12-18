@@ -3,6 +3,7 @@
   import Card from "../Card.svelte";
   import HotkeyRecorder from "../controls/HotkeyRecorder.svelte";
   import ListEditor from "../controls/ListEditor.svelte";
+  import Segmented from "../controls/Segmented.svelte";
   import Select from "../controls/Select.svelte";
   import Stepper from "../controls/Stepper.svelte";
   import Switch from "../controls/Switch.svelte";
@@ -31,6 +32,13 @@
     { id: "cursorScreen", title: "鼠标所在屏" },
     { id: "mainScreen", title: "主屏" },
     { id: "activeWindow", title: "活动窗口" },
+    { id: "lastPosition", title: "上次位置" },
+  ];
+
+  /// 置顶项（收藏）位置（M16.4 · G13）：top 旧行为 / bottom 排最后。
+  const PIN_TO_OPTIONS = [
+    { id: "top", label: "置顶" },
+    { id: "bottom", label: "置底" },
   ];
 
   const HEIGHTS = [
@@ -156,13 +164,24 @@
     <Row title="呼出面板快捷键" hint="全局热键，至少配一个修饰键" anchor="clipHotkey">
       <HotkeyRecorder value={settings.clipboard.hotkey} onchange={(hotkey: Hotkey) => patch({ clipboard: { hotkey } })} />
     </Row>
-    <Row title="面板位置" hint="鼠标所在屏 / 主屏 / 前台窗口所在屏" anchor="clipPanelPosition">
+    <Row title="面板位置" hint="鼠标所在屏 / 主屏 / 前台窗口所在屏 / 上次拖动位置" anchor="clipPanelPosition">
       <Select
         label="面板位置"
         width={122}
         options={POSITIONS}
         value={settings.clipboard.panelPosition}
         onchange={(value) => patch({ clipboard: { panelPosition: value as PanelPosition } })}
+      />
+    </Row>
+    <Row title="面板最后位置" hint={`拖动面板顶部页签栏后记录：${settings.panel.lastPosition}（面板中心相对所在屏 x,y）`} anchor="clipLastPosition">
+      <button type="button" class="plain" onclick={() => patch({ panel: { lastPosition: "0.5,0.5" } })}>重置位置</button>
+    </Row>
+    <Row title="置顶项位置" hint="收藏（置顶）项排在列表最前还是最后；搜索时仍按相关度" anchor="clipPinTo">
+      <Segmented
+        label="置顶项位置"
+        options={PIN_TO_OPTIONS}
+        value={settings.clipboard.pinTo}
+        onchange={(value) => patch({ clipboard: { pinTo: value as "top" | "bottom" } })}
       />
     </Row>
     <Row title="面板高度档" hint={`紧凑 −100 / 标准 0 / 加高 +100；生效 ${effectiveHeight} pt`} anchor="clipPanelHeightLayout">

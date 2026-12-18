@@ -6,7 +6,12 @@ use super::{clamp_f64, clamp_i64, dedupe_trim, non_negative_or, one_of, positive
 
 /// 采集模式白名单（与 `clipboard::CaptureMode` 字面量一致）。
 pub const CAPTURE_MODES: [&str; 2] = ["polling", "on_demand"];
-pub const PANEL_POSITIONS: [&str; 3] = ["cursorScreen", "mainScreen", "activeWindow"];
+pub const PANEL_POSITIONS: [&str; 4] =
+    ["cursorScreen", "mainScreen", "activeWindow", "lastPosition"];
+/// 置顶项位置白名单（M16.4 · G13）：top 旧行为 / bottom 置顶项排最后。
+pub const PIN_TO: [&str; 2] = ["top", "bottom"];
+/// 面板最后位置默认值（归一化比例：屏中心）。
+pub const PANEL_LAST_POSITION_DEFAULT: &str = "0.5,0.5";
 pub const PANEL_HEIGHT_LAYOUTS: [&str; 3] = ["standard", "compact", "tall"];
 /// 剪贴板排序模式白名单（M16.2 · G3）。
 pub const SORT_MODES: [&str; 3] = ["lastCopiedAt", "firstCopiedAt", "numberOfCopies"];
@@ -64,6 +69,8 @@ pub struct ClipboardSettings {
     pub ignored_bundle_ids: Vec<String>,
     /// M16.2：排序模式（lastCopiedAt / firstCopiedAt / numberOfCopies）。
     pub sort_mode: String,
+    /// M16.4 · G13：置顶项位置（top / bottom，默认 top）。
+    pub pin_to: String,
     /// M16.2：忽略内容正则（不区分大小写由模式内 (?i) 决定）。
     pub ignored_patterns: Vec<String>,
     /// M16.2：按住修饰键连按主键循环、松开粘贴。
@@ -95,6 +102,7 @@ impl Default for ClipboardSettings {
             max_bytes: 100 * 1024 * 1024,
             ignored_bundle_ids: Vec::new(),
             sort_mode: "lastCopiedAt".into(),
+            pin_to: "top".into(),
             ignored_patterns: Vec::new(),
             quick_mode_enabled: true,
             show_special_symbols: true,
@@ -126,6 +134,7 @@ impl Normalize for ClipboardSettings {
         }
         dedupe_trim(&mut self.ignored_bundle_ids);
         one_of(&mut self.sort_mode, &SORT_MODES, "lastCopiedAt");
+        one_of(&mut self.pin_to, &PIN_TO, "top");
         dedupe_trim(&mut self.ignored_patterns);
         self.lock_timeout_secs = crate::clipboard::lock::clamp_timeout(self.lock_timeout_secs);
     }
@@ -233,6 +242,122 @@ pub fn clamp_panel_origin(
     (x, y)
 }
 
+/// 面板最后位置（M16.4 · G13）：归一化 "x,y" = 面板中心相对所在屏的比例（0..=1）。
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct PanelSettings {
+    pub last_position: String,
+}
+
+impl Default for PanelSettings {
+    fn default() -> Self {
+        Self {
+            last_position: PANEL_LAST_POSITION_DEFAULT.into(),
+        }
+    }
+}
+
+impl Normalize for PanelSettings {
+    fn normalize(&mut self) {
+        self.last_position = canonical_panel_position(&self.last_position);
+    }
+}
+
+/// 解析 "x,y"：两端 trim 后为有限数且都在 0..=1 才合法；否则 None（调用方回默认）。
+pub fn parse_panel_position(raw: &str) -> Option<(f64, f64)> {
+    let (x, y) = raw.trim().split_once(',')?;
+    let x: f64 = x.trim().parse().ok()?;
+    let y: f64 = y.trim().parse().ok()?;
+    let valid = |value: f64| value.is_finite() && (0.0..=1.0).contains(&value);
+    (valid(x) && valid(y)).then_some((x, y))
+}
+
+/// 规范文本：每端 clamp 到 0..=1、四舍五入到 4 位小数并去尾零（0.50 → 0.5，-0 → 0）。
+pub fn format_panel_position(x: f64, y: f64) -> String {
+    let clean = |value: f64| {
+        let rounded = (value.clamp(0.0, 1.0) * 10_000.0).round() / 10_000.0;
+        let rounded = if rounded == 0.0 { 0.0 } else { rounded };
+        format!("{rounded}")
+    };
+    format!("{},{}", clean(x), clean(y))
+}
+
+/// 归一化 panel.lastPosition：合法 → 规范形式；非法 / 损坏 → 默认 "0.5,0.5"。
+pub fn canonical_panel_position(raw: &str) -> String {
+    match parse_panel_position(raw) {
+        Some((x, y)) => format_panel_position(x, y),
+        None => PANEL_LAST_POSITION_DEFAULT.to_string(),
+    }
+}
+
+/// 拖动结束：面板矩形（物理像素）→ 面板中心相对所在屏的比例（0..=1）。
+/// 屏幕尺寸非法 / 非有限输入 → (0.5, 0.5)。
+pub fn normalize_panel_position(
+    x: f64,
+    y: f64,
+    panel_w: f64,
+    panel_h: f64,
+    screen: PanelMonitor,
+) -> (f64, f64) {
+    if !screen.width.is_finite()
+        || !screen.height.is_finite()
+        || screen.width <= 0.0
+        || screen.height <= 0.0
+    {
+        return (0.5, 0.5);
+    }
+    let ratio = |origin: f64, size: f64, screen_origin: f64, screen_size: f64| {
+        let value = (origin + size / 2.0 - screen_origin) / screen_size;
+        if value.is_finite() {
+            value.clamp(0.0, 1.0)
+        } else {
+            0.5
+        }
+    };
+    (
+        ratio(x, panel_w, screen.x, screen.width),
+        ratio(y, panel_h, screen.y, screen.height),
+    )
+}
+
+/// 还原：归一化比例 → 面板左上角（物理像素），整块夹进屏内（与 clamp_panel_origin 同口径）。
+pub fn panel_origin_from_ratio(
+    nx: f64,
+    ny: f64,
+    panel_w: f64,
+    panel_h: f64,
+    screen: PanelMonitor,
+) -> (f64, f64) {
+    let valid = |value: f64| {
+        if value.is_finite() {
+            value.clamp(0.0, 1.0)
+        } else {
+            0.5
+        }
+    };
+    let x = screen.x + valid(nx) * screen.width - panel_w / 2.0;
+    let y = screen.y + valid(ny) * screen.height - panel_h / 2.0;
+    clamp_panel_origin(x, y, panel_w, panel_h, screen)
+}
+
+/// lastPosition 档选屏：面板上次所在屏（仍存在）→ 鼠标屏 → 主屏 → 托盘所在屏 → 0。
+pub fn pick_last_position_monitor(
+    current: Option<usize>,
+    cursor: Option<usize>,
+    main: Option<usize>,
+    fallback: Option<usize>,
+    count: usize,
+) -> Option<usize> {
+    if count == 0 {
+        return None;
+    }
+    let valid = |index: Option<usize>| index.filter(|index| *index < count);
+    valid(current)
+        .or(valid(cursor))
+        .or(valid(main))
+        .or(valid(fallback))
+        .or(Some(0))
+}
 pub const SAVE_FORMATS: [&str; 2] = ["png", "jpeg"];
 /// M16.4：默认确认提交后的动作白名单（与 `snip::after_capture::AFTER_CAPTURE_ACTIONS` 一致）。
 pub const AFTER_CAPTURE_ACTIONS: [&str; 3] = ["saveAndCopy", "copyOnly", "saveOnly"];
@@ -940,6 +1065,148 @@ mod tests {
         assert_eq!(
             clamp_panel_origin(f64::NAN, f64::INFINITY, 1040.0, 1240.0, left),
             (-1920.0, 0.0)
+        );
+    }
+
+    #[test]
+    fn pin_to_defaults_to_top_and_normalizes_unknown_values() {
+        let mut clipboard = ClipboardSettings::default();
+        assert_eq!(clipboard.pin_to, "top");
+        clipboard.pin_to = "bottom".into();
+        clipboard.normalize();
+        assert_eq!(clipboard.pin_to, "bottom");
+        clipboard.pin_to = " BOTTOM ".into();
+        clipboard.normalize();
+        assert_eq!(clipboard.pin_to, "bottom");
+        clipboard.pin_to = "side".into();
+        clipboard.normalize();
+        assert_eq!(clipboard.pin_to, "top");
+    }
+
+    #[test]
+    fn panel_last_position_parses_and_falls_back_to_center() {
+        assert_eq!(parse_panel_position("0.5,0.5"), Some((0.5, 0.5)));
+        assert_eq!(parse_panel_position(" 0.25 , 0.8 "), Some((0.25, 0.8)));
+        assert_eq!(parse_panel_position("0,1"), Some((0.0, 1.0)));
+        for bad in [
+            "", "0.5", "0.5,", ",0.2", "1.2,0.5", "-0.1,0.5", "a,b", "NaN,0.5", "0.5,inf",
+        ] {
+            assert_eq!(parse_panel_position(bad), None, "应拒绝：{bad}");
+        }
+        assert_eq!(canonical_panel_position("0.5000, 0.80"), "0.5,0.8");
+        assert_eq!(canonical_panel_position("0.123456,0.99999"), "0.1235,1");
+        assert_eq!(canonical_panel_position("broken"), "0.5,0.5");
+        let mut panel = PanelSettings::default();
+        assert_eq!(panel.last_position, "0.5,0.5");
+        panel.last_position = "2,0.5".into();
+        panel.normalize();
+        assert_eq!(panel.last_position, "0.5,0.5");
+        let parsed: crate::settings2::SettingsV2 = serde_json::from_value(serde_json::json!({
+            "panel": { "lastPosition": "0.2,0.9" }
+        }))
+        .unwrap();
+        assert_eq!(parsed.panel.last_position, "0.2,0.9");
+    }
+
+    #[test]
+    fn panel_position_normalizes_to_screen_ratio_and_restores_clamped() {
+        let screen = PanelMonitor {
+            x: 0.0,
+            y: 0.0,
+            width: 2560.0,
+            height: 1440.0,
+        };
+        // 面板左上 (1020, 100)、尺寸 1040x1240：中心 (1540, 720) → (0.6015625, 0.5)
+        let (nx, ny) = normalize_panel_position(1020.0, 100.0, 1040.0, 1240.0, screen);
+        assert!((nx - 1540.0 / 2560.0).abs() < 1e-9);
+        assert!((ny - 0.5).abs() < 1e-9);
+        // 往返：比例 → 左上角；再归一化回到同一比例
+        let (x, y) = panel_origin_from_ratio(nx, ny, 1040.0, 1240.0, screen);
+        assert!((x - 1020.0).abs() < 1e-6);
+        assert!((y - 100.0).abs() < 1e-6);
+        // 右缘 / 下缘夹进屏内；屏外拖出后仍归一到 0..=1
+        assert_eq!(
+            panel_origin_from_ratio(1.0, 1.0, 1040.0, 1240.0, screen),
+            (1520.0, 200.0)
+        );
+        let (nx, ny) = normalize_panel_position(9999.0, -620.0, 1040.0, 1240.0, screen);
+        assert_eq!((nx, ny), (1.0, 0.0));
+        // 副屏（负坐标）：比例仍按所在屏计算
+        let left = PanelMonitor {
+            x: -1920.0,
+            y: 0.0,
+            width: 1920.0,
+            height: 1080.0,
+        };
+        let (nx, ny) = normalize_panel_position(-1920.0, 0.0, 1040.0, 1040.0, left);
+        assert!((nx - 0.270833333).abs() < 1e-6);
+        assert!((ny - 0.481481481).abs() < 1e-6);
+        // 分辨率变小 / 比例超界：整块留在屏内；面板比屏大贴左上
+        assert_eq!(
+            panel_origin_from_ratio(
+                1.0,
+                1.0,
+                1040.0,
+                1240.0,
+                PanelMonitor {
+                    x: 0.0,
+                    y: 0.0,
+                    width: 800.0,
+                    height: 600.0
+                }
+            ),
+            (0.0, 0.0)
+        );
+        assert_eq!(
+            panel_origin_from_ratio(f64::NAN, 2.0, 1040.0, 1240.0, screen),
+            (760.0, 200.0)
+        );
+        // 屏幕尺寸非法 / 非有限输入 → 默认中心
+        let zero = PanelMonitor {
+            x: 0.0,
+            y: 0.0,
+            width: 0.0,
+            height: 0.0,
+        };
+        assert_eq!(
+            normalize_panel_position(10.0, 10.0, 1040.0, 1240.0, zero),
+            (0.5, 0.5)
+        );
+        assert_eq!(
+            normalize_panel_position(f64::NAN, f64::NAN, 1040.0, 1240.0, screen),
+            (0.5, 0.5)
+        );
+    }
+
+    #[test]
+    fn last_position_monitor_prefers_current_then_falls_back() {
+        assert_eq!(
+            pick_last_position_monitor(Some(1), Some(0), Some(0), None, 2),
+            Some(1)
+        );
+        assert_eq!(
+            pick_last_position_monitor(Some(9), Some(0), Some(0), None, 2),
+            Some(0)
+        );
+        assert_eq!(
+            pick_last_position_monitor(None, Some(1), Some(0), None, 2),
+            Some(1)
+        );
+        assert_eq!(
+            pick_last_position_monitor(None, None, Some(1), Some(0), 2),
+            Some(1)
+        );
+        assert_eq!(
+            pick_last_position_monitor(None, None, None, Some(1), 2),
+            Some(1)
+        );
+        assert_eq!(
+            pick_last_position_monitor(None, None, None, None, 2),
+            Some(0)
+        );
+        assert_eq!(
+            pick_last_position_monitor(Some(0), Some(0), Some(0), Some(0), 0),
+            None
         );
     }
 }

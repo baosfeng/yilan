@@ -5,6 +5,7 @@ import { matchesSource } from "./source";
 import { normalizeTag } from "./organize";
 import { renderTemplate } from "./template";
 import { SECRET_MASK } from "./secret";
+import { sorted } from "./sort";
 import type {
   ClipItem,
   ClipExportResult,
@@ -16,6 +17,7 @@ import type {
   ClipQuery,
   ClipSearchResult,
   ClipSettings,
+  ClipPinTo,
   ClipSortMode,
   ClipSnippet,
   ClipSnippetInput,
@@ -278,6 +280,21 @@ function mockSortMode(): ClipSortMode {
   return "lastCopiedAt";
 }
 
+/// 置顶项位置（M16.4 · G13）：与 mockSortMode 同源读 localStorage，默认 top。
+function mockPinTo(): ClipPinTo {
+  try {
+    if (typeof localStorage === "undefined") return "top";
+    const raw = localStorage.getItem(MOCK_SETTINGS_KEY);
+    if (raw) {
+      const pin = (JSON.parse(raw) as { clipboard?: { pinTo?: unknown } }).clipboard?.pinTo;
+      if (pin === "top" || pin === "bottom") return pin;
+    }
+  } catch {
+    /* 坏 JSON / 无 localStorage 退回默认 top */
+  }
+  return "top";
+}
+
 function delay(ms = 50): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
@@ -286,21 +303,6 @@ function delay(ms = 50): Promise<void> {
 function decorate(item: ClipItem): ClipItem {
   const index = stackIds.indexOf(item.id);
   return { ...item, stack_position: index >= 0 ? index + 1 : null };
-}
-
-/// 与后端同口径（M12.5 / M12.7 / M16.2 · G3）：收藏始终优先；
-/// lastCopiedAt 保留手动排序（NULL 在后）→ 创建时间倒序；其余按模式 + 创建时间倒序。
-function sorted(items: ClipItem[], sort: ClipSortMode = "lastCopiedAt"): ClipItem[] {
-  return [...items].sort((a, b) => {
-    if (a.is_pinned !== b.is_pinned) return a.is_pinned ? -1 : 1;
-    if (sort === "firstCopiedAt") return a.created_at - b.created_at || a.id.localeCompare(b.id);
-    if (sort === "numberOfCopies") return b.copy_count - a.copy_count || b.created_at - a.created_at || a.id.localeCompare(b.id);
-    const aOrder = a.sort_order;
-    const bOrder = b.sort_order;
-    if ((aOrder === null) !== (bOrder === null)) return aOrder === null ? 1 : -1;
-    if (aOrder !== null && bOrder !== null && aOrder !== bOrder) return aOrder - bOrder;
-    return b.created_at - a.created_at;
-  });
 }
 
 /// 列表 / 搜索共享过滤：kind × source × pinned × tag × collection，全部 AND 叠加。
@@ -454,13 +456,13 @@ export const mockClipboard: ClipboardPort = {
     await delay();
     const limit = Math.max(0, query.limit ?? 200);
     const offset = Math.max(0, query.offset ?? 0);
-    const hits = sorted(rows.filter((item) => matchesQuery(item, query)), mockSortMode());
+    const hits = sorted(rows.filter((item) => matchesQuery(item, query)), mockSortMode(), mockPinTo());
     return hits.slice(offset, offset + limit).map(decorate).map(maskedItem);
   },
 
   async search(query, filter, mode) {
     await delay(80);
-    const base = sorted(rows.filter((item) => matchesQuery(item, filter)));
+    const base = sorted(rows.filter((item) => matchesQuery(item, filter)), mockSortMode(), mockPinTo());
     const result = searchRows(query, base, mode);
     const items = result.items.slice(0, Math.max(0, filter.limit ?? 100)).map((item) => {
       if (item.secret) return maskedItem(decorate(item));
@@ -548,7 +550,7 @@ export const mockClipboard: ClipboardPort = {
 
   async settings() {
     await delay(20);
-    return { ...SETTINGS, hotkey: { ...SETTINGS.hotkey }, sort_mode: mockSortMode() };
+    return { ...SETTINGS, hotkey: { ...SETTINGS.hotkey }, sort_mode: mockSortMode(), pin_to: mockPinTo() };
   },
 
   async thumbnail(id) {

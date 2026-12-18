@@ -87,9 +87,9 @@ pub fn clipboard_list(
     let Some(store) = state.store.as_ref() else {
         return Vec::new();
     };
-    let sort = yilan_core::clipboard::ClipSortMode::parse(Some(
-        &state.settings.current().clipboard.sort_mode,
-    ));
+    let clipboard = state.settings.current().clipboard;
+    let sort = yilan_core::clipboard::ClipSortMode::parse(Some(&clipboard.sort_mode));
+    let pin_to = yilan_core::clipboard::ClipPinTo::parse(Some(&clipboard.pin_to));
     match store.list_sorted(
         query.kind,
         query.source.as_deref(),
@@ -97,6 +97,7 @@ pub fn clipboard_list(
         query.tag.as_deref(),
         query.collection,
         sort,
+        pin_to,
         limit,
         clamp_offset(offset),
     ) {
@@ -209,9 +210,9 @@ fn search_with(
     let Some(store) = state.store.as_ref() else {
         return ClipSearchResult::failed("历史暂不可用", mode.as_str());
     };
-    let sort = yilan_core::clipboard::ClipSortMode::parse(Some(
-        &state.settings.current().clipboard.sort_mode,
-    ));
+    let clipboard = state.settings.current().clipboard;
+    let sort = yilan_core::clipboard::ClipSortMode::parse(Some(&clipboard.sort_mode));
+    let pin_to = yilan_core::clipboard::ClipPinTo::parse(Some(&clipboard.pin_to));
     let list = |limit: i64| {
         store.list_sorted(
             filter.kind,
@@ -220,6 +221,7 @@ fn search_with(
             filter.tag.as_deref(),
             filter.collection,
             sort,
+            pin_to,
             limit,
             0,
         )

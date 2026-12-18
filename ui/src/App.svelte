@@ -18,6 +18,7 @@
   import { resolvePanelTabs } from "./lib/settings/panelOrder";
   import { clampScrollTop, smoothScrollFrame, wheelScrollDelta } from "./lib/scrollSmoothing";
   import { applyColorScheme, watchSystemScheme } from "./lib/settings/theme";
+  import { panelStartDrag } from "./lib/panel";
   import type { Settings, SmoothingSettings } from "./lib/settings/types";
 
   // 覆盖层窗口用同一个前端包：URL 带 ?overlay= 就只渲染截图覆盖层，不挂面板数据流。
@@ -117,6 +118,13 @@
       stopTheme();
     };
   });
+
+  /// 面板拖动（M16.4 · G13）：按住顶部页签栏空白处拖动；页签按钮点击不受影响。
+  function startPanelDrag(event: MouseEvent): void {
+    if (event.button !== 0) return;
+    if (event.target instanceof Element && event.target.closest("button")) return;
+    void panelStartDrag();
+  }
 
   const memRatio = $derived(snap && snap.mem_total > 0 ? snap.mem_used / snap.mem_total : 0);
 
@@ -227,7 +235,7 @@
   />
 {:else}
 <div class="panel">
-  <header class="tabs">
+  <header class="tabs" role="toolbar" tabindex="-1" aria-label="面板页签（空白处可拖动面板）" onmousedown={startPanelDrag}>
     {#each panelTabs as item (item.id)}
       <button
         class="tab"

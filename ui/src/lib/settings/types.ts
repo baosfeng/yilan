@@ -23,7 +23,9 @@ export type Theme = "apple" | "graphite" | "cream" | "system" | "light" | "dark"
 export type RenderTier = "low" | "standard" | "high";
 export type NumberUnitStyle = "automatic" | "short" | "full";
 export type CaptureMode = "polling" | "on_demand";
-export type PanelPosition = "cursorScreen" | "mainScreen" | "activeWindow";
+export type PanelPosition = "cursorScreen" | "mainScreen" | "activeWindow" | "lastPosition";
+/// 置顶项（收藏）排最前 / 排最后（M16.4 · G13）。
+export type ClipPinTo = "top" | "bottom";
 export type PanelHeightLayout = "standard" | "compact" | "tall";
 export type SaveFormat = "png" | "jpeg";
 export type ToolbarPosition = "top" | "bottom" | "left" | "right";
@@ -96,6 +98,8 @@ export interface ClipboardSettings {
   ignoredBundleIDs: string[];
   /// M16.2 · G3：排序模式（默认 lastCopiedAt）。
   sortMode: "lastCopiedAt" | "firstCopiedAt" | "numberOfCopies";
+  /// M16.4 · G13：置顶项（收藏）位置（默认 top）。
+  pinTo: ClipPinTo;
   /// M16.2 · G4：忽略内容正则（默认 []）。
   ignoredPatterns: string[];
   /// M16.2 · G2：Quick Mode（默认 true）。
@@ -108,6 +112,11 @@ export interface ClipboardSettings {
   lockEnabled: boolean;
   /// M16.4 · G9 阶段 A：空闲自动锁定秒数（默认 300，30–3600）。
   lockTimeoutSecs: number;
+}
+
+/// 面板最后位置（M16.4 · G13）：`panel.lastPosition`。
+export interface PanelSettings {
+  lastPosition: string;
 }
 
 /// 截图热键在 core 里是 accelerator 字符串（如 `ctrl+shift+s`），不是 Hotkey 结构。
@@ -326,6 +335,8 @@ export interface Settings {
   settings: OrderSettings;
   scroll: ScrollSettings;
   clipboard: ClipboardSettings;
+  /// M16.4 · G13：面板最后位置（归一化 "x,y"，相对所在屏的面板中心比例）。
+  panel: PanelSettings;
   snip: SnipSettings;
   transfer: TransferSettings;
   token: TokenSettings;

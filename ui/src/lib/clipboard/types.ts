@@ -5,6 +5,7 @@ export type ClipPasteOutcome = "pasted" | "copied_only" | "failed";
 export type CaptureMode = "polling" | "on_demand";
 /// 列表排序模式（M16.2 · G3）；搜索有 query 时仍按相关度。
 export type ClipSortMode = "lastCopiedAt" | "firstCopiedAt" | "numberOfCopies";
+export type ClipPinTo = "top" | "bottom";
 
 /// 导出 / 导入结果条（UI 局部状态，不是后端契约）。
 export interface BackupNotice {
@@ -222,6 +223,7 @@ export interface ClipSettings {
   ignored_bundle_ids: string[];
   hotkey: { modifiers: string[]; key: string };
   sort_mode?: ClipSortMode;
+  pin_to?: ClipPinTo;
   ignored_patterns?: string[];
   quick_mode_enabled?: boolean;
   show_special_symbols?: boolean;

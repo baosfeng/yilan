@@ -3,6 +3,7 @@
 use super::*;
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
+use yilan_core::clipboard::{ClipDraft, ClipKind, SearchMode, SECRET_MASK};
 use yilan_core::metrics::{HistoryRange, MetricHistorySample};
 use yilan_core::network::TrafficBaseline;
 use yilan_core::network_history::NetworkHistorySample;
@@ -535,6 +536,7 @@ fn metrics_report_empty_and_missing_db_yield_empty_points() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+
 #[test]
 fn network_flags_parse_minutes_and_modes() {
     let plain = parse_args(args(&["--cli", "network"])).unwrap().unwrap();
@@ -683,5 +685,164 @@ fn network_report_reads_history_json_csv_without_modifying_db() {
         .any(|line| line.starts_with("app,,Electron,,1500,150,")));
     let after = std::fs::read(&db).unwrap();
     assert_eq!(before, after, "只读查询不改库（含 schema / WAL 内容）");
+}
+
+fn clip_draft(hash: &str, text: &str) -> ClipDraft {
+    ClipDraft {
+        kind: ClipKind::Text,
+        text: Some(text.to_string()),
+        preview: text.to_string(),
+        image_file: None,
+        image_width: None,
+        image_height: None,
+        content_hash: hash.to_string(),
+        source_bundle_id: Some("com.apple.TextEdit".to_string()),
+        source_app_name: Some("TextEdit".to_string()),
+        truncated: false,
+        rtf: None,
+        html: None,
+        rtf_dropped: false,
+    }
+}
+
+fn clip_args(raw: &[&str]) -> Vec<String> {
+    raw.iter().map(|item| item.to_string()).collect()
+}
+
+#[test]
+fn clipboard_cli_parses_list_and_search_flags() {
+    let list = parse_args(args(&["--cli", "clipboard", "list"]))
+        .unwrap()
+        .unwrap();
+    assert_eq!(list.command, Command::Clipboard);
+    let clip = list.clip.unwrap();
+    assert_eq!(clip.sub, clipboard::ClipSubcommand::List);
+    assert_eq!(clip.query, None);
+    assert_eq!(clip.mode, SearchMode::Fuzzy);
+    assert_eq!(clip.limit, clipboard::DEFAULT_LIMIT);
+
+    let search = parse_args(args(&[
+        "--cli",
+        "clipboard",
+        "search",
+        "--mode",
+        "regex",
+        "--limit",
+        "5",
+        "alpha",
+        "--json",
+    ]))
+    .unwrap()
+    .unwrap();
+    let clip = search.clip.unwrap();
+    assert_eq!(clip.sub, clipboard::ClipSubcommand::Search);
+    assert_eq!(clip.query.as_deref(), Some("alpha"));
+    assert_eq!(clip.mode, SearchMode::Regex);
+    assert_eq!(clip.limit, 5);
+    assert_eq!(search.format, OutputFormat::Json);
+    assert!(COMMANDS.contains(&"clipboard"));
+    assert!(USAGE.contains("clipboard search <query>"));
+}
+
+#[test]
+fn clipboard_cli_rejects_bad_usage_with_exit_2() {
+    for raw in [
+        vec!["--cli", "clipboard"],
+        vec!["--cli", "clipboard", "export"],
+        vec!["--cli", "clipboard", "search"],
+        vec!["--cli", "clipboard", "search", "a", "b"],
+        vec!["--cli", "clipboard", "list", "extra"],
+        vec!["--cli", "clipboard", "search", "a", "--mode", "mixed"],
+        vec!["--cli", "clipboard", "list", "--mode", "fuzzy"],
+        vec!["--cli", "clipboard", "list", "--limit", "0"],
+        vec!["--cli", "clipboard", "list", "--limit", "501"],
+        vec!["--cli", "clipboard", "list", "--limit", "abc"],
+        vec!["--cli", "clipboard", "list", "--csv"],
+        vec!["--cli", "clipboard", "list", "--nope"],
+        vec!["--cli", "clipboard", "search", "a", "--mode"],
+        vec!["--cli", "clipboard", "list", "--limit"],
+    ] {
+        let err = parse_args(args(&raw)).unwrap_err();
+        assert_eq!(err.exit_code(), 2, "{raw:?} 应是用法错误");
+    }
+}
+
+#[test]
+fn clipboard_cli_lists_reads_and_masks_secret_without_writing() {
+    let dir = temp_dir("clip");
+    let db = dir.join(paths::CLIPBOARD_DB);
+    let secret_id;
+    {
+        let store = Store::open(&db).unwrap();
+        let a = store
+            .upsert(&clip_draft("h-a", "alpha report"), 100.0)
+            .unwrap();
+        store
+            .upsert(&clip_draft("h-b", "beta note"), 200.0)
+            .unwrap();
+        let secret = store
+            .upsert(&clip_draft("h-s", "hunter2 secret"), 300.0)
+            .unwrap();
+        secret_id = secret.id.clone();
+        store.set_secret(&secret.id, true).unwrap();
+        store.set_pinned(&a.id, true, 150.0).unwrap();
+    }
+    let before = std::fs::read(&db).unwrap();
+    let list = clipboard::parse(&clip_args(&["list", "--limit", "10"])).unwrap();
+    let items = clipboard::run(Some(&db), &list).unwrap();
+    assert_eq!(items.len(), 3);
+    assert_eq!(items[0].preview, "alpha report", "置顶在前");
+    assert!(items[0].is_pinned);
+    assert_eq!(items[1].id, secret_id);
+    assert!(items[1].is_secret);
+    assert_eq!(items[1].preview, SECRET_MASK);
+    assert_eq!(items[2].preview, "beta note");
+    assert_eq!(items[2].kind, "text");
+    assert_eq!(items[2].source_app_name.as_deref(), Some("TextEdit"));
+    let json = to_json(&items).unwrap();
+    assert!(!json.contains("hunter2"), "secret 正文不得出现在 CLI 输出");
+    assert!(!json.contains("\"text\":"), "CLI 不输出正文字段");
+    assert!(json.contains("\"source_app_name\""));
+
+    let limited = clipboard::parse(&clip_args(&["list", "--limit", "1"])).unwrap();
+    assert_eq!(clipboard::run(Some(&db), &limited).unwrap().len(), 1);
+
+    let fuzzy = clipboard::parse(&clip_args(&["search", "alpha"])).unwrap();
+    let hits = clipboard::run(Some(&db), &fuzzy).unwrap();
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0].preview, "alpha report");
+
+    let exact = clipboard::parse(&clip_args(&["search", "beta note", "--mode", "exact"])).unwrap();
+    assert_eq!(
+        clipboard::run(Some(&db), &exact).unwrap()[0].preview,
+        "beta note"
+    );
+
+    let regex = clipboard::parse(&clip_args(&["search", "^hunter", "--mode", "regex"])).unwrap();
+    let hits = clipboard::run(Some(&db), &regex).unwrap();
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0].preview, SECRET_MASK, "搜索命中 secret 也不下发正文");
+
+    let invalid = clipboard::parse(&clip_args(&["search", "(", "--mode", "regex"])).unwrap();
+    assert_eq!(clipboard::execute(Some(&db), &invalid), 2);
+
+    assert_eq!(std::fs::read(&db).unwrap(), before, "CLI 查询不得改库");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn clipboard_cli_missing_corrupt_and_no_db_paths() {
+    let dir = temp_dir("clip-empty");
+    let missing = dir.join("absent.db");
+    let list = clipboard::parse(&clip_args(&["list"])).unwrap();
+    assert_eq!(clipboard::run(Some(&missing), &list).unwrap(), Vec::new());
+    assert!(!missing.exists(), "缺失库不创建文件");
+    assert_eq!(clipboard::execute(Some(&missing), &list), 0);
+
+    let corrupt = dir.join("corrupt.db");
+    std::fs::write(&corrupt, b"not a sqlite database").unwrap();
+    assert!(clipboard::run(Some(&corrupt), &list).is_err());
+    assert_eq!(clipboard::execute(Some(&corrupt), &list), 1);
+
     let _ = std::fs::remove_dir_all(&dir);
 }

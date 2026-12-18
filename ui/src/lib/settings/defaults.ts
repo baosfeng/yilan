@@ -142,6 +142,7 @@ export function defaultSettings(): Settings {
       maxBytes: 100 * 1024 * 1024,
       ignoredBundleIDs: [],
       sortMode: "lastCopiedAt",
+      pinTo: "top",
       ignoredPatterns: [],
       quickModeEnabled: true,
       showSpecialSymbols: true,
@@ -149,6 +150,7 @@ export function defaultSettings(): Settings {
       lockEnabled: false,
       lockTimeoutSecs: 300,
     },
+    panel: { lastPosition: "0.5,0.5" },
     snip: {
       hotkey: {
         region: "ctrl+shift+s",
@@ -240,5 +242,7 @@ export function coreSectionOf(section: SectionId): string {
 export function resetSection(settings: Settings, section: SectionId): Settings {
   const defaults = defaultSettings();
   const key = (section === "providers" ? "billing" : section === "capture" ? "snip" : section === "notifications" ? "notify" : section === "system" || section === "permissions" ? "systemMonitor" : section === "about" ? "update" : section) as keyof Settings;
-  return { ...settings, [key]: defaults[key] };
+  const next = { ...settings, [key]: defaults[key] };
+  // 与 core section_roots(Clipboard) 对齐：剪贴板页恢复默认一并重置面板最后位置。
+  return section === "clipboard" ? { ...next, panel: defaults.panel } : next;
 }

@@ -57,7 +57,7 @@ pub use search::{
     search as search_rows, SearchError, SearchMode,
 };
 pub use secret::{include_in_export, masked_preview, reveal_expired, REVEAL_MS, SECRET_MASK};
-pub use sort::ClipSortMode;
+pub use sort::{ClipPinTo, ClipSortMode};
 pub use source::{SourceFilter, UNKNOWN_SOURCE};
 pub use template::{render_now, render_template, TemplateContext};
 pub use urlmeta::{
