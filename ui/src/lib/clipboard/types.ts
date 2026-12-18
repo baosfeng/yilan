@@ -67,6 +67,8 @@ export interface ClipItem {
   ocr_text?: string | null;
   /// 图片 OCR 状态（M16.1）；缺省视为 none。
   ocr_state?: "none" | "pending" | "done" | "failed";
+  /// 搜索命中范围（M16.2 · G5）：preview 的 Unicode 标量下标，左闭右开。
+  ranges?: [number, number][];
 }
 
 /// 标签聚合（M12.5）。
@@ -123,6 +125,8 @@ export interface ClipSearchResult {
   items: ClipItem[];
   error: string | null;
   mode: SearchMode;
+  /// 命中高亮（M16.2 · G5）；旧后端缺省为空数组。
+  highlights?: { id: string; ranges: [number, number][] }[];
 }
 
 /// 导出结果：`dir` 是包目录绝对路径，用于「在访达中显示」。

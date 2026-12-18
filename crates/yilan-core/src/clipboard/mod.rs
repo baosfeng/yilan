@@ -33,8 +33,8 @@ pub use images::save_image_copy;
 pub use limits::*;
 pub use model::{
     CaptureMode, ClipChangedEvent, ClipCollection, ClipDraft, ClipEditResult, ClipExportResult,
-    ClipFilter, ClipImportPreview, ClipImportResult, ClipItem, ClipKind, ClipPasteResult, ClipRow,
-    ClipSearchResult, ClipSettings, ClipSnippet, ClipSnippetInput, ClipSource, ClipStack,
+    ClipFilter, ClipHighlight, ClipImportPreview, ClipImportResult, ClipItem, ClipKind,
+    ClipPasteResult, ClipRow, ClipSearchResult, ClipSettings, ClipSnippet, ClipSnippetInput, ClipSource, ClipStack,
     ClipStatus, ClipTag, ClipboardAccess, Hotkey, OcrState, PasteOutcome, TextKind,
 };
 pub use ocr::{normalize_ocr_text, retry_allowed, should_enqueue, MAX_OCR_ATTEMPTS, OCR_MAX_CHARS};
@@ -45,8 +45,8 @@ pub use organize::{
 pub use poll::{capture_tick_ms, poll_interval_ms, should_poll_capture, ON_DEMAND_TICK_MS};
 pub use rich::{accept_rich, capture_rich, capture_rich_with_limit, is_rich, RichCapture};
 pub use search::{
-    best_score, escape_like, like_pattern, rank_rows, score, search as search_rows, SearchError,
-    SearchMode,
+    best_score, escape_like, highlight_ranges, like_pattern, rank_rows, score,
+    search as search_rows, SearchError, SearchMode,
 };
 pub use sort::ClipSortMode;
 pub use source::{SourceFilter, UNKNOWN_SOURCE};

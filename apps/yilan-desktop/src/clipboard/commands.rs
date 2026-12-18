@@ -254,10 +254,23 @@ fn search_with(
     match yilan_core::clipboard::search_rows(query, mode, candidates) {
         Ok(mut rows) => {
             rows.truncate(limit as usize);
-            ClipSearchResult::ok(
-                rows.iter().map(|row| state.item(row)).collect(),
-                mode.as_str(),
-            )
+            let mut items = Vec::with_capacity(rows.len());
+            let mut highlights = Vec::new();
+            for row in &rows {
+                let ranges = yilan_core::clipboard::highlight_ranges(query, mode, &row.preview);
+                let mut item = state.item(row);
+                if !ranges.is_empty() {
+                    highlights.push(yilan_core::clipboard::ClipHighlight {
+                        id: item.id.clone(),
+                        ranges: ranges.clone(),
+                    });
+                }
+                item.ranges = ranges;
+                items.push(item);
+            }
+            let mut result = ClipSearchResult::ok(items, mode.as_str());
+            result.highlights = highlights;
+            result
         }
         Err(err) => ClipSearchResult::failed(err.message(), mode.as_str()),
     }

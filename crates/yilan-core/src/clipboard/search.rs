@@ -250,6 +250,40 @@ fn regex_hit(row: &ClipRow, regex: &Regex) -> bool {
         .any(|target| !target.is_empty() && regex.is_match(target))
 }
 
+/// 搜索命中高亮（M16.2 · G5）：返回 `preview` 上的 Unicode 标量区间 `[start, end)`。
+///
+/// - exact：预览整串（trim 后）大小写不敏感全等 → 整串范围，否则空；
+/// - regex / mixed：`find_iter` 的全部命中；非法正则 → 空；
+/// - fuzzy（以及 mixed 的模糊命中部分）：不伪造位置，留空。
+pub fn highlight_ranges(query: &str, mode: SearchMode, preview: &str) -> Vec<[u32; 2]> {
+    let query = query.trim();
+    if query.is_empty() || preview.is_empty() {
+        return Vec::new();
+    }
+    match mode {
+        SearchMode::Exact => {
+            if preview.trim().to_lowercase() == query.to_lowercase() {
+                vec![[0, preview.chars().count() as u32]]
+            } else {
+                Vec::new()
+            }
+        }
+        SearchMode::Regex | SearchMode::Mixed => match compile(query) {
+            Ok(regex) => regex
+                .find_iter(preview)
+                .filter(|hit| !hit.is_empty())
+                .map(|hit| {
+                    let start = preview[..hit.start()].chars().count() as u32;
+                    let end = start + hit.as_str().chars().count() as u32;
+                    [start, end]
+                })
+                .collect(),
+            Err(_) => Vec::new(),
+        },
+        SearchMode::Fuzzy => Vec::new(),
+    }
+}
+
 /// 栈快照的简单构造（供命令层复用）。
 pub fn stack_of(ordered_ids: Vec<String>) -> ClipStack {
     let total = ordered_ids.len() as i64;
@@ -494,5 +528,39 @@ mod tests {
         // 普通字符在混合模式仍能模糊命中
         let hits = search("(see", SearchMode::Mixed, sample()).expect("混合模式不报错");
         assert!(hits.is_empty());
+    }
+
+    #[test]
+    fn highlight_ranges_use_unicode_scalar_indices() {
+        // ASCII：find_iter 全部命中，大小写不敏感。
+        assert_eq!(
+            highlight_ranges("foo", SearchMode::Regex, "foo bar Foo"),
+            vec![[0, 3], [8, 11]]
+        );
+        // 中文：每个汉字一个标量。
+        assert_eq!(
+            highlight_ranges("剪贴板", SearchMode::Regex, "好用剪贴板工具"),
+            vec![[2, 5]]
+        );
+        // emoji（4 字节 / 2 个 UTF-16 单元）= 1 个 Unicode 标量，后续下标不按 UTF-16 错位。
+        assert_eq!(
+            highlight_ranges("board", SearchMode::Regex, "😀剪贴board"),
+            vec![[3, 8]]
+        );
+        // exact：整串全等；子串不算 exact 命中。
+        assert_eq!(
+            highlight_ranges("board", SearchMode::Exact, "board"),
+            vec![[0, 5]]
+        );
+        assert!(highlight_ranges("boar", SearchMode::Exact, "board").is_empty());
+        // fuzzy 留空（不伪造位置）。
+        assert!(highlight_ranges("bd", SearchMode::Fuzzy, "board").is_empty());
+        // mixed：正则命中带范围；非法正则 / 空 query 为空且不 panic。
+        assert_eq!(
+            highlight_ranges("b.r", SearchMode::Mixed, "😀bar"),
+            vec![[1, 4]]
+        );
+        assert!(highlight_ranges("(", SearchMode::Mixed, "foo").is_empty());
+        assert!(highlight_ranges("  ", SearchMode::Regex, "foo").is_empty());
     }
 }

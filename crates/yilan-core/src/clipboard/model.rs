@@ -329,6 +329,9 @@ pub struct ClipItem {
     /// 图片 OCR 状态（M16.1）；旧数据缺省为 none。
     #[serde(default)]
     pub ocr_state: OcrState,
+    /// 搜索命中范围（M16.2 · G5）：preview 的 Unicode 标量下标（左闭右开）；无搜索时为空。
+    #[serde(default)]
+    pub ranges: Vec<[u32; 2]>,
 }
 
 /// Paste Stack 快照。
@@ -403,11 +406,22 @@ pub struct ClipChangedEvent {
 /// 搜索命令返回：条目 + 可恢复错误（非法正则）。
 ///
 /// `error` 有值时 `items` 一定为空数组，不会返回半截结果；`mode` 回显生效模式。
+/// 单条搜索结果的命中范围（M16.2 · G5）：id 对应 items 里的条目，ranges 为 preview 的标量下标。
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+pub struct ClipHighlight {
+    pub id: String,
+    #[serde(default)]
+    pub ranges: Vec<[u32; 2]>,
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct ClipSearchResult {
     pub items: Vec<ClipItem>,
     pub error: Option<String>,
     pub mode: String,
+    /// 命中高亮（M16.2 · G5）；旧后端无此字段时缺省为空数组。
+    #[serde(default)]
+    pub highlights: Vec<ClipHighlight>,
 }
 
 impl ClipSearchResult {
@@ -416,6 +430,7 @@ impl ClipSearchResult {
             items,
             error: None,
             mode: mode.to_string(),
+            highlights: Vec::new(),
         }
     }
 
@@ -424,6 +439,7 @@ impl ClipSearchResult {
             items: Vec::new(),
             error: Some(error.into()),
             mode: mode.to_string(),
+            highlights: Vec::new(),
         }
     }
 }

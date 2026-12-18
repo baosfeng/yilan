@@ -932,6 +932,7 @@
             checked={selection.has(item.id)}
             oncheck={() => toggleCheck(item.id)}
             {collections}
+            showSpecial={settings?.show_special_symbols ?? true}
           />
         </div>
       {/each}

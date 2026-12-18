@@ -3,6 +3,7 @@
   import type { ClipCollection, ClipItem, ClipKind } from "./types";
   import { formatRelativeTime } from "../format";
   import { thumbnailSrc } from "./api";
+  import { previewSegments } from "./preview";
 
   let {
     item,
@@ -14,6 +15,8 @@
     oncheck,
     /// 集合 id → 名称（卡片底部显示集合小标）。
     collections = [],
+    /// 特殊符号显示（M16.2 · G14）：换行 / 制表 / 首尾空格显示为符号。
+    showSpecial = true,
   }: {
     item: ClipItem;
     selected?: boolean;
@@ -22,6 +25,7 @@
     checked?: boolean;
     oncheck?: () => void;
     collections?: ClipCollection[];
+    showSpecial?: boolean;
   } = $props();
 
   const KIND_LABEL: Record<ClipKind, string> = { text: "文本", image: "图片", file: "文件" };
@@ -78,7 +82,7 @@
     {:else}
       <span class="glyph">{@html ICONS[item.kind]}</span>
     {/if}
-    <span class="preview" title={item.text ?? item.preview}>{item.preview || "—"}</span>
+    <span class="preview" title={item.text ?? item.preview}>{#if item.preview}{#each previewSegments(item.preview, item.ranges ?? [], showSpecial) as segment, index (index)}{#if segment.mark}<mark>{segment.text}</mark>{:else}{segment.text}{/if}{/each}{:else}—{/if}</span>
     {#if item.has_rich}
       <span class="rich" title="保留了 RTF / HTML，粘贴默认带格式（⇧↵ 粘纯文本）">富文本</span>
     {:else if item.rtf_dropped}
@@ -119,6 +123,14 @@
     color: var(--ink-2);
     font-size: 11.5px;
     line-height: 16px;
+  }
+
+  .preview mark {
+    background: color-mix(in srgb, var(--amber, #f5a524) 30%, transparent);
+    color: var(--ink);
+    font-weight: 600;
+    border-radius: 2px;
+    padding: 0 1px;
   }
 
   .glyph {

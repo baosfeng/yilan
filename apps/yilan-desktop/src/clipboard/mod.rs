@@ -133,6 +133,7 @@ impl ClipboardState {
             edited_at: row.edited_at,
             ocr_text: row.ocr_text.clone(),
             ocr_state: row.ocr_state,
+            ranges: Vec::new(),
         }
     }
 
