@@ -5,6 +5,7 @@
 pub mod capacity;
 pub mod classify;
 pub mod export;
+pub mod filter;
 pub mod hash;
 pub mod limits;
 pub mod model;
@@ -25,6 +26,7 @@ pub use export::{
     backup_name, bundle_name, image_file_is_safe, stamp, unique_bundle_name, unique_by_hash,
     validate, ExportItem, ExportManifest, BUNDLE_PREFIX, IMAGES_DIR, MANIFEST_FILE, SCHEMA_VERSION,
 };
+pub use filter::{matches_ignored, pattern_is_valid};
 pub use hash::{normalize_newlines, normalize_text, preview_text, sha256_hex, truncate_utf8};
 pub use limits::*;
 pub use model::{

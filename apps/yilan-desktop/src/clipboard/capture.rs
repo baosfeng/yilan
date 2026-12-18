@@ -165,6 +165,15 @@ pub fn capture_once(app: &AppHandle, state: &ClipboardState) -> Result<Option<Cl
     let Some(draft) = draft else {
         return Ok(None);
     };
+    // 忽略正则（M16.2 · G4）：按文本正文（富文本 / HTML 派生后的纯文本即 draft.text）命中整条跳过；
+    // 不回溯删除已有条目，不扫图片 / 文件。
+    if draft
+        .text
+        .as_deref()
+        .is_some_and(|text| yilan_core::clipboard::matches_ignored(text, &settings.ignored_patterns))
+    {
+        return Ok(None);
+    }
     let store = state.store.as_ref().ok_or("数据库不可用")?;
     let row = store.upsert(&draft, now).map_err(|err| err.to_string())?;
     ocr::enqueue_after_capture(state, &row);

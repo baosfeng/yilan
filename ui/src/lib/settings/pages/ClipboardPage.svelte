@@ -174,6 +174,27 @@
     </div>
   </Card>
 
+  <Card title="忽略的内容正则" meta={`${settings.clipboard.ignoredPatterns.length} 个`}>
+    <div class="set-pad">
+      <ListEditor
+        items={settings.clipboard.ignoredPatterns}
+        placeholder="例如 ^[0-9]{4}(-[0-9]{4}){3}$"
+        empty="尚未忽略任何内容——输入正则回车添加（区分大小写，可用 (?i) 前缀）"
+        addLabel="添加"
+        validate={(value) => {
+          try {
+            new RegExp(value);
+            return true;
+          } catch {
+            return false;
+          }
+        }}
+        invalidHint="正则表达式无效，例如未闭合的 ( — 请修正后再添加"
+        onchange={(items) => patch({ clipboard: { ignoredPatterns: items } })}
+      />
+    </div>
+  </Card>
+
   <Card title="存储" meta={storage ? formatBytesShort(storage.usedBytes) : "—"}>
     <Row title="已用 / 上限">
       <span class="set-rowvalue">
