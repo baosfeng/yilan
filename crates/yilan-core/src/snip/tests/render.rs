@@ -1,7 +1,7 @@
 //! `render` 单测：坐标换算（减原点 → 乘 scale）、Retina、非零原点、越界裁剪与各图元指令。
 
 use super::*;
-use crate::snip::annotation::{Annotation, AnnotationKind, Style};
+use crate::snip::annotation::{Annotation, AnnotationKind, ArrowStyle, Style};
 
 fn view(scale: f64) -> ComposeView {
     ComposeView::new(Point::new(0.0, 0.0), scale, Size::new(800.0, 500.0))
@@ -129,6 +129,67 @@ fn arrow_appends_two_wing_head() {
     assert!(close(points[0].x, 88.0));
     assert!(close(points[0].y, 5.4));
     assert!(close(points[2].y, -5.4));
+}
+
+#[test]
+fn arrow_double_and_filled_styles_emit_expected_commands() {
+    let mut annotation = region(AnnotationKind::Arrow, 0.0, 0.0, 100.0, 0.0);
+    annotation.style.arrow_style = ArrowStyle::Double;
+    let commands = plan_one(&annotation, view(1.0));
+    assert_eq!(commands.len(), 3);
+    let DrawCmd::StrokePath { points, .. } = &commands[2] else {
+        panic!("双箭头尾翼应为 StrokePath");
+    };
+    assert_eq!(points.len(), 3);
+    assert_eq!(points[1], Point::new(0.0, 0.0));
+
+    annotation.style.arrow_style = ArrowStyle::Filled;
+    let commands = plan_one(&annotation, view(1.0));
+    assert_eq!(commands.len(), 2);
+    match &commands[1] {
+        DrawCmd::FillPolygon { points, color } => {
+            assert_eq!(points.len(), 3);
+            assert_eq!(points[0], Point::new(100.0, 0.0));
+            assert_eq!(*color, annotation.style.color);
+        }
+        other => panic!("实心箭头应为 FillPolygon：{other:?}"),
+    }
+}
+
+#[test]
+fn smooth_path_samples_curves_only_when_enabled() {
+    let points = vec![
+        Point::new(0.0, 0.0),
+        Point::new(20.0, 40.0),
+        Point::new(60.0, 10.0),
+    ];
+    let smoothed = smooth_path(&points, SMOOTH_STEPS);
+    assert!(smoothed.len() > points.len());
+    assert_eq!(smoothed.first(), points.first());
+    assert_eq!(smoothed.last(), points.last());
+    assert_eq!(
+        smooth_path(&points[..2], SMOOTH_STEPS),
+        points[..2].to_vec()
+    );
+
+    let mut annotation = stroke(
+        AnnotationKind::Freehand,
+        &[(10.0, 10.0), (20.0, 30.0), (40.0, 15.0)],
+    );
+    let commands = plan_one(&annotation, view_at((10.0, 10.0), 2.0));
+    let DrawCmd::StrokePath {
+        points: straight, ..
+    } = &commands[0]
+    else {
+        panic!("默认关应为折线");
+    };
+    assert_eq!(straight.len(), 3);
+    annotation.style.smooth = true;
+    let commands = plan_one(&annotation, view_at((10.0, 10.0), 2.0));
+    let DrawCmd::StrokePath { points: curved, .. } = &commands[0] else {
+        panic!("平滑应为 StrokePath");
+    };
+    assert!(curved.len() > 3);
 }
 
 #[test]

@@ -6,7 +6,7 @@
 //! 越界策略：区域图元与文字/序号按包围盒与视口求交，完全在外则不出指令；
 //! 轨迹图元只看包围盒，部分可见时整条保留（光栅化阶段按像素裁剪）。
 
-use crate::snip::annotation::{Annotation, AnnotationKind, Rgba, WatermarkAnchor};
+use crate::snip::annotation::{Annotation, AnnotationKind, ArrowStyle, Rgba, WatermarkAnchor};
 use crate::snip::geometry::{compose_point, Point, Rect, Size};
 
 /// 未显式设置字号时的默认值（pt）。
@@ -29,6 +29,8 @@ pub const SPOTLIGHT_DIM_ALPHA: u8 = 140;
 pub const WATERMARK_MARGIN: f64 = 24.0;
 /// 放大镜倍率：气泡内显示同中心、宽高各 1/2 的源区域。
 pub const MAGNIFY_FACTOR: f64 = 2.0;
+/// 二次曲线平滑每段采样步数（画笔 / 折线，与 Canvas 曲线近似）。
+pub const SMOOTH_STEPS: usize = 8;
 
 /// 一次合成的视图：选区原点、缩放比、输出位图像素尺寸。
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -125,6 +127,11 @@ pub enum DrawCmd {
     FillCircle {
         center: Point,
         radius: f64,
+        color: Rgba,
+    },
+    /// 实心多边形（M16.3：实心箭头头部）。
+    FillPolygon {
+        points: Vec<Point>,
         color: Rgba,
     },
     StrokePath {
@@ -261,22 +268,44 @@ pub fn plan_one(annotation: &Annotation, view: ComposeView) -> Vec<DrawCmd> {
                 return Vec::new();
             }
             let [left, right] = arrow_head(tip, from, width);
-            vec![
-                DrawCmd::StrokePath {
-                    points: vec![from, tip],
-                    color,
-                    width,
-                    dashed,
-                    closed: false,
-                },
-                DrawCmd::StrokePath {
+            let mut commands = vec![DrawCmd::StrokePath {
+                points: vec![from, tip],
+                color,
+                width,
+                dashed,
+                closed: false,
+            }];
+            match annotation.style.arrow_style {
+                ArrowStyle::Standard => commands.push(DrawCmd::StrokePath {
                     points: vec![left, tip, right],
                     color,
                     width,
                     dashed: false,
                     closed: false,
-                },
-            ]
+                }),
+                ArrowStyle::Double => {
+                    let [tail_left, tail_right] = arrow_head(from, tip, width);
+                    commands.push(DrawCmd::StrokePath {
+                        points: vec![left, tip, right],
+                        color,
+                        width,
+                        dashed: false,
+                        closed: false,
+                    });
+                    commands.push(DrawCmd::StrokePath {
+                        points: vec![tail_left, from, tail_right],
+                        color,
+                        width,
+                        dashed: false,
+                        closed: false,
+                    });
+                }
+                ArrowStyle::Filled => commands.push(DrawCmd::FillPolygon {
+                    points: vec![tip, left, right],
+                    color,
+                }),
+            }
+            commands
         }
         AnnotationKind::Polyline | AnnotationKind::Freehand => {
             let points: Vec<Point> = annotation
@@ -284,6 +313,11 @@ pub fn plan_one(annotation: &Annotation, view: ComposeView) -> Vec<DrawCmd> {
                 .iter()
                 .map(|point| view.to_pixel(*point))
                 .collect();
+            let points = if annotation.style.smooth {
+                smooth_path(&points, SMOOTH_STEPS)
+            } else {
+                points
+            };
             if !path_visible(&points, view) {
                 return Vec::new();
             }
@@ -389,6 +423,39 @@ pub fn plan_one(annotation: &Annotation, view: ComposeView) -> Vec<DrawCmd> {
             }]
         }
     }
+}
+
+/// 画笔平滑：按 Canvas `drawPath` 的二次曲线中点算法采样成折线。
+/// 少于 3 个点保持原样（直线段）；`steps` 为每段采样数（至少 1）。
+pub fn smooth_path(points: &[Point], steps: usize) -> Vec<Point> {
+    if points.len() < 3 {
+        return points.to_vec();
+    }
+    let steps = steps.max(1);
+    let midpoint = |a: Point, b: Point| Point::new((a.x + b.x) / 2.0, (a.y + b.y) / 2.0);
+    let mut out = vec![points[0]];
+    for index in 1..points.len() {
+        let start = if index == 1 {
+            points[0]
+        } else {
+            midpoint(points[index - 2], points[index - 1])
+        };
+        let control = points[index - 1];
+        let end = midpoint(points[index - 1], points[index]);
+        for step in 1..=steps {
+            let t = step as f64 / steps as f64;
+            let inverse = 1.0 - t;
+            out.push(Point::new(
+                inverse * inverse * start.x + 2.0 * inverse * t * control.x + t * t * end.x,
+                inverse * inverse * start.y + 2.0 * inverse * t * control.y + t * t * end.y,
+            ));
+        }
+    }
+    let last = points[points.len() - 1];
+    if out.last() != Some(&last) {
+        out.push(last);
+    }
+    out
 }
 
 /// 放大镜源区域（像素）：与气泡同中心，宽高各缩为 1/`MAGNIFY_FACTOR`。

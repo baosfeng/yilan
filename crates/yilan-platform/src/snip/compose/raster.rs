@@ -47,6 +47,7 @@ fn apply_one(bitmap: &mut Bitmap, command: &DrawCmd, source: &Bitmap) {
             radius,
             color,
         } => bitmap.fill_ellipse(circle_rect(*center, *radius), *color),
+        DrawCmd::FillPolygon { points, color } => bitmap.fill_polygon(points, *color),
         DrawCmd::StrokePath {
             points,
             color,
@@ -189,6 +190,45 @@ impl Bitmap {
             for x in x0..x1 {
                 let dx = (x as f64 + 0.5 - center.x) / rx;
                 if dx * dx + dy * dy <= 1.0 {
+                    self.blend(x, y, color);
+                }
+            }
+        }
+    }
+
+    /// 实心多边形（奇偶规则，按像素中心判定；用于实心箭头头部）。
+    fn fill_polygon(&mut self, points: &[Point], color: Rgba) {
+        if points.len() < 3 {
+            return;
+        }
+        let (mut min_x, mut min_y, mut max_x, mut max_y) =
+            (points[0].x, points[0].y, points[0].x, points[0].y);
+        for point in points {
+            min_x = min_x.min(point.x);
+            min_y = min_y.min(point.y);
+            max_x = max_x.max(point.x);
+            max_y = max_y.max(point.y);
+        }
+        let Some((x0, y0, x1, y1)) =
+            self.bounds(Rect::new(min_x, min_y, max_x - min_x, max_y - min_y))
+        else {
+            return;
+        };
+        for y in y0..y1 {
+            let py = y as f64 + 0.5;
+            for x in x0..x1 {
+                let px = x as f64 + 0.5;
+                let mut inside = false;
+                let mut previous = points.len() - 1;
+                for current in 0..points.len() {
+                    let (xi, yi) = (points[current].x, points[current].y);
+                    let (xj, yj) = (points[previous].x, points[previous].y);
+                    if (yi > py) != (yj > py) && px < (xj - xi) * (py - yi) / (yj - yi) + xi {
+                        inside = !inside;
+                    }
+                    previous = current;
+                }
+                if inside {
                     self.blend(x, y, color);
                 }
             }

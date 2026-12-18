@@ -172,6 +172,34 @@ impl Default for EffectStyle {
     }
 }
 
+/// 箭头样式（M16.3 / P1-4c）：默认经典单头。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum ArrowStyle {
+    /// 经典单头开放 V 形。
+    #[default]
+    Standard,
+    /// 双向：两端各一个开放 V 形头。
+    Double,
+    /// 实心三角箭头。
+    Filled,
+}
+
+impl ArrowStyle {
+    pub const ALL: [Self; 3] = [Self::Standard, Self::Double, Self::Filled];
+
+    pub fn slug(self) -> &'static str {
+        match self {
+            Self::Standard => "standard",
+            Self::Double => "double",
+            Self::Filled => "filled",
+        }
+    }
+
+    pub fn from_slug(slug: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|style| style.slug() == slug)
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Style {
     pub color: Rgba,
@@ -184,6 +212,10 @@ pub struct Style {
     pub feather: f64,
     /// 水印透明度（0–1）；其它图元不使用。
     pub opacity: f64,
+    /// 箭头样式（仅 Arrow 使用）。
+    pub arrow_style: ArrowStyle,
+    /// 画笔平滑（仅 Polyline / Freehand 使用）：true = 二次曲线平滑。
+    pub smooth: bool,
 }
 
 impl Default for Style {
@@ -197,6 +229,8 @@ impl Default for Style {
             effect: EffectStyle::default(),
             feather: 24.0,
             opacity: 0.32,
+            arrow_style: ArrowStyle::Standard,
+            smooth: false,
         }
     }
 }
@@ -533,5 +567,18 @@ mod tests {
         assert_eq!(Rgba::from_hex("#00000080"), Some(translucent));
         assert_eq!(Rgba::from_hex("#12345"), None);
         assert_eq!(Rgba::from_hex("#中文色值"), None);
+    }
+
+    #[test]
+    fn arrow_style_slugs_round_trip_and_defaults() {
+        assert_eq!(ArrowStyle::ALL.len(), 3);
+        for style in ArrowStyle::ALL {
+            assert_eq!(ArrowStyle::from_slug(style.slug()), Some(style));
+        }
+        assert_eq!(ArrowStyle::from_slug("nope"), None);
+        assert_eq!(ArrowStyle::default(), ArrowStyle::Standard);
+        let style = Style::default();
+        assert_eq!(style.arrow_style, ArrowStyle::Standard);
+        assert!(!style.smooth, "画笔平滑默认关（保持既有直线口径）");
     }
 }

@@ -32,6 +32,9 @@ export type WatermarkAnchor =
 
 export type Handle = "nw" | "n" | "ne" | "e" | "se" | "s" | "sw" | "w";
 
+/** 箭头样式（与 core `ArrowStyle::slug` / DTO `arrowStyle` 同口径）。 */
+export type ArrowStyle = "standard" | "double" | "filled";
+
 export interface Point {
   x: number;
   y: number;
@@ -62,6 +65,10 @@ export interface AnnotationStyle {
   feather: number;
   /** 水印透明度（0–1）。 */
   opacity: number;
+  /** 箭头样式（缺省 `standard`）。 */
+  arrowStyle?: ArrowStyle;
+  /** 画笔平滑（缺省 false，保持既有直线口径）。 */
+  smooth?: boolean;
 }
 
 /** 一条标注；坐标是屏本地点（左上原点），合成时减选区原点再乘 scale。 */

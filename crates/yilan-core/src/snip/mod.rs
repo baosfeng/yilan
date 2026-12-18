@@ -26,8 +26,8 @@ pub mod upload;
 pub mod window_hit;
 
 pub use annotation::{
-    next_number, next_z, Annotation, AnnotationKind, EffectStyle, Rgba, Style, TextStyle,
-    WatermarkAnchor,
+    next_number, next_z, Annotation, AnnotationKind, ArrowStyle, EffectStyle, Rgba, Style,
+    TextStyle, WatermarkAnchor,
 };
 pub use beautify::{OutputPreset, OutputStyle};
 pub use budget::{

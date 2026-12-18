@@ -119,6 +119,10 @@ pub struct StyleDto {
     pub feather: f64,
     /// 水印透明度（0–1）。
     pub opacity: f64,
+    /// 箭头样式 slug（standard / double / filled）。
+    pub arrow_style: String,
+    /// 画笔平滑（缺省 true）。
+    pub smooth: bool,
 }
 
 impl Default for StyleDto {
@@ -134,6 +138,8 @@ impl Default for StyleDto {
             blur_radius: 14.0,
             feather: 24.0,
             opacity: 0.32,
+            arrow_style: "standard".to_string(),
+            smooth: false,
         }
     }
 }
@@ -583,6 +589,9 @@ fn to_core_annotations(annotations: &[AnnotationDto]) -> Vec<yilan_core::snip::A
                 },
                 feather: dto.style.feather,
                 opacity: dto.style.opacity,
+                arrow_style: yilan_core::snip::ArrowStyle::from_slug(&dto.style.arrow_style)
+                    .unwrap_or_default(),
+                smooth: dto.style.smooth,
             };
             if highlight {
                 style.color.a = 128;
@@ -898,8 +907,10 @@ mod tests {
         .unwrap();
         assert_eq!(old.style.line_width, 3.0);
         assert_eq!(old.style.color, "#FF3B30");
+        assert_eq!(old.style.arrow_style, "standard");
+        assert!(!old.style.smooth);
         let dto: AnnotationDto = serde_json::from_str(
-            r##"{"kind":"magnify","start":{"x":10,"y":20},"end":{"x":110,"y":120},"style":{"color":"#0A84FF","lineWidth":4},"z":2}"##,
+            r##"{"kind":"magnify","start":{"x":10,"y":20},"end":{"x":110,"y":120},"style":{"color":"#0A84FF","lineWidth":4,"arrowStyle":"double","smooth":false},"z":2}"##,
         )
         .unwrap();
         let mapped = to_core_annotations(&[dto]);
@@ -907,6 +918,11 @@ mod tests {
         assert_eq!(mapped[0].kind, yilan_core::snip::AnnotationKind::Magnify);
         assert_eq!(mapped[0].style.color.hex(), "#0A84FF");
         assert_eq!(mapped[0].style.line_width, 4.0);
+        assert_eq!(
+            mapped[0].style.arrow_style,
+            yilan_core::snip::ArrowStyle::Double
+        );
+        assert!(!mapped[0].style.smooth);
         assert!(!mapped[0].is_degenerate());
     }
 }

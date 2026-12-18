@@ -29,6 +29,22 @@ fn fill_rect_blends_alpha_over_background() {
 }
 
 #[test]
+fn fill_polygon_fills_triangle_interior_only() {
+    let mut bitmap = white(40, 40);
+    bitmap.apply(&[DrawCmd::FillPolygon {
+        points: vec![
+            Point::new(20.0, 10.0),
+            Point::new(10.0, 30.0),
+            Point::new(30.0, 30.0),
+        ],
+        color: Rgba::new(255, 0, 0, 255),
+    }]);
+    assert_eq!(pixel(&bitmap, 20, 25), Rgba::new(255, 0, 0, 255));
+    assert_eq!(pixel(&bitmap, 15, 15), Rgba::new(255, 255, 255, 255));
+    assert_eq!(pixel(&bitmap, 5, 5), Rgba::new(255, 255, 255, 255));
+}
+
+#[test]
 fn magnify_blows_up_original_background_inside_ellipse() {
     // 底图左半红、右半蓝（x=60 分界）；放大镜气泡 40..80 x 20..60 → 源 50..70 x 30..50。
     let mut background = Bitmap::new(100, 80, Rgba::new(255, 255, 255, 255));

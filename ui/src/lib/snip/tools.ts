@@ -1,6 +1,6 @@
 /** 工具条元数据：10 种标注 + 颜色 / 线宽 / 字号 + 三档提示。 */
 
-import type { ToolKind, WatermarkAnchor } from "./types";
+import type { ArrowStyle, ToolKind, WatermarkAnchor } from "./types";
 
 export interface ToolMeta {
   kind: ToolKind;
@@ -46,6 +46,12 @@ export const COLORS = [
 ];
 
 export const LINE_WIDTHS = [2, 4, 8];
+/** 箭头样式三式（slug 与 core `ArrowStyle` 一致）。 */
+export const ARROW_STYLES: { slug: ArrowStyle; label: string }[] = [
+  { slug: "standard", label: "经典" },
+  { slug: "double", label: "双向" },
+  { slug: "filled", label: "实心" },
+];
 export const FONT_SIZES = [14, 18, 24];
 /** 聚光灯羽化三档（点）；0 = 硬边。 */
 export const SPOTLIGHT_FEATHERS = [0, 16, 40];

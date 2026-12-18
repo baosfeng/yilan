@@ -99,13 +99,17 @@ export function drawAnnotation(
       drawArrow(ctx, annotation);
       break;
     case "freehand":
-      drawPath(ctx, annotation.points);
+      drawPath(ctx, annotation.points, annotation.style.smooth === true);
       break;
     case "highlight":
       ctx.globalAlpha = 0.32;
       ctx.lineWidth = Math.max(14, style.lineWidth * 6);
       ctx.setLineDash([]);
-      drawPath(ctx, annotation.points.length > 1 ? annotation.points : [annotation.start, annotation.end]);
+      drawPath(
+        ctx,
+        annotation.points.length > 1 ? annotation.points : [annotation.start, annotation.end],
+        annotation.style.smooth === true,
+      );
       break;
     case "text":
       drawText(ctx, annotation);
@@ -165,31 +169,67 @@ function drawEllipse(ctx: CanvasRenderingContext2D, rect: Rect, filled: boolean)
 
 function drawArrow(ctx: CanvasRenderingContext2D, annotation: Annotation): void {
   const { start, end } = annotation;
-  const angle = Math.atan2(end.y - start.y, end.x - start.x);
-  const head = Math.max(10, annotation.style.lineWidth * 4);
   ctx.beginPath();
   ctx.moveTo(start.x, start.y);
   ctx.lineTo(end.x, end.y);
   ctx.stroke();
-  ctx.setLineDash([]);
-  ctx.beginPath();
-  ctx.moveTo(end.x, end.y);
-  ctx.lineTo(end.x - head * Math.cos(angle - Math.PI / 7), end.y - head * Math.sin(angle - Math.PI / 7));
-  ctx.lineTo(end.x - head * Math.cos(angle + Math.PI / 7), end.y - head * Math.sin(angle + Math.PI / 7));
-  ctx.closePath();
-  ctx.fill();
+  const arrowStyle = annotation.style.arrowStyle ?? "standard";
+  drawArrowHead(ctx, annotation, end, start);
+  if (arrowStyle === "double") drawArrowHead(ctx, annotation, start, end);
 }
 
-function drawPath(ctx: CanvasRenderingContext2D, points: Point[]): void {
+/** 箭头头部：经典 / 双向为开放 V 形描边（与 Rust `StrokePath` 对齐），实心为三角填充。 */
+function drawArrowHead(
+  ctx: CanvasRenderingContext2D,
+  annotation: Annotation,
+  tip: Point,
+  from: Point,
+): void {
+  const style = annotation.style.arrowStyle ?? "standard";
+  const angle = Math.atan2(tip.y - from.y, tip.x - from.x);
+  const head = Math.max(10, annotation.style.lineWidth * 4);
+  const left = {
+    x: tip.x - head * Math.cos(angle - Math.PI / 7),
+    y: tip.y - head * Math.sin(angle - Math.PI / 7),
+  };
+  const right = {
+    x: tip.x - head * Math.cos(angle + Math.PI / 7),
+    y: tip.y - head * Math.sin(angle + Math.PI / 7),
+  };
+  ctx.save();
+  ctx.setLineDash([]);
+  ctx.beginPath();
+  if (style === "filled") {
+    ctx.moveTo(tip.x, tip.y);
+    ctx.lineTo(left.x, left.y);
+    ctx.lineTo(right.x, right.y);
+    ctx.closePath();
+    ctx.fill();
+  } else {
+    ctx.moveTo(left.x, left.y);
+    ctx.lineTo(tip.x, tip.y);
+    ctx.lineTo(right.x, right.y);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawPath(ctx: CanvasRenderingContext2D, points: Point[], smooth: boolean): void {
   if (points.length < 2) return;
   ctx.beginPath();
   ctx.moveTo(points[0].x, points[0].y);
-  for (let index = 1; index < points.length; index += 1) {
-    const previous = points[index - 1];
-    const current = points[index];
-    const midX = (previous.x + current.x) / 2;
-    const midY = (previous.y + current.y) / 2;
-    ctx.quadraticCurveTo(previous.x, previous.y, midX, midY);
+  if (smooth) {
+    for (let index = 1; index < points.length; index += 1) {
+      const previous = points[index - 1];
+      const current = points[index];
+      const midX = (previous.x + current.x) / 2;
+      const midY = (previous.y + current.y) / 2;
+      ctx.quadraticCurveTo(previous.x, previous.y, midX, midY);
+    }
+  } else {
+    for (let index = 1; index < points.length; index += 1) {
+      ctx.lineTo(points[index].x, points[index].y);
+    }
   }
   const last = points[points.length - 1];
   ctx.lineTo(last.x, last.y);

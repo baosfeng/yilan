@@ -53,6 +53,7 @@
   import { renderScene } from "./render";
   import type {
     Annotation,
+    ArrowStyle,
     Handle,
     Point,
     Rect,
@@ -128,6 +129,9 @@
   let tool = $state<ToolKind | null>(null);
   let color = $state(DEFAULT_SNIP_UI_PREFS.annotation.color);
   let lineWidth = $state(DEFAULT_SNIP_UI_PREFS.annotation.lineWidth);
+  /** M16.3 / P1-4c：箭头样式与新画笔的平滑开关（仅本会话，不新增设置键）。 */
+  let arrowStyle = $state<ArrowStyle>("standard");
+  let smooth = $state(false);
   let fontSize = $state(DEFAULT_SNIP_UI_PREFS.annotation.fontSize);
   let dashed = $state(DEFAULT_SNIP_UI_PREFS.annotation.dashed);
   let bold = $state(DEFAULT_SNIP_UI_PREFS.annotation.bold);
@@ -212,7 +216,12 @@
     const selected = selection;
     const placement = snipPrefs.toolbar.position;
     // 14 个工具 + 选项行后工具条更宽更高：按行数估高，避免贴边被裁或钻到 Dock 下。
-    const optionRows = tool === "watermark" ? 3 : tool === "spotlight" || tool === "crop" ? 1 : 0;
+    const optionRows =
+      tool === "watermark"
+        ? 3
+        : tool === "spotlight" || tool === "crop" || tool === "arrow" || tool === "freehand" || tool === "highlight"
+          ? 1
+          : 0;
     const height = 96 + optionRows * 26;
     if (!selected) {
       if (!snipPrefs.toolbar.pinned) return "display:none";
@@ -643,6 +652,8 @@
         blurRadius,
         feather,
         opacity,
+        arrowStyle,
+        smooth,
       },
       z: annotations.reduce((max, item) => Math.max(max, item.z), 0) + 1,
     };
@@ -1390,6 +1401,8 @@
           {canRedo}
           {feather}
           {opacity}
+          {arrowStyle}
+          {smooth}
           {watermarkText}
           {anchor}
           {pinEdit}
@@ -1410,6 +1423,8 @@
           onCycleHint={cycleHint}
           onFeather={(value) => (feather = value)}
           onOpacity={(value) => (opacity = value)}
+          onArrowStyle={(next) => (arrowStyle = next)}
+          onSmooth={(next) => (smooth = next)}
           onWatermarkText={(value) => (watermarkText = value)}
           onAnchor={(value) => (anchor = value)}
           onScroll={() => void startScrollCapture()}

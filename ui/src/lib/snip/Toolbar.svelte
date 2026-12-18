@@ -1,7 +1,8 @@
 <script lang="ts">
-  import type { ToolKind, WatermarkAnchor } from "./types";
+  import type { ArrowStyle, ToolKind, WatermarkAnchor } from "./types";
   import type { ToolMeta } from "./tools";
   import {
+    ARROW_STYLES,
     COLORS,
     FONT_SIZES,
     LINE_WIDTHS,
@@ -18,6 +19,8 @@
     color: string;
     lineWidth: number;
     fontSize: number;
+    arrowStyle: ArrowStyle;
+    smooth: boolean;
     hintTier: number;
     canUndo: boolean;
     canRedo: boolean;
@@ -31,6 +34,8 @@
     onColor: (color: string) => void;
     onLineWidth: (width: number) => void;
     onFontSize: (size: number) => void;
+    onArrowStyle: (style: ArrowStyle) => void;
+    onSmooth: (on: boolean) => void;
     onUndo: () => void;
     onRedo: () => void;
     onClear: () => void;
@@ -57,6 +62,8 @@
     color,
     lineWidth,
     fontSize,
+    arrowStyle,
+    smooth,
     hintTier,
     canUndo,
     canRedo,
@@ -64,6 +71,8 @@
     onColor,
     onLineWidth,
     onFontSize,
+    onArrowStyle,
+    onSmooth,
     onUndo,
     onRedo,
     onClear,
@@ -188,7 +197,32 @@
     <div class="spacer"></div>
   </div>
 
-  {#if tool === "spotlight"}
+  {#if tool === "arrow"}
+    <div class="row options">
+      <span class="opt-label">箭头</span>
+      {#each ARROW_STYLES as item (item.slug)}
+        <button
+          type="button"
+          class="opt"
+          class:active={arrowStyle === item.slug}
+          title={`箭头样式：${item.label}`}
+          onclick={() => onArrowStyle(item.slug)}
+        >{item.label}</button>
+      {/each}
+    </div>
+  {:else if tool === "freehand" || tool === "highlight"}
+    <div class="row options">
+      <span class="opt-label">平滑</span>
+      <button
+        type="button"
+        class="opt"
+        class:active={smooth}
+        title="画笔平滑（二次曲线）"
+        onclick={() => onSmooth(!smooth)}
+      >{smooth ? "开" : "关"}</button>
+      <span class="opt-hint">二次曲线平滑笔迹</span>
+    </div>
+  {:else if tool === "spotlight"}
     <div class="row options">
       <span class="opt-label">羽化</span>
       {#each SPOTLIGHT_FEATHERS as value (value)}
