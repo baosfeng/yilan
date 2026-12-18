@@ -40,7 +40,7 @@ test("11 分类齐全，互传在表里但不进侧栏", () => {
 });
 
 test("设置项全部登记，每条都归属一个分类", () => {
-  assert.equal(ITEMS.length, 101);
+  assert.equal(ITEMS.length, 102);
   for (const item of ITEMS) assert.ok(SECTIONS.some((section) => section.id === item.section));
 });
 
@@ -60,6 +60,8 @@ test("三页新增搜索锚点能命中真实页面行", () => {
       `${query} 应命中 ${section}/${key}`,
     );
   has("重建索引", "token", "tokenRebuild");
+  has("定价快照", "token", "tokenPricing");
+  has("立即刷新", "token", "tokenPricing");
   has("解压", "token", "decompressor");
   has("采样周期", "system", "sampleInterval");
   has("传感器历史", "system", "sensorHistoryEnabled");

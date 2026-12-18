@@ -4,6 +4,7 @@
  * - DEV 浏览器（isMockMode）：显式走 `mockSettings`，方便离屏预览。
  */
 import type { DeepPartial, Settings, TokenSettingsOverview } from "./types";
+import type { TokenPricingStatus } from "../token/types";
 
 export const TOKEN_SOURCE_IDS = [
   "dsh",
@@ -79,4 +80,13 @@ export async function tokenRebuildIndex(): Promise<void> {
   }
   const { invoke } = await import("@tauri-apps/api/core");
   await invoke("token_rebuild");
+}
+
+/// 定价快照状态 / 立即刷新：与 Token 面板共用 `token/api.ts` 的命令封装与 mock。
+export async function tokenPricingStatus(): Promise<TokenPricingStatus> {
+  return (await import("../token/api")).tokenPricingStatus();
+}
+
+export async function tokenPricingRefresh(): Promise<TokenPricingStatus> {
+  return (await import("../token/api")).tokenPricingRefresh();
 }
