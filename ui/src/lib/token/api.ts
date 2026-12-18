@@ -6,6 +6,7 @@ import type {
   TokenDetail,
   TokenDetailKind,
   TokenDimension,
+  TokenPricingStatus,
   TokenRange,
   TokenSnapshot,
   TokenStatus,
@@ -66,5 +67,21 @@ export function tokenRefresh(): Promise<TokenStatus> {
   return withMock(
     () => invoke<TokenStatus>("token_refresh"),
     async () => (await mock()).mockTokenStatus,
+  );
+}
+
+/// 定价快照来源 / 更新时间 / 模型数（只读，不发网络）。
+export function tokenPricingStatus(): Promise<TokenPricingStatus> {
+  return withMock(
+    () => invoke<TokenPricingStatus>("token_pricing_status"),
+    async () => (await mock()).mockPricingStatus(),
+  );
+}
+
+/// 立即联网刷新定价快照：网络 / 校验 / 写盘失败由后端放进 `status.error`（中文），IPC 错误原样抛出。
+export function tokenPricingRefresh(): Promise<TokenPricingStatus> {
+  return withMock(
+    () => invoke<TokenPricingStatus>("token_pricing_refresh"),
+    async () => (await mock()).mockPricingRefresh(),
   );
 }

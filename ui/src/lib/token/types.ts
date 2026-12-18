@@ -273,3 +273,22 @@ export const SOURCE_LABEL: Record<string, string> = {
 export function sourceLabel(id: string): string {
   return SOURCE_LABEL[id] ?? id;
 }
+
+/// 定价快照来源状态（`token_pricing_status` / `token_pricing_refresh` 同形，camelCase）。
+export interface TokenPricingStatus {
+  /// 快照来源：embedded（内嵌）/ cache（联网缓存）；pinned / override 仅为 UI 标签保留值。
+  source: string;
+  /// 生效快照抓取时间（UTC epoch ms）：缓存 = 文件 mtime，内嵌 = 内嵌抓取时间；缺失 null。
+  updatedAt: number | null;
+  snapshotModels: number;
+  /// 内嵌快照抓取时间（UTC epoch ms）。
+  embeddedCapturedAt: number;
+  cachePath: string | null;
+  pinnedCount: number;
+  overrideCount: number;
+  overrideError: string | null;
+  snapshotError: string | null;
+  refreshing: boolean;
+  /// 最近一次手动刷新失败的中文原因；成功后清空。
+  error: string | null;
+}

@@ -105,6 +105,8 @@ pub fn run() {
             token::commands::token_detail,
             token::commands::token_refresh,
             token::commands::token_rebuild,
+            token::commands::token_pricing_status,
+            token::commands::token_pricing_refresh,
             billing::commands::billing_snapshot,
             billing::commands::billing_refresh,
             billing::commands::billing_set_enabled,
