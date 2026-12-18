@@ -7,8 +7,8 @@ pub mod plan;
 pub mod scan;
 
 pub use discover::{
-    discover, discover_all, discover_claude, discover_codex, discover_opencode, DiscoverError,
-    SessionFile, SourceRoots,
+    discover, discover_all, discover_claude, discover_codex, discover_copilot, discover_gemini,
+    discover_openclaw, discover_opencode, DiscoverError, SessionFile, SourceRoots,
 };
 pub use plan::{plan_changes, ScanMark};
 pub use scan::{

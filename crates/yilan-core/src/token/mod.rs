@@ -12,6 +12,7 @@ pub mod model;
 pub mod parse;
 pub mod source;
 pub mod sources;
+pub mod sources_more;
 pub mod windows;
 
 pub use aggregate::{
@@ -36,4 +37,5 @@ pub use source::{
 pub use sources::{
     parse_iso8601_ms, parse_opencode_document, ClaudeCodeParser, CodexParser, SourceParseStats,
 };
+pub use sources_more::{parse_gemini_document, CopilotParser, GeminiParser, OpenClawParser};
 pub use windows::{Window, TZ_OFFSET_MS};

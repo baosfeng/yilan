@@ -18,14 +18,20 @@ pub enum TokenSource {
     ClaudeCode,
     Codex,
     OpenCode,
+    Gemini,
+    Copilot,
+    OpenClaw,
 }
 
 impl TokenSource {
-    pub const ALL: [TokenSource; 4] = [
+    pub const ALL: [TokenSource; 7] = [
         TokenSource::Dsh,
         TokenSource::ClaudeCode,
         TokenSource::Codex,
         TokenSource::OpenCode,
+        TokenSource::Gemini,
+        TokenSource::Copilot,
+        TokenSource::OpenClaw,
     ];
 
     /// 稳定的机器 id（快照 / CLI / 前端筛选参数）。
@@ -35,6 +41,9 @@ impl TokenSource {
             Self::ClaudeCode => "claude-code",
             Self::Codex => "codex",
             Self::OpenCode => "opencode",
+            Self::Gemini => "gemini",
+            Self::Copilot => "copilot",
+            Self::OpenClaw => "openclaw",
         }
     }
 
@@ -44,6 +53,9 @@ impl TokenSource {
             Self::ClaudeCode => "Claude Code",
             Self::Codex => "Codex",
             Self::OpenCode => "OpenCode",
+            Self::Gemini => "Gemini CLI",
+            Self::Copilot => "GitHub Copilot CLI",
+            Self::OpenClaw => "OpenClaw",
         }
     }
 
@@ -54,6 +66,11 @@ impl TokenSource {
             "claude-code" | "claude_code" | "claudecode" | "claude" => Some(Self::ClaudeCode),
             "codex" => Some(Self::Codex),
             "opencode" | "open-code" => Some(Self::OpenCode),
+            "gemini" | "gemini-cli" | "gemini_cli" => Some(Self::Gemini),
+            "copilot" | "copilot-cli" | "github-copilot" | "github-copilot-cli" => {
+                Some(Self::Copilot)
+            }
+            "openclaw" | "open-claw" => Some(Self::OpenClaw),
             _ => None,
         }
     }
@@ -153,11 +170,10 @@ mod tests {
 
     #[test]
     fn non_dsh_sources_round_trip_through_provider_tag() {
-        for source in [
-            TokenSource::ClaudeCode,
-            TokenSource::Codex,
-            TokenSource::OpenCode,
-        ] {
+        for source in TokenSource::ALL
+            .into_iter()
+            .filter(|source| *source != TokenSource::Dsh)
+        {
             let tagged = source.tagged_provider("anthropic");
             assert!(tagged.starts_with('@'));
             let decoded = event(&tagged);

@@ -28,7 +28,16 @@ const DEFAULT_OUTPUT_BACKGROUND: &str = "#F2F2F7";
 const SOUNDS: &[&str] = &["builtin", "custom"];
 const PRESENTATIONS: &[&str] = &["banner", "bannerSound", "sound", "none"];
 const HAPTICS: &[&str] = &["off", "standard"];
-const TOKEN_SOURCES: &[&str] = &["all", "dsh", "claude-code", "codex", "opencode"];
+const TOKEN_SOURCES: &[&str] = &[
+    "all",
+    "dsh",
+    "claude-code",
+    "codex",
+    "opencode",
+    "gemini",
+    "copilot",
+    "openclaw",
+];
 
 pub(super) const DEFAULT_METRICS: &[&str] = &["downlink", "uplink", "todayTotal", "weekTotal"];
 pub(super) const DEFAULT_PANEL_TABS: &[&str] =

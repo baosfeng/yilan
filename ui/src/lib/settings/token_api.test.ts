@@ -19,9 +19,9 @@ function baseSettings(): Settings {
   } as unknown as Settings;
 }
 
-test("来源默认：四类均启用，缺失条目按 true", () => {
+test("来源默认：七类均启用，缺失条目按 true", () => {
   const settings = baseSettings();
-  for (const id of ["dsh", "claude-code", "codex", "opencode"]) {
+  for (const id of ["dsh", "claude-code", "codex", "opencode", "gemini", "copilot", "openclaw"]) {
     assert.equal(tokenSourceEnabled(settings, id), true, id);
   }
   assert.equal(tokenSourceRootPath(settings, "dsh"), "");

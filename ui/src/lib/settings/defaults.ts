@@ -61,9 +61,13 @@ export const PANEL_ITEMS = [
 ];
 
 export const TOKEN_SOURCES = [
-  { id: "dsh", label: "DeepSeek Harness", enabled: true },
-  { id: "claude", label: "Claude Code", enabled: false },
-  { id: "codex", label: "Codex", enabled: false },
+  { id: "dsh", label: "DSH", enabled: true },
+  { id: "claude-code", label: "Claude Code", enabled: true },
+  { id: "codex", label: "Codex", enabled: true },
+  { id: "opencode", label: "OpenCode", enabled: true },
+  { id: "gemini", label: "Gemini CLI", enabled: true },
+  { id: "copilot", label: "GitHub Copilot CLI", enabled: true },
+  { id: "openclaw", label: "OpenClaw", enabled: true },
 ];
 
 function defaultNotify(): NotifySettings {
@@ -160,6 +164,9 @@ export function defaultSettings(): Settings {
         "claude-code": { enabled: true, rootPath: "" },
         codex: { enabled: true, rootPath: "" },
         opencode: { enabled: true, rootPath: "" },
+        gemini: { enabled: true, rootPath: "" },
+        copilot: { enabled: true, rootPath: "" },
+        openclaw: { enabled: true, rootPath: "" },
       },
     },
     harness: { sessionsRootPath: "" },

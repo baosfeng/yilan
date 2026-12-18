@@ -72,8 +72,9 @@ fn codex_count(ts: &str, input: u64, cached: u64, output: u64) -> String {
     )
 }
 
-/// 造四家夹具：DSH（zstd 多帧）、Claude Code（含重复 message.id 与坏行）、Codex（累计两拍）、
-/// OpenCode（storage JSON + session cwd hint）。
+/// 造七家夹具：DSH（zstd 多帧）、Claude Code（含重复 message.id 与坏行）、Codex（累计两拍）、
+/// OpenCode（storage JSON + session cwd hint）、Gemini CLI（JSONL 同 id 替换）、
+/// Copilot CLI（session-state 收据 + 复制件 + shutdown）、OpenClaw（model_change + 重复 id）。
 fn write_fixture(home: &Path) {
     let _ = fs::remove_dir_all(home);
     fs::create_dir_all(home).unwrap();
@@ -169,6 +170,56 @@ fn write_fixture(home: &Path) {
         r#"{"id":"msg_user","sessionID":"ses_1","role":"user","time":{"created":1797159738000}}"#,
     )
     .unwrap();
+    // Gemini CLI（JSONL）：同一 id 写两行，后一条替换前一条。
+    let gemini = home.join(".gemini").join("tmp").join("proj").join("chats");
+    fs::create_dir_all(&gemini).unwrap();
+    fs::write(
+        gemini.join("session-gemini-1.jsonl"),
+        [
+            r#"{"sessionId":"gemini-sess-1","startTime":"2026-12-13T11:40:00.000Z"}"#,
+            r#"{"id":"g-1","timestamp":"2026-12-13T11:40:10.000Z","type":"gemini","model":"gemini-3-flash-preview","tokens":{"input":100,"output":20,"cached":40,"thoughts":5,"tool":2,"total":127}}"#,
+            r#"{"id":"g-1","timestamp":"2026-12-13T11:40:10.000Z","type":"gemini","model":"gemini-3-flash-preview","tokens":{"input":100,"output":30,"cached":40,"thoughts":5,"tool":2,"total":137}}"#,
+        ]
+        .join("\n")
+            + "\n",
+    )
+    .unwrap();
+    // GitHub Copilot CLI：收据 + 同 accounting 复制件 + shutdown 累计快照。
+    let copilot = home
+        .join(".copilot")
+        .join("session-state")
+        .join("copilot-sess-1");
+    fs::create_dir_all(&copilot).unwrap();
+    fs::write(
+        copilot.join("events.jsonl"),
+        [
+            r#"{"type":"session.usage_record","id":"r1","timestamp":"2026-12-13T11:41:00.000Z","data":{"usage":{"model":"claude-sonnet-4-5-1m","inputTokens":1000,"outputTokens":200,"cacheReadTokens":300,"cacheWriteTokens":50,"reasoningTokens":40,"accounting":{"sourceSessionId":"copilot-sess-1","sequence":7}}}}"#,
+            r#"{"type":"session.usage_record","id":"r1-copy","timestamp":"2026-12-13T11:41:00.000Z","data":{"usage":{"model":"claude-sonnet-4-5-1m","inputTokens":1000,"outputTokens":200,"cacheReadTokens":300,"cacheWriteTokens":50,"reasoningTokens":40,"accounting":{"sourceSessionId":"copilot-sess-1","sequence":7}}}}"#,
+            r#"{"type":"session.shutdown","timestamp":"2026-12-13T11:42:00.000Z","data":{"modelMetrics":{"claude-sonnet-4-5":{"usage":{"inputTokens":9,"outputTokens":9}}}}}"#,
+        ]
+        .join("\n")
+            + "\n",
+    )
+    .unwrap();
+    // OpenClaw：model_change 决定 model/provider，同 id 重复只计一次。
+    let openclaw = home
+        .join(".openclaw")
+        .join("agents")
+        .join("main")
+        .join("sessions");
+    fs::create_dir_all(&openclaw).unwrap();
+    let openclaw_line = r#"{"type":"message","id":"oc-1","message":{"role":"assistant","usage":{"input":1660,"output":55,"cacheRead":108928,"cacheWrite":20,"totalTokens":110663},"timestamp":1797162000000}}"#;
+    fs::write(
+        openclaw.join("abc.jsonl"),
+        [
+            r#"{"type":"model_change","provider":"openai-codex","modelId":"gpt-5.2"}"#.to_string(),
+            openclaw_line.to_string(),
+            openclaw_line.to_string(),
+        ]
+        .join("\n")
+            + "\n",
+    )
+    .unwrap();
 }
 
 fn scan_all(home: &Path) -> (SourceRoots, Vec<SessionFile>, Vec<(PathBuf, FileScan)>) {
@@ -190,12 +241,12 @@ fn find_source<'a>(rows: &'a [TokenSourceRow], source: &str) -> &'a TokenSourceR
 }
 
 #[test]
-fn four_sources_scan_into_store_and_snapshot_filters_by_source() {
+fn seven_sources_scan_into_store_and_snapshot_filters_by_source() {
     let home = TempHome::new("e2e");
     write_fixture(&home.0);
     let (_roots, files, scans) = scan_all(&home.0);
-    // 发现 4 家（DSH 1 + Claude 1 + Codex 1 + OpenCode 2 个 message 文件）。
-    assert_eq!(files.len(), 5, "发现文件：{files:?}");
+    // 发现 7 家（DSH 1 + Claude 1 + Codex 1 + OpenCode 2 + Gemini 1 + Copilot 1 + OpenClaw 1）。
+    assert_eq!(files.len(), 8, "发现文件：{files:?}");
     assert!(files.iter().any(|file| file.source == TokenSource::Dsh));
     assert!(files
         .iter()
@@ -208,6 +259,17 @@ fn four_sources_scan_into_store_and_snapshot_filters_by_source() {
             .count(),
         2
     );
+    for source in [
+        TokenSource::Gemini,
+        TokenSource::Copilot,
+        TokenSource::OpenClaw,
+    ] {
+        assert_eq!(
+            files.iter().filter(|file| file.source == source).count(),
+            1,
+            "{source:?} 发现 1 个文件"
+        );
+    }
 
     let store_dir = TempHome::new("db");
     let db = store_dir.0.join("clipboard.db");
@@ -225,10 +287,10 @@ fn four_sources_scan_into_store_and_snapshot_filters_by_source() {
         }
         inserted += store.insert_token_events(&scan.events).unwrap();
     }
-    // 事件数：DSH 1 + Claude 2 (msg_1 去重后 + msg_2) + Codex 2 + OpenCode 1 = 6
-    assert_eq!(inserted, 6, "按源事件数");
+    // 事件数：DSH 1 + Claude 2 + Codex 2 + OpenCode 1 + Gemini 1 + Copilot 1 + OpenClaw 1 = 9
+    assert_eq!(inserted, 9, "按源事件数");
     let events = store.token_events_since(NOW - 2 * 86_400_000).unwrap();
-    assert_eq!(events.len(), 6);
+    assert_eq!(events.len(), 9);
     let claude_event = events
         .iter()
         .find(|event| event.session_id == "cc-sess-1")
@@ -251,7 +313,7 @@ fn four_sources_scan_into_store_and_snapshot_filters_by_source() {
         &table,
     );
     assert_eq!(snap.source, "all");
-    assert_eq!(snap.sources.len(), 4, "四家都在窗口内：{:?}", snap.sources);
+    assert_eq!(snap.sources.len(), 7, "七家都在窗口内：{:?}", snap.sources);
     let dsh = find_source(&snap.sources, "dsh");
     assert_eq!(
         dsh.totals.usage,
@@ -322,9 +384,54 @@ fn four_sources_scan_into_store_and_snapshot_filters_by_source() {
         .map(|row| row.totals.usage.total())
         .sum();
     assert_eq!(snap.totals.usage.total(), sum);
-    assert_eq!(snap.totals.requests, 6);
+    assert_eq!(snap.totals.requests, 9);
 
-    // 按来源筛选：只改 totals/序列/分布；sources 汇总仍覆盖四家。
+    let gemini = find_source(&snap.sources, "gemini");
+    assert_eq!(gemini.label, "Gemini CLI");
+    assert_eq!(
+        gemini.totals.usage,
+        TokenUsage {
+            uncached_in: 62,
+            output: 35,
+            cache_read: 40,
+            cache_write: 0
+        },
+        "gemini-3-flash-preview：同 id 取后一条，tool 入 input、thoughts 入 output"
+    );
+    assert_eq!(gemini.totals.requests, 1);
+    let copilot = find_source(&snap.sources, "copilot");
+    assert_eq!(copilot.label, "GitHub Copilot CLI");
+    assert_eq!(
+        copilot.totals.usage,
+        TokenUsage {
+            uncached_in: 650,
+            output: 200,
+            cache_read: 300,
+            cache_write: 50
+        },
+        "Copilot 收据：input 扣掉缓存读写"
+    );
+    assert_eq!(copilot.totals.requests, 1, "复制件与 shutdown 不重复计");
+    let openclaw = find_source(&snap.sources, "openclaw");
+    assert_eq!(openclaw.label, "OpenClaw");
+    assert_eq!(
+        openclaw.totals.usage,
+        TokenUsage {
+            uncached_in: 1660,
+            output: 55,
+            cache_read: 108_928,
+            cache_write: 20
+        }
+    );
+    assert_eq!(openclaw.totals.requests, 1);
+    let openclaw_event = events
+        .iter()
+        .find(|event| event.session_id == "abc")
+        .unwrap();
+    assert_eq!(openclaw_event.provider, "@openclaw/openai-codex");
+    assert_eq!(openclaw_event.model, "gpt-5.2");
+
+    // 按来源筛选：只改 totals/序列/分布；sources 汇总仍覆盖七家。
     let filtered = snapshot_with_source(
         TokenRange::Today,
         TokenDimension::Model,
@@ -335,7 +442,7 @@ fn four_sources_scan_into_store_and_snapshot_filters_by_source() {
     );
     assert_eq!(filtered.source, "claude-code");
     assert_eq!(filtered.totals, claude.totals);
-    assert_eq!(filtered.sources.len(), 4);
+    assert_eq!(filtered.sources.len(), 7);
     assert_eq!(filtered.totals.requests, 2);
     assert!(
         filtered
@@ -375,7 +482,7 @@ fn four_sources_scan_into_store_and_snapshot_filters_by_source() {
         again += store.insert_token_events(&scan.events).unwrap();
     }
     assert_eq!(again, 0, "二次扫描必须全部去重");
-    assert_eq!(store.token_event_count().unwrap(), 6);
+    assert_eq!(store.token_event_count().unwrap(), 9);
 
     // 空来源根 / 不存在的目录静默跳过。
     let missing_roots = SourceRoots::from_home(&home.0.join("no-such-home"));

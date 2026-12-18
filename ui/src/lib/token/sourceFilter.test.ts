@@ -5,8 +5,8 @@ import assert from "node:assert/strict";
 
 import { normalizeSourceFilter, resolveSourceFilter } from "./sourceFilter.ts";
 
-test("normalizeSourceFilter：五个合法值原样保留，其它一律 all", () => {
-  for (const id of ["all", "dsh", "claude-code", "codex", "opencode"]) {
+test("normalizeSourceFilter：八个合法值原样保留，其它一律 all", () => {
+  for (const id of ["all", "dsh", "claude-code", "codex", "opencode", "gemini", "copilot", "openclaw"]) {
     assert.equal(normalizeSourceFilter(id), id);
   }
   for (const bad of ["", "claude", "gpt5", "ALL", null, undefined, 42, {}]) {
