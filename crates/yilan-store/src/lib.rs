@@ -294,7 +294,6 @@ impl Store {
         })
     }
 
-
     /// 库文件是否处于加密模式（锁定态也为 true）。
     pub fn is_encrypted(&self) -> bool {
         self.encrypted.load(Ordering::Relaxed)
@@ -499,7 +498,6 @@ impl Store {
             return Err(locked_error());
         }
         Ok(ConnGuard { guard })
-
     }
 
     pub fn schema_version(&self) -> rusqlite::Result<i64> {

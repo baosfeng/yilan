@@ -42,7 +42,11 @@ pub fn network_report(now_ms: u64, db: Option<&Path>, minutes: u32) -> NetworkPr
 }
 
 /// 已由调用方打开 Store（加密库解锁后）：同一查询 / 降级口径。
-pub fn network_report_with_store(store: &Store, now_ms: u64, minutes: u32) -> NetworkProcessHistory {
+pub fn network_report_with_store(
+    store: &Store,
+    now_ms: u64,
+    minutes: u32,
+) -> NetworkProcessHistory {
     query_or_empty(store, now_ms, minutes)
 }
 

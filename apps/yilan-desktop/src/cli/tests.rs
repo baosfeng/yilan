@@ -536,8 +536,6 @@ fn metrics_report_empty_and_missing_db_yield_empty_points() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-
-
 #[test]
 fn network_flags_parse_minutes_and_modes() {
     let plain = parse_args(args(&["--cli", "network"])).unwrap().unwrap();

@@ -29,7 +29,14 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// 子命令白名单：只在这里登记，未知命令直接报错。
 pub const COMMANDS: [&str; 8] = [
-    "status", "token", "billing", "version", "ocr", "metrics", "network", "clipboard",
+    "status",
+    "token",
+    "billing",
+    "version",
+    "ocr",
+    "metrics",
+    "network",
+    "clipboard",
 ];
 
 pub const USAGE: &str = "用法：yilan-desktop --cli <status|token|billing|version|ocr|metrics|network|clipboard> [--json|--csv]\n      yilan-desktop --cli token [--offline] [--json|--csv]\n      yilan-desktop --cli ocr [--privacy] <png>\n      yilan-desktop --cli metrics [--range <1h|6h|24h|7d>] [--json|--csv]\n      yilan-desktop --cli network [--minutes <1-60>] [--json|--csv]\n      yilan-desktop --cli clipboard list [--json] [--limit N]\n      yilan-desktop --cli clipboard search <query> [--json] [--mode fuzzy|exact|regex] [--limit N]";
@@ -248,7 +255,9 @@ pub fn execute(invocation: Invocation) -> i32 {
     let dir = config_dir();
     let db = dir.as_deref().map(|dir| dir.join(paths::CLIPBOARD_DB));
     let now = now_ms();
-    let is_encrypted = db.as_deref().is_some_and(yilan_store::cipher::is_encrypted_db);
+    let is_encrypted = db
+        .as_deref()
+        .is_some_and(yilan_store::cipher::is_encrypted_db);
     if invocation.command == Command::Clipboard {
         let Some(clip) = invocation.clip.as_ref() else {
             return 2;
@@ -319,7 +328,9 @@ pub fn execute(invocation: Invocation) -> i32 {
         }
         Command::Network => {
             let history = match opened.as_ref() {
-                Some(store) => network_report_with_store(store, now.max(0) as u64, invocation.minutes),
+                Some(store) => {
+                    network_report_with_store(store, now.max(0) as u64, invocation.minutes)
+                }
                 None => network_report(now.max(0) as u64, db.as_deref(), invocation.minutes),
             };
             match invocation.format {
