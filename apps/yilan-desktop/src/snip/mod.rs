@@ -8,6 +8,7 @@ pub mod commands;
 pub mod commit_flow;
 pub mod export;
 pub mod history_commands;
+pub mod history_output;
 pub mod history_store;
 pub mod hotkey;
 #[cfg(target_os = "macos")]

@@ -3,6 +3,9 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { Annotation, Rect, WindowView } from "./types";
 import type { OcrOptions, OcrResult } from "./ocr";
+import type { CombineLayout } from "./outputTools";
+
+export type { CombineLayout };
 
 export interface CommitResult {
   path: string;
@@ -137,6 +140,45 @@ export function copySnipHistory(id: string): Promise<boolean> {
 
 export function revealSnipHistory(id: string): Promise<boolean> {
   return invoke<boolean>("snip_history_reveal", { id });
+}
+
+/** M16.4：合并 / 旋转缩放另存后的新历史条目。 */
+export interface HistoryOutputResult {
+  historyId: string;
+  path: string;
+  pixelW: number;
+  pixelH: number;
+  bytes: number;
+  scale: number;
+  mode: string;
+}
+
+/** 多图合并（顺序即排版顺序）→ 另存为新历史条目，不覆盖原图。 */
+export function combineSnipHistory(
+  ids: string[],
+  layout: CombineLayout,
+  gap?: number,
+  background?: string,
+): Promise<HistoryOutputResult> {
+  return invoke<HistoryOutputResult>("snip_combine_history", {
+    ids,
+    layout,
+    gap: gap ?? null,
+    background: background ?? null,
+  });
+}
+
+/** 旋转（90 的整数倍）/ 缩放（10–400%）→ 另存为新历史条目，不覆盖原图。 */
+export function transformSnipHistory(
+  id: string,
+  rotate?: number,
+  scalePercent?: number,
+): Promise<HistoryOutputResult> {
+  return invoke<HistoryOutputResult>("snip_transform_history", {
+    id,
+    rotate: rotate ?? null,
+    scalePercent: scalePercent ?? null,
+  });
 }
 
 export interface OutputPresetOption {

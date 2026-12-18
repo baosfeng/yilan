@@ -45,6 +45,10 @@ export function modeLabel(mode: string): string {
       return "长截图";
     case "historyEdit":
       return "重开编辑";
+    case "combine":
+      return "合并";
+    case "transform":
+      return "变换";
     case "ocr":
       return "OCR";
     default:

@@ -16,6 +16,8 @@ test("模式 / 预设标签与文件名", () => {
   assert.equal(modeLabel("window"), "窗口");
   assert.equal(modeLabel("scroll"), "长截图");
   assert.equal(modeLabel("historyEdit"), "重开编辑");
+  assert.equal(modeLabel("combine"), "合并");
+  assert.equal(modeLabel("transform"), "变换");
   assert.equal(modeLabel("whatever"), "区域");
   assert.equal(presetLabel("card"), "卡片");
   assert.equal(presetLabel("bogus"), "无");

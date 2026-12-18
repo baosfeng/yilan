@@ -2,7 +2,13 @@
 
 import { isMockMode } from "../mock";
 import * as api from "./api";
-import type { HistoryListResult, HistoryReopenResult, PinView } from "./api";
+import type {
+  CombineLayout,
+  HistoryListResult,
+  HistoryOutputResult,
+  HistoryReopenResult,
+  PinView,
+} from "./api";
 
 async function mockSnip() {
   return (await import("../mock")).mockSnip;
@@ -36,6 +42,25 @@ export async function copyHistory(id: string): Promise<boolean> {
 export async function revealHistory(id: string): Promise<boolean> {
   if (isMockMode) return (await mockSnip()).reveal(id);
   return api.revealSnipHistory(id);
+}
+
+export async function combineHistory(
+  ids: string[],
+  layout: CombineLayout,
+  gap: number,
+  background: string | null,
+): Promise<HistoryOutputResult> {
+  if (isMockMode) return (await mockSnip()).combine(ids, layout, gap, background);
+  return api.combineSnipHistory(ids, layout, gap, background ?? undefined);
+}
+
+export async function transformHistory(
+  id: string,
+  rotate: number | null,
+  scalePercent: number | null,
+): Promise<HistoryOutputResult> {
+  if (isMockMode) return (await mockSnip()).transform(id, rotate, scalePercent);
+  return api.transformSnipHistory(id, rotate ?? undefined, scalePercent ?? undefined);
 }
 
 export async function pinAction(id: number, action: string): Promise<boolean> {
