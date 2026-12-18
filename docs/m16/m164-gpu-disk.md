@@ -189,10 +189,26 @@ DETAIL_GPU own=None ratio=None
 - `gpu_ratio` 是 250ms 窗口差分：WindowServer 58.4%、DeepSeek Harness Helper 7.4%，空闲进程 0.0（合法 0）；本测试进程无 Metal 使用，详情为 `gpu_time_ns=None, gpu_ratio=None`（缺失语义，UI 显示「—」）。
 - 平台 `YILAN_DUMP_PROC_GPU=1 cargo test -p yilan-platform --lib gpu::tests -- --nocapture` 打印：`PROC_GPU 490 1616414149041`、`PROC_GPU 2252 457474193833`、`PROC_GPU 23144 74503407958`、`PROC_GPU 929 15410980958`、`PROC_GPU 914 10301545958`、`PROC_GPU 738 714553916`。
 
-### 7.4 未验证 / 未做（与实现前一致，按实际）
+### 7.4 UI 视觉验收（Vite dev mock 模式，agent-browser 520×820 截图）
+
+启动 `pnpm --dir ui dev`（`isMockMode = import.meta.env.DEV && 无 __TAURI_INTERNALS__`），用 agent-browser 点击到各页截图；验收后已关闭 dev server 与浏览器。截图留档在仓库外 `look-evidence/`（按约定不入仓）：
+
+| 截图（/Users/bsfeng/IdeaProjects/look-evidence/） | 验收点 |
+|---|---|
+| `m164-gpu-disk-gpu-detail.png` | GPU 详情新增「运行状态」卡（amber）：频率 `552 MHz`、温度 `54°C`、功率 `1.6 W`，三列对齐；利用率 / 显存卡不变 |
+| `m164-gpu-disk-disk-detail.png` | 磁盘「读写速率」卡第三列「忙时 19%」与 `133 IOPS` 并存；容量 / 分区 / SMART 不变 |
+| `m164-gpu-disk-pressure-proctree.png` | 进程树行 7 列：name / pid / CPU% / GPU%（紫色，WindowServer 18%，launchd「—」）/ 内存 / ↓读 / ↑写，无重叠截断 |
+| `m164-gpu-disk-process-detail.png` | 进程详情 4 列 × 2 行 8 格：CPU 12% / 内存 1.24 G / 线程 32 / 打开文件 148 / GPU 占比 8% / GPU 累计 3.6 s / 磁盘读 48.0 M / 磁盘写 2.00 M |
+| `m164-gpu-disk-system-overview.png` | 系统总览既有卡片无回归 |
+
+- 实测尺寸：520 宽窗口下「运行状态」卡内容区 `.stats` box width 464px、height 38.84px；`.stat-value` 19px（与既有 `.rate-value` 19px 一致）。
+- 截图里数值来自 `ui/src/lib/mock.ts`（新增 `gpu.freq_mhz/temp_c`、`disk.busy_percent` 与 `api.ts` mock 进程字段）；真实数值来自 7.1 / 7.3 的 Rust dump。
+- 未验证：真实 Tauri 窗口 / IPC 下的渲染（与 mock 同一 Svelte 组件与 payload 形状）；深色主题截图未单独采集。
+
+### 7.5 未验证 / 未做（与实现前一致，按实际）
 
 - 未跑全量 `cargo test`（按任务要求只跑定向测试）；未跑 `scripts/package.sh`、未安装 /Applications。
-- 未启动真实 Tauri GUI 做截图验收（仅 svelte-check / ui build 通过）；UI 的「—」缺失分支按代码路径覆盖（mock 里留了 null 节点）。
+- 未启动真实 Tauri GUI：只做了 Vite dev mock 模式 520×820 截图验收（见 7.5），真实 Tauri 窗口 / IPC 未验收（payload 由 Rust 单测与 JSON dump 覆盖）；UI 的「—」分支在 mock 里用 null 节点验证（launchd / Chrome Helper 显示「—」）。
 - 未用 powermetrics（需 sudo）核对 GPU 频率/温度/功耗；与 IOReport 直读值互相对照见 7.2。
 - Activity Monitor 的「磁盘忙时」并非该应用现有列；本实现口径为 IOKit `Total Time` 占比，未与其做 ≤5% 数值对照。
 - 非 macOS 未真机验证。

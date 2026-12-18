@@ -121,6 +121,8 @@ function nextSnapshot(): MetricsSnapshot {
       usage: 0.08 + wave(9, 0.9) * 0.42 + Math.random() * 0.04,
       mem_used: 2.2e9 + wave(9, 0.9) * 2.6e9,
       mem_total: 16e9,
+      freq_mhz: Math.round(486 + wave(9, 0.9) * 420),
+      temp_c: 52 + wave(8, 0.5) * 10,
     },
     disk: {
       read_bps: 3.2e6 + wave(7, 0.3) * 1.8e7 + Math.random() * 1e6,
@@ -128,6 +130,7 @@ function nextSnapshot(): MetricsSnapshot {
       iops: 120 + wave(7, 0.3) * 340 + Math.random() * 40,
       used: 402e9,
       total: 1e12,
+      busy_percent: 18 + wave(7, 0.3) * 22,
     },
     thermal: {
       cpu_temp_c: 44 + wave(8, 0.5) * 12,
