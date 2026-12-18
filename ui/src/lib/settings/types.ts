@@ -259,6 +259,10 @@ export interface SystemAlertRules {
   battery: AlertThreshold;
   gpuTemp: AlertThreshold;
   fanRpm: AlertThreshold;
+  gpuUsage: AlertThreshold;
+  memoryPressure: AlertThreshold;
+  networkDown: AlertThreshold;
+  smartStatus: AlertThreshold;
   /// 两条告警的最小间隔（毫秒）
   cooldown: number;
 }

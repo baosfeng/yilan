@@ -10,7 +10,7 @@
 //!   不拿睡眠时间凑满「持续 10 秒」。
 
 use crate::metrics::MetricsSnapshot;
-use crate::{SensorCategory, SensorKind};
+use crate::{SensorCategory, SensorKind, SmartStatus};
 
 /// 采样断档阈值：相邻两次评估间隔超过它就不再算「连续越线」。
 pub const MAX_GAP_MS: u64 = 5_000;
@@ -26,10 +26,14 @@ pub enum AlertMetric {
     Battery,
     GpuTemp,
     FanRpm,
+    GpuUsage,
+    MemoryPressure,
+    NetworkDown,
+    SmartStatus,
 }
 
 impl AlertMetric {
-    pub const ALL: [AlertMetric; 8] = [
+    pub const ALL: [AlertMetric; 12] = [
         AlertMetric::Cpu,
         AlertMetric::Memory,
         AlertMetric::DiskFree,
@@ -38,6 +42,10 @@ impl AlertMetric {
         AlertMetric::Battery,
         AlertMetric::GpuTemp,
         AlertMetric::FanRpm,
+        AlertMetric::GpuUsage,
+        AlertMetric::MemoryPressure,
+        AlertMetric::NetworkDown,
+        AlertMetric::SmartStatus,
     ];
 
     /// 稳定 id：节流键、日志与设置页共用（键名一经冻结不改）。
@@ -51,6 +59,10 @@ impl AlertMetric {
             AlertMetric::Battery => "battery",
             AlertMetric::GpuTemp => "gpuTemp",
             AlertMetric::FanRpm => "fanRpm",
+            AlertMetric::GpuUsage => "gpuUsage",
+            AlertMetric::MemoryPressure => "memoryPressure",
+            AlertMetric::NetworkDown => "networkDown",
+            AlertMetric::SmartStatus => "smartStatus",
         }
     }
 
@@ -65,6 +77,10 @@ impl AlertMetric {
             AlertMetric::Battery => "电池电量",
             AlertMetric::GpuTemp => "GPU 温度",
             AlertMetric::FanRpm => "风扇转速",
+            AlertMetric::GpuUsage => "GPU 占用",
+            AlertMetric::MemoryPressure => "内存压力",
+            AlertMetric::NetworkDown => "网络连接",
+            AlertMetric::SmartStatus => "SMART 磁盘健康",
         }
     }
 
@@ -79,6 +95,10 @@ impl AlertMetric {
             AlertMetric::Battery => "电池电量偏低",
             AlertMetric::GpuTemp => "GPU 温度偏高",
             AlertMetric::FanRpm => "风扇转速偏低",
+            AlertMetric::GpuUsage => "GPU 使用率偏高",
+            AlertMetric::MemoryPressure => "内存压力偏高",
+            AlertMetric::NetworkDown => "网络已断开",
+            AlertMetric::SmartStatus => "SMART 磁盘健康异常",
         }
     }
 
@@ -93,6 +113,10 @@ impl AlertMetric {
             AlertMetric::Battery => "电池电量已恢复",
             AlertMetric::GpuTemp => "GPU 温度已恢复",
             AlertMetric::FanRpm => "风扇转速已恢复",
+            AlertMetric::GpuUsage => "GPU 使用率已恢复",
+            AlertMetric::MemoryPressure => "内存压力已恢复",
+            AlertMetric::NetworkDown => "网络已恢复",
+            AlertMetric::SmartStatus => "SMART 磁盘健康已恢复",
         }
     }
 
@@ -106,12 +130,22 @@ impl AlertMetric {
 
     /// 数值文案：比例带 `%`，温度带 `℃`，风扇带 ` RPM`，最多一位小数。
     pub fn format_value(self, value: f64) -> String {
+        match self {
+            AlertMetric::NetworkDown => return boolean_text(value, "断开", "正常"),
+            AlertMetric::SmartStatus => return boolean_text(value, "异常", "正常"),
+            _ => {}
+        }
         let text = trim_number(value);
         match self {
             AlertMetric::Thermal | AlertMetric::GpuTemp => format!("{text}℃"),
             AlertMetric::FanRpm => format!("{text} RPM"),
             _ => format!("{text}%"),
         }
+    }
+
+    /// 布尔指标（网络断开 / SMART 异常）：值只取 0 / 1，阈值 1，正文不走百分比模板。
+    pub const fn is_binary(self) -> bool {
+        matches!(self, AlertMetric::NetworkDown | AlertMetric::SmartStatus)
     }
 }
 
@@ -214,6 +248,14 @@ pub struct Reading {
     pub gpu_temp_celsius: Option<f64>,
     /// 所有风扇的最小转速；无风扇为 None
     pub fan_rpm: Option<f64>,
+    /// GPU 利用率 0..=100；无 GPU 或读不到为 None
+    pub gpu_usage_percent: Option<f64>,
+    /// 内存压力 0..=100；读不到为 None
+    pub memory_pressure_percent: Option<f64>,
+    /// 默认路由缺失（true=断开）；无法探测为 None
+    pub network_down: Option<bool>,
+    /// SMART 状态；拿不到为 None（Unknown / Unsupported 不映射成 0）
+    pub smart_status: Option<SmartStatus>,
 }
 
 impl Reading {
@@ -261,7 +303,31 @@ impl Reading {
                     .map(f64::from)
                     .reduce(f64::min)
             }),
+            gpu_usage_percent: snapshot.gpu.and_then(|gpu| {
+                let value = f64::from(gpu.usage) * 100.0;
+                value.is_finite().then_some(value)
+            }),
+            memory_pressure_percent: snapshot
+                .memory
+                .pressure_percent
+                .map(f64::from)
+                .filter(|value| value.is_finite()),
+            // 网络与 SMART 不在 MetricsSnapshot 里，由桌面采样循环用 with_* 填入。
+            network_down: None,
+            smart_status: None,
         }
+    }
+
+    /// 填入默认路由探测结果（`Some(true)` = 断开）。
+    pub fn with_network_down(mut self, network_down: Option<bool>) -> Self {
+        self.network_down = network_down;
+        self
+    }
+
+    /// 填入 SMART 探针读数；Unknown / Unsupported 在 `value` 里映射为 None。
+    pub fn with_smart_status(mut self, smart_status: Option<SmartStatus>) -> Self {
+        self.smart_status = smart_status;
+        self
     }
 
     pub fn value(&self, metric: AlertMetric) -> Option<f64> {
@@ -274,8 +340,21 @@ impl Reading {
             AlertMetric::Battery => self.battery_percent,
             AlertMetric::GpuTemp => self.gpu_temp_celsius,
             AlertMetric::FanRpm => self.fan_rpm,
+            AlertMetric::GpuUsage => self.gpu_usage_percent,
+            AlertMetric::MemoryPressure => self.memory_pressure_percent,
+            AlertMetric::NetworkDown => self.network_down.map(|down| if down { 1.0 } else { 0.0 }),
+            AlertMetric::SmartStatus => self.smart_status.and_then(smart_status_value),
         }?;
         value.is_finite().then_some(value)
+    }
+}
+
+/// SMART 只有「确认失败 / 确认健康」才参与告警；Unknown / Unsupported 是缺数据。
+fn smart_status_value(status: SmartStatus) -> Option<f64> {
+    match status {
+        SmartStatus::Failing => Some(1.0),
+        SmartStatus::Verified => Some(0.0),
+        SmartStatus::Unsupported | SmartStatus::Unknown => None,
     }
 }
 
@@ -307,6 +386,17 @@ impl AlertHit {
 
     /// 正文：`CPU 占用 95%，已持续 10 秒（阈值 90%）`。
     pub fn body(&self) -> String {
+        if self.metric.is_binary() {
+            return match self.kind {
+                AlertKind::Triggered => format!(
+                    "{}，已持续 {}（判定阈值：{}）",
+                    self.title(),
+                    duration_text(self.sustain_ms),
+                    self.metric.format_value(self.threshold)
+                ),
+                AlertKind::Recovered => format!("{}，告警解除", self.title()),
+            };
+        }
         match self.kind {
             AlertKind::Triggered => format!(
                 "{} {}，已持续 {}（阈值 {}）",
@@ -446,6 +536,14 @@ fn trim_number(value: f64) -> String {
     } else {
         format!("{rounded:.1}")
     }
+}
+
+/// 布尔值文案：≥0.5 取 on 文案，其余取 off；非有限给占位符。
+fn boolean_text(value: f64, on: &str, off: &str) -> String {
+    if !value.is_finite() {
+        return "—".to_string();
+    }
+    if value >= 0.5 { on } else { off }.to_string()
 }
 
 /// 时长文案：`10 秒` / `1.5 秒` / `500 毫秒`。

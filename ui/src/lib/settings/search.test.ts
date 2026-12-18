@@ -40,7 +40,8 @@ test("11 分类齐全，互传在表里但不进侧栏", () => {
 });
 
 test("设置项全部登记，每条都归属一个分类", () => {
-  assert.equal(ITEMS.length, 97);
+  // M16.4：新增 4 条告警搜索项（gpuUsage / memoryPressure / networkDown / smartStatus）。
+  assert.equal(ITEMS.length, 101);
   for (const item of ITEMS) assert.ok(SECTIONS.some((section) => section.id === item.section));
 });
 

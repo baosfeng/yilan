@@ -23,6 +23,135 @@ fn swap(value: f64) -> Reading {
     }
 }
 
+/// 4 个新指标共用的生命周期：不触发 → 持续越线触发 → 闩锁 / 冷却内不重复 → 回落恢复 → 冷却满后再次越线再触发。
+fn assert_lifecycle(rule: AlertRule, normal: Reading, breach: Reading, recovered: Reading) {
+    let mut engine = AlertEngine::new(vec![rule]);
+    assert!(engine.update(&normal, 0).is_empty(), "不越线不触发");
+    assert!(engine.update(&breach, 1_000).is_empty(), "未满持续时长");
+    assert!(engine.update(&breach, 2_000).is_empty(), "未满持续时长");
+    let fired = engine.update(&breach, 3_000);
+    assert_eq!(fired.len(), 1, "满 sustain 触发一次");
+    assert_eq!(fired[0].kind, AlertKind::Triggered);
+    assert_eq!(fired[0].metric, rule.metric);
+    assert!(engine.update(&breach, 4_000).is_empty(), "闩锁期间不重复");
+    let restored = engine.update(&recovered, 5_000);
+    assert_eq!(restored.len(), 1);
+    assert_eq!(restored[0].kind, AlertKind::Recovered);
+    assert!(engine.update(&breach, 6_000).is_empty(), "重新计时");
+    assert!(engine.update(&breach, 7_000).is_empty());
+    assert!(engine.update(&breach, 8_000).is_empty(), "持续满但冷却未满");
+    for second in 9..=12 {
+        assert!(
+            engine.update(&breach, second * 1_000).is_empty(),
+            "冷却内不重复"
+        );
+    }
+    let again = engine.update(&breach, 13_000);
+    assert_eq!(again.len(), 1, "冷却满后再次越线再触发");
+    assert_eq!(again[0].kind, AlertKind::Triggered);
+}
+
+#[test]
+fn gpu_usage_lifecycle_fires_recovers_and_retriggers() {
+    let rule = AlertRule::new(AlertMetric::GpuUsage, 90.0, 2_000, 10_000).with_recover(5.0);
+    let usage = |value: f64| Reading {
+        gpu_usage_percent: Some(value),
+        ..Reading::default()
+    };
+    assert_lifecycle(rule, usage(20.0), usage(95.0), usage(50.0));
+}
+
+#[test]
+fn memory_pressure_lifecycle_fires_recovers_and_retriggers() {
+    let rule = AlertRule::new(AlertMetric::MemoryPressure, 80.0, 2_000, 10_000).with_recover(5.0);
+    let pressure = |value: f64| Reading {
+        memory_pressure_percent: Some(value),
+        ..Reading::default()
+    };
+    assert_lifecycle(rule, pressure(20.0), pressure(85.0), pressure(50.0));
+}
+
+#[test]
+fn network_down_lifecycle_fires_recovers_and_retriggers() {
+    let rule = AlertRule::new(AlertMetric::NetworkDown, 1.0, 2_000, 10_000);
+    let net = |down: bool| Reading {
+        network_down: Some(down),
+        ..Reading::default()
+    };
+    assert_lifecycle(rule, net(false), net(true), net(false));
+}
+
+#[test]
+fn smart_status_lifecycle_fires_recovers_and_retriggers() {
+    let rule = AlertRule::new(AlertMetric::SmartStatus, 1.0, 2_000, 10_000);
+    let smart = |status: crate::SmartStatus| Reading {
+        smart_status: Some(status),
+        ..Reading::default()
+    };
+    assert_lifecycle(
+        rule,
+        smart(crate::SmartStatus::Verified),
+        smart(crate::SmartStatus::Failing),
+        smart(crate::SmartStatus::Verified),
+    );
+}
+
+#[test]
+fn new_metrics_missing_readings_never_fire() {
+    let mut engine = AlertEngine::new(vec![
+        AlertRule::new(AlertMetric::GpuUsage, 10.0, 0, 0),
+        AlertRule::new(AlertMetric::MemoryPressure, 10.0, 0, 0),
+        AlertRule::new(AlertMetric::NetworkDown, 0.5, 0, 0),
+        AlertRule::new(AlertMetric::SmartStatus, 0.5, 0, 0),
+    ]);
+    let unknown = Reading {
+        smart_status: Some(crate::SmartStatus::Unknown),
+        ..Reading::default()
+    };
+    let unsupported = Reading {
+        smart_status: Some(crate::SmartStatus::Unsupported),
+        ..Reading::default()
+    };
+    for step in 0..3 {
+        assert!(engine.update(&Reading::default(), step * 1_000).is_empty());
+        assert!(engine.update(&unknown, step * 1_000).is_empty());
+        assert!(engine.update(&unsupported, step * 1_000).is_empty());
+    }
+    // 缺读数的 value 一律 None（不是 0）。
+    let missing = Reading::default();
+    for metric in [
+        AlertMetric::GpuUsage,
+        AlertMetric::MemoryPressure,
+        AlertMetric::NetworkDown,
+    ] {
+        assert_eq!(missing.value(metric), None);
+    }
+    assert_eq!(
+        Reading::default()
+            .with_smart_status(Some(crate::SmartStatus::Unknown))
+            .value(AlertMetric::SmartStatus),
+        None
+    );
+    assert_eq!(
+        Reading::default()
+            .with_smart_status(Some(crate::SmartStatus::Unsupported))
+            .value(AlertMetric::SmartStatus),
+        None
+    );
+}
+
+#[test]
+fn binary_readings_map_to_zero_or_one() {
+    let up = Reading::default().with_network_down(Some(false));
+    let down = Reading::default().with_network_down(Some(true));
+    assert_eq!(up.value(AlertMetric::NetworkDown), Some(0.0));
+    assert_eq!(down.value(AlertMetric::NetworkDown), Some(1.0));
+    let verified = Reading::default().with_smart_status(Some(crate::SmartStatus::Verified));
+    let failing = Reading::default().with_smart_status(Some(crate::SmartStatus::Failing));
+    assert_eq!(verified.value(AlertMetric::SmartStatus), Some(0.0));
+    assert_eq!(failing.value(AlertMetric::SmartStatus), Some(1.0));
+}
+
 #[test]
 fn breach_below_sustain_does_not_fire() {
     let mut engine = engine(AlertMetric::Cpu, 90.0, 10_000, 300_000);
@@ -283,8 +412,13 @@ fn reading_from_snapshot_converts_and_keeps_missing_as_none() {
         memory: crate::MemoryBreakdown {
             swap_used_bytes: Some(1_500),
             swap_total_bytes: Some(2_000),
+            pressure_percent: Some(38.0),
             ..crate::MemoryBreakdown::default()
         },
+        gpu: Some(crate::GpuStats {
+            usage: 0.5,
+            ..crate::GpuStats::default()
+        }),
         battery: Some(crate::BatteryStats {
             percent: 17,
             charging: false,
@@ -355,6 +489,18 @@ fn reading_from_snapshot_converts_and_keeps_missing_as_none() {
         Some(0.0),
         "取最小风扇转速"
     );
+    assert!((reading.value(AlertMetric::GpuUsage).unwrap() - 50.0).abs() < 1e-3);
+    assert_eq!(reading.value(AlertMetric::MemoryPressure), Some(38.0));
+    assert_eq!(
+        reading.value(AlertMetric::NetworkDown),
+        None,
+        "快照不带网络探测"
+    );
+    assert_eq!(
+        reading.value(AlertMetric::SmartStatus),
+        None,
+        "快照不带 SMART"
+    );
 
     let empty = crate::MetricsSnapshot::default();
     let empty_reading = Reading::from_snapshot(&empty);
@@ -365,6 +511,10 @@ fn reading_from_snapshot_converts_and_keeps_missing_as_none() {
         AlertMetric::Battery,
         AlertMetric::GpuTemp,
         AlertMetric::FanRpm,
+        AlertMetric::GpuUsage,
+        AlertMetric::MemoryPressure,
+        AlertMetric::NetworkDown,
+        AlertMetric::SmartStatus,
     ] {
         assert_eq!(empty_reading.value(metric), None, "缺数据为 None 不塞 0");
     }
@@ -438,6 +588,47 @@ fn hit_text_matches_frozen_wording() {
         restored.body(),
         "电池电量 30%，已回升至阈值 20% 以上，告警解除"
     );
+
+    let offline = AlertHit {
+        metric: AlertMetric::NetworkDown,
+        value: 1.0,
+        threshold: 1.0,
+        sustain_ms: 10_000,
+        kind: AlertKind::Triggered,
+    };
+    assert_eq!(offline.title(), "网络已断开");
+    assert_eq!(offline.body(), "网络已断开，已持续 10 秒（判定阈值：断开）");
+    let online = AlertHit {
+        metric: AlertMetric::NetworkDown,
+        value: 0.0,
+        threshold: 1.0,
+        sustain_ms: 10_000,
+        kind: AlertKind::Recovered,
+    };
+    assert_eq!(online.title(), "网络已恢复");
+    assert_eq!(online.body(), "网络已恢复，告警解除");
+
+    let smart_bad = AlertHit {
+        metric: AlertMetric::SmartStatus,
+        value: 1.0,
+        threshold: 1.0,
+        sustain_ms: 10_000,
+        kind: AlertKind::Triggered,
+    };
+    assert_eq!(smart_bad.title(), "SMART 磁盘健康异常");
+    assert_eq!(
+        smart_bad.body(),
+        "SMART 磁盘健康异常，已持续 10 秒（判定阈值：异常）"
+    );
+    let smart_ok = AlertHit {
+        metric: AlertMetric::SmartStatus,
+        value: 0.0,
+        threshold: 1.0,
+        sustain_ms: 10_000,
+        kind: AlertKind::Recovered,
+    };
+    assert_eq!(smart_ok.title(), "SMART 磁盘健康已恢复");
+    assert_eq!(smart_ok.body(), "SMART 磁盘健康已恢复，告警解除");
 }
 
 #[test]
@@ -452,7 +643,20 @@ fn duration_text_covers_ms_seconds_and_fraction() {
 fn metric_ids_and_directions_are_stable() {
     assert_eq!(
         AlertMetric::ALL.map(AlertMetric::as_str),
-        ["cpu", "memory", "diskFree", "thermal", "swap", "battery", "gpuTemp", "fanRpm"]
+        [
+            "cpu",
+            "memory",
+            "diskFree",
+            "thermal",
+            "swap",
+            "battery",
+            "gpuTemp",
+            "fanRpm",
+            "gpuUsage",
+            "memoryPressure",
+            "networkDown",
+            "smartStatus"
+        ]
     );
     assert_eq!(AlertMetric::Battery.direction(), Direction::Below);
     assert_eq!(AlertMetric::FanRpm.direction(), Direction::Below);
@@ -460,4 +664,14 @@ fn metric_ids_and_directions_are_stable() {
     assert_eq!(AlertMetric::GpuTemp.direction(), Direction::Above);
     assert_eq!(AlertMetric::GpuTemp.format_value(90.0), "90℃");
     assert_eq!(AlertMetric::FanRpm.format_value(1500.0), "1500 RPM");
+    assert_eq!(AlertMetric::GpuUsage.direction(), Direction::Above);
+    assert_eq!(AlertMetric::MemoryPressure.direction(), Direction::Above);
+    assert_eq!(AlertMetric::NetworkDown.direction(), Direction::Above);
+    assert_eq!(AlertMetric::SmartStatus.direction(), Direction::Above);
+    assert_eq!(AlertMetric::GpuUsage.format_value(92.0), "92%");
+    assert_eq!(AlertMetric::MemoryPressure.format_value(85.5), "85.5%");
+    assert_eq!(AlertMetric::NetworkDown.format_value(1.0), "断开");
+    assert_eq!(AlertMetric::NetworkDown.format_value(0.0), "正常");
+    assert_eq!(AlertMetric::SmartStatus.format_value(1.0), "异常");
+    assert_eq!(AlertMetric::SmartStatus.format_value(0.0), "正常");
 }

@@ -26,6 +26,50 @@ pub fn rate_between(prev: InterfaceCounters, now: InterfaceCounters, dt_ms: u64)
     yilan_core::network::rate_between(prev.into(), now.into(), dt_ms)
 }
 
+/// 是否存在默认路由（系统告警 networkDown 的判定口径，见 docs/m16/m164-extra-alerts.md §2.1）。
+///
+/// 只查路由表：建 UDP socket 后 `connect` 到外部地址，内核做一次路由选择、不发任何包。
+/// - `Some(true)`：有默认路由；
+/// - `Some(false)`：无默认路由（`ENETUNREACH` / `EHOSTUNREACH` / `EADDRNOTAVAIL` / `ENETDOWN`）；
+/// - `None`：socket 创建失败或未知 errno（告警跳过，不猜测）。非 Unix 平台恒为 None。
+#[cfg(unix)]
+pub fn has_default_route() -> Option<bool> {
+    let fd = unsafe { libc::socket(libc::AF_INET, libc::SOCK_DGRAM, 0) };
+    if fd < 0 {
+        return None;
+    }
+    let mut addr: libc::sockaddr_in = unsafe { std::mem::zeroed() };
+    addr.sin_family = libc::AF_INET as libc::sa_family_t;
+    addr.sin_port = 53u16.to_be();
+    // 1.1.1.1，仅用于查路由（UDP connect 不发包）；四个字节在两种字节序下一致。
+    addr.sin_addr = libc::in_addr {
+        s_addr: u32::from_ne_bytes([1, 1, 1, 1]),
+    };
+    let rc = unsafe {
+        libc::connect(
+            fd,
+            &addr as *const libc::sockaddr_in as *const libc::sockaddr,
+            std::mem::size_of::<libc::sockaddr_in>() as libc::socklen_t,
+        )
+    };
+    let errno = std::io::Error::last_os_error().raw_os_error();
+    unsafe { libc::close(fd) };
+    if rc == 0 {
+        return Some(true);
+    }
+    match errno {
+        Some(libc::ENETUNREACH | libc::EHOSTUNREACH | libc::EADDRNOTAVAIL | libc::ENETDOWN) => {
+            Some(false)
+        }
+        _ => None,
+    }
+}
+
+#[cfg(not(unix))]
+pub fn has_default_route() -> Option<bool> {
+    None
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -56,5 +100,14 @@ mod tests {
             tx_bytes: 10,
         };
         assert_eq!(rate_between(prev, now, 1_000), (0.0, 0.0));
+    }
+
+    #[test]
+    fn default_route_probe_returns_a_decision_on_this_host() {
+        // 真机应能给出 Some；有/无默认路由都算有效判定（无网时 Some(false)）。
+        assert!(
+            has_default_route().is_some(),
+            "UDP 路由探测在正常主机上不应返回 None"
+        );
     }
 }
