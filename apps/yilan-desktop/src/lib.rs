@@ -134,6 +134,7 @@ pub fn run() {
             snip::hotkey::snip_hotkeys_sync,
             snip::commands::snip_scroll_capture,
             snip::commands::snip_scroll_stop,
+            snip::commands::snip_scroll_finish,
             snip::commands::snip_ocr,
             snip::commands::snip_pin_from_selection,
             snip::commands::snip_upload,

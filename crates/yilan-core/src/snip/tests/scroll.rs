@@ -245,3 +245,109 @@ fn flat_uniform_page_prefers_expected_delta() {
     // 与上一帧内容完全一致 → 先被 NoChange 拦下。
     assert_eq!(stitcher.push(&next, 320), StitchOutcome::NoChange);
 }
+
+#[test]
+fn scroll_mode_parses_and_plans_by_mode() {
+    for mode in ScrollMode::ALL {
+        assert_eq!(ScrollMode::parse(mode.as_str()), Some(mode));
+    }
+    assert_eq!(ScrollMode::parse("bogus"), None);
+    assert_eq!(ScrollMode::parse(" manual "), Some(ScrollMode::Manual));
+
+    let auto = plan(ScrollMode::Auto, 32_768);
+    assert!(auto.auto_scroll && auto.flip_on_first_no_change);
+    assert_eq!(auto.direction, 1);
+    let manual = plan(ScrollMode::Manual, 32_768);
+    assert!(!manual.auto_scroll && !manual.flip_on_first_no_change);
+    assert_eq!(manual.direction, 1);
+    let up = plan(ScrollMode::Up, 32_768);
+    assert!(up.auto_scroll && !up.flip_on_first_no_change);
+    assert_eq!(up.direction, -1);
+}
+
+#[test]
+fn max_height_clamps_to_32768_through_400000() {
+    assert_eq!(clamp_max_height(-1), 32_768);
+    assert_eq!(clamp_max_height(0), 32_768);
+    assert_eq!(clamp_max_height(32_767), 32_768);
+    assert_eq!(clamp_max_height(32_768), 32_768);
+    assert_eq!(clamp_max_height(100_000), 100_000);
+    assert_eq!(clamp_max_height(400_000), 400_000);
+    assert_eq!(clamp_max_height(400_001), 400_000);
+    assert_eq!(plan(ScrollMode::Auto, 999_999).max_height, 400_000);
+    assert_eq!(plan(ScrollMode::Auto, 1).max_height, 32_768);
+
+    let first = texture(4, 100, 9);
+    assert_eq!(Stitcher::with_limit(first.clone(), 10).max_height(), 32_768);
+    assert_eq!(Stitcher::with_limit(first, 999_999).max_height(), 400_000);
+}
+
+#[test]
+fn stop_reason_maps_to_three_states() {
+    assert_eq!(classify_stop("complete", 1), ScrollStop::Success);
+    assert_eq!(classify_stop("no_change", 2), ScrollStop::Success);
+    assert_eq!(classify_stop("cancelled", 1), ScrollStop::Partial);
+    assert_eq!(classify_stop("jump", 3), ScrollStop::Partial);
+    assert_eq!(classify_stop("too_small", 2), ScrollStop::Partial);
+    assert_eq!(classify_stop("full", 2), ScrollStop::Partial);
+    assert_eq!(classify_stop("no_scroll", 1), ScrollStop::Failed);
+    assert_eq!(classify_stop("no_scroll", 2), ScrollStop::Partial);
+    assert_eq!(classify_stop("no_change", 1), ScrollStop::Failed);
+    assert_eq!(classify_stop("jump", 0), ScrollStop::Failed);
+    assert_eq!(classify_stop("anything", 2), ScrollStop::Failed);
+    assert_eq!(ScrollStop::Success.as_str(), "success");
+    assert_eq!(ScrollStop::Partial.as_str(), "partial");
+    assert_eq!(ScrollStop::Failed.as_str(), "failed");
+}
+
+#[test]
+fn raised_max_height_stitches_past_the_old_32768_edge() {
+    let viewport = 2_000_u32;
+    let step = 1_900_u32;
+    let full = texture(8, 40_000, 41);
+    // 默认上限：滚到 32768 附近就 Full，保留已拼前段。
+    let mut default_limit = Stitcher::new(slice(&full, 0, viewport));
+    for index in 1..=17 {
+        let frame = slice(&full, index * step, viewport);
+        let outcome = default_limit.push(&frame, step as usize);
+        if index <= 16 {
+            assert!(
+                outcome.is_appended(),
+                "默认上限第 {index} 段应成功：{outcome:?}"
+            );
+        } else {
+            assert_eq!(outcome, StitchOutcome::Full);
+        }
+    }
+    assert_eq!(default_limit.height(), 32_400);
+
+    // 放宽到 100000：同一批帧能一直拼到 40000。
+    let mut raised = Stitcher::with_limit(slice(&full, 0, viewport), 100_000);
+    for index in 1..=20 {
+        let outcome = raised.push(&slice(&full, index * step, viewport), step as usize);
+        assert!(
+            outcome.is_appended(),
+            "放宽上限第 {index} 段应成功：{outcome:?}"
+        );
+    }
+    assert_eq!(raised.height(), 40_000);
+    assert_eq!(digest(&raised.into_frame()), digest(&full));
+}
+
+#[test]
+fn byte_budget_and_width_are_memory_guards() {
+    let full = texture(8, 1_000, 13);
+    let first = slice(&full, 0, 200);
+    // 预算刚好容下首帧：任何追加都超预算 → Full（不 panic、不增长）。
+    let mut budget = Stitcher::with_budget(first.clone(), 32_768, 8 * 200 * 4);
+    assert_eq!(
+        budget.push(&slice(&full, 100, 200), 100),
+        StitchOutcome::Full
+    );
+    assert_eq!(budget.height(), 200);
+
+    // 宽度超过 MAX_WIDTH：直接拒绝（Jump 之前先判宽度护栏）。
+    let wide = Frame::new(MAX_WIDTH + 1, 2, vec![0; (MAX_WIDTH as usize + 1) * 2 * 4]).unwrap();
+    let mut stitcher = Stitcher::new(wide.clone());
+    assert_eq!(stitcher.push(&wide, 1), StitchOutcome::Full);
+}

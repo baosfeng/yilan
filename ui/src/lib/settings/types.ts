@@ -131,6 +131,8 @@ export interface ToolbarSettings {
 }
 
 export type OutputPreset = "none" | "padding" | "rounded" | "shadow" | "card";
+/** M16.4 长截图模式：自动 / 手动（Enter 完成）/ 向上。 */
+export type ScrollMode = "auto" | "manual" | "up";
 
 export interface SnipSettings {
   hotkey: SnipHotkeys;
@@ -140,6 +142,10 @@ export interface SnipSettings {
   quickSaveDirectoryPath: string;
   annotation: AnnotationSettings;
   scrollAdjustEnabled: boolean;
+  /** M16.4：长截图模式 auto / manual / up，默认 auto。 */
+  scrollMode: ScrollMode;
+  /** M16.4：长截图最大高度（像素），32768..=400000，默认 32768。 */
+  scrollMaxHeight: number;
   pinDefaultAlpha: number;
   pinRecoverableCount: number;
   pinDisplayImageFiles: boolean;

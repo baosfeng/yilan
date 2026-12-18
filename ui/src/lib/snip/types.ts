@@ -35,6 +35,9 @@ export type Handle = "nw" | "n" | "ne" | "e" | "se" | "s" | "sw" | "w";
 /** 箭头样式（与 core `ArrowStyle::slug` / DTO `arrowStyle` 同口径）。 */
 export type ArrowStyle = "standard" | "double" | "filled";
 
+/** 长截图模式（与 core `ScrollMode` 同口径）：自动 / 手动 / 向上。 */
+export type ScrollMode = "auto" | "manual" | "up";
+
 export interface Point {
   x: number;
   y: number;

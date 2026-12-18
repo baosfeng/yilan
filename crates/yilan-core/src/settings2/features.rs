@@ -395,6 +395,10 @@ pub struct SnipSettings {
     pub quick_save_directory_path: String,
     pub annotation: AnnotationSettings,
     pub scroll_adjust_enabled: bool,
+    /// 长截图模式（M16.4）：auto / manual / up。
+    pub scroll_mode: String,
+    /// 长截图最大高度（M16.4，像素）：32768..=400000，默认 32768。
+    pub scroll_max_height: i64,
     pub pin_default_alpha: f64,
     pub pin_recoverable_count: i64,
     pub pin_display_image_files: bool,
@@ -420,6 +424,8 @@ impl Default for SnipSettings {
             quick_save_directory_path: "~/Pictures/Yilan".into(),
             annotation: AnnotationSettings::default(),
             scroll_adjust_enabled: true,
+            scroll_mode: "auto".into(),
+            scroll_max_height: 32_768,
             pin_default_alpha: 1.0,
             pin_recoverable_count: 1,
             pin_display_image_files: true,
@@ -440,6 +446,8 @@ impl Normalize for SnipSettings {
         self.jpeg_quality = clamp_f64(self.jpeg_quality, 0.3, 1.0, 0.9);
         self.quick_save_directory_path = self.quick_save_directory_path.trim().to_string();
         self.annotation.normalize();
+        one_of(&mut self.scroll_mode, &["auto", "manual", "up"], "auto");
+        self.scroll_max_height = clamp_i64(self.scroll_max_height, 32_768, 400_000);
         self.pin_default_alpha = clamp_f64(self.pin_default_alpha, 0.0, 1.0, 1.0);
         self.pin_recoverable_count = clamp_i64(self.pin_recoverable_count, 1, 10);
         self.toolbar.normalize();

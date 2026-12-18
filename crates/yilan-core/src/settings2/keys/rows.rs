@@ -392,4 +392,10 @@ pub const CONTRACT_ROWS: &[ContractRow] = &[
         "历史保留期（M16.3）",
         &["systemMonitor.historyRetentionDays"],
     ),
+    row(
+        81,
+        Section::Snip,
+        "长截图模式与最大高度（M16.4）",
+        &["snip.scrollMode", "snip.scrollMaxHeight"],
+    ),
 ];

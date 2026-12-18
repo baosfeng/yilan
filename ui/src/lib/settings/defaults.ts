@@ -138,6 +138,8 @@ export function defaultSettings(): Settings {
       quickSaveDirectoryPath: "~/Pictures/Yilan",
       annotation: { color: "#ef4444", lineWidth: 3, dashed: false, fontSize: 14, bold: false, fontFamily: "PingFang SC", mosaicBlock: 12, blurRadius: 8 },
       scrollAdjustEnabled: true,
+      scrollMode: "auto",
+      scrollMaxHeight: 32768,
       pinDefaultAlpha: 1,
       pinRecoverableCount: 1,
       pinDisplayImageFiles: true,
