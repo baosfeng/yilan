@@ -15,10 +15,10 @@ fn covers(pattern: &str, path: &str) -> bool {
 
 #[test]
 fn key_table_size_is_stable() {
-    // 契约 §2 的 122 键 - M16.2 删除 3 个旧菜单栏告警键 + 系统告警 45 键 + M11.5 4 键 + M16.2 体验包 4 键 + M16.3 保留期 1 键 + M16.4 提交后动作 3 键 + 长截图 2 键 + 链接预览/口令锁 3 键 + 传感器历史 1 键。
+    // 契约 §2 的 122 键 - M16.2 删除 3 个旧菜单栏告警键 + 系统告警 45 键 + M11.5 4 键 + M16.2 体验包 4 键 + M16.3 保留期 1 键 + M16.4 提交后动作 3 键 + 长截图 2 键 + 链接预览/口令锁 3 键 + 传感器历史 1 键 + 菜单栏每指标模板 1 键 + sparkline 指标 1 键。
     assert_eq!(
         KEYS.len(),
-        182,
+        184,
         "契约 §2 + M13.5/M16.2 + M11.5 + 体验包展开后的具体键数"
     );
     assert_eq!(all_keys().len(), KEYS.len());
@@ -94,8 +94,8 @@ fn wildcard_keys_are_only_dynamic_maps() {
 
 #[test]
 fn every_contract_row_one_to_seventy_eight_is_present() {
-    // 第 77 行 M13.5 系统告警；第 78 行 M11.5 输出增强/命名/历史；第 79 行 M16.2 剪贴板；第 80 行 M16.3 历史保留期；第 81 行 M16.4 提交后动作；第 82 行 M16.4 长截图；第 83 行 M16.4 链接预览/口令锁；第 84 行 M16.4 传感器历史。
-    assert_eq!(CONTRACT_ROWS.len(), 84);
+    // 第 77 行 M13.5 系统告警；第 78 行 M11.5 输出增强/命名/历史；第 79 行 M16.2 剪贴板；第 80 行 M16.3 历史保留期；第 81 行 M16.4 提交后动作；第 82 行 M16.4 长截图；第 83 行 M16.4 链接预览/口令锁；第 84 行 M16.4 传感器历史；第 85 行 M16.4 菜单栏 sparkline 指标。
+    assert_eq!(CONTRACT_ROWS.len(), 85);
     for (index, row) in CONTRACT_ROWS.iter().enumerate() {
         assert_eq!(row.row as usize, index + 1);
         assert!(!row.title.is_empty());
@@ -224,6 +224,27 @@ fn menu_bar_density_allows_three_tiers_and_keeps_compact_default() {
         KeyKind::Enum(&["singleLine", "twoLine"]),
         "布局仍为单行 / 双行两档"
     );
+}
+
+#[test]
+fn menu_bar_metric_templates_and_sparkline_metric_keys_follow_core_whitelists() {
+    let templates =
+        key_by_path("menuBar.metricTemplates").expect("menuBar.metricTemplates 应在键表");
+    assert_eq!(templates.kind, KeyKind::Map);
+    assert_eq!(templates.default, KeyDefault::Map);
+    assert_eq!(templates.section, Section::General);
+    let sparkline =
+        key_by_path("menuBar.sparklineMetric").expect("menuBar.sparklineMetric 应在键表");
+    match sparkline.kind {
+        KeyKind::Enum(allowed) => {
+            assert_eq!(allowed, crate::menubar::SPARKLINE_SELECTIONS.as_slice());
+            assert_eq!(allowed.len(), 18, "auto + 17 指标");
+        }
+        other => panic!("menuBar.sparklineMetric 应为枚举，实际 {other:?}"),
+    }
+    assert_eq!(sparkline.default, KeyDefault::Text("auto"));
+    assert_eq!(sparkline.section, Section::General);
+    assert_eq!(sparkline.row, 85);
 }
 
 #[test]

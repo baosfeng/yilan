@@ -4,6 +4,8 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
+use crate::menubar::{normalize_metric_templates, SPARKLINE_SELECTIONS};
+
 use super::{clamp_f64, clamp_i64, dedupe_trim, metric_ids, one_of, Normalize};
 
 /// 开机自启「意图」；系统登记态以平台查询为准（契约 §6）。
@@ -67,6 +69,10 @@ pub struct MenuBarSettings {
     pub layout: String,
     /// 逐项自定义前缀：metricId -> 前缀文本。
     pub custom_labels: BTreeMap<String, String>,
+    /// 每指标模板：metricId -> 白名单占位符模板串；空 map = 全部回退全局模板。
+    pub metric_templates: BTreeMap<String, String>,
+    /// 托盘 sparkline 指标：`auto`（旧逻辑）或 17 指标 id 之一。
+    pub sparkline_metric: String,
     /// 勾选 + 顺序（有序数组）；与 `settings.order.menuBar.metrics` 镜像。
     pub metrics: Vec<String>,
 }
@@ -90,6 +96,8 @@ impl Default for MenuBarSettings {
             label_style: "full".to_string(),
             layout: "singleLine".to_string(),
             custom_labels: BTreeMap::new(),
+            metric_templates: BTreeMap::new(),
+            sparkline_metric: "auto".to_string(),
             metrics: default_menu_bar_metrics(),
         }
     }
@@ -111,6 +119,8 @@ impl Normalize for MenuBarSettings {
         for value in self.custom_labels.values_mut() {
             *value = value.trim().to_string();
         }
+        self.metric_templates = normalize_metric_templates(&self.metric_templates);
+        one_of(&mut self.sparkline_metric, &SPARKLINE_SELECTIONS, "auto");
     }
 }
 
@@ -345,6 +355,43 @@ mod tests {
         menu_bar.normalize();
         assert_eq!(menu_bar.custom_labels.get("cpu").unwrap(), "芯片");
         assert!(!menu_bar.custom_labels.contains_key("gpu"));
+    }
+
+    #[test]
+    fn metric_templates_trim_and_drop_unknown_blank_and_overlong() {
+        let mut menu_bar = MenuBarSettings::default();
+        menu_bar
+            .metric_templates
+            .insert("cpu".into(), " {label} {value}{unit} ".into());
+        menu_bar
+            .metric_templates
+            .insert("bogus".into(), "{value}".into());
+        menu_bar.metric_templates.insert("load".into(), "  ".into());
+        menu_bar
+            .metric_templates
+            .insert("memory".into(), "x".repeat(65));
+        menu_bar.normalize();
+        assert_eq!(menu_bar.metric_templates.len(), 1);
+        assert_eq!(
+            menu_bar.metric_templates.get("cpu").unwrap(),
+            "{label} {value}{unit}"
+        );
+    }
+
+    #[test]
+    fn sparkline_metric_accepts_whitelist_and_unknown_falls_back_to_auto() {
+        let mut menu_bar = MenuBarSettings {
+            sparkline_metric: " GPU ".into(),
+            ..MenuBarSettings::default()
+        };
+        menu_bar.normalize();
+        assert_eq!(menu_bar.sparkline_metric, "gpu");
+        menu_bar.sparkline_metric = "nope".into();
+        menu_bar.normalize();
+        assert_eq!(menu_bar.sparkline_metric, "auto");
+        let defaults = MenuBarSettings::default();
+        assert_eq!(defaults.sparkline_metric, "auto");
+        assert!(defaults.metric_templates.is_empty());
     }
 
     #[test]

@@ -12,6 +12,7 @@ use super::{
 const NUMBER_UNITS: &[&str] = &["automatic", "short", "full"];
 const TEMPLATES: &[&str] = &["default", "minimal", "custom"];
 const DENSITIES: &[&str] = &["compact", "comfortable", "spacious"];
+const SPARKLINE_METRICS: &[&str] = &crate::menubar::SPARKLINE_SELECTIONS;
 const UNIT_STYLES: &[&str] = &["short", "full"];
 const LABEL_STYLES: &[&str] = &["full", "compact", "hidden"];
 const LAYOUTS: &[&str] = &["singleLine", "twoLine"];
@@ -60,6 +61,15 @@ pub const KEYS: &[KeyDef] = &[
     e("menuBar.labelStyle", LABEL_STYLES, "full", GEN, 7),
     e("menuBar.layout", LAYOUTS, "singleLine", GEN, 8),
     m("menuBar.customLabels", GEN, 9),
+    m("menuBar.metricTemplates", GEN, 9),
+    // 85 菜单栏 sparkline 指标（M16.4）：auto + 17 指标，默认 auto = 旧逻辑
+    e(
+        "menuBar.sparklineMetric",
+        SPARKLINE_METRICS,
+        "auto",
+        GEN,
+        85,
+    ),
     l("menuBar.metrics", DEFAULT_METRICS, GEN, 10),
     l("settings.order.menuBar.metrics", DEFAULT_METRICS, GEN, 10),
     l("settings.order.panelTabs", DEFAULT_PANEL_TABS, GEN, 11),

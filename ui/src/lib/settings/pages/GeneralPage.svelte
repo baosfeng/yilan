@@ -4,11 +4,12 @@
   import OrderedMetrics from "../controls/OrderedMetrics.svelte";
   import PanelTabOrder from "../controls/PanelTabOrder.svelte";
   import Segmented from "../controls/Segmented.svelte";
+  import Select from "../controls/Select.svelte";
   import Stepper from "../controls/Stepper.svelte";
   import Switch from "../controls/Switch.svelte";
   import PageHeader from "../PageHeader.svelte";
   import Row from "../Row.svelte";
-  import { METRICS, PANEL_TABS } from "../defaults";
+  import { MENU_TEMPLATE_MAX_CHARS, METRICS, PANEL_TABS, SPARKLINE_OPTIONS } from "../defaults";
   import { resolvePanelTabs } from "../panelOrder";
   import type { DeepPartial, NumberUnitStyle, Settings } from "../types";
 
@@ -82,11 +83,21 @@
     settings.menuBar.metrics.filter((id) => (settings.menuBar.customLabels[id] ?? "").trim() !== "").length,
   );
 
+  /// 已设置逐指标模板的勾选指标数（与 core 归一化同口径：trim 后非空）。
+  const templateCount = $derived(
+    settings.menuBar.metrics.filter((id) => (settings.menuBar.metricTemplates[id] ?? "").trim() !== "").length,
+  );
+
   /// 生效顺序 = 设置里的已知 id 在前 + 遗漏默认页按默认顺序追加 + 未知忽略。
   const panelTabs = $derived(resolvePanelTabs(settings.settings.order.panelTabs, PANEL_TABS));
 
   function setCustomLabel(id: string, value: string) {
     patch({ menuBar: { customLabels: { [id]: value } } });
+  }
+
+  /// 每指标模板：写进 metricTemplates 的该指标键；留空串由 core 归一化移除 = 回退全局模板。
+  function setMetricTemplate(id: string, value: string) {
+    patch({ menuBar: { metricTemplates: { [id]: value } } });
   }
 </script>
 
@@ -182,6 +193,40 @@
         </label>
       {/each}
     </div>
+    <Row
+      title="逐指标模板"
+      hint={`白名单占位符 {label} {labelShort} {value} {unit}；最多 ${MENU_TEMPLATE_MAX_CHARS} 字符，留空沿用全局模板；缺数据仍显示 —`}
+      anchor="menubarMetricTemplates"
+      value={templateCount > 0 ? `已自定义 ${templateCount} 项` : "未设置"}
+    />
+    <div class="prefix-list">
+      {#each selectedMetrics as metric (metric.id)}
+        <label class="prefix-row">
+          <span class="prefix-name">{metric.label}</span>
+          <input
+            class="text-input"
+            aria-label={`${metric.label} 每指标模板`}
+            placeholder={"{label} {value}{unit}"}
+            maxlength={MENU_TEMPLATE_MAX_CHARS}
+            value={settings.menuBar.metricTemplates[metric.id] ?? ""}
+            onchange={(event) => setMetricTemplate(metric.id, (event.currentTarget as HTMLInputElement).value)}
+          />
+        </label>
+      {/each}
+    </div>
+    <Row
+      title="sparkline 指标"
+      hint="托盘火花线取哪个指标的趋势；自动 = 已勾选里 CPU → 内存 → 下载，未采集的指标不画（不伪造）"
+      anchor="menubarSparkline"
+    >
+      <Select
+        label="菜单栏 sparkline 指标"
+        width={156}
+        options={SPARKLINE_OPTIONS}
+        value={settings.menuBar.sparklineMetric}
+        onchange={(value) => patch({ menuBar: { sparklineMetric: value } })}
+      />
+    </Row>
     <Row title="菜单栏指标" hint="勾选即显示，序号即排列顺序" anchor="menubarMetrics">
       <span class="value">前 {settings.menuBar.metrics.length} 项</span>
     </Row>

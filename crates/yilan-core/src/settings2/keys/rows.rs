@@ -46,8 +46,8 @@ pub const CONTRACT_ROWS: &[ContractRow] = &[
     row(
         9,
         Section::General,
-        "逐项自定义前缀",
-        &["menuBar.customLabels"],
+        "逐项自定义前缀 / 每指标模板",
+        &["menuBar.customLabels", "menuBar.metricTemplates"],
     ),
     row(
         10,
@@ -423,5 +423,11 @@ pub const CONTRACT_ROWS: &[ContractRow] = &[
         Section::System,
         "传感器历史（M16.4）",
         &["systemMonitor.sensorHistoryEnabled"],
+    ),
+    row(
+        85,
+        Section::General,
+        "菜单栏 sparkline 指标（M16.4）",
+        &["menuBar.sparklineMetric"],
     ),
 ];
