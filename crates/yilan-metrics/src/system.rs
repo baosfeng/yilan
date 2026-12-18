@@ -166,13 +166,20 @@ impl SystemSampler {
 
     /// 四段优先用平台页统计；拿不到时用 sysinfo 的 used/total 近似（其余段为 0）。
     fn sample_memory(&mut self, mem_used: u64, mem_total: u64) -> MemoryBreakdown {
-        if let Some(read) = memory::read() {
-            return read.pages.to_breakdown(read.page_size, memory::pressure());
+        let mut breakdown = if let Some(read) = memory::read() {
+            read.pages.to_breakdown(read.page_size, memory::pressure())
+        } else {
+            MemoryBreakdown {
+                app: mem_used.min(mem_total),
+                ..MemoryBreakdown::default()
+            }
+        };
+        if let Some(swap) = memory::swap_usage() {
+            breakdown.swap_used_bytes = Some(swap.used_bytes);
+            breakdown.swap_total_bytes = Some(swap.total_bytes);
         }
-        MemoryBreakdown {
-            app: mem_used.min(mem_total),
-            ..MemoryBreakdown::default()
-        }
+        breakdown.pressure_percent = memory::pressure_percent();
+        breakdown
     }
 }
 

@@ -15,6 +15,18 @@
   const breakdownTotal = $derived(
     memory ? memory.app + memory.wired + memory.compressed + memory.cached : 0,
   );
+  const swapUsed = $derived(memory?.swap_used_bytes ?? null);
+  const swapTotal = $derived(memory?.swap_total_bytes ?? null);
+  const swapText = $derived(
+    swapUsed !== null && swapTotal !== null && swapTotal > 0
+      ? `${formatBytesShort(swapUsed)} / ${formatBytesShort(swapTotal)}`
+      : "—",
+  );
+  const pressurePercent = $derived(
+    typeof memory?.pressure_percent === "number" && Number.isFinite(memory.pressure_percent)
+      ? memory.pressure_percent
+      : null,
+  );
 </script>
 
 <DetailShell title="内存详情" {onBack}>
@@ -47,6 +59,22 @@
     <div class="total">
       <span class="muted">四段合计 {breakdownTotal > 0 ? formatBytesShort(breakdownTotal) : "—"}</span>
       <span class="muted">物理内存 {snap ? formatBytesShort(snap.mem_total) : "—"}</span>
+    </div>
+  </Card>
+
+  <Card title="交换空间与压力" accent="amber">
+    {#snippet right()}<span class="badge {pressure.tone}">{pressure.text}{pressurePercent !== null ? ` ${Math.round(pressurePercent)}%` : ""}</span>{/snippet}
+    <div class="rows">
+      <div class="row">
+        <span class="row-label">交换空间（已用 / 总量）</span>
+        <span class="row-value">{swapText}</span>
+        <span class="row-share"></span>
+      </div>
+      <div class="row">
+        <span class="row-label">内存压力</span>
+        <span class="row-value">{pressurePercent !== null ? `${Math.round(pressurePercent)}%` : pressure.text}</span>
+        <span class="row-share">{pressurePercent !== null ? pressure.text : ""}</span>
+      </div>
     </div>
   </Card>
 

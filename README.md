@@ -33,6 +33,7 @@ yilan-desktop --cli status    # 设置 / 当日流量基线 / 数据库路径快
 yilan-desktop --cli token     # 今日 / 近 7 天 / 近 30 天用量、成本、5 小时窗口、来源汇总（--json | --csv）
 yilan-desktop --cli billing   # 各 provider 缓存态与余额摘要
 yilan-desktop --cli ocr <png> # 本地 Vision OCR 文字识别（--json，--privacy 输出隐私候选框）
+yilan-desktop --cli metrics --range 24h --json   # 历史指标导出（1h/6h/24h/7d；--csv 带表头）
 ```
 
 读不到的数据给 `null`（不伪造 0）；未知子命令退出码 2，运行期失败退出码 1。

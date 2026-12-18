@@ -98,7 +98,7 @@ pub enum PressureLevel {
 }
 
 /// 内存四段（字节）。四段之和即当前被占用的物理内存。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Default)]
 pub struct MemoryBreakdown {
     /// 内核占用，不可换出
     pub wired: u64,
@@ -109,6 +109,35 @@ pub struct MemoryBreakdown {
     /// 文件缓存（external）
     pub cached: u64,
     pub pressure: PressureLevel,
+    /// `vm.swapusage` 的 `xsu_used`（字节）；读不到 / 无 swap 为 None（不伪造 0）
+    #[serde(default)]
+    pub swap_used_bytes: Option<u64>,
+    /// `vm.swapusage` 的 `xsu_total`（字节）；与 swap_used_bytes 成对出现
+    #[serde(default)]
+    pub swap_total_bytes: Option<u64>,
+    /// 内存压力百分比 0..=100（Activity Monitor 同源：100 - kern.memorystatus_level）
+    #[serde(default)]
+    pub pressure_percent: Option<f32>,
+}
+
+/// `vm.swapusage` 的归一化结果（字节）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub struct SwapUsage {
+    pub used_bytes: u64,
+    pub total_bytes: u64,
+}
+
+/// 把 sysctl `vm.swapusage` 的 total / used 字节归一成展示口径：
+/// total 为 0（未启用交换空间）→ None（UI 显示「—」，不伪造 0/0）；
+/// used 超出 total 时夹紧，其余原样返回（字节不做换算）。
+pub fn swap_usage(total_bytes: u64, used_bytes: u64) -> Option<SwapUsage> {
+    if total_bytes == 0 {
+        return None;
+    }
+    Some(SwapUsage {
+        used_bytes: used_bytes.min(total_bytes),
+        total_bytes,
+    })
 }
 
 impl MemoryBreakdown {
@@ -217,6 +246,7 @@ impl MemoryPages {
             app: pages_to_bytes(self.app, page_size),
             cached: pages_to_bytes(self.cached, page_size),
             pressure,
+            ..MemoryBreakdown::default()
         }
     }
 }
@@ -229,6 +259,13 @@ pub fn pressure_from_level(level: i32) -> PressureLevel {
         4 => PressureLevel::Critical,
         _ => PressureLevel::Normal,
     }
+}
+
+/// `kern.memorystatus_level`（0..=100）→ 压力百分比 `100 - level`（与 Activity Monitor 同源，
+/// 口径同 Stats `Modules/RAM/readers.swift` 与 macmon `memory_pressure_percent`）。
+/// 越界 / 负值 / 读不到返回 None，不夹紧、不伪造。
+pub fn pressure_percent_from_level(level: i32) -> Option<f32> {
+    (0..=100).contains(&level).then_some((100 - level) as f32)
 }
 
 /// GPU 首帧闸门：冷读恒为 0，第一帧直接丢弃。
@@ -377,6 +414,64 @@ mod tests {
         assert_eq!(pressure_from_level(4), PressureLevel::Critical);
         assert_eq!(pressure_from_level(0), PressureLevel::Normal);
         assert_eq!(pressure_from_level(-1), PressureLevel::Normal);
+    }
+
+    #[test]
+    fn pressure_percent_is_100_minus_level_only_inside_range() {
+        assert_eq!(pressure_percent_from_level(0), Some(100.0));
+        assert_eq!(pressure_percent_from_level(62), Some(38.0));
+        assert_eq!(pressure_percent_from_level(100), Some(0.0));
+        assert_eq!(pressure_percent_from_level(-1), None);
+        assert_eq!(pressure_percent_from_level(101), None);
+    }
+
+    #[test]
+    fn swap_usage_normalizes_zero_total_and_clamps_used() {
+        assert_eq!(swap_usage(0, 0), None, "无 swap 不伪造 0/0");
+        assert_eq!(swap_usage(0, 123), None);
+        assert_eq!(
+            swap_usage(2_147_483_648, 1_607_204_864),
+            Some(SwapUsage {
+                used_bytes: 1_607_204_864,
+                total_bytes: 2_147_483_648,
+            })
+        );
+        assert_eq!(
+            swap_usage(100, 250),
+            Some(SwapUsage {
+                used_bytes: 100,
+                total_bytes: 100,
+            })
+        );
+    }
+
+    #[test]
+    fn memory_breakdown_new_fields_are_serde_default_and_round_trip() {
+        let old: MemoryBreakdown = serde_json::from_str(
+            r#"{"wired":1,"compressed":2,"app":3,"cached":4,"pressure":"warning"}"#,
+        )
+        .unwrap();
+        assert_eq!(old.swap_used_bytes, None);
+        assert_eq!(old.swap_total_bytes, None);
+        assert_eq!(old.pressure_percent, None);
+        assert_eq!(old.pressure, PressureLevel::Warning);
+
+        let new = MemoryBreakdown {
+            swap_used_bytes: Some(10),
+            swap_total_bytes: Some(20),
+            pressure_percent: Some(38.0),
+            ..old
+        };
+        let json = serde_json::to_value(new).unwrap();
+        assert_eq!(json["swap_used_bytes"], 10);
+        assert_eq!(json["swap_total_bytes"], 20);
+        assert_eq!(json["pressure_percent"], 38.0);
+        let back: MemoryBreakdown = serde_json::from_value(json).unwrap();
+        assert_eq!(back, new);
+        let none = MemoryBreakdown::default();
+        let json = serde_json::to_value(none).unwrap();
+        assert!(json["swap_used_bytes"].is_null());
+        assert!(json["pressure_percent"].is_null());
     }
 
     #[test]

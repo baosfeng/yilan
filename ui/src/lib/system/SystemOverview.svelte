@@ -59,6 +59,18 @@
   const memRatio = $derived(snap && snap.mem_total > 0 ? snap.mem_used / snap.mem_total : 0);
   const segments = $derived(memorySegments(memory, snap?.mem_total));
   const pressure = $derived(pressureBadge(memory?.pressure));
+  const swapText = $derived(
+    memory?.swap_used_bytes != null &&
+      memory?.swap_total_bytes != null &&
+      memory.swap_total_bytes > 0
+      ? `${formatBytesShort(memory.swap_used_bytes)} / ${formatBytesShort(memory.swap_total_bytes)}`
+      : "—",
+  );
+  const pressurePercent = $derived(
+    typeof memory?.pressure_percent === "number" && Number.isFinite(memory.pressure_percent)
+      ? memory.pressure_percent
+      : null,
+  );
   const gpuMemRatio = $derived(
     gpu && gpu.mem_used !== null && gpu.mem_total ? gpu.mem_used / gpu.mem_total : 0,
   );
@@ -175,7 +187,7 @@
 
     {#if showMemory}
     <Card title="内存" accent="green" onclick={() => onOpen("memory")}>
-      {#snippet right()}<span class="badge {pressure.tone}">{pressure.text}</span>{/snippet}
+      {#snippet right()}<span class="badge {pressure.tone}">{pressure.text}{pressurePercent !== null ? ` ${Math.round(pressurePercent)}%` : ""}</span>{/snippet}
       <div class="segs">
         {#if segments}
           {#each segments as segment (segment.key)}
@@ -196,6 +208,7 @@
           <span class="meta">四段未采集</span>
         {/each}
       </div>
+      <span class="meta">交换 {swapText}</span>
     </Card>
     {/if}
   </div>

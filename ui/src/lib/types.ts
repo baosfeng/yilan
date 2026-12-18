@@ -63,6 +63,11 @@ export interface MemoryBreakdown {
   app: number;
   cached: number;
   pressure: PressureLevel;
+  /// vm.swapusage 的 used / total（字节）；旧 payload 或读不到时缺省 / null（显示「—」）
+  swap_used_bytes?: number | null;
+  swap_total_bytes?: number | null;
+  /// 内存压力百分比 0..=100（Activity Monitor 同源：100 - kern.memorystatus_level）
+  pressure_percent?: number | null;
 }
 
 export interface LoadAverage {

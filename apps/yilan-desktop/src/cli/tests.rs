@@ -3,6 +3,7 @@
 use super::*;
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
+use yilan_core::metrics::{HistoryRange, MetricHistorySample};
 use yilan_core::network::TrafficBaseline;
 use yilan_core::settings::Settings;
 use yilan_platform::paths;
@@ -366,4 +367,127 @@ fn ocr_argument_parsing_rejects_bad_input() {
 fn ocr_missing_file_exits_one_without_panicking() {
     let code = ocr::execute(&args(&["/tmp/yilan-cli-ocr-definitely-missing.png"]));
     assert_eq!(code, 1);
+}
+
+#[test]
+fn metrics_range_and_format_flags_parse_with_day_default() {
+    let plain = parse_args(args(&["--cli", "metrics"])).unwrap().unwrap();
+    assert_eq!(plain.command, Command::Metrics);
+    assert_eq!(plain.format, OutputFormat::Json);
+    assert_eq!(plain.range, HistoryRange::Day);
+    let csv = parse_args(args(&["--cli", "metrics", "--range", "6h", "--csv"]))
+        .unwrap()
+        .unwrap();
+    assert_eq!(csv.format, OutputFormat::Csv);
+    assert_eq!(csv.range, HistoryRange::SixHours);
+    for (raw, expected) in [
+        ("1h", HistoryRange::Hour),
+        ("6h", HistoryRange::SixHours),
+        ("24h", HistoryRange::Day),
+        ("7d", HistoryRange::Week),
+    ] {
+        let inv = parse_args(args(&["--cli", "metrics", "--range", raw]))
+            .unwrap()
+            .unwrap();
+        assert_eq!(inv.range, expected);
+    }
+    assert!(COMMANDS.contains(&"metrics"));
+    assert!(USAGE.contains("metrics [--range <1h|6h|24h|7d>]"));
+
+    let bad = parse_args(args(&["--cli", "metrics", "--range", "2h"])).unwrap_err();
+    assert_eq!(bad, CliError::InvalidRange("2h".to_string()));
+    assert_eq!(bad.exit_code(), 2);
+    assert!(bad.message().contains("1h / 6h / 24h / 7d"));
+    let missing = parse_args(args(&["--cli", "metrics", "--range"])).unwrap_err();
+    assert_eq!(missing, CliError::MissingValue("--range".to_string()));
+    assert_eq!(missing.exit_code(), 2);
+    let extra = parse_args(args(&["--cli", "metrics", "x"])).unwrap_err();
+    assert_eq!(extra, CliError::ExtraArgument("x".to_string()));
+    let unknown = parse_args(args(&["--cli", "metrics", "--xml"])).unwrap_err();
+    assert_eq!(unknown, CliError::ExtraArgument("--xml".to_string()));
+}
+
+#[test]
+fn metrics_report_exports_history_json_and_csv_shapes() {
+    let dir = temp_dir("metrics");
+    let db = dir.join(paths::CLIPBOARD_DB);
+    let now = 1_800_000_000_000u64;
+    {
+        let store = Store::open(&db).unwrap();
+        let sample = MetricHistorySample {
+            ts_ms: now - 30_000,
+            cpu: 0.25,
+            mem_ratio: 0.5,
+            mem_used: 8_000,
+            mem_total: 16_000,
+            rx_bps: Some(1_000.0),
+            tx_bps: None,
+            disk_read_bps: Some(2_000.0),
+            disk_write_bps: None,
+        };
+        store.history_insert(&sample).unwrap();
+        store
+            .history_insert(&MetricHistorySample {
+                ts_ms: now - 5_000,
+                cpu: 0.75,
+                ..sample
+            })
+            .unwrap();
+    }
+    let history = metrics_report(now, Some(&db), HistoryRange::Hour);
+    assert_eq!(history.range, "1h");
+    assert_eq!(history.points.len(), 2);
+    assert_eq!(history.points[0].samples, 1);
+    let value: serde_json::Value = serde_json::from_str(&to_json(&history).unwrap()).unwrap();
+    for key in ["range", "from_ms", "to_ms", "bucket_ms", "points"] {
+        assert!(value.get(key).is_some(), "缺字段 {key}");
+    }
+    let point = &value["points"][0];
+    for key in [
+        "ts_ms",
+        "cpu",
+        "mem_ratio",
+        "mem_used",
+        "mem_total",
+        "rx_bps",
+        "tx_bps",
+        "disk_read_bps",
+        "disk_write_bps",
+        "samples",
+    ] {
+        assert!(point.get(key).is_some(), "缺字段 {key}");
+    }
+    assert!(point["tx_bps"].is_null());
+
+    let csv = metrics_csv(&history);
+    let lines: Vec<&str> = csv.lines().collect();
+    assert_eq!(lines[0], METRICS_CSV_HEADER);
+    assert_eq!(lines.len(), history.points.len() + 1);
+    let cells: Vec<&str> = lines[1].split(',').collect();
+    assert_eq!(cells.len(), 10);
+    assert_eq!(cells[1], "0.25");
+    assert_eq!(cells[6], "", "None 的速率留空，不填 0");
+    assert_eq!(cells[9], "1");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn metrics_report_empty_and_missing_db_yield_empty_points() {
+    let dir = temp_dir("metrics-empty");
+    let missing = dir.join("absent.db");
+    let now = 1_800_000_000_000u64;
+    let history = metrics_report(now, Some(&missing), HistoryRange::Day);
+    assert!(!missing.exists(), "查询不应创建空库");
+    assert!(history.points.is_empty());
+    assert_eq!(history.from_ms, now - HistoryRange::Day.span_ms());
+    let value: serde_json::Value = serde_json::from_str(&to_json(&history).unwrap()).unwrap();
+    assert_eq!(value["points"].as_array().unwrap().len(), 0);
+    assert_eq!(metrics_csv(&history), METRICS_CSV_HEADER);
+
+    let db = dir.join(paths::CLIPBOARD_DB);
+    drop(Store::open(&db).unwrap());
+    let history = metrics_report(now, Some(&db), HistoryRange::Week);
+    assert!(history.points.is_empty());
+    assert_eq!(history.range, "7d");
+    let _ = std::fs::remove_dir_all(&dir);
 }

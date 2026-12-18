@@ -1,8 +1,9 @@
-//! `--cli <command>`：一次性命令行入口（状态 / Token / 额度 / 版本）。
+//! `--cli <command>`：一次性命令行入口（状态 / Token / 额度 / 版本 / OCR / 历史导出）。
 //!
 //! 规则：不建窗口、不启动 Tauri 事件循环、结果写 stdout 后由调用方退出。
 //! 数据只读本地 JSON 与 SQLite 缓存；读不到时对应字段为 `null`，不伪造 0。
 
+mod metrics;
 mod ocr;
 mod report;
 #[cfg(test)]
@@ -11,8 +12,10 @@ mod tests;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::Serialize;
+use yilan_core::metrics::HistoryRange;
 use yilan_platform::paths;
 
+pub use metrics::*;
 pub use report::*;
 
 pub const APP_NAME: &str = "yilan";
@@ -20,9 +23,9 @@ pub const APP_NAME: &str = "yilan";
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// 子命令白名单：只在这里登记，未知命令直接报错。
-pub const COMMANDS: [&str; 5] = ["status", "token", "billing", "version", "ocr"];
+pub const COMMANDS: [&str; 6] = ["status", "token", "billing", "version", "ocr", "metrics"];
 
-pub const USAGE: &str = "用法：yilan-desktop --cli <status|token|billing|version|ocr> [--json|--csv]\n      yilan-desktop --cli ocr [--privacy] <png>";
+pub const USAGE: &str = "用法：yilan-desktop --cli <status|token|billing|version|ocr|metrics> [--json|--csv]\n      yilan-desktop --cli ocr [--privacy] <png>\n      yilan-desktop --cli metrics [--range <1h|6h|24h|7d>] [--json|--csv]";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Command {
@@ -31,6 +34,7 @@ pub enum Command {
     Billing,
     Version,
     Ocr,
+    Metrics,
     Help,
 }
 
@@ -42,6 +46,7 @@ impl Command {
             "billing" => Some(Self::Billing),
             "version" => Some(Self::Version),
             "ocr" => Some(Self::Ocr),
+            "metrics" => Some(Self::Metrics),
             "help" | "-h" | "--help" => Some(Self::Help),
             _ => None,
         }
@@ -54,6 +59,7 @@ impl Command {
             Self::Billing => "billing",
             Self::Version => "version",
             Self::Ocr => "ocr",
+            Self::Metrics => "metrics",
             Self::Help => "help",
         }
     }
@@ -66,9 +72,11 @@ pub struct Invocation {
     /// 只给 `ocr` 用：定位参数（图片路径）与它独有的 flag（`--privacy`）。
     /// 其余子命令保持「多一个参数就是用法错误」的既有语义。
     pub args: Vec<String>,
+    /// 只给 `metrics` 用：历史查询范围（缺省 24h，契约见 docs/m16/sys-metrics.md）。
+    pub range: HistoryRange,
 }
 
-/// 输出形态：JSON（默认）与 CSV（只有 `token` 有会话级 CSV）。
+/// 输出形态：JSON（默认）与 CSV（`token` 会话级 CSV、`metrics` 历史表 CSV）。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum OutputFormat {
     #[default]
@@ -81,6 +89,8 @@ pub enum CliError {
     MissingCommand,
     UnknownCommand(String),
     ExtraArgument(String),
+    MissingValue(String),
+    InvalidRange(String),
 }
 
 impl CliError {
@@ -94,6 +104,8 @@ impl CliError {
             Self::MissingCommand => "--cli 缺少子命令".to_string(),
             Self::UnknownCommand(name) => format!("未知子命令 `{name}`"),
             Self::ExtraArgument(arg) => format!("多余的参数 `{arg}`"),
+            Self::MissingValue(flag) => format!("参数 `{flag}` 缺少取值"),
+            Self::InvalidRange(raw) => format!("非法 range `{raw}`（只接受 1h / 6h / 24h / 7d）"),
         };
         format!("{head}\n{USAGE}")
     }
@@ -124,11 +136,18 @@ where
 {
     let command = Command::parse(raw).ok_or_else(|| CliError::UnknownCommand(raw.to_string()))?;
     let mut format = OutputFormat::Json;
+    let mut range = HistoryRange::Day;
     let mut args: Vec<String> = Vec::new();
-    for arg in rest.by_ref() {
+    while let Some(arg) = rest.next() {
         match arg.as_str() {
             "--json" => format = OutputFormat::Json,
             "--csv" => format = OutputFormat::Csv,
+            "--range" if command == Command::Metrics => {
+                let raw = rest
+                    .next()
+                    .ok_or_else(|| CliError::MissingValue("--range".to_string()))?;
+                range = HistoryRange::parse(&raw).ok_or(CliError::InvalidRange(raw))?;
+            }
             _ if command == Command::Ocr => args.push(arg),
             _ => return Err(CliError::ExtraArgument(arg)),
         }
@@ -137,6 +156,7 @@ where
         command,
         format,
         args,
+        range,
     }))
 }
 
@@ -168,6 +188,13 @@ pub fn execute(invocation: Invocation) -> i32 {
             }
         }
         Command::Billing => to_json(&billing_report(now, db.as_deref())),
+        Command::Metrics => {
+            let history = metrics_report(now.max(0) as u64, db.as_deref(), invocation.range);
+            match invocation.format {
+                OutputFormat::Csv => Ok(metrics_csv(&history)),
+                OutputFormat::Json => to_json(&history),
+            }
+        }
         Command::Ocr => unreachable!("ocr 已在上方返回"),
         Command::Help => unreachable!("help 已在上方返回"),
     };
