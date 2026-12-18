@@ -27,7 +27,7 @@ pub fn read_health() -> Option<BatteryHealth> {
 #[cfg(target_os = "macos")]
 mod macos {
     use yilan_core::{
-        battery_from_capacity, battery_health_percent, battery_power_w, time_remaining_min,
+        battery_from_iops, battery_health_percent, battery_power_w, time_remaining_min,
         BatteryHealth, BatteryStats,
     };
 
@@ -69,7 +69,19 @@ mod macos {
                 let state = cf::dict_get(desc, "Power Source State")
                     .and_then(cf::string_value)
                     .unwrap_or_default();
-                result = battery_from_capacity(current, max, charging, state == "AC Power");
+                let charged = cf::dict_get(desc, "Is Charged")
+                    .and_then(cf::boolean)
+                    .unwrap_or(false);
+                let time_to_full =
+                    cf::dict_get(desc, "Time to Full Charge").and_then(cf::number_i64);
+                result = battery_from_iops(
+                    current,
+                    max,
+                    charging,
+                    state == "AC Power",
+                    charged,
+                    time_to_full,
+                );
                 if result.is_some() {
                     break;
                 }
@@ -104,6 +116,7 @@ mod macos {
             }
             iokit::release_object(service);
 
+            let power_w = battery_power_w(voltage, amperage.map(|value| value as i32));
             let health = BatteryHealth {
                 design_capacity_mah: design,
                 max_capacity_mah: max,
@@ -111,7 +124,7 @@ mod macos {
                 health_percent: battery_health_percent(design, max),
                 voltage_mv: voltage,
                 amperage_ma: amperage.map(|value| value as i32),
-                power_w: battery_power_w(voltage, amperage.map(|value| value as i32)),
+                power_w,
                 time_remaining_min: time_remaining_min(remaining),
             };
             // 全空说明这台机器没有内置电池。
@@ -149,5 +162,42 @@ mod macos {
         let number = cf::number_i64(value);
         cf::release(value);
         number
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use yilan_core::BatteryState;
+
+    /// 真机字段自洽（无电池 / 非 macOS 时整段跳过）：状态、ETA、功率口径与契约一致。
+    #[test]
+    fn live_battery_fields_are_coherent() {
+        if let Some(battery) = read() {
+            println!("live battery: {battery:?}");
+            assert!(battery.percent <= 100);
+            if !battery.charging {
+                assert_eq!(battery.time_to_full_min, None, "未充电不给出充电 ETA");
+            }
+            if let Some(minutes) = battery.time_to_full_min {
+                assert!(battery.charging);
+                assert!((1..=1_440).contains(&minutes));
+            }
+            if battery.state == BatteryState::Full {
+                assert!(battery.on_ac && !battery.charging);
+            }
+            if battery.charging {
+                assert_eq!(battery.state, BatteryState::Charging);
+            }
+        }
+        if let Some(health) = read_health() {
+            println!("live battery_health: {health:?}");
+            if let Some(watts) = health.power_w {
+                assert!(watts.is_finite());
+            }
+            if let Some(minutes) = health.time_remaining_min {
+                assert!((1..=1_440).contains(&minutes));
+            }
+        }
     }
 }

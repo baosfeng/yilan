@@ -13,12 +13,12 @@
     sparklinePath,
   } from "../format";
   import type { MetricsSnapshot } from "../types";
+  import { batteryEtaText, batteryPowerText } from "./battery";
   import {
     clamp01,
     displaySsid,
     fanSummary,
     formatHealth,
-    formatMinutes,
     memorySegments,
     pressureBadge,
     rankProcesses,
@@ -253,17 +253,18 @@
       <strong class="mini-hero green">
         {battery ? `${battery.percent}%` : "—"}{#if battery?.charging}<span class="bolt">⚡</span>{/if}
       </strong>
+      <span class="meta">{batteryEtaText(battery, batteryHealth)}</span>
       <div class="kvline">
         <span>设计 {batteryHealth?.design_capacity_mah != null ? `${batteryHealth.design_capacity_mah} mAh` : "—"}</span>
         <span>满充 {batteryHealth?.max_capacity_mah != null ? `${batteryHealth.max_capacity_mah} mAh` : "—"}</span>
       </div>
       <div class="kvline">
         <span>循环 {batteryHealth?.cycle_count ?? "—"}</span>
-        <span>剩余 {formatMinutes(batteryHealth?.time_remaining_min)}</span>
+        <span>电压 {batteryHealth?.voltage_mv != null ? (batteryHealth.voltage_mv / 1000).toFixed(2) + " V" : "—"}</span>
       </div>
       <div class="kvline">
-        <span>电压 {batteryHealth?.voltage_mv != null ? (batteryHealth.voltage_mv / 1000).toFixed(2) + " V" : "—"}</span>
         <span>电流 {batteryHealth?.amperage_ma != null ? (batteryHealth.amperage_ma / 1000).toFixed(2) + " A" : "—"}</span>
+        <span>功率 {batteryPowerText(batteryHealth)}</span>
       </div>
     </Card>
 
