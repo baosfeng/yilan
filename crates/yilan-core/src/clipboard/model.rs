@@ -216,7 +216,8 @@ impl ClipSettings {
         next.sort_mode = crate::clipboard::sort::ClipSortMode::parse(Some(&next.sort_mode))
             .as_str()
             .to_string();
-        next.ignored_patterns.retain(|pattern| !pattern.trim().is_empty());
+        next.ignored_patterns
+            .retain(|pattern| !pattern.trim().is_empty());
         if next.hotkey.key.trim().is_empty() || next.hotkey.modifiers.is_empty() {
             next.hotkey = Hotkey::default();
         }

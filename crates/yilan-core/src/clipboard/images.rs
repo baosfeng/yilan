@@ -84,7 +84,8 @@ mod tests {
             .duration_since(UNIX_EPOCH)
             .unwrap()
             .as_nanos();
-        let dir = std::env::temp_dir().join(format!("yilan-clipux-{tag}-{}-{nonce}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("yilan-clipux-{tag}-{}-{nonce}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
         dir
     }
@@ -99,11 +100,19 @@ mod tests {
         fs::create_dir_all(&out).unwrap();
         let hash = sha256_hex(original);
         let first = save_image_copy(ClipKind::Image, Some(&source), &out, &hash).unwrap();
-        assert_eq!(first, out.join(format!("yilan-clip-{}.png", &hash[..8])).to_string_lossy());
+        assert_eq!(
+            first,
+            out.join(format!("yilan-clip-{}.png", &hash[..8]))
+                .to_string_lossy()
+        );
         assert_eq!(sha256_hex(&fs::read(&first).unwrap()), hash);
         // 重名：追加 -2，不覆盖第一次的结果。
         let second = save_image_copy(ClipKind::Image, Some(&source), &out, &hash).unwrap();
-        assert_eq!(second, out.join(format!("yilan-clip-{}-2.png", &hash[..8])).to_string_lossy());
+        assert_eq!(
+            second,
+            out.join(format!("yilan-clip-{}-2.png", &hash[..8]))
+                .to_string_lossy()
+        );
         assert_eq!(sha256_hex(&fs::read(&second).unwrap()), hash);
         assert_eq!(sha256_hex(&fs::read(&first).unwrap()), hash);
         assert!(source.is_file());
@@ -115,9 +124,16 @@ mod tests {
         let root = temp_dir("reject");
         let source = root.join("original.png");
         fs::write(&source, b"img").unwrap();
-        let err = save_image_copy(ClipKind::Text, Some(&source), &root, "abcdef123456").unwrap_err();
+        let err =
+            save_image_copy(ClipKind::Text, Some(&source), &root, "abcdef123456").unwrap_err();
         assert!(err.contains("仅图片"));
-        let err = save_image_copy(ClipKind::Image, Some(&root.join("missing.png")), &root, "abcdef123456").unwrap_err();
+        let err = save_image_copy(
+            ClipKind::Image,
+            Some(&root.join("missing.png")),
+            &root,
+            "abcdef123456",
+        )
+        .unwrap_err();
         assert!(err.contains("不存在"));
         let _ = fs::remove_dir_all(&root);
     }

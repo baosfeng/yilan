@@ -42,9 +42,18 @@ mod tests {
     #[test]
     fn parse_accepts_both_spellings_and_falls_back() {
         assert_eq!(ClipSortMode::parse(None), ClipSortMode::LastCopiedAt);
-        assert_eq!(ClipSortMode::parse(Some("nope")), ClipSortMode::LastCopiedAt);
-        assert_eq!(ClipSortMode::parse(Some("firstCopiedAt")), ClipSortMode::FirstCopiedAt);
-        assert_eq!(ClipSortMode::parse(Some("number_of_copies")), ClipSortMode::NumberOfCopies);
+        assert_eq!(
+            ClipSortMode::parse(Some("nope")),
+            ClipSortMode::LastCopiedAt
+        );
+        assert_eq!(
+            ClipSortMode::parse(Some("firstCopiedAt")),
+            ClipSortMode::FirstCopiedAt
+        );
+        assert_eq!(
+            ClipSortMode::parse(Some("number_of_copies")),
+            ClipSortMode::NumberOfCopies
+        );
         assert_eq!(ClipSortMode::NumberOfCopies.as_str(), "numberOfCopies");
     }
 }

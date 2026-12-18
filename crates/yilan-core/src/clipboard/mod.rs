@@ -34,8 +34,9 @@ pub use limits::*;
 pub use model::{
     CaptureMode, ClipChangedEvent, ClipCollection, ClipDraft, ClipEditResult, ClipExportResult,
     ClipFilter, ClipHighlight, ClipImportPreview, ClipImportResult, ClipItem, ClipKind,
-    ClipPasteResult, ClipRow, ClipSearchResult, ClipSettings, ClipSnippet, ClipSnippetInput, ClipSource, ClipStack,
-    ClipStatus, ClipTag, ClipboardAccess, Hotkey, OcrState, PasteOutcome, TextKind,
+    ClipPasteResult, ClipRow, ClipSearchResult, ClipSettings, ClipSnippet, ClipSnippetInput,
+    ClipSource, ClipStack, ClipStatus, ClipTag, ClipboardAccess, Hotkey, OcrState, PasteOutcome,
+    TextKind,
 };
 pub use ocr::{normalize_ocr_text, retry_allowed, should_enqueue, MAX_OCR_ATTEMPTS, OCR_MAX_CHARS};
 pub use organize::{

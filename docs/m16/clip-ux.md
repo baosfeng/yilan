@@ -100,3 +100,28 @@
 - Quick Mode 的 WebView 焦点/全局热键交互、中文输入法、Windows/Linux 差异：仅纯函数与编译层验证，未真机验证。
 - 图片另存仅验证 core 文件复制/命名/非图片错误与桌面命令编译；未走系统目录选择器真机验收。
 - 高亮 fuzzy 无范围（有意留空）；`mixed` 的模糊命中无 mark。
+
+## 9. 验收记录（2026-12-18，本 worktree）
+
+- 提交：cb0de0f（P1 排序 + 设置键）、dacd4d7（P2 忽略正则）、896345f（P3 图片另存）、
+  a11a199（P4 高亮）、12d2ae2（P5 Quick Mode）、247af41（P6 特殊符号）；本文件末尾的格式化/记录补一笔。
+- 门禁（真实 exit code，均 0）：`cargo ck`；`cargo test -p yilan-store` 66 passed；
+  `cargo test -p yilan-core clipboard` 65 passed；`cargo test -p yilan-desktop clipboard` 26 passed；
+  `cargo test -p yilan-desktop settings` 26 passed；`cargo lint`；`cargo fmt --all -- --check`；
+  `cd ui && pnpm --config.verify-deps-before-run=false check`（0 errors 0 warnings） / `test`（115 passed） / `build`。
+  - 说明：worktree 的 node_modules 是共享主仓的软链，pnpm 的依赖校验会因软链失败，故用
+    `--config.verify-deps-before-run=false` 等价运行 check/test/build（未改 package.json / lockfile）。
+- 新增测试：store 三档排序 + 重复复制计数 + 收藏最前 + 手动 sort_order 仅 lastCopiedAt 生效 + v8→v9
+  回填幂等；core filter（命中/非法正则/普通文本/大小写）、images（sha 一致/重名不覆盖/非图片/缺原图）、
+  highlight_ranges（ASCII/中文/emoji/exact/regex/mixed/fuzzy 留空）；UI preview.test（切段+特殊符号）、
+  quick.test（三档状态机、Esc 取消、双粘贴锁存、修饰键归一）。
+
+### 已知限制 / 风险（未在真机验证）
+
+- `first_copied_at` 只在采集链路写入；整库导入（backup）不携带该字段，导入后首次复制时间按导入时刻重建
+  （后续可把该列纳入导出清单）。
+- Quick Mode 启用（默认）时：面板可见时全局热键主键不再 toggle 收起（交给面板内状态机）；
+  面板内单按完整热键会走 Quick Mode「下移 + 松开粘贴」，不是旧的「粘当前项」。需真机确认 WebView 是否收到
+  修饰键 keyup / 自动重复；若收不到需补平台级 keyup。
+- 忽略正则只匹配 draft.text（文本正文）；平台若只给 HTML 而无纯文本，走既有 text_draft 丢弃逻辑，不在此层派生。
+- 图片另存的系统目录选择器、toast 展示未在真实 App 里点过（未触碰 /Applications/一览.app 与真实 HOME）。
