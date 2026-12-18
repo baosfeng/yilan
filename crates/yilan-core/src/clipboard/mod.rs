@@ -13,6 +13,7 @@ pub mod organize;
 pub mod poll;
 pub mod rich;
 pub mod search;
+pub mod sort;
 pub mod source;
 pub mod template;
 
@@ -43,5 +44,6 @@ pub use search::{
     best_score, escape_like, like_pattern, rank_rows, score, search as search_rows, SearchError,
     SearchMode,
 };
+pub use sort::ClipSortMode;
 pub use source::{SourceFilter, UNKNOWN_SOURCE};
 pub use template::{render_now, render_template, TemplateContext};

@@ -168,6 +168,10 @@ pub struct ClipSettings {
     pub retention_days: i64,
     pub max_bytes: i64,
     pub ignored_bundle_ids: Vec<String>,
+    pub sort_mode: String,
+    pub ignored_patterns: Vec<String>,
+    pub quick_mode_enabled: bool,
+    pub show_special_symbols: bool,
 }
 
 impl Default for ClipSettings {
@@ -181,6 +185,12 @@ impl Default for ClipSettings {
             retention_days: limits::DEFAULT_RETENTION_DAYS,
             max_bytes: limits::DEFAULT_MAX_BYTES,
             ignored_bundle_ids: Vec::new(),
+            sort_mode: crate::clipboard::sort::ClipSortMode::default()
+                .as_str()
+                .to_string(),
+            ignored_patterns: Vec::new(),
+            quick_mode_enabled: true,
+            show_special_symbols: true,
         }
     }
 }
@@ -203,6 +213,10 @@ impl ClipSettings {
             next.paused_until = 0.0;
         }
         next.ignored_bundle_ids.retain(|id| !id.trim().is_empty());
+        next.sort_mode = crate::clipboard::sort::ClipSortMode::parse(Some(&next.sort_mode))
+            .as_str()
+            .to_string();
+        next.ignored_patterns.retain(|pattern| !pattern.trim().is_empty());
         if next.hotkey.key.trim().is_empty() || next.hotkey.modifiers.is_empty() {
             next.hotkey = Hotkey::default();
         }

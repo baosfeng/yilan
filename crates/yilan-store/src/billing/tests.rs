@@ -47,7 +47,7 @@ fn fresh_database_lands_on_v4_with_all_billing_tables() {
     let store = Store::open_in_memory().expect("打开");
     assert_eq!(store.schema_version().unwrap(), LATEST_SCHEMA_VERSION);
     // 里程碑每加一层迁移就跟着改这里：pin 住当前版本，防止悄悄多升一版。
-    assert_eq!(LATEST_SCHEMA_VERSION, 8);
+    assert_eq!(LATEST_SCHEMA_VERSION, 9);
     for table in [
         "billing_instance",
         "billing_credential",

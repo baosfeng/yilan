@@ -379,4 +379,15 @@ pub const CONTRACT_ROWS: &[ContractRow] = &[
             "snip.historyLimit",
         ],
     ),
+    row(
+        79,
+        Section::Clipboard,
+        "剪贴板体验包（M16.2：排序 / 忽略正则 / Quick Mode / 特殊符号）",
+        &[
+            "clipboard.sortMode",
+            "clipboard.ignoredPatterns",
+            "clipboard.quickModeEnabled",
+            "clipboard.showSpecialSymbols",
+        ],
+    ),
 ];

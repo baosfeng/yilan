@@ -87,12 +87,16 @@ pub fn clipboard_list(
     let Some(store) = state.store.as_ref() else {
         return Vec::new();
     };
-    match store.list(
+    let sort = yilan_core::clipboard::ClipSortMode::parse(Some(
+        &state.settings.current().clipboard.sort_mode,
+    ));
+    match store.list_sorted(
         query.kind,
         query.source.as_deref(),
         query.pinned,
         query.tag.as_deref(),
         query.collection,
+        sort,
         limit,
         clamp_offset(offset),
     ) {
@@ -198,13 +202,17 @@ fn search_with(
     let Some(store) = state.store.as_ref() else {
         return ClipSearchResult::failed("历史暂不可用", mode.as_str());
     };
+    let sort = yilan_core::clipboard::ClipSortMode::parse(Some(
+        &state.settings.current().clipboard.sort_mode,
+    ));
     let list = |limit: i64| {
-        store.list(
+        store.list_sorted(
             filter.kind,
             filter.source.as_deref(),
             filter.pinned,
             filter.tag.as_deref(),
             filter.collection,
+            sort,
             limit,
             0,
         )

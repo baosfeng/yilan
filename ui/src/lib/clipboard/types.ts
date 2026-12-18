@@ -3,6 +3,8 @@ export type ClipKind = "text" | "image" | "file";
 export type ClipTextKind = "url" | "email" | "color" | "json" | "command" | "plain";
 export type ClipPasteOutcome = "pasted" | "copied_only" | "failed";
 export type CaptureMode = "polling" | "on_demand";
+/// 列表排序模式（M16.2 · G3）；搜索有 query 时仍按相关度。
+export type ClipSortMode = "lastCopiedAt" | "firstCopiedAt" | "numberOfCopies";
 
 /// 导出 / 导入结果条（UI 局部状态，不是后端契约）。
 export interface BackupNotice {
@@ -183,6 +185,10 @@ export interface ClipSettings {
   max_bytes: number;
   ignored_bundle_ids: string[];
   hotkey: { modifiers: string[]; key: string };
+  sort_mode?: ClipSortMode;
+  ignored_patterns?: string[];
+  quick_mode_enabled?: boolean;
+  show_special_symbols?: boolean;
 }
 
 /// 命令入口的统一形状：真实 invoke 与 DEV mock 都实现它，页面只认这一层。

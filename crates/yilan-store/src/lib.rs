@@ -10,7 +10,7 @@ use rusqlite::{params, Connection, OptionalExtension, Row};
 use yilan_core::clipboard::{
     normalize_collection_name, normalize_tags, preview_text, sha256_hex, CapacityEntry,
     ClipCollection, ClipDraft, ClipKind, ClipRow, ClipSettings, ClipSnippet, ClipSnippetInput,
-    ClipSource, ClipTag, OcrState, TEXT_MAX_BYTES,
+    ClipSortMode, ClipSource, ClipTag, OcrState, TEXT_MAX_BYTES,
 };
 
 pub mod backup;
@@ -27,7 +27,7 @@ pub use token::ScanRecord;
 /// 用 COALESCE 把 NULL 与空串归一，避免历史行（NULL）与显式空串分裂成两组。
 const SOURCE_PREDICATE: &str = "(?2 IS NULL\n                 OR (?2 = '' AND COALESCE(source_bundle_id, '') = '')\n                 OR source_bundle_id = ?2)";
 
-pub const LATEST_SCHEMA_VERSION: i64 = 8;
+pub const LATEST_SCHEMA_VERSION: i64 = 9;
 
 /// 最近删除保留期：7 天（秒）。软删后 7 天内可恢复，之后由清扫线程物理删除。
 pub const TRASH_RETENTION_SECS: f64 = 7.0 * 24.0 * 3600.0;
@@ -35,10 +35,23 @@ pub const TRASH_RETENTION_SECS: f64 = 7.0 * 24.0 * 3600.0;
 const COLUMNS: &str = "id, kind, text, preview, image_path, image_width, image_height, \
      content_hash, source_bundle_id, source_app_name, copy_count, is_pinned, created_at, \
      pinned_at, stack_position, truncated, rtf, html, rtf_dropped, sort_order, edited_at, \
-     ocr_text, ocr_state";
+     ocr_text, ocr_state, first_copied_at";
 
-/// 列表 / 搜索统一排序（M12.5 / M12.7）：收藏优先 → 手动排序 → 时间倒序。
+/// 列表 / 搜索默认排序（M12.5 / M12.7）：收藏优先 → 手动排序 → 时间倒序。
 const ORDER_BY: &str = "is_pinned DESC, (sort_order IS NULL) ASC, sort_order ASC, created_at DESC";
+
+/// 排序模式白名单（M16.2 · G3）：只返回静态串，绝不拼接用户输入。
+///
+/// 优先级：收藏始终最前 > 手动 sort_order（仅 lastCopiedAt 生效）> 模式 > created_at DESC。
+fn order_by(sort: ClipSortMode) -> &'static str {
+    match sort {
+        ClipSortMode::LastCopiedAt => ORDER_BY,
+        ClipSortMode::FirstCopiedAt => {
+            "is_pinned DESC, first_copied_at ASC, created_at DESC, id ASC"
+        }
+        ClipSortMode::NumberOfCopies => "is_pinned DESC, copy_count DESC, created_at DESC, id ASC",
+    }
+}
 
 /// 标签过滤：?6 = 标签名（大小写不敏感），NULL = 不过滤。
 const TAG_PREDICATE: &str =
@@ -168,8 +181,8 @@ impl Store {
             "INSERT INTO clipboard_items
                (id, kind, text, preview, image_path, image_width, image_height, content_hash,
                 source_bundle_id, source_app_name, copy_count, is_pinned, created_at, truncated,
-                rtf, html, rtf_dropped)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 1, 0, ?11, ?12, ?13, ?14, ?15)
+                rtf, html, rtf_dropped, first_copied_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 1, 0, ?11, ?12, ?13, ?14, ?15, ?11)
              ON CONFLICT(content_hash) DO UPDATE SET
                copy_count = clipboard_items.copy_count + 1,
                created_at = excluded.created_at,
@@ -299,6 +312,31 @@ impl Store {
         limit: i64,
         offset: i64,
     ) -> rusqlite::Result<Vec<ClipRow>> {
+        self.list_sorted(
+            kind,
+            source,
+            pinned,
+            tag,
+            collection,
+            ClipSortMode::LastCopiedAt,
+            limit,
+            offset,
+        )
+    }
+
+    /// 列表 + 排序模式（M16.2 · G3）；过滤条件与 list 相同，ORDER BY 走静态白名单。
+    #[allow(clippy::too_many_arguments)]
+    pub fn list_sorted(
+        &self,
+        kind: Option<ClipKind>,
+        source: Option<&str>,
+        pinned: Option<bool>,
+        tag: Option<&str>,
+        collection: Option<i64>,
+        sort: ClipSortMode,
+        limit: i64,
+        offset: i64,
+    ) -> rusqlite::Result<Vec<ClipRow>> {
         let kind = kind.map(|value| value.as_str().to_string());
         let pinned = pinned.map(|value| value as i64);
         let conn = self.lock()?;
@@ -310,8 +348,9 @@ impl Store {
                AND (?5 IS NULL OR is_pinned = ?5)
                AND {TAG_PREDICATE}
                AND {COLLECTION_PREDICATE}
-             ORDER BY {ORDER_BY}
-             LIMIT ?3 OFFSET ?4"
+             ORDER BY {}
+             LIMIT ?3 OFFSET ?4",
+            order_by(sort)
         ))?;
         let mapped = stmt.query_map(
             params![kind, source, limit, offset, pinned, tag, collection],
@@ -1160,6 +1199,18 @@ fn migrate(conn: &mut Connection) -> rusqlite::Result<()> {
             }
         }
         tx.pragma_update(None, "user_version", 8)?;
+        tx.commit()?;
+    }
+    if version < 9 {
+        let tx = conn.transaction()?;
+        // 首次复制时间（M16.2 · G3）：旧行回填 created_at，重复复制不改。
+        if !has_column(&tx, "clipboard_items", "first_copied_at")? {
+            tx.execute_batch("ALTER TABLE clipboard_items ADD COLUMN first_copied_at REAL;")?;
+        }
+        tx.execute_batch(
+            "UPDATE clipboard_items SET first_copied_at = created_at WHERE first_copied_at IS NULL;",
+        )?;
+        tx.pragma_update(None, "user_version", 9)?;
         tx.commit()?;
     }
     Ok(())
@@ -2465,5 +2516,80 @@ mod tests {
         assert_eq!(store.snippets().unwrap().len(), 1);
         assert!(store.snippet_get(&second.id).unwrap().is_some());
         assert!(store.snippet_mark_used("missing", 70.0).unwrap().is_none());
+    }
+
+    #[test]
+    fn sort_modes_keep_pinned_first_and_count_repeat_copies() {
+        let store = Store::open_in_memory().unwrap();
+        store.upsert(&draft("a", "alpha"), 100.0).unwrap();
+        store.upsert(&draft("b", "beta"), 200.0).unwrap();
+        store.upsert(&draft("c", "gamma"), 300.0).unwrap();
+        // 重复复制 b：copy_count=2、created_at=400，first_copied_at 仍是 200。
+        store.upsert(&draft("b", "beta"), 400.0).unwrap();
+        let c = id_of(&store, "c");
+        store.set_pinned(&c, true, 410.0).unwrap();
+        let hashes = |sort: ClipSortMode| {
+            store
+                .list_sorted(None, None, None, None, None, sort, 10, 0)
+                .unwrap()
+                .iter()
+                .map(|row| row.content_hash.clone())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(hashes(ClipSortMode::LastCopiedAt), vec!["c", "b", "a"]);
+        assert_eq!(hashes(ClipSortMode::FirstCopiedAt), vec!["c", "a", "b"]);
+        assert_eq!(hashes(ClipSortMode::NumberOfCopies), vec!["c", "b", "a"]);
+        let first: f64 = store
+            .lock()
+            .unwrap()
+            .query_row(
+                "SELECT first_copied_at FROM clipboard_items WHERE content_hash = 'b'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(first, 200.0);
+        // 手动 sort_order 只在 lastCopiedAt 生效；其他模式与收藏最前不受影响。
+        store
+            .reorder(&[id_of(&store, "a"), id_of(&store, "b")])
+            .unwrap();
+        assert_eq!(hashes(ClipSortMode::LastCopiedAt), vec!["c", "a", "b"]);
+        assert_eq!(hashes(ClipSortMode::FirstCopiedAt), vec!["c", "a", "b"]);
+        assert_eq!(hashes(ClipSortMode::NumberOfCopies), vec!["c", "b", "a"]);
+    }
+
+    #[test]
+    fn v8_upgrades_to_v9_backfills_first_copied_at_and_is_idempotent() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(V1).unwrap();
+        conn.pragma_update(None, "user_version", 1).unwrap();
+        conn.execute(
+            "INSERT INTO clipboard_items (id, kind, text, preview, content_hash, created_at)
+             VALUES ('legacy', 'text', '旧库内容', '旧库内容', 'legacy-hash', 1.0)",
+            [],
+        )
+        .unwrap();
+        let mut conn = conn;
+        migrate(&mut conn).unwrap();
+        // 模拟升级前的 v8 用户库：已有 v1–v8 全部对象，仅缺 v9 的 first_copied_at。
+        conn.execute_batch("ALTER TABLE clipboard_items DROP COLUMN first_copied_at;")
+            .unwrap();
+        conn.pragma_update(None, "user_version", 8).unwrap();
+        migrate(&mut conn).unwrap();
+        let version: i64 = conn
+            .pragma_query_value(None, "user_version", |row| row.get(0))
+            .unwrap();
+        assert_eq!(version, LATEST_SCHEMA_VERSION);
+        let first: Option<f64> = conn
+            .query_row(
+                "SELECT first_copied_at FROM clipboard_items WHERE id = 'legacy'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(first, Some(1.0));
+        let before = schema_fingerprint(&conn);
+        migrate(&mut conn).unwrap();
+        assert_eq!(schema_fingerprint(&conn), before);
     }
 }

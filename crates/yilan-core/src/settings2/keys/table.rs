@@ -35,6 +35,7 @@ pub(super) const DEFAULT_PANEL_TABS: &[&str] =
     &["network", "clipboard", "snip", "billing", "token", "system"];
 pub(super) const CLIPBOARD_MODIFIERS: &[&str] = &["alt", "meta"];
 pub(super) const EMPTY: &[&str] = &[];
+pub(super) const SORT_MODES: &[&str] = &["lastCopiedAt", "firstCopiedAt", "numberOfCopies"];
 
 pub const KEYS: &[KeyDef] = &[
     // 1–3 通用
@@ -153,6 +154,11 @@ pub const KEYS: &[KeyDef] = &[
     i("clipboard.retentionDays", 30, 1, 3_650, CLIP, 34),
     l("clipboard.ignoredBundleIDs", EMPTY, CLIP, 35),
     ibytes("clipboard.maxBytes", 104_857_600, 0, i64::MAX, CLIP, 36),
+    // 79 剪贴板体验包（M16.2）
+    e("clipboard.sortMode", SORT_MODES, "lastCopiedAt", CLIP, 79),
+    l("clipboard.ignoredPatterns", EMPTY, CLIP, 79),
+    b("clipboard.quickModeEnabled", true, CLIP, 79),
+    b("clipboard.showSpecialSymbols", true, CLIP, 79),
     // 38 剪贴板动作事件行
     b("notify.clipboardAction.enabled", false, NOTE, 38),
     e("notify.clipboardAction.sound", SOUNDS, "builtin", NOTE, 38),

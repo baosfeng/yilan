@@ -13,6 +13,7 @@
     ClipStack,
     ClipStatus,
     ClipTag,
+    ClipSortMode,
     SearchMode,
   } from "./types";
   import * as api from "./api";
@@ -33,7 +34,7 @@
   import StackBar from "./StackBar.svelte";
   import TrashDialog from "./TrashDialog.svelte";
   import { isMockMode } from "../mock";
-  import { pickDirectory } from "../settings/api";
+  import { pickDirectory, settingsPatch } from "../settings/api";
 
   /// 视图状态。列表、栈、状态全部来自命令层；mock 与真实后端同一条路径。
   let items = $state<ClipItem[]>([]);
@@ -41,6 +42,8 @@
   let settings = $state<ClipSettings | null>(null);
   let stack = $state<ClipStack>({ ordered_ids: [], total: 0 });
   let filter = $state<ClipFilter>("all");
+  /// 排序模式（M16.2 · G3）：存 settings2 的 clipboard.sortMode，重启保持。
+  let sortMode = $state<ClipSortMode>("lastCopiedAt");
   /// 来源筛选（M12.3）：null = 不过滤，`__none__` = 只看空来源；与类型/搜索/收藏可叠加。
   let source = $state<string | null>(null);
   let sources = $state<ClipSource[]>([]);
@@ -164,6 +167,7 @@
         ]);
       status = nextStatus;
       settings = nextSettings;
+      sortMode = nextSettings.sort_mode ?? "lastCopiedAt";
       stack = nextStack;
       sources = nextSources;
       tags = nextTags;
@@ -211,6 +215,21 @@
     collectionFilter = next === collectionFilter ? null : next;
     selectedId = null;
     void reload();
+  }
+
+  /// 排序模式：写回 settings2 并重载列表（搜索有 query 时后端仍按相关度）。
+  async function setSortMode(next: ClipSortMode): Promise<void> {
+    if (next === sortMode) return;
+    const previous = sortMode;
+    sortMode = next;
+    selectedId = null;
+    try {
+      await settingsPatch({ clipboard: { sortMode: next } });
+      await reload();
+    } catch {
+      sortMode = previous;
+      showToast("排序设置保存失败");
+    }
   }
 
   function exitSelecting(): void {
@@ -839,6 +858,21 @@
     collection={collectionFilter}
     oncollection={setCollection}
   />
+
+  <div style="display:flex;align-items:center;gap:6px;padding:0 12px 4px;font-size:11px;color:var(--ink-3)">
+    <label for="clip-sort">排序</label>
+    <select
+      id="clip-sort"
+      value={sortMode}
+      style="height:22px;border-radius:6px;border:1px solid var(--line);background:var(--card);color:var(--ink-2);font:inherit;font-size:11px"
+      onchange={(event) => void setSortMode(event.currentTarget.value as ClipSortMode)}
+    >
+      <option value="lastCopiedAt">最近复制</option>
+      <option value="firstCopiedAt">首次复制</option>
+      <option value="numberOfCopies">复制次数</option>
+    </select>
+    {#if query.trim() && searchOpen}<span>搜索中按相关度</span>{/if}
+  </div>
 
   {#if backupNotice}
     <BackupBar

@@ -15,8 +15,8 @@ fn covers(pattern: &str, path: &str) -> bool {
 
 #[test]
 fn key_table_size_is_stable() {
-    // 契约 §2 的 122 键 + M13.5 系统告警 13 键 + M11.5 截图输出/历史 4 键。
-    assert_eq!(KEYS.len(), 139, "契约 §2 + M13.5 + M11.5 展开后的具体键数");
+    // 契约 §2 的 122 键 + M13.5 系统告警 13 键 + M11.5 截图输出/历史 4 键 + M16.2 体验包 4 键。
+    assert_eq!(KEYS.len(), 143, "契约 §2 + M13.5 + M11.5 + M16.2 展开后的具体键数");
     assert_eq!(all_keys().len(), KEYS.len());
 }
 
@@ -91,7 +91,7 @@ fn wildcard_keys_are_only_dynamic_maps() {
 #[test]
 fn every_contract_row_one_to_seventy_eight_is_present() {
     // 第 77 行 M13.5 系统告警；第 78 行 M11.5 输出增强/命名/历史；前 76 行保持契约原样。
-    assert_eq!(CONTRACT_ROWS.len(), 78);
+    assert_eq!(CONTRACT_ROWS.len(), 79);
     for (index, row) in CONTRACT_ROWS.iter().enumerate() {
         assert_eq!(row.row as usize, index + 1);
         assert!(!row.title.is_empty());

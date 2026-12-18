@@ -117,6 +117,10 @@ export function defaultSettings(): Settings {
       retentionDays: 30,
       maxBytes: 100 * 1024 * 1024,
       ignoredBundleIDs: [],
+      sortMode: "lastCopiedAt",
+      ignoredPatterns: [],
+      quickModeEnabled: true,
+      showSpecialSymbols: true,
     },
     snip: {
       hotkey: {

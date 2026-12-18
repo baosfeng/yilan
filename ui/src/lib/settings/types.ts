@@ -93,6 +93,14 @@ export interface ClipboardSettings {
   retentionDays: number;
   maxBytes: number;
   ignoredBundleIDs: string[];
+  /// M16.2 · G3：排序模式（默认 lastCopiedAt）。
+  sortMode: "lastCopiedAt" | "firstCopiedAt" | "numberOfCopies";
+  /// M16.2 · G4：忽略内容正则（默认 []）。
+  ignoredPatterns: string[];
+  /// M16.2 · G2：Quick Mode（默认 true）。
+  quickModeEnabled: boolean;
+  /// M16.2 · G14：特殊符号显示（默认 true）。
+  showSpecialSymbols: boolean;
 }
 
 /// 截图热键在 core 里是 accelerator 字符串（如 `ctrl+shift+s`），不是 Hotkey 结构。

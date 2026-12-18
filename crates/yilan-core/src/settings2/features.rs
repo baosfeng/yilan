@@ -8,6 +8,8 @@ use super::{clamp_f64, clamp_i64, dedupe_trim, non_negative_or, one_of, positive
 pub const CAPTURE_MODES: [&str; 2] = ["polling", "on_demand"];
 pub const PANEL_POSITIONS: [&str; 3] = ["cursorScreen", "mainScreen", "activeWindow"];
 pub const PANEL_HEIGHT_LAYOUTS: [&str; 3] = ["standard", "compact", "tall"];
+/// 剪贴板排序模式白名单（M16.2 · G3）。
+pub const SORT_MODES: [&str; 3] = ["lastCopiedAt", "firstCopiedAt", "numberOfCopies"];
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
@@ -60,6 +62,14 @@ pub struct ClipboardSettings {
     pub max_bytes: i64,
     #[serde(rename = "ignoredBundleIDs")]
     pub ignored_bundle_ids: Vec<String>,
+    /// M16.2：排序模式（lastCopiedAt / firstCopiedAt / numberOfCopies）。
+    pub sort_mode: String,
+    /// M16.2：忽略内容正则（不区分大小写由模式内 (?i) 决定）。
+    pub ignored_patterns: Vec<String>,
+    /// M16.2：按住修饰键连按主键循环、松开粘贴。
+    pub quick_mode_enabled: bool,
+    /// M16.2：卡片预览显示换行 / 制表 / 首尾空格符号。
+    pub show_special_symbols: bool,
 }
 
 impl Default for ClipboardSettings {
@@ -78,6 +88,10 @@ impl Default for ClipboardSettings {
             retention_days: 30,
             max_bytes: 100 * 1024 * 1024,
             ignored_bundle_ids: Vec::new(),
+            sort_mode: "lastCopiedAt".into(),
+            ignored_patterns: Vec::new(),
+            quick_mode_enabled: true,
+            show_special_symbols: true,
         }
     }
 }
@@ -102,6 +116,8 @@ impl Normalize for ClipboardSettings {
             *id = id.to_ascii_lowercase();
         }
         dedupe_trim(&mut self.ignored_bundle_ids);
+        one_of(&mut self.sort_mode, &SORT_MODES, "lastCopiedAt");
+        dedupe_trim(&mut self.ignored_patterns);
     }
 }
 

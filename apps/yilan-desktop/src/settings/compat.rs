@@ -31,6 +31,10 @@ impl SettingsStore {
         next.clipboard.retention_days = clipboard.retention_days;
         next.clipboard.max_bytes = clipboard.max_bytes;
         next.clipboard.ignored_bundle_ids = clipboard.ignored_bundle_ids.clone();
+        next.clipboard.sort_mode = clipboard.sort_mode.clone();
+        next.clipboard.ignored_patterns = clipboard.ignored_patterns.clone();
+        next.clipboard.quick_mode_enabled = clipboard.quick_mode_enabled;
+        next.clipboard.show_special_symbols = clipboard.show_special_symbols;
         match self.replace(next) {
             Ok(_) => clipboard,
             Err(err) => {
@@ -83,5 +87,9 @@ fn clip_from_v2(value: &ClipboardSettings) -> ClipSettings {
         retention_days: value.retention_days,
         max_bytes: value.max_bytes,
         ignored_bundle_ids: value.ignored_bundle_ids.clone(),
+        sort_mode: value.sort_mode.clone(),
+        ignored_patterns: value.ignored_patterns.clone(),
+        quick_mode_enabled: value.quick_mode_enabled,
+        show_special_symbols: value.show_special_symbols,
     }
 }
