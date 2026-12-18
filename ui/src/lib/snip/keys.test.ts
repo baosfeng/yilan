@@ -15,4 +15,7 @@ test("⌘⇧C 解析为 copyOnly，不占用默认确认与其它组合", () => 
   assert.deepEqual(resolveKey({ key: "a", meta: true, shift: false }), { type: "selectAll" });
   assert.deepEqual(resolveKey({ key: "f", meta: true, shift: false }), { type: "fullScreen" });
   assert.deepEqual(resolveKey({ key: "o", meta: true, shift: false }), { type: "ocr" });
+  // M16.4：Tab 切控件/窗口层；Shift+Tab 保留窗口循环。
+  assert.deepEqual(resolveKey({ key: "Tab", meta: false, shift: false }), { type: "layerToggle" });
+  assert.deepEqual(resolveKey({ key: "Tab", meta: false, shift: true }), { type: "windowCycle" });
 });

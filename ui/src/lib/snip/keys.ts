@@ -16,6 +16,7 @@ export type KeyAction =
   | { type: "fullScreen" }
   | { type: "ocr" }
   | { type: "windowCycle" }
+  | { type: "layerToggle" }
   | { type: "tool"; tool: ToolKind };
 
 /**
@@ -45,8 +46,10 @@ export function resolveKey(input: {
   }
   if (input.key === "Escape") return { type: "cancel" };
   if (input.key === "Enter") return { type: "commit" };
-  // Tab 进入窗口检测并循环切换（Snipaste 风格）。
-  if (input.key === "Tab") return { type: "windowCycle" };
+  // M16.4：Tab 在控件层 / 窗口层间切；Shift+Tab 保留旧窗口循环（Snipaste 风格）。
+  if (input.key === "Tab") {
+    return input.shift ? { type: "windowCycle" } : { type: "layerToggle" };
+  }
   if (input.key === "Backspace" || input.key === "Delete") return { type: "delete" };
   if (input.key === " ") return { type: "move" };
   const tool = TOOL_BY_KEY[key];

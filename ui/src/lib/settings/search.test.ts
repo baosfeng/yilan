@@ -40,8 +40,8 @@ test("11 分类齐全，互传在表里但不进侧栏", () => {
 });
 
 test("设置项全部登记，每条都归属一个分类", () => {
-  // M16.4：新增 4 条告警搜索项（gpuUsage / memoryPressure / networkDown / smartStatus）。
-  assert.equal(ITEMS.length, 101);
+  // M16.4：主分支新增 2 条进程网络搜索项，本分支新增 4 条告警搜索项。
+  assert.equal(ITEMS.length, 103);
   for (const item of ITEMS) assert.ok(SECTIONS.some((section) => section.id === item.section));
 });
 
@@ -75,6 +75,8 @@ test("三页新增搜索锚点能命中真实页面行", () => {
   has("菜单栏显示 CPU", "system", "menubarShowsCPU");
   has("面板分页顺序", "general", "panelTabs");
   has("数值单位", "general", "numberUnit");
+  has("进程网络", "system", "processNetEnabled");
+  has("进程网络采样间隔", "system", "processNetInterval");
 });
 
 test("剪贴板面板位置 / 高度锚点能命中真实页面行", () => {

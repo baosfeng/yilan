@@ -9,6 +9,7 @@ use std::time::Duration;
 
 use tauri::{AppHandle, Emitter, Listener, Manager};
 use yilan_core::menubar::MetricId;
+use yilan_core::network_history::NetworkHistorySample;
 use yilan_core::settings2::notify::SystemAlertRules;
 use yilan_core::system_alert::{AlertEngine, AlertKind, Reading};
 use yilan_core::{MetricsSnapshot, WifiLink};
@@ -35,8 +36,50 @@ pub fn start_sampling(app: AppHandle, settings: Arc<SettingsState>) {
     let wifi = NetworkSampler::wifi_cache();
     let traffic = yilan_metrics::process::cache();
     spawn_wifi_probe(Arc::clone(&wifi));
-    // 进程 Top 由独立探针线程填充（nettop 单次约 1s），不占 1s 节拍。
-    yilan_metrics::process::spawn_probe(Arc::clone(&traffic));
+    // 历史库与剪贴板共用 ClipboardState.store（同一个 clipboard.db）；取不到就不写历史。
+    let history_store = app
+        .try_state::<Arc<crate::clipboard::ClipboardState>>()
+        .and_then(|state| state.store.clone());
+    // 进程 Top 与进程网络历史由独立探针线程填充（nettop 单次约 1s），不占 1s 节拍。
+    // 开关关闭时探针不 spawn nettop；间隔 / 开关每拍从设置读取。
+    let probe_settings = Arc::clone(&settings);
+    let probe_store = history_store.clone();
+    let mut probe_history_failed = false;
+    yilan_metrics::process::spawn_probe(
+        Arc::clone(&traffic),
+        move || {
+            let current = probe_settings.current();
+            yilan_metrics::process::ProbeConfig {
+                enabled: current.system_monitor.process_net.enabled,
+                interval_secs: current.system_monitor.process_net.interval_secs.max(0) as u64,
+            }
+        },
+        move |ts_ms, deltas| {
+            let Some(store) = probe_store.as_ref() else {
+                return;
+            };
+            let samples: Vec<NetworkHistorySample> = deltas
+                .iter()
+                .map(|delta| NetworkHistorySample {
+                    ts_ms,
+                    pid: delta.pid,
+                    name: delta.name.clone(),
+                    bundle: None,
+                    rx_bytes: delta.rx_bytes,
+                    tx_bytes: delta.tx_bytes,
+                })
+                .collect();
+            match store.network_history_insert(&samples) {
+                Ok(()) => probe_history_failed = false,
+                Err(err) => {
+                    if !probe_history_failed {
+                        eprintln!("yilan: 进程网络历史写入失败（后续失败不再重复记录）：{err}");
+                        probe_history_failed = true;
+                    }
+                }
+            }
+        },
+    );
     // 温度由独立线程 5s 刷新（IOHID 单次约 20ms），1s 节拍只读缓存。
     let thermal = yilan_metrics::spawn_thermal_probe();
 
@@ -55,11 +98,6 @@ pub fn start_sampling(app: AppHandle, settings: Arc<SettingsState>) {
             }
         },
     );
-
-    // 历史库与剪贴板共用 ClipboardState.store（同一个 clipboard.db）；取不到就不写历史。
-    let history_store = app
-        .try_state::<Arc<crate::clipboard::ClipboardState>>()
-        .and_then(|state| state.store.clone());
 
     std::thread::spawn(move || {
         let mut sampler = Sampler::with_caches(wifi, traffic, thermal);

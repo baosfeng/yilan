@@ -136,4 +136,16 @@ mod tests {
         // 非 macOS 平台恒为 None；这里只断言「调用不 panic」。
         let _ = sample();
     }
+
+    /// 真实 nettop 取证：`cargo test -p yilan-platform --lib process_net::tests::live_nettop_sample_parses -- --ignored --nocapture`。
+    /// 只打印行数 / 非零行数，不打印进程名与具体进程流量。
+    #[test]
+    #[ignore = "真实 nettop 探针：需要本机权限（手动 --ignored 运行取证）"]
+    fn live_nettop_sample_parses() {
+        let rows = sample().expect("本机 nettop 应可采样");
+        assert!(!rows.is_empty(), "nettop 应返回至少一行");
+        println!("LIVE_NETTOP_ROWS={}", rows.len());
+        let nonzero = rows.iter().filter(|row| row.rx > 0 || row.tx > 0).count();
+        println!("LIVE_NETTOP_NONZERO={nonzero}");
+    }
 }

@@ -196,6 +196,7 @@ export function defaultSettings(): Settings {
       sampleInterval: 1000,
       historyRetentionDays: 7,
       sensorHistoryEnabled: true,
+      processNet: { enabled: true, intervalSecs: 5 },
     },
     update: { autoInstall: false, lastCheckAt: 0 },
     migration: { legacyPreferences: "", fromSqlite: false, lastError: null },

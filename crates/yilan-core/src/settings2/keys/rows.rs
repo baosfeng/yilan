@@ -424,4 +424,13 @@ pub const CONTRACT_ROWS: &[ContractRow] = &[
         "传感器历史（M16.4）",
         &["systemMonitor.sensorHistoryEnabled"],
     ),
+    row(
+        85,
+        Section::System,
+        "进程网络历史（M16.4）",
+        &[
+            "systemMonitor.processNet.enabled",
+            "systemMonitor.processNet.intervalSecs",
+        ],
+    ),
 ];

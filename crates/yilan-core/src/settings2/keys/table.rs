@@ -300,7 +300,10 @@ pub const KEYS: &[KeyDef] = &[
     // 80 历史保留期（M16.3）：7/14/30 天档位，默认 7，读时 clamp 7–30。
     i("systemMonitor.historyRetentionDays", 7, 7, 30, SYS, 80),
     // 81 传感器历史（M16.4）：默认开启，10s 节流采样白名单温度 / 风扇，保留 24h。
-    b("systemMonitor.sensorHistoryEnabled", true, SYS, 81),
+    b("systemMonitor.sensorHistoryEnabled", true, SYS, 84),
+    // 84 进程网络历史（M16.4）：开关默认开；采样间隔默认 5s，读时 clamp 3–60 秒。
+    b("systemMonitor.processNet.enabled", true, SYS, 84),
+    i("systemMonitor.processNet.intervalSecs", 5, 3, 60, SYS, 84),
     // 75–76 关于
     file("version.env", "version.env", ABOUT, 75),
     b("update.autoInstall", false, ABOUT, 76),
