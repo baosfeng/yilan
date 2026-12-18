@@ -58,6 +58,17 @@ function topBy(metric: "cpu" | "mem"): ProcessLoad[] {
     .map((p) => ({ pid: p.pid, name: p.name, cpu: p.cpu, mem: Math.round(p.mem) }));
 }
 
+/// mock 内存四段（与历史种子共用）：mockHistory 的最后一点直接取这里，图例与实时卡同口径。
+export function mockMemoryParts() {
+  /// 四段之和即「已用内存」，四者互相自洽（与契约 host_statistics64 口径一致）。
+  /// 周期放慢到百 tick 级：历史末点取加载时的同一口径，慢变才不会在加载后立刻与图例分叉。
+  const appMem = 6.4e9 + wave(600, 0.4) * 1.1e9;
+  const wiredMem = 2.7e9;
+  const compressedMem = 0.9e9 + wave(1100, 1.4) * 2e8;
+  const cachedMem = 2.2e9;
+  return { appMem, wiredMem, compressedMem, cachedMem, memUsed: appMem + wiredMem + compressedMem + cachedMem, memTotal: 16e9 };
+}
+
 function nextSnapshot(): MetricsSnapshot {
   tick += 1;
   const rx = 1.2e6 + wave(4, 0) * 9.5e6 + Math.random() * 4e5;
@@ -83,18 +94,13 @@ function nextSnapshot(): MetricsSnapshot {
     }));
 
   const pressure: PressureLevel = tick % 40 < 34 ? "normal" : "warning";
-  /// 四段之和即「已用内存」，三者互相自洽（与契约 host_statistics64 口径一致）。
-  const appMem = 6.4e9 + wave(6, 0.4) * 1.1e9;
-  const wiredMem = 2.7e9;
-  const compressedMem = 0.9e9 + wave(11, 1.4) * 2e8;
-  const cachedMem = 2.2e9;
-  const memUsed = appMem + wiredMem + compressedMem + cachedMem;
+  const { appMem, wiredMem, compressedMem, cachedMem, memUsed, memTotal } = mockMemoryParts();
 
   return {
     cpu: 0.16 + wave(6, 0.4) * 0.22 + Math.random() * 0.05,
     cpu_per_core: Array.from({ length: CORES }, (_, i) => 0.08 + wave(5, i) * 0.5),
     mem_used: memUsed,
-    mem_total: 16e9,
+    mem_total: memTotal,
     process_count: 486,
     sampled_at_ms: Date.now(),
     network: {

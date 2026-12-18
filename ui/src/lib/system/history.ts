@@ -17,6 +17,8 @@ export function latestValue(points: MetricHistoryPoint[], key: HistoryMetricKey)
 }
 
 /// 数值序列 → SVG path 段。null / 非有限值处断线（新开一段），不连到 0，也不补点。
+/// `top` 是绘图区上沿（默认等于 pad，保持旧行为）；传更大的值可在顶部给纵轴标签留出空白带，
+/// 峰值（ratio = 1）停在 top 处而不与标签相压。
 export function historySegments(
   points: MetricHistoryPoint[],
   key: HistoryMetricKey,
@@ -24,6 +26,7 @@ export function historySegments(
   width: number,
   height: number,
   pad: number,
+  top: number = pad,
 ): string[] {
   const segments: string[] = [];
   let current: string[] = [];
@@ -39,7 +42,7 @@ export function historySegments(
     }
     const x = count <= 1 ? 0 : (i / (count - 1)) * width;
     const ratio = Math.min(1, Math.max(0, value / yMax));
-    const y = height - pad - ratio * (height - pad * 2);
+    const y = height - pad - ratio * (height - pad - top);
     current.push((current.length === 0 ? "M" : "L") + x.toFixed(2) + "," + y.toFixed(2));
   }
   if (current.length > 0) segments.push(current.join(" "));

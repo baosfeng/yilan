@@ -1,6 +1,6 @@
 /// 系统页按需命令边界：页面只调这一层；DEV（无 Tauri 宿主）下给内存 mock。
 import { invoke } from "@tauri-apps/api/core";
-import { isMockMode } from "../mock";
+import { isMockMode, mockMemoryParts } from "../mock";
 import type { DiskSmart, ProcessDetail, ProcessTreeNode } from "../types";
 
 /// 浏览器里预览用的假进程树（结构与真数据一致，用于布局自检）。
@@ -131,31 +131,64 @@ function mockHistory(range: HistoryRange): MetricHistory {
   const now = Date.now();
   const from = now - spanMs;
   const slots = Math.floor(spanMs / bucketMs);
-  const total = 16 * 1024 ** 3;
+  const mem = mockMemoryParts();
+  const last = Math.max(0, slots - 1);
+  /// 历史末点对齐实时 mock 卡：电池 / 压力 / 交换为卡上的固定值，内存取当前 tick 的同一口径。
+  const anchor = {
+    mem_ratio: mem.memUsed / mem.memTotal,
+    swap_used: 1_610_612_736,
+    swap_total: 4_294_967_296,
+    pressure_pct: 34,
+    battery_percent: 86,
+  };
+  const signal = (i: number) => {
+    const phase = i / Math.max(1, slots / 12);
+    return {
+      mem_ratio: Math.min(0.95, Math.max(0.2, 0.58 + 0.06 * Math.sin(phase / 2 + 0.7))),
+      swap_used: Math.max(0, 1_200_000_000 + 300_000_000 * Math.sin(phase / 3)),
+      swap_total: 2_147_483_648,
+      pressure_pct: Math.max(0, 38 + 14 * Math.sin(phase / 2 + 0.4)),
+      battery_percent: Math.max(0, 78 - 6 * Math.sin(phase / 4)),
+    };
+  };
+  const end = signal(last);
+  /// 线性收尾到 anchor：末点与实时卡一致，且不在最后一段突然跳变。
+  const aligned = (i: number) => {
+    const current = signal(i);
+    const t = last > 0 ? i / last : 1;
+    const at = <K extends keyof typeof anchor>(key: K) => current[key] + (anchor[key] - end[key]) * t;
+    return {
+      mem_ratio: at("mem_ratio"),
+      swap_used: at("swap_used"),
+      swap_total: at("swap_total"),
+      pressure_pct: at("pressure_pct"),
+      battery_percent: at("battery_percent"),
+    };
+  };
   const points: MetricHistoryPoint[] = [];
   for (let i = 0; i < slots; i++) {
     const phase = i / Math.max(1, slots / 12);
     const cpu = Math.min(0.98, Math.max(0.02, 0.28 + 0.16 * Math.sin(phase) + 0.05 * Math.sin(phase * 3.1)));
-    const memRatio = Math.min(0.95, Math.max(0.2, 0.58 + 0.06 * Math.sin(phase / 2 + 0.7)));
+    const v = aligned(i);
     const rx = Math.max(0, 2_200_000 + 1_600_000 * Math.sin(phase * 1.7) + 600_000 * Math.sin(phase * 5.3));
     const tx = Math.max(0, 420_000 + 260_000 * Math.sin(phase * 1.3 + 1) + 90_000 * Math.sin(phase * 4.1));
     points.push({
       ts_ms: from + i * bucketMs,
       cpu,
-      mem_ratio: memRatio,
-      mem_used: memRatio * total,
-      mem_total: total,
+      mem_ratio: v.mem_ratio,
+      mem_used: v.mem_ratio * mem.memTotal,
+      mem_total: mem.memTotal,
       rx_bps: rx,
       tx_bps: tx,
       disk_read_bps: Math.max(0, 900_000 + 700_000 * Math.sin(phase * 0.9)),
       disk_write_bps: Math.max(0, 320_000 + 280_000 * Math.sin(phase * 1.4 + 2)),
       samples: 1,
-      swap_used: Math.max(0, 1_200_000_000 + 300_000_000 * Math.sin(phase / 3)),
-      swap_total: 2_147_483_648,
-      pressure_pct: Math.max(0, 38 + 14 * Math.sin(phase / 2 + 0.4)),
+      swap_used: v.swap_used,
+      swap_total: v.swap_total,
+      pressure_pct: v.pressure_pct,
       gpu_usage: Math.max(0, 0.22 + 0.14 * Math.sin(phase * 1.2 + 0.6)),
       gpu_power_w: Math.max(0, 4.2 + 1.8 * Math.sin(phase * 0.8)),
-      battery_percent: Math.max(0, 78 - 6 * Math.sin(phase / 4)),
+      battery_percent: v.battery_percent,
       fan_rpm_avg: Math.max(0, 1_300 + 380 * Math.sin(phase / 2 + 1.1)),
       mem_compressed: Math.max(0, 420_000_000 + 90_000_000 * Math.sin(phase / 2)),
     });

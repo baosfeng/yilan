@@ -32,6 +32,8 @@
   const W = 300;
   const H = 88;
   const PAD = 2;
+  /// 顶部让给 `.ymax` 标签的空白带：峰值曲线落在标签下沿之下，不再被标签白底遮断。
+  const TOP = 14;
 
   // svelte-ignore state_referenced_locally -- 只读一次初始范围，后续由用户点击改变。
   let range = $state<HistoryRange>(initialRange);
@@ -110,7 +112,7 @@
     }
     const paths: { key: HistoryMetricKey; color: string; d: string }[] = [];
     for (const item of series) {
-      const segments = historySegments(points, item.key, yMax, W, H, PAD);
+      const segments = historySegments(points, item.key, yMax, W, H, PAD, TOP);
       paths.push({ key: item.key, color: item.color, d: segments.join(" ") });
     }
     return { yMax, paths };
