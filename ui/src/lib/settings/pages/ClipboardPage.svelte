@@ -100,6 +100,20 @@
         onchange={(value) => patch({ clipboard: { quickPasteEnabled: value } })}
       />
     </Row>
+    <Row title="Quick Mode" hint="面板聚焦时按住热键修饰键、重复按主键逐项下移，松开修饰键粘贴当前项并关面板；Esc 取消">
+      <Switch
+        checked={settings.clipboard.quickModeEnabled}
+        label="Quick Mode"
+        onchange={(value) => patch({ clipboard: { quickModeEnabled: value } })}
+      />
+    </Row>
+    <Row title="预览显示特殊符号" hint="换行 ↵ / 制表 ⇥ / 首尾空格 ␣；只影响卡片显示，不改存储与复制内容">
+      <Switch
+        checked={settings.clipboard.showSpecialSymbols}
+        label="显示特殊符号"
+        onchange={(value) => patch({ clipboard: { showSpecialSymbols: value } })}
+      />
+    </Row>
   </Card>
 
   <Card title="采集">
