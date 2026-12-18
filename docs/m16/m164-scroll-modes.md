@@ -1,5 +1,6 @@
 # M16.4 · 长截图边界与手动模式（P1-3）
 
+> 提交：`9287704`（feat：core/desktop/settings/UI 实现与单测 + 本文档）；后续文档回填见 `git log`。
 > 分支 `m164/scroll-modes`（基线 `455f451`）· write scope：`crates/yilan-core/src/snip/{scroll.rs,tests/scroll.rs}`、`crates/yilan-core/src/settings2/{features.rs,keys/{table.rs,rows.rs,tests.rs}}`、`apps/yilan-desktop/src/snip/{scroll.rs,commands.rs}`、`apps/yilan-desktop/src/lib.rs`（注册命令）、`ui/src/lib/snip/{api.ts,prefs.ts,prefs.test.ts,Overlay.svelte}`、`ui/src/lib/settings/{defaults.ts,types.ts,catalog.ts,mock.ts,pages/CapturePage.svelte}`、`docs/m16/m164-scroll-modes.md`。
 
 ## 1. 语义定稿
