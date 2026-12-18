@@ -165,6 +165,9 @@ pub struct AnnotationDto {
     pub points: Vec<PointDto>,
     #[serde(default)]
     pub text: String,
+    /// 仅贴纸使用：原始 PNG/JPEG 的 data URL（`data:image/...;base64,...`）；其它标注为空串。
+    #[serde(default)]
+    pub image: String,
     #[serde(default)]
     pub rotation: f64,
     #[serde(default)]
@@ -646,6 +649,7 @@ fn to_core_annotations(annotations: &[AnnotationDto]) -> Vec<yilan_core::snip::A
                 end: Point::new(dto.end.x, dto.end.y),
                 points: dto.points.iter().map(|p| Point::new(p.x, p.y)).collect(),
                 text: dto.text.clone(),
+                image: base64::decode(&dto.image).unwrap_or_default(),
                 rotation: dto.rotation,
                 style,
                 anchor: yilan_core::snip::WatermarkAnchor::from_slug(&dto.anchor)
@@ -1014,6 +1018,54 @@ mod tests {
             yilan_core::snip::ArrowStyle::Double
         );
         assert!(!mapped[0].style.smooth);
+        assert!(!mapped[0].is_degenerate());
+    }
+
+    #[test]
+    fn annotation_dto_maps_bubble_sticker_and_eraser_with_image() {
+        let old: AnnotationDto = serde_json::from_str(
+            r##"{"kind":"bubble","start":{"x":0,"y":0},"end":{"x":100,"y":60},"text":"hi","z":1}"##,
+        )
+        .unwrap();
+        assert!(old.image.is_empty(), "旧 JSON 无 image 走默认空串");
+        let mapped = to_core_annotations(&[old]);
+        assert_eq!(
+            mapped[0].kind,
+            yilan_core::snip::AnnotationKind::SpeechBubble
+        );
+        assert_eq!(mapped[0].text, "hi");
+        assert!(mapped[0].image.is_empty());
+        assert!(!mapped[0].is_degenerate());
+
+        // 1×1 透明 PNG 的 data URL：映射后解出原始字节。
+        let png = yilan_platform::snip::compose::Bitmap::new(
+            1,
+            1,
+            yilan_core::snip::annotation::Rgba::new(0, 0, 0, 0),
+        )
+        .to_png()
+        .unwrap();
+        let data_url = format!("data:image/png;base64,{}", super::base64::encode(&png));
+        let dto: AnnotationDto = serde_json::from_value(serde_json::json!({
+            "kind": "sticker",
+            "start": {"x": 10, "y": 10},
+            "end": {"x": 60, "y": 60},
+            "image": data_url,
+            "z": 2
+        }))
+        .unwrap();
+        let mapped = to_core_annotations(&[dto]);
+        assert_eq!(mapped[0].kind, yilan_core::snip::AnnotationKind::Sticker);
+        assert_eq!(mapped[0].image, png);
+        assert!(!mapped[0].is_degenerate());
+
+        let eraser: AnnotationDto = serde_json::from_str(
+            r##"{"kind":"eraser","start":{"x":0,"y":0},"end":{"x":40,"y":0},"points":[{"x":0,"y":0},{"x":40,"y":0}],"style":{"color":"#123456"},"z":3}"##,
+        )
+        .unwrap();
+        let mapped = to_core_annotations(&[eraser]);
+        assert_eq!(mapped[0].kind, yilan_core::snip::AnnotationKind::Eraser);
+        assert_eq!(mapped[0].style.color.hex(), "#123456");
         assert!(!mapped[0].is_degenerate());
     }
 

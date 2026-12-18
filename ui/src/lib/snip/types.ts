@@ -15,6 +15,9 @@ export type ToolKind =
   | "spotlight"
   | "watermark"
   | "magnify"
+  | "bubble"
+  | "sticker"
+  | "eraser"
   | "pick"
   | "crop";
 
@@ -82,6 +85,8 @@ export interface Annotation {
   end: Point;
   points: Point[];
   text: string;
+  /** 仅贴纸使用：原始 PNG/JPEG 的 data URL（与 Rust DTO `image` 同名）。 */
+  image?: string;
   rotation: number;
   style: AnnotationStyle;
   /** 仅水印使用：九宫格锚点（缺省按右下角）。 */

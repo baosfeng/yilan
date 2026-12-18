@@ -97,6 +97,9 @@ fn annotation_sidecar_json(dto: &AnnotationDto, index: usize) -> serde_json::Val
         if dto.anchor.trim().is_empty() {
             object.remove("anchor");
         }
+        if dto.image.trim().is_empty() {
+            object.remove("image");
+        }
     }
     value
 }
@@ -505,5 +508,24 @@ mod tests {
         let snip = settings_with(&dir, false, "bogus");
         let plan = plan_commit(false, &snip);
         assert!(plan.save_file && plan.copy && plan.record_history && plan.notify);
+    }
+
+    #[test]
+    fn annotation_sidecar_json_keeps_sticker_image_and_omits_empty_image() {
+        let sticker: AnnotationDto = serde_json::from_str(
+            r##"{"kind":"sticker","image":"data:image/png;base64,AAAA","start":{"x":0,"y":0},"end":{"x":10,"y":10}}"##,
+        )
+        .unwrap();
+        let json = annotation_sidecar_json(&sticker, 0);
+        assert_eq!(json["image"], "data:image/png;base64,AAAA");
+        assert_eq!(json["id"], 1);
+        let bubble: AnnotationDto =
+            serde_json::from_str(r##"{"kind":"bubble","text":"hi"}"##).unwrap();
+        let json = annotation_sidecar_json(&bubble, 1);
+        assert!(
+            json.get("image").is_none(),
+            "非贴纸不写空 image 字段（旧 sidecar 形状不变）"
+        );
+        assert_eq!(json["id"], 2);
     }
 }

@@ -174,7 +174,7 @@ export function toolbarFromOrdered(next: string[]): Pick<SnipToolbarPrefs, "acti
 /** 滚轮调哪一项：文字 / 序号调字号，其它标注工具调线宽；无数值意义的工具返回 null。 */
 export function wheelAdjustField(tool: ToolKind | null): "fontSize" | "lineWidth" | null {
   if (!tool) return null;
-  if (tool === "text" || tool === "number") return "fontSize";
+  if (tool === "text" || tool === "number" || tool === "bubble") return "fontSize";
   if (tool === "pick" || tool === "crop" || tool === "watermark" || tool === "spotlight" || tool === "select") return null;
   return "lineWidth";
 }

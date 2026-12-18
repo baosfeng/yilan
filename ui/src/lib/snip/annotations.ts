@@ -1,6 +1,7 @@
-/** 10 种标注的 Canvas 绘制 + 选区压平导出。屏幕与导出共用同一套绘制，保证所见即所得。 */
+/** 标注（含气泡 / 贴纸 / 擦除 / 放大镜）的 Canvas 绘制 + 选区压平导出。屏幕与导出共用同一套绘制，保证所见即所得。 */
 
 import { watermarkOrigin } from "./geometry";
+import { BUBBLE_CORNER_RADIUS, BUBBLE_FILL, BUBBLE_LINE_HEIGHT, BUBBLE_PADDING, bubbleTail, wrapBubbleLines } from "./bubble.ts";
 import { magnifySourceRect } from "./magnify.ts";
 import { fontStack } from "./prefs";
 import type { Annotation, Point, Rect } from "./types";
@@ -35,6 +36,16 @@ export function isDegenerate(annotation: Annotation): boolean {
       return annotation.points.length < 2;
     case "watermark":
       return annotation.text.trim().length === 0;
+    case "bubble": {
+      const rect = normRect(annotation.start, annotation.end);
+      return annotation.text.trim().length === 0 || rect.w < 2 || rect.h < 2;
+    }
+    case "sticker": {
+      const rect = normRect(annotation.start, annotation.end);
+      return !annotation.image || rect.w < 2 || rect.h < 2;
+    }
+    case "eraser":
+      return annotation.points.length < 2;
     case "line":
     case "arrow":
       return Math.hypot(
@@ -132,11 +143,144 @@ export function drawAnnotation(
     case "magnify":
       drawMagnify(ctx, annotation, options);
       break;
+    case "bubble":
+      drawSpeechBubble(ctx, annotation);
+      break;
+    case "sticker":
+      drawSticker(ctx, annotation);
+      break;
+    case "eraser":
+      ctx.setLineDash([]);
+      ctx.lineWidth = Math.max(12, style.lineWidth * 4);
+      drawPath(
+        ctx,
+        annotation.points.length > 1 ? annotation.points : [annotation.start, annotation.end],
+        false,
+      );
+      break;
     case "crop":
       // 裁剪是选区操作，不是图元。
       break;
   }
   ctx.restore();
+}
+
+/** 圆角矩形路径（不自动 fill/stroke；半径夹到短边一半）。 */
+function roundRectPath(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  radius: number,
+): void {
+  const r = Math.max(0, Math.min(radius, w / 2, h / 2));
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+/** 气泡：白色圆角矩形主体 + 左下尾巴 + 自动换行居中文字（与 Rust 口径一致）。 */
+function drawSpeechBubble(ctx: CanvasRenderingContext2D, annotation: Annotation): void {
+  const rect = normRect(annotation.start, annotation.end);
+  if (rect.w < 2 || rect.h < 2) return;
+  const style = annotation.style;
+  const tail = bubbleTail(rect);
+  ctx.save();
+  ctx.setLineDash([]);
+  ctx.strokeStyle = style.color;
+  ctx.fillStyle = BUBBLE_FILL;
+  ctx.lineWidth = Math.max(1, style.lineWidth);
+  // 画序与 Rust 一致：主体填充 → 主体描边 → 尾巴填充（盖住根部）→ 尾巴两腰描边。
+  roundRectPath(ctx, rect.x, rect.y, rect.w, rect.h, BUBBLE_CORNER_RADIUS);
+  ctx.fill();
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(tail[0].x, tail[0].y);
+  ctx.lineTo(tail[1].x, tail[1].y);
+  ctx.lineTo(tail[2].x, tail[2].y);
+  ctx.closePath();
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(tail[0].x, tail[0].y);
+  ctx.lineTo(tail[1].x, tail[1].y);
+  ctx.lineTo(tail[2].x, tail[2].y);
+  ctx.stroke();
+  // 文字：按测量宽度逐字符折行，每行水平居中，整块垂直居中。
+  const size = Math.max(8, style.fontSize);
+  ctx.font = `${style.bold ? "600 " : ""}${size}px ${fontStack(style.fontFamily)}`;
+  ctx.fillStyle = style.color;
+  ctx.textAlign = "left";
+  ctx.textBaseline = "top";
+  const maxWidth = Math.max(1, rect.w - BUBBLE_PADDING * 2);
+  const lines = wrapBubbleLines(annotation.text, maxWidth, (text) => ctx.measureText(text).width);
+  const lineHeight = size * BUBBLE_LINE_HEIGHT;
+  let y = rect.y + (rect.h - lineHeight * lines.length) / 2;
+  for (const line of lines) {
+    const lineWidth = ctx.measureText(line).width;
+    ctx.fillText(line, rect.x + (rect.w - lineWidth) / 2, y);
+    y += lineHeight;
+  }
+  ctx.restore();
+}
+
+// 贴纸图片缓存：同一 data URL 只解码一次；加载完成后通过重绘回调刷新覆盖层。
+const stickerImages = new Map<string, HTMLImageElement>();
+const stickerPending = new Map<string, Promise<HTMLImageElement | null>>();
+let stickerRedraw: (() => void) | null = null;
+
+export function setStickerRedraw(hook: (() => void) | null): void {
+  stickerRedraw = hook;
+}
+
+export function preloadSticker(src: string): Promise<HTMLImageElement | null> {
+  if (!src) return Promise.resolve(null);
+  const ready = stickerImages.get(src);
+  if (ready) return Promise.resolve(ready);
+  const pending = stickerPending.get(src);
+  if (pending) return pending;
+  if (typeof Image === "undefined") return Promise.resolve(null);
+  const promise = new Promise<HTMLImageElement | null>((resolve) => {
+    const image = new Image();
+    image.onload = () => {
+      stickerImages.set(src, image);
+      stickerPending.delete(src);
+      stickerRedraw?.();
+      resolve(image);
+    };
+    image.onerror = () => {
+      stickerPending.delete(src);
+      resolve(null);
+    };
+    image.src = src;
+  });
+  stickerPending.set(src, promise);
+  return promise;
+}
+
+function drawSticker(ctx: CanvasRenderingContext2D, annotation: Annotation): void {
+  const rect = normRect(annotation.start, annotation.end);
+  if (rect.w < 2 || rect.h < 2) return;
+  const src = annotation.image ?? "";
+  const image = src ? stickerImages.get(src) : undefined;
+  if (image && image.naturalWidth > 0) {
+    ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(image, rect.x, rect.y, rect.w, rect.h);
+    ctx.restore();
+    return;
+  }
+  // 未解码 / 解码失败：25% 灰占位；成功加载后自动重绘。
+  ctx.save();
+  ctx.globalAlpha = 0.25;
+  ctx.fillStyle = "#8E8E93";
+  ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
+  ctx.restore();
+  if (src && !stickerPending.has(src)) void preloadSticker(src);
 }
 
 function drawRect(ctx: CanvasRenderingContext2D, rect: Rect, filled: boolean): void {

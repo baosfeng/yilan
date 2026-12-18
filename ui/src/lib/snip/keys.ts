@@ -11,6 +11,9 @@ export type KeyAction =
   | { type: "commit" }
   | { type: "copyOnly" }
   | { type: "delete" }
+  | { type: "duplicate" }
+  | { type: "raiseZ" }
+  | { type: "lowerZ" }
   | { type: "move" }
   | { type: "selectAll" }
   | { type: "fullScreen" }
@@ -40,6 +43,10 @@ export function resolveKey(input: {
     if (key === "o") return { type: "ocr" };
     // M16.1：显式「仅复制」动作；默认确认仍走 Enter / 「完成」，逐字节不变。
     if (key === "c" && input.shift) return { type: "copyOnly" };
+    // M16.4：选中对象复制 / 层级上移 / 下移（无选中对象时 Overlay 忽略）。
+    if (key === "d") return { type: "duplicate" };
+    if (key === "]") return { type: "raiseZ" };
+    if (key === "[") return { type: "lowerZ" };
     // ⌘S / ⌘⇧S 在 core 契约里是另存 / 快速保存，不占用给滚动截图（入口在工具条）。
     return null;
   }

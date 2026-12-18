@@ -19,6 +19,34 @@ pub(super) fn measure(content: &str, size: f64) -> (f64, f64) {
     )
 }
 
+/// 按点阵度量逐字符折行：超出 `max_width` 或遇到 `\n` 时换行（与 Canvas 气泡文字同策略）。
+pub(super) fn wrap_lines(content: &str, size: f64, max_width: f64) -> Vec<String> {
+    let unit = (size / GLYPH_ROWS as f64).round().max(1.0);
+    let advance = (GLYPH_COLS as f64 + 1.0) * unit;
+    let limit = if max_width.is_finite() {
+        max_width.max(advance)
+    } else {
+        f64::MAX
+    };
+    let mut lines = Vec::new();
+    let mut line = String::new();
+    for character in content.chars() {
+        if character == '\n' {
+            lines.push(std::mem::take(&mut line));
+            continue;
+        }
+        let next_width = advance * (line.chars().count() as f64 + 1.0);
+        if next_width > limit && !line.is_empty() {
+            lines.push(std::mem::take(&mut line));
+        }
+        line.push(character);
+    }
+    if !line.is_empty() || lines.is_empty() {
+        lines.push(line);
+    }
+    lines
+}
+
 impl Bitmap {
     /// 在 `origin`（文本框左上角）画文字；`rotation` 只支持 90° 整数倍。
     pub(super) fn text(

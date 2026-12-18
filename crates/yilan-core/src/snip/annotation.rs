@@ -5,7 +5,8 @@
 
 use crate::snip::geometry::{Point, Rect, DEGENERATE_SIDE};
 
-/// 契约 §1.6 的十种可绘制图元 + M11.4 的聚光灯 / 水印 + M16.3 的放大镜。
+/// 契约 §1.6 的十种可绘制图元 + M11.4 的聚光灯 / 水印 + M16.3 的放大镜
+/// + M16.4 的气泡 / 贴纸 / 擦除。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AnnotationKind {
     Rectangle,
@@ -24,10 +25,16 @@ pub enum AnnotationKind {
     Watermark,
     /// 放大镜：`start`/`end` 为气泡矩形，气泡内重绘同中心 2x 源区域的底图。
     Magnify,
+    /// 气泡：`start`/`end` 为主体圆角矩形，尾巴由主体推导；`text` 为气泡文字。
+    SpeechBubble,
+    /// 贴纸：`start`/`end` 为目标矩形，`image` 为原始 PNG/JPEG 字节。
+    Sticker,
+    /// 智能擦除：轨迹型，颜色是落笔时从底图采样的 `style.color`，圆头笔刷覆盖。
+    Eraser,
 }
 
 impl AnnotationKind {
-    pub const ALL: [Self; 13] = [
+    pub const ALL: [Self; 16] = [
         Self::Rectangle,
         Self::Ellipse,
         Self::Line,
@@ -41,6 +48,9 @@ impl AnnotationKind {
         Self::Spotlight,
         Self::Watermark,
         Self::Magnify,
+        Self::SpeechBubble,
+        Self::Sticker,
+        Self::Eraser,
     ];
 
     pub fn label(self) -> &'static str {
@@ -58,6 +68,9 @@ impl AnnotationKind {
             Self::Spotlight => "聚光",
             Self::Watermark => "水印",
             Self::Magnify => "放大",
+            Self::SpeechBubble => "气泡",
+            Self::Sticker => "贴纸",
+            Self::Eraser => "擦除",
         }
     }
 
@@ -77,6 +90,9 @@ impl AnnotationKind {
             Self::Spotlight => "spotlight",
             Self::Watermark => "watermark",
             Self::Magnify => "magnify",
+            Self::SpeechBubble => "bubble",
+            Self::Sticker => "sticker",
+            Self::Eraser => "eraser",
         }
     }
 
@@ -86,7 +102,7 @@ impl AnnotationKind {
 
     /// 轨迹型图元：几何在 `points` 里，退化为「少于 2 个点」。
     pub fn uses_points(self) -> bool {
-        matches!(self, Self::Polyline | Self::Freehand)
+        matches!(self, Self::Polyline | Self::Freehand | Self::Eraser)
     }
 
     /// 区域型图元：几何在 `start`/`end` 的矩形里。
@@ -99,6 +115,8 @@ impl AnnotationKind {
                 | Self::Blur
                 | Self::Spotlight
                 | Self::Magnify
+                | Self::SpeechBubble
+                | Self::Sticker
         )
     }
 }
@@ -323,6 +341,8 @@ pub struct Annotation {
     pub end: Point,
     pub points: Vec<Point>,
     pub text: String,
+    /// 仅贴纸使用：原始 PNG/JPEG 字节（由 DTO 的 data URL base64 解码得到）。
+    pub image: Vec<u8>,
     /// 仅文字使用（⌘R 旋转 90°）。
     pub rotation: f64,
     pub style: Style,
@@ -341,6 +361,7 @@ impl Annotation {
             end,
             points: Vec::new(),
             text: String::new(),
+            image: Vec::new(),
             rotation: 0.0,
             style: Style::default(),
             anchor: WatermarkAnchor::default(),
@@ -392,9 +413,19 @@ impl Annotation {
         match self.kind {
             AnnotationKind::Text | AnnotationKind::Watermark => self.text.trim().is_empty(),
             AnnotationKind::Number => !matches!(self.text.trim().parse::<u32>(), Ok(n) if n > 0),
-            AnnotationKind::Polyline | AnnotationKind::Freehand => self.points.len() < 2,
+            AnnotationKind::Polyline | AnnotationKind::Freehand | AnnotationKind::Eraser => {
+                self.points.len() < 2
+            }
             AnnotationKind::Line | AnnotationKind::Arrow => {
                 self.start.distance(self.end) < DEGENERATE_SIDE
+            }
+            AnnotationKind::SpeechBubble => {
+                let rect = self.rect();
+                self.text.trim().is_empty() || rect.w < DEGENERATE_SIDE || rect.h < DEGENERATE_SIDE
+            }
+            AnnotationKind::Sticker => {
+                let rect = self.rect();
+                self.image.is_empty() || rect.w < DEGENERATE_SIDE || rect.h < DEGENERATE_SIDE
             }
             AnnotationKind::Rectangle
             | AnnotationKind::Ellipse
@@ -439,8 +470,8 @@ mod tests {
 
     #[test]
     fn all_kinds_have_stable_slugs_and_labels() {
-        // M6 的十种 + M11.4 的聚光灯 / 水印 + M16.3 的放大镜。
-        assert_eq!(AnnotationKind::ALL.len(), 13);
+        // M6 的十种 + M11.4 的聚光灯 / 水印 + M16.3 的放大镜 + M16.4 的气泡 / 贴纸 / 擦除。
+        assert_eq!(AnnotationKind::ALL.len(), 16);
         for kind in AnnotationKind::ALL {
             assert_eq!(AnnotationKind::from_slug(kind.slug()), Some(kind));
             assert!(!kind.label().is_empty());
@@ -457,6 +488,25 @@ mod tests {
             Some(AnnotationKind::Magnify)
         );
         assert_eq!(AnnotationKind::Magnify.label(), "放大");
+        assert_eq!(
+            AnnotationKind::from_slug("bubble"),
+            Some(AnnotationKind::SpeechBubble)
+        );
+        assert_eq!(
+            AnnotationKind::from_slug("sticker"),
+            Some(AnnotationKind::Sticker)
+        );
+        assert_eq!(
+            AnnotationKind::from_slug("eraser"),
+            Some(AnnotationKind::Eraser)
+        );
+        assert_eq!(AnnotationKind::SpeechBubble.label(), "气泡");
+        assert_eq!(AnnotationKind::Sticker.label(), "贴纸");
+        assert_eq!(AnnotationKind::Eraser.label(), "擦除");
+        assert!(AnnotationKind::SpeechBubble.is_region());
+        assert!(AnnotationKind::Sticker.is_region());
+        assert!(AnnotationKind::Eraser.uses_points());
+        assert!(!AnnotationKind::Eraser.is_region());
         // 九宫格锚点 slug 稳定且全覆盖。
         assert_eq!(WatermarkAnchor::ALL.len(), 9);
         for anchor in WatermarkAnchor::ALL {
@@ -580,5 +630,40 @@ mod tests {
         let style = Style::default();
         assert_eq!(style.arrow_style, ArrowStyle::Standard);
         assert!(!style.smooth, "画笔平滑默认关（保持既有直线口径）");
+    }
+
+    #[test]
+    fn bubble_sticker_and_eraser_degeneracy() {
+        let mut bubble = Annotation::new(
+            1,
+            AnnotationKind::SpeechBubble,
+            Point::new(0.0, 0.0),
+            Point::new(100.0, 50.0),
+        );
+        assert!(bubble.is_degenerate(), "空文字气泡不画");
+        bubble.text = "hi".to_string();
+        assert!(!bubble.is_degenerate());
+        bubble.end = Point::new(1.0, 50.0);
+        assert!(bubble.is_degenerate(), "主体过窄的气泡不画");
+
+        let mut sticker = Annotation::new(
+            2,
+            AnnotationKind::Sticker,
+            Point::new(0.0, 0.0),
+            Point::new(40.0, 40.0),
+        );
+        assert!(sticker.is_degenerate(), "无图片字节的贴纸不画");
+        sticker.image = vec![1, 2, 3];
+        assert!(!sticker.is_degenerate());
+
+        let single = Annotation::stroke(3, AnnotationKind::Eraser, vec![Point::new(1.0, 1.0)]);
+        assert!(single.is_degenerate(), "擦除少于 2 点退化");
+        let trail = Annotation::stroke(
+            4,
+            AnnotationKind::Eraser,
+            vec![Point::new(1.0, 1.0), Point::new(9.0, 9.0)],
+        );
+        assert!(!trail.is_degenerate());
+        assert_eq!(trail.bounds(), Rect::new(1.0, 1.0, 8.0, 8.0));
     }
 }
