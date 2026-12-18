@@ -163,6 +163,7 @@ pub fn run() {
             snip::history_output::snip_transform_history,
             snip::pin_commands::snip_pin_edit,
             system_info::system_history,
+            system_info::network_process_history,
             system_info::system_history_export,
             system_info::system_sensor_history,
             system_info::system_process_tree,

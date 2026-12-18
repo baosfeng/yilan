@@ -3,15 +3,18 @@
   import { formatBytesShort, formatMbps, formatPercent, formatRate } from "./format";
   import Card from "./Card.svelte";
   import HistoryCurve from "./system/HistoryCurve.svelte";
+  import ProcessNetCard from "./network/ProcessNetCard.svelte";
 
   let {
     snap,
     rxHistory = [],
     txHistory = [],
+    processNetEnabled = true,
   }: {
     snap: MetricsSnapshot | null;
     rxHistory?: number[];
     txHistory?: number[];
+    processNetEnabled?: boolean;
   } = $props();
 
   const net = $derived(snap?.network ?? null);
@@ -110,22 +113,7 @@
   </div>
 </Card>
 
-<Card title="进程 Top 10" accent="cyan">
-  {#snippet right()}<span class="muted">按实时速率</span>{/snippet}
-  {#if top.length === 0}
-    <p class="empty">采样中…</p>
-  {:else}
-    <div class="toplist">
-      {#each top as p, i (p.pid)}
-        <div class="toprow">
-          <span class="rank">{i + 1}</span>
-          <span class="pname" title={p.name}>{p.name}</span>
-          <span class="pval"><span class="rx">↓{formatBytesShort(p.rx)}</span><span class="tx">↑{formatBytesShort(p.tx)}</span></span>
-        </div>
-      {/each}
-    </div>
-  {/if}
-</Card>
+<ProcessNetCard top={top} enabled={processNetEnabled} />
 
 <Card title="Wi-Fi 链路" accent="cyan">
   {#snippet right()}
@@ -235,51 +223,6 @@
   }
 
   .split-rx { display: block; height: 100%; background: var(--green); }
-
-  .empty { margin: 8px 0; font-size: 12px; color: var(--ink-3); }
-
-  .toplist {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    grid-template-rows: repeat(5, auto);
-    grid-auto-flow: column;
-    column-gap: 16px;
-    row-gap: 2px;
-  }
-
-  .toprow {
-    display: grid;
-    grid-template-columns: 12px minmax(0, 1fr) auto;
-    align-items: baseline;
-    gap: 5px;
-    font-size: 11px;
-    line-height: 1.3;
-  }
-
-  .rank {
-    color: var(--ink-3);
-    font-size: 10px;
-    font-variant-numeric: tabular-nums;
-    text-align: right;
-  }
-
-  .pname {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    color: var(--ink);
-  }
-
-  .pval {
-    display: inline-flex;
-    gap: 5px;
-    font-size: 10px;
-    color: var(--ink-3);
-    font-variant-numeric: tabular-nums;
-  }
-
-  .pval .rx { color: var(--blue); }
-  .pval .tx { color: var(--violet); }
 
   .wifi {
     display: flex;

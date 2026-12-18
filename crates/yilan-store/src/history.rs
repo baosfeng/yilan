@@ -12,6 +12,10 @@ use yilan_core::sensor_history::{
     SensorHistory, SensorHistoryPoint, SensorHistoryRange, SensorHistoryReading,
     SensorHistorySeries, SENSOR_HISTORY_RETENTION_MS,
 };
+use yilan_core::network_history::{
+    aggregate_network_history, clamp_network_history_minutes, NetworkHistorySample,
+    NetworkProcessHistory, NETWORK_HISTORY_RETENTION_MS,
+};
 
 use crate::Store;
 
@@ -97,6 +101,27 @@ CREATE INDEX IF NOT EXISTS idx_system_sensor_history_key_ts
 /// v10→v11 迁移：新表 + 索引全部 `IF NOT EXISTS`，可重复执行（幂等）；不动旧表 / 旧行。
 pub(crate) fn migrate_v11(conn: &Connection) -> rusqlite::Result<()> {
     conn.execute_batch(V11)
+}
+
+/// schema v13（M16.4）：进程级网络历史表（每拍每 PID 一行增量，固定保留 1h）。
+/// 主键 (ts_ms, pid) 保证同拍同 pid 覆盖不重复；两个索引覆盖时间窗查询与按名查询。
+pub const V13: &str = r#"
+CREATE TABLE IF NOT EXISTS network_history (
+  ts_ms    INTEGER NOT NULL,
+  pid      INTEGER NOT NULL,
+  name     TEXT NOT NULL,
+  bundle   TEXT,
+  rx_bytes INTEGER NOT NULL,
+  tx_bytes INTEGER NOT NULL,
+  PRIMARY KEY (ts_ms, pid)
+);
+CREATE INDEX IF NOT EXISTS idx_network_history_ts ON network_history(ts_ms);
+CREATE INDEX IF NOT EXISTS idx_network_history_name_ts ON network_history(name, ts_ms);
+"#;
+
+/// v11→v13 迁移（net-history 部分）：只新增 network_history 表与索引，可重复执行（幂等）。
+pub(crate) fn migrate_v12(conn: &Connection) -> rusqlite::Result<()> {
+    conn.execute_batch(V13)
 }
 
 impl Store {
@@ -287,6 +312,81 @@ impl Store {
             series,
         })
     }
+
+    /// 写入一批进程级网络历史（同拍同 pid 覆盖），并按批内最大 ts 裁掉 1h 前的旧行。
+    pub fn network_history_insert(&self, samples: &[NetworkHistorySample]) -> rusqlite::Result<()> {
+        if samples.is_empty() {
+            return Ok(());
+        }
+        let mut conn = self.lock()?;
+        let tx = conn.transaction()?;
+        for sample in samples {
+            tx.execute(
+                "INSERT OR REPLACE INTO network_history
+                   (ts_ms, pid, name, bundle, rx_bytes, tx_bytes)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                params![
+                    sample.ts_ms as i64,
+                    sample.pid as i64,
+                    sample.name,
+                    sample.bundle,
+                    sample.rx_bytes as i64,
+                    sample.tx_bytes as i64,
+                ],
+            )?;
+        }
+        let max_ts = samples.iter().map(|sample| sample.ts_ms).max().unwrap_or(0);
+        let cutoff = max_ts.saturating_sub(NETWORK_HISTORY_RETENTION_MS) as i64;
+        tx.execute(
+            "DELETE FROM network_history WHERE ts_ms < ?1",
+            params![cutoff],
+        )?;
+        tx.commit()
+    }
+
+    /// 当前进程网络历史行数（测试 / 诊断用）。
+    pub fn network_history_count(&self) -> rusqlite::Result<i64> {
+        self.lock()?
+            .query_row("SELECT COUNT(*) FROM network_history", [], |row| row.get(0))
+    }
+
+    /// 窗口 `[now - minutes, now]` 的 per-PID / 应用聚合；`pid` 优先，其次 `name`，导出 series。
+    pub fn network_history_query(
+        &self,
+        minutes: u32,
+        now_ms: u64,
+        pid: Option<u32>,
+        name: Option<&str>,
+    ) -> rusqlite::Result<NetworkProcessHistory> {
+        let minutes = clamp_network_history_minutes(i64::from(minutes));
+        let from_ms = now_ms.saturating_sub(u64::from(minutes) * 60_000);
+        let conn = self.lock()?;
+        let mut stmt = conn.prepare_cached(
+            "SELECT ts_ms, pid, name, bundle, rx_bytes, tx_bytes
+             FROM network_history
+             WHERE ts_ms >= ?1 AND ts_ms <= ?2
+             ORDER BY ts_ms ASC, pid ASC",
+        )?;
+        let rows = stmt
+            .query_map(params![from_ms as i64, now_ms as i64], network_sample_from)?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(aggregate_network_history(&rows, minutes, now_ms, pid, name))
+    }
+}
+
+fn network_sample_from(row: &Row<'_>) -> rusqlite::Result<NetworkHistorySample> {
+    let ts_ms: i64 = row.get("ts_ms")?;
+    let pid: i64 = row.get("pid")?;
+    let rx_bytes: i64 = row.get("rx_bytes")?;
+    let tx_bytes: i64 = row.get("tx_bytes")?;
+    Ok(NetworkHistorySample {
+        ts_ms: ts_ms.max(0) as u64,
+        pid: pid.max(0) as u32,
+        name: row.get("name")?,
+        bundle: row.get("bundle")?,
+        rx_bytes: rx_bytes.max(0) as u64,
+        tx_bytes: tx_bytes.max(0) as u64,
+    })
 }
 
 fn point_from(row: &Row<'_>) -> rusqlite::Result<MetricHistoryPoint> {
@@ -720,5 +820,99 @@ mod tests {
             .unwrap();
         assert_eq!(none.series.len(), 1);
         assert!(none.series[0].points.is_empty());
+    }
+    fn net(ts_ms: u64, pid: u32, name: &str, rx_bytes: u64, tx_bytes: u64) -> NetworkHistorySample {
+        NetworkHistorySample {
+            ts_ms,
+            pid,
+            name: name.to_string(),
+            bundle: None,
+            rx_bytes,
+            tx_bytes,
+        }
+    }
+
+    #[test]
+    fn network_history_inserts_prunes_and_aggregates_by_pid_and_name() {
+        let store = Store::open_in_memory().unwrap();
+        let now = 1_800_000_000_000u64;
+        let hour = 3_600_000u64;
+        // 先写 2h 前的旧行（此刻它是批内最大时间，不会裁掉自己）。
+        store
+            .network_history_insert(&[net(now - 2 * hour, 1, "old", 10, 10)])
+            .unwrap();
+        assert_eq!(store.network_history_count().unwrap(), 1);
+        let batch = vec![
+            net(now - hour, 3, "Boundary", 100, 100),
+            net(now - 10_000, 20, "Safari", 600, 1_200),
+            net(now - 5_000, 10, "Electron", 1_000, 100),
+            net(now - 5_000, 11, "Electron", 0, 0),
+            net(now, 10, "Electron", 2_000, 200),
+            net(now, 11, "Electron", 500, 0),
+            net(now, 30, "Zero", 0, 0),
+        ];
+        store.network_history_insert(&batch).unwrap();
+        assert_eq!(
+            store.network_history_count().unwrap(),
+            7,
+            "2h 前裁掉，1h 边界保留"
+        );
+        let history = store.network_history_query(60, now, None, None).unwrap();
+        assert_eq!((history.minutes, history.bucket_ms), (60, 12_000));
+        assert!(history.series.is_empty());
+        let electron_procs: Vec<_> = history
+            .processes
+            .iter()
+            .filter(|row| row.name == "Electron")
+            .collect();
+        assert_eq!(electron_procs.len(), 2, "同名多 PID 可按进程区分");
+        let pid10 = electron_procs.iter().find(|row| row.pid == 10).unwrap();
+        assert_eq!((pid10.rx_bytes, pid10.tx_bytes), (3_000, 300));
+        assert!((pid10.rx_bps - 250.0).abs() < 1e-9);
+        assert!((pid10.tx_bps - 25.0).abs() < 1e-9);
+        let electron = history
+            .apps
+            .iter()
+            .find(|row| row.name == "Electron")
+            .unwrap();
+        assert_eq!(electron.process_count, 2);
+        assert_eq!((electron.rx_bytes, electron.tx_bytes), (3_500, 300));
+        assert!((electron.rx_bps - 3_500.0 * 1000.0 / 12_000.0).abs() < 1e-9);
+        assert!(history.processes.iter().any(|row| row.name == "Boundary"));
+        assert!(history
+            .processes
+            .iter()
+            .any(|row| row.name == "Zero" && row.rx_bps == 0.0));
+        let by_pid = store
+            .network_history_query(60, now, Some(10), None)
+            .unwrap();
+        let total_rx: u64 = by_pid.series.iter().map(|point| point.rx_bytes).sum();
+        assert_eq!(total_rx, 3_000);
+        let by_name = store
+            .network_history_query(60, now, None, Some("Electron"))
+            .unwrap();
+        let total_rx: u64 = by_name.series.iter().map(|point| point.rx_bytes).sum();
+        assert_eq!(total_rx, 3_500, "按应用合并同名 PID");
+        assert!(by_name.series.len() <= 300);
+        // 同拍同 pid 覆盖不重复。
+        store
+            .network_history_insert(&[net(now, 10, "Electron", 9_999, 0)])
+            .unwrap();
+        assert_eq!(store.network_history_count().unwrap(), 7);
+        let replaced = store
+            .network_history_query(60, now, Some(10), None)
+            .unwrap();
+        let total_rx: u64 = replaced.series.iter().map(|point| point.rx_bytes).sum();
+        assert_eq!(total_rx, 3_000 - 2_000 + 9_999);
+        // 1h 后写入：窗口外旧行全部清掉（只剩新行）。
+        store
+            .network_history_insert(&[net(now + hour + 100_000, 40, "Fresh", 1, 1)])
+            .unwrap();
+        assert_eq!(store.network_history_count().unwrap(), 1);
+        let empty = store
+            .network_history_query(0, now + hour + 100_000 + 10 * hour, None, None)
+            .unwrap();
+        assert_eq!(empty.minutes, 1, "非法分钟 clamp 到 1");
+        assert!(empty.processes.is_empty() && empty.apps.is_empty());
     }
 }

@@ -31,6 +31,19 @@
     patch({ systemMonitor: { sampleInterval: Number(id) } });
   }
 
+  const NET_INTERVALS = [3, 5, 10, 30, 60];
+
+  /// 间隔键允许 3–60 任意整数（读时 clamp）；旧配置里的非标准值也列出，避免控件无选中。
+  const netIntervals = $derived.by(() => {
+    const current = settings.systemMonitor.processNet.intervalSecs;
+    const values = NET_INTERVALS.includes(current) ? [...NET_INTERVALS] : [...NET_INTERVALS, current].sort((a, b) => a - b);
+    return values.map((secs) => ({ id: String(secs), label: `${secs}s` }));
+  });
+
+  function setNetInterval(id: string) {
+    patch({ systemMonitor: { processNet: { intervalSecs: Number(id) } } });
+  }
+
   const RETENTION_OPTIONS = [
     { id: "7", label: "7 天" },
     { id: "14", label: "14 天" },
@@ -88,6 +101,32 @@
     </Row>
   </Card>
 
+  <Card title="进程网络历史" meta={settings.systemMonitor.processNet.enabled ? "采集中" : "已关闭"}>
+    <Row
+      title="进程级网络历史"
+      hint="每拍 nettop 差分写入 network_history，保留 1 小时；关闭后不再起 nettop 子进程、不写历史"
+      anchor="processNetEnabled"
+    >
+      <Switch
+        checked={settings.systemMonitor.processNet.enabled}
+        label="启用进程级网络历史"
+        onchange={(value) => patch({ systemMonitor: { processNet: { enabled: value } } })}
+      />
+    </Row>
+    <Row
+      title="进程网络采样间隔"
+      hint="3–60 秒；默认 5 秒，读取时 clamp 到 3–60 秒"
+      anchor="processNetInterval"
+    >
+      <Segmented
+        label="进程网络采样间隔"
+        options={netIntervals}
+        value={String(settings.systemMonitor.processNet.intervalSecs)}
+        onchange={setNetInterval}
+      />
+    </Row>
+  </Card>
+
   <Card title="菜单栏" meta={settings.systemMonitor.menuBar.showsCPU ? "CPU 已强制" : "未强制"}>
     <Row title="菜单栏显示 CPU" hint="开启后强制把 CPU 使用率追加进菜单栏；已勾选 CPU 时不重复" anchor="menubarShowsCPU">
       <Switch
@@ -116,6 +155,7 @@
   <p class="set-note">
     采样周期写入 <code>systemMonitor.sampleInterval</code>，由桌面端采样线程消费；
     传感器历史写入 <code>systemMonitor.sensorHistoryEnabled</code>，每 10 秒节流采样白名单温度 / 风扇；
+    进程网络历史写入 <code>systemMonitor.processNet.enabled / intervalSecs</code>，由进程探针线程消费；
     菜单栏 CPU 写入 <code>systemMonitor.menuBar.showsCPU</code>，已在勾选 CPU 时不重复；
     面板显示项写入 <code>systemMonitor.panel.*</code>，由面板系统页消费。
   </p>
