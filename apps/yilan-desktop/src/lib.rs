@@ -119,6 +119,8 @@ pub fn run() {
             snip::commands::snip_begin,
             snip::commands::snip_capture_begin,
             snip::commands::snip_capture_region,
+            snip::commands::snip_control_at,
+            snip::commands::snip_capture_regions,
             snip::commands::snip_cancel,
             snip::commands::snip_permission_status,
             snip::commands::snip_permission_request,

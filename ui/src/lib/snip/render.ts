@@ -20,6 +20,10 @@ export interface SceneOptions {
   hover: Rect | null;
   /** 悬停窗口的归属文案（owner / title）。 */
   hoverLabel: string;
+  /** 悬停层：窗口蓝色 / 控件绿色细线（缺省 window）。 */
+  hoverKind?: "window" | "control";
+  /** 多选态（Shift+click）：多个框 + 编号。 */
+  multi?: SceneMulti[];
   /** OCR 隐私候选框（本地点）：识别后先标出，确认后由马赛克标注接替。 */
   marks?: SceneMark[];
   /** 选择工具选中的标注：绘制虚线包围盒 + 四角方块（仅覆盖层，不进压平）。 */
@@ -31,6 +35,11 @@ export interface SceneMark {
   label: string;
 }
 
+export interface SceneMulti {
+  rect: Rect;
+  kind: "window" | "control";
+}
+
 export function renderScene(ctx: CanvasRenderingContext2D, options: SceneOptions): void {
   const { dpr, width, height, selection, annotations, draft, backdrop, scale, hover, hoverLabel } =
     options;
@@ -39,7 +48,8 @@ export function renderScene(ctx: CanvasRenderingContext2D, options: SceneOptions
   ctx.fillStyle = "rgba(6, 8, 12, 0.45)";
   if (!selection) {
     ctx.fillRect(0, 0, width, height);
-    if (hover) drawHover(ctx, hover, width, height, scale, hoverLabel);
+    if (options.multi?.length) drawMulti(ctx, options.multi, width, height);
+    if (hover) drawHover(ctx, hover, width, height, scale, hoverLabel, options.hoverKind ?? "window");
     return;
   }
   ctx.fillRect(0, 0, width, Math.max(0, selection.y));
@@ -144,13 +154,15 @@ function drawHover(
   height: number,
   scale: number,
   labelText: string,
+  kind: "window" | "control" = "window",
 ): void {
   ctx.save();
   ctx.setLineDash([]);
-  ctx.fillStyle = "rgba(10, 132, 255, 0.12)";
+  const control = kind === "control";
+  ctx.fillStyle = control ? "rgba(48, 209, 88, 0.12)" : "rgba(10, 132, 255, 0.12)";
   ctx.fillRect(hover.x, hover.y, hover.w, hover.h);
-  ctx.strokeStyle = "#0A84FF";
-  ctx.lineWidth = 2;
+  ctx.strokeStyle = control ? "#30D158" : "#0A84FF";
+  ctx.lineWidth = control ? 1.5 : 2;
   ctx.strokeRect(hover.x + 1, hover.y + 1, Math.max(0, hover.w - 2), Math.max(0, hover.h - 2));
 
   const size = formatSize(hover, scale);
@@ -165,10 +177,50 @@ function drawHover(
   if (boxY < 4) boxY = hover.y + 6;
   boxY = Math.min(Math.max(4, boxY), height - boxHeight - 4);
   boxX = Math.min(Math.max(4, boxX), width - boxWidth - 4);
-  ctx.fillStyle = "rgba(10, 132, 255, 0.92)";
+  ctx.fillStyle = control ? "rgba(36, 138, 61, 0.94)" : "rgba(10, 132, 255, 0.92)";
   roundRect(ctx, boxX, boxY, boxWidth, boxHeight, 5);
   ctx.fillStyle = "#ffffff";
   ctx.fillText(label, boxX + 7, boxY + boxHeight / 2 + 0.5, boxWidth - 14);
+  ctx.restore();
+}
+
+/** 多选态：每个区域一个描边 + 左上角编号 pill（控件绿 / 窗口蓝）。 */
+function drawMulti(
+  ctx: CanvasRenderingContext2D,
+  items: SceneMulti[],
+  width: number,
+  height: number,
+): void {
+  ctx.save();
+  items.forEach((item, index) => {
+    const rect = item.rect;
+    if (rect.w < 1 || rect.h < 1) return;
+    const control = item.kind === "control";
+    const color = control ? "#30D158" : "#0A84FF";
+    ctx.setLineDash([]);
+    ctx.fillStyle = control ? "rgba(48, 209, 88, 0.14)" : "rgba(10, 132, 255, 0.14)";
+    ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(
+      rect.x + 1,
+      rect.y + 1,
+      Math.max(0, rect.w - 2),
+      Math.max(0, rect.h - 2),
+    );
+    const badge = 20;
+    let bx = rect.x + 4;
+    let by = rect.y + 4;
+    if (bx + badge > width - 4) bx = Math.max(4, rect.x + rect.w - badge - 4);
+    if (by + badge > height - 4) by = Math.max(4, rect.y + rect.h - badge - 4);
+    ctx.fillStyle = color;
+    roundRect(ctx, bx, by, badge, badge, 4);
+    ctx.fillStyle = "#ffffff";
+    ctx.font = '700 12px -apple-system, "PingFang SC", sans-serif';
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(String(index + 1), bx + badge / 2, by + badge / 2 + 0.5);
+  });
   ctx.restore();
 }
 

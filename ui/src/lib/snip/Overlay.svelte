@@ -4,15 +4,18 @@
     cancelSnip,
     cancelPinEdit,
     cancelHistoryEdit,
+    captureRegions,
     commitPinEdit,
     commitHistoryEdit,
     commitSnip,
     copyOverlayText,
     copySnipPath,
     fetchBackdrop,
+    fetchControlAt,
     fetchHistoryBackdrop,
     fetchOutputOptions,
     fetchPinEditBackdrop,
+    fetchSnipPermission,
     ocrRegion,
     openSnipFile,
     openSnipWith,
@@ -54,14 +57,24 @@
     wheelAdjustedStyle,
     type SnipUiPrefs,
   } from "./prefs";
-  import { cycleWindow, hitWindow, selectionForWindow } from "./windows";
+  import { cycleWindow, selectionForWindow } from "./windows";
+  import {
+    controlAtPoint,
+    controlLabel,
+    escapeAction,
+    resolveTarget,
+    toggleLayer as nextTargetLayer,
+    toggleMultiSelection,
+  } from "./targets";
   import { renderScene } from "./render";
   import type {
     Annotation,
     ArrowStyle,
+    ControlView,
     Handle,
     Point,
     Rect,
+    TargetLayer,
     ToolKind,
     WatermarkAnchor,
     WindowView,
@@ -183,6 +196,17 @@
   let shiftHeld = $state(false);
   let hoverWindow = $state<WindowView | null>(null);
   let hoverRect = $state<Rect | null>(null);
+  /** M16.4：当前命中层（窗口 / 控件，Tab 切换；默认窗口保持旧行为）。 */
+  let targetLayer = $state<TargetLayer>("window");
+  let hoverKind = $state<"window" | "control">("window");
+  /** 当前悬停展示的控件（仅控件层命中时非 null）。 */
+  let hoverControlShown = $state<ControlView | null>(null);
+  /** 最近一次 AX 探测缓存（节流；指针离开控件框即视为失效）。 */
+  let hoverControl = $state<ControlView | null>(null);
+  let axPermission = $state<boolean | null>(null);
+  /** 多选态（≥2 个区域；单区域回普通 selection）。 */
+  let multiRegions = $state<Rect[]>([]);
+  let multiPending = false;
   let windowIndex = $state<number | null>(null);
   let pickToast = $state<string | null>(null);
   let copyPath = $state("");
@@ -230,8 +254,18 @@
     !isCountdown && !!backdrop && !!cursor && !busy && !textEdit && !ocr.open && !quickActions && (tool === "pick" || !selection),
   );
   const hoverLabel = $derived(
-    hoverWindow ? hoverWindow.owner || hoverWindow.title || (hoverWindow.dock ? "Dock" : "窗口") : "",
+    hoverControlShown
+      ? controlLabel(hoverControlShown)
+      : hoverWindow
+        ? hoverWindow.owner || hoverWindow.title || (hoverWindow.dock ? "Dock" : "窗口")
+        : "",
   );
+  const layerStatus = $derived.by(() => {
+    if (targetLayer === "window") return "窗口层";
+    if (axPermission === false) return "控件层 · 无辅助功能权限（回退窗口）";
+    if (cursor && !hoverControlShown) return "控件层 · 此处无控件（回退窗口）";
+    return "控件层";
+  });
   /** 隐私候选框：识别完成、未应用马赛克前按候选块框标出（琥珀虚线）。 */
   const candidateMarks = $derived.by(() => {
     const state = ocr;
@@ -342,6 +376,7 @@
       void loadHistoryEditBackdrop();
     } else {
       void loadBackdrop();
+      void loadPermission();
       if (autotest) void runAutotest();
       void loadOutputOptions();
     }
@@ -359,6 +394,7 @@
       window.removeEventListener("wheel", onWheel);
       if (countdownTimer) window.clearInterval(countdownTimer);
       if (toastTimer) window.clearTimeout(toastTimer);
+      if (probeTimer) window.clearTimeout(probeTimer);
     };
   });
 
@@ -382,6 +418,11 @@
     void backdrop;
     void hoverRect;
     void hoverWindow;
+    void hoverKind;
+    void hoverControlShown;
+    void hoverLabel;
+    void targetLayer;
+    void multiRegions;
     void scroll;
     void ocr;
     void ocrApplied;
@@ -446,6 +487,16 @@
     }
   }
 
+  async function loadPermission() {
+    try {
+      const status = await fetchSnipPermission();
+      axPermission = status.accessibility === true;
+    } catch (error) {
+      console.warn("读取截图权限失败（控件层按无权限处理）", error);
+      axPermission = false;
+    }
+  }
+
   function updateViewport() {
     viewport = { w: window.innerWidth, h: window.innerHeight };
   }
@@ -494,6 +545,8 @@
       scale,
       hover: hoverRect,
       hoverLabel,
+      hoverKind,
+      multi: multiRegions.map((rect) => ({ rect, kind: "window" as const })),
       marks: candidateMarks,
       selected: selectedAnnotation,
     });
@@ -506,27 +559,104 @@
     return { x: event.clientX - left, y: event.clientY - top };
   }
 
-  /** 无选区时悬停窗口：高亮描边 + 尺寸标签。 */
+  function clearHover() {
+    hoverWindow = null;
+    hoverRect = null;
+    hoverKind = "window";
+    hoverControlShown = null;
+  }
+
+  // M16.4：AX 控件探测（节流 ≥100ms、同时最多一个在途请求、后台线程执行）。
+  const CONTROL_PROBE_INTERVAL_MS = 100;
+  let probeTimer: number | undefined;
+  let probeInFlight = false;
+  let pendingProbePoint: Point | null = null;
+  let lastProbeAt = -CONTROL_PROBE_INTERVAL_MS;
+  let probeSeq = 0;
+
+  function cachedControl(point: Point): ControlView | null {
+    return controlAtPoint(hoverControl, point);
+  }
+
+  function targetAt(point: Point) {
+    return resolveTarget(windows, cachedControl(point), point, viewport, targetLayer);
+  }
+
+  function scheduleControlProbe(point: Point) {
+    if (axPermission === false || isCountdown || pinEdit || historyEdit) return;
+    if (ocr.open && !ocr.reselect) return;
+    pendingProbePoint = point;
+    if (probeTimer !== undefined || probeInFlight) return;
+    const wait = Math.max(0, CONTROL_PROBE_INTERVAL_MS - (performance.now() - lastProbeAt));
+    probeTimer = window.setTimeout(() => {
+      probeTimer = undefined;
+      void flushControlProbe();
+    }, wait);
+  }
+
+  async function flushControlProbe() {
+    if (probeInFlight) return;
+    const point = pendingProbePoint;
+    pendingProbePoint = null;
+    if (!point || axPermission === false) return;
+    probeInFlight = true;
+    lastProbeAt = performance.now();
+    const seq = ++probeSeq;
+    try {
+      const control = await fetchControlAt({ sessionId, displayId, point });
+      if (seq !== probeSeq) return;
+      hoverControl = control;
+      if (targetLayer === "control" && cursor && !selection) updateHover(cursor);
+    } catch (error) {
+      console.warn("控件探测失败（回退窗口层）", error);
+      if (seq === probeSeq) hoverControl = null;
+    } finally {
+      probeInFlight = false;
+      if (pendingProbePoint && probeTimer === undefined) {
+        const wait = Math.max(0, CONTROL_PROBE_INTERVAL_MS - (performance.now() - lastProbeAt));
+        probeTimer = window.setTimeout(() => {
+          probeTimer = undefined;
+          void flushControlProbe();
+        }, wait);
+      }
+    }
+  }
+
+  /** 无选区时悬停：窗口层高亮窗口；控件层优先控件（绿色细线 + role/标题），否则回退窗口。 */
   function updateHover(point: Point) {
     if (selection) {
-      hoverWindow = null;
-      hoverRect = null;
+      clearHover();
       return;
     }
-    const hit = hitWindow(windows, point, viewport);
-    hoverWindow = hit;
-    hoverRect = selectionForWindow(hit, point, viewport);
+    const hit = targetAt(point);
+    if (!hit) {
+      clearHover();
+      return;
+    }
+    hoverWindow = hit.window;
+    hoverRect = hit.rect;
+    hoverKind = hit.layer;
+    hoverControlShown = hit.layer === "control" ? hit.control : null;
   }
 
   function onPointerDown(event: PointerEvent) {
     if (event.button !== 0 || busy || isCountdown || (ocr.open && !ocr.reselect) || quickActions) return;
     const point = pointOf(event);
+    // M16.4：Shift+click 多选（控件层用缓存控件，必要时异步补一次探测）。
+    if (event.shiftKey && !pinEdit && !historyEdit) {
+      event.preventDefault();
+      void shiftSelectAt(point);
+      return;
+    }
+    if (multiRegions.length > 0) multiRegions = [];
     if (ocr.open && ocr.reselect) {
       // 连续识别 / 重新选择：画布解锁，忽略当前工具；拖拽或单击窗口选新区域。
-      const candidate = hitWindow(windows, point, viewport);
-      clickCandidate = selectionForWindow(candidate, point, viewport);
-      hoverWindow = candidate;
-      hoverRect = clickCandidate;
+      const hit = targetAt(point);
+      clickCandidate = hit?.rect ?? null;
+      hoverWindow = hit?.window ?? null;
+      hoverRect = hit?.rect ?? null;
+      hoverKind = hit?.layer ?? "window";
+      hoverControlShown = hit?.layer === "control" ? hit.control : null;
       selection = null;
       drag = { mode: "create", anchor: point };
       return;
@@ -599,10 +729,12 @@
       }
     }
     // 无选区：先记下点中的窗口；位移 < 4pt 视为单击选中，否则按自由框选。
-    const candidate = hitWindow(windows, point, viewport);
-    clickCandidate = selectionForWindow(candidate, point, viewport);
-    hoverWindow = candidate;
-    hoverRect = clickCandidate;
+    const hit = targetAt(point);
+    clickCandidate = hit?.rect ?? null;
+    hoverWindow = hit?.window ?? null;
+    hoverRect = hit?.rect ?? null;
+    hoverKind = hit?.layer ?? "window";
+    hoverControlShown = hit?.layer === "control" ? hit.control : null;
     selection = null;
     drag = { mode: "create", anchor: point };
   }
@@ -613,7 +745,10 @@
     cursor = point;
     shiftHeld = event.shiftKey;
     if (!drag) {
-      if (!busy) updateHover(point);
+      if (!busy) {
+        updateHover(point);
+        if (!selection) scheduleControlProbe(point);
+      }
       scheduleDraw();
       return;
     }
@@ -666,8 +801,8 @@
         : Number.POSITIVE_INFINITY;
       if (moved < 4 && clickCandidate) {
         selection = clickCandidate;
-        hoverWindow = null;
-        hoverRect = null;
+        pendingProbePoint = null;
+        clearHover();
       } else if (selection && (selection.w < 1 || selection.h < 1)) {
         selection = null;
       }
@@ -769,6 +904,7 @@
     redoStack = step.redoStack;
     annotations = step.current.annotations;
     selection = step.current.selection;
+    multiRegions = [];
     selectedId = annotations.some((item) => item.id === selectedId) ? selectedId : null;
   }
 
@@ -779,6 +915,7 @@
     redoStack = step.redoStack;
     annotations = step.current.annotations;
     selection = step.current.selection;
+    multiRegions = [];
     selectedId = annotations.some((item) => item.id === selectedId) ? selectedId : null;
   }
 
@@ -843,8 +980,10 @@
     return { x: 0, y: 0, w: viewport.w, h: viewport.h };
   }
 
-  /** Tab：按前后序在窗口间循环，直接选中该窗口 frame（Dock 取贴边带）。 */
+  /** Shift+Tab：按前后序在窗口间循环，直接选中该窗口 frame（Dock 取贴边带）。 */
   function cycleToWindow(step: number) {
+    targetLayer = "window";
+    multiRegions = [];
     const index = cycleWindow(windows, windowIndex, step);
     windowIndex = index;
     if (index === null) return;
@@ -856,9 +995,78 @@
     const rect = selectionForWindow(target, anchor, viewport);
     if (!rect) return;
     selection = rect;
-    hoverWindow = null;
-    hoverRect = null;
+    clearHover();
     notify(`窗口 ${index + 1}/${windows.length} · ${target.owner || target.title || "窗口"}`, 1800);
+  }
+
+  /** Tab：切换控件层 / 窗口层（默认窗口层；控件无效 / 无权限时命中回退窗口）。 */
+  function toggleTargetLayer() {
+    targetLayer = nextTargetLayer(targetLayer);
+    windowIndex = null;
+    pendingProbePoint = null;
+    clearHover();
+    if (cursor) {
+      updateHover(cursor);
+      scheduleControlProbe(cursor);
+      scheduleDraw();
+    }
+    notify(
+      targetLayer === "control"
+        ? axPermission === false
+          ? "控件层 · 无辅助功能权限，回退窗口层 · Tab 切回窗口"
+          : "控件层 · Tab 切回窗口"
+        : "窗口层 · Tab 切到控件",
+      1800,
+    );
+  }
+
+  /** Shift+click：当前层命中区域加入多选（toggle）；0 个清空 / 1 个回单选 / ≥2 个进入多选。 */
+  async function shiftSelectAt(point: Point) {
+    if (multiPending || busy || pinEdit || historyEdit || scroll || ocr.open) return;
+    multiPending = true;
+    try {
+      let control = cachedControl(point);
+      if (targetLayer === "control" && !control && axPermission !== false) {
+        try {
+          const probed = await fetchControlAt({ sessionId, displayId, point });
+          probeSeq += 1;
+          hoverControl = probed;
+          control = controlAtPoint(probed, point);
+        } catch (error) {
+          console.warn("控件探测失败（Shift 多选回退窗口）", error);
+        }
+      }
+      const hit = resolveTarget(windows, control, point, viewport, targetLayer);
+      if (!hit) return;
+      const next = toggleMultiSelection(multiRegions, selection, hit.rect, viewport);
+      multiRegions = next.regions;
+      selection = next.selection;
+      selectedId = null;
+      pendingProbePoint = null;
+      clearHover();
+      if (next.regions.length >= 2) {
+        notify(`已选 ${next.regions.length} 个区域 · Enter 拼合 · Esc 清空`, 2600);
+      } else if (!next.selection) {
+        notify("已清空多选", 1400);
+      }
+    } finally {
+      multiPending = false;
+      scheduleDraw();
+    }
+  }
+
+  /** Enter / 多选条「拼合截图」：调后端按编号顺序抓屏 → 竖向拼合 → 保存/复制/历史。 */
+  async function captureMulti() {
+    if (busy || multiRegions.length < 2 || pinEdit || historyEdit || scroll || ocr.open || quickActions) return;
+    busy = true;
+    try {
+      await captureRegions({ sessionId, displayId, regions: multiRegions });
+      // 成功后后端已关闭覆盖层并结束会话；窗口若仍在（异常兜底）保持 busy 防止重复提交。
+    } catch (error) {
+      console.error("多选区抓取失败", error);
+      busy = false;
+      notify(`多选区抓取失败：${String(error)}`, 9000);
+    }
   }
 
   async function pickColor(point: Point) {
@@ -930,8 +1138,9 @@
     const target = targetOverride ?? selection ?? fullScreenRect();
     if (!selection) {
       selection = target;
-      hoverWindow = null;
-      hoverRect = null;
+      multiRegions = [];
+      pendingProbePoint = null;
+      clearHover();
     }
     busy = true;
     ocrApplied = false;
@@ -1183,12 +1392,22 @@
       }
       return;
     }
-    // 有选中对象时 Esc 先取消选中，不退出截图。
-    if (event.key === "Escape" && selectedId !== null) {
-      event.preventDefault();
-      selectedId = null;
-      scheduleDraw();
-      return;
+    // Esc 优先级（快速动作条 / 滚动 / OCR 上面已处理）：选中标注 > 清空多选 > 取消截图。
+    if (event.key === "Escape") {
+      const action = escapeAction({ selectedId, multiCount: multiRegions.length });
+      if (action === "deselect") {
+        event.preventDefault();
+        selectedId = null;
+        scheduleDraw();
+        return;
+      }
+      if (action === "clearMulti") {
+        event.preventDefault();
+        multiRegions = [];
+        clearHover();
+        scheduleDraw();
+        return;
+      }
     }
     const action = resolveKey({
       key: event.key,
@@ -1218,7 +1437,8 @@
         void cancel();
         break;
       case "commit":
-        void commit();
+        if (multiRegions.length >= 2) void captureMulti();
+        else void commit();
         break;
       case "copyOnly":
         void commit(undefined, true);
@@ -1229,13 +1449,13 @@
         break;
       case "selectAll":
         selection = fullScreenRect();
-        hoverWindow = null;
-        hoverRect = null;
+        multiRegions = [];
+        clearHover();
         break;
       case "fullScreen":
         selection = fullScreenRect();
-        hoverWindow = null;
-        hoverRect = null;
+        multiRegions = [];
+        clearHover();
         void commit(fullScreenRect());
         break;
       case "ocr":
@@ -1243,6 +1463,9 @@
         break;
       case "windowCycle":
         cycleToWindow(event.shiftKey ? -1 : 1);
+        break;
+      case "layerToggle":
+        toggleTargetLayer();
         break;
       case "tool":
         tool = action.tool;
@@ -1503,8 +1726,8 @@
       onpointerdown={onPointerDown}
       onpointerleave={() => {
         cursor = null;
-        hoverWindow = null;
-        hoverRect = null;
+        pendingProbePoint = null;
+        clearHover();
       }}
     ></canvas>
 
@@ -1515,8 +1738,8 @@
         {:else if !backdrop}
           <span>正在准备截图…</span>
         {:else}
-          <span>拖拽框选 · 单击选窗口 · Tab 循环</span>
-          <span class="dim">{modeHint}</span>
+          <span>拖拽框选 · 单击选{targetLayer === "control" ? "控件" : "窗口"} · Tab 切层 · Shift+点击多选</span>
+          <span class="dim">{layerStatus} · {modeHint}</span>
         {/if}
       </div>
     {/if}
@@ -1540,6 +1763,29 @@
           {/each}
         </select>
       </label>
+    {/if}
+
+    {#if multiRegions.length >= 2 && !scroll && !ocr.open && !quickActions}
+      <div class="multi-bar" role="status">
+        <span class="multi-count">已选 {multiRegions.length} 个</span>
+        <span class="multi-hint">Shift 再点添加 / 已选再点移除 · Enter 拼合 · Esc 清空</span>
+        <button
+          type="button"
+          class="multi-btn primary"
+          disabled={busy}
+          onclick={() => void captureMulti()}
+        >拼合截图</button>
+        <button
+          type="button"
+          class="multi-btn ghost"
+          disabled={busy}
+          onclick={() => {
+            multiRegions = [];
+            clearHover();
+            scheduleDraw();
+          }}
+        >清空</button>
+      </div>
     {/if}
 
     {#if !scroll && !ocr.open && !quickActions && (selection || (snipPrefs.toolbar.pinned && !pinEdit && !historyEdit))}
