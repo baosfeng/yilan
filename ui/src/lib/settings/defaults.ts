@@ -173,6 +173,7 @@ export function defaultSettings(): Settings {
       panel: { cpu: true, gpu: true, memory: true, disk: true, thermal: true },
       menuBar: { showsCPU: false },
       sampleInterval: 1000,
+      historyRetentionDays: 7,
     },
     update: { autoInstall: false, lastCheckAt: 0 },
     migration: { legacyPreferences: "", fromSqlite: false, lastError: null },

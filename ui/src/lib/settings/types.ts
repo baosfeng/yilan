@@ -256,6 +256,8 @@ export interface SystemMonitorSettings {
   /// JSON 键就是 showsCPU（core 上挂了 rename）。
   menuBar: { showsCPU: boolean };
   sampleInterval: number;
+  /// 历史保留期（天，7/14/30，默认 7，读时 clamp 7..=30）。
+  historyRetentionDays: number;
 }
 
 export interface UpdateSettings {

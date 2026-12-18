@@ -280,6 +280,8 @@ pub const KEYS: &[KeyDef] = &[
     b("systemMonitor.panel.disk", true, SYS, 71),
     b("systemMonitor.menuBar.showsCPU", false, SYS, 72),
     ims("systemMonitor.sampleInterval", 1_000, 500, 5_000, SYS, 73),
+    // 80 历史保留期（M16.3）：7/14/30 天档位，默认 7，读时 clamp 7–30。
+    i("systemMonitor.historyRetentionDays", 7, 7, 30, SYS, 80),
     // 75–76 关于
     file("version.env", "version.env", ABOUT, 75),
     b("update.autoInstall", false, ABOUT, 76),

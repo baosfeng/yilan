@@ -27,7 +27,7 @@ pub use token::ScanRecord;
 /// 用 COALESCE 把 NULL 与空串归一，避免历史行（NULL）与显式空串分裂成两组。
 const SOURCE_PREDICATE: &str = "(?2 IS NULL\n                 OR (?2 = '' AND COALESCE(source_bundle_id, '') = '')\n                 OR source_bundle_id = ?2)";
 
-pub const LATEST_SCHEMA_VERSION: i64 = 9;
+pub const LATEST_SCHEMA_VERSION: i64 = 10;
 
 /// 最近删除保留期：7 天（秒）。软删后 7 天内可恢复，之后由清扫线程物理删除。
 pub const TRASH_RETENTION_SECS: f64 = 7.0 * 24.0 * 3600.0;
@@ -1213,10 +1213,18 @@ fn migrate(conn: &mut Connection) -> rusqlite::Result<()> {
         tx.pragma_update(None, "user_version", 9)?;
         tx.commit()?;
     }
+    if version < 10 {
+        let tx = conn.transaction()?;
+        // 系统历史序列扩容（M16.3）：全部是加法可空列，旧行保持 NULL（曲线断线）。
+        history::migrate(&tx)?;
+        history::migrate_v10(&tx)?;
+        tx.pragma_update(None, "user_version", 10)?;
+        tx.commit()?;
+    }
     Ok(())
 }
 
-fn has_column(conn: &Connection, table: &str, column: &str) -> rusqlite::Result<bool> {
+pub(crate) fn has_column(conn: &Connection, table: &str, column: &str) -> rusqlite::Result<bool> {
     let mut stmt = conn.prepare(&format!("PRAGMA table_info({table})"))?;
     let mut rows = stmt.query([])?;
     while let Some(row) = rows.next()? {
@@ -2591,5 +2599,50 @@ mod tests {
         let before = schema_fingerprint(&conn);
         migrate(&mut conn).unwrap();
         assert_eq!(schema_fingerprint(&conn), before);
+    }
+
+    #[test]
+    fn v9_upgrades_to_v10_with_nullable_history_columns_and_is_idempotent() {
+        // 模拟 v9 用户库：只有 v7 历史表列与 user_version=9。
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(history::V7).unwrap();
+        conn.pragma_update(None, "user_version", 9).unwrap();
+        conn.execute(
+            "INSERT INTO system_metric_samples (ts_ms, cpu, mem_ratio, mem_used, mem_total)
+             VALUES (1000, 0.25, 0.5, 8000, 16000)",
+            [],
+        )
+        .unwrap();
+        let mut conn = conn;
+        migrate(&mut conn).unwrap();
+        let version: i64 = conn
+            .pragma_query_value(None, "user_version", |row| row.get(0))
+            .unwrap();
+        assert_eq!(version, LATEST_SCHEMA_VERSION);
+        for (column, _) in history::V10_COLUMNS {
+            assert!(
+                has_column(&conn, "system_metric_samples", column).unwrap(),
+                "{column} 缺失"
+            );
+        }
+        // 旧行保留旧值，新列全部 NULL。
+        let (cpu, swap_used, pressure): (f64, Option<i64>, Option<f64>) = conn
+            .query_row(
+                "SELECT cpu, swap_used, pressure_pct FROM system_metric_samples WHERE ts_ms = 1000",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            )
+            .unwrap();
+        assert_eq!(cpu, 0.25);
+        assert_eq!((swap_used, pressure), (None, None));
+        // 幂等：重复迁移 schema 指纹不变。
+        let before = schema_fingerprint(&conn);
+        migrate(&mut conn).unwrap();
+        assert_eq!(schema_fingerprint(&conn), before);
+        assert_eq!(
+            conn.pragma_query_value(None, "user_version", |row| row.get::<_, i64>(0))
+                .unwrap(),
+            LATEST_SCHEMA_VERSION
+        );
     }
 }

@@ -72,6 +72,15 @@ export interface MetricHistoryPoint {
   disk_read_bps: number | null;
   disk_write_bps: number | null;
   samples: number;
+  /// M16.3 新序列：桶内 AVG，整桶缺失为 null（不填 0）。
+  swap_used: number | null;
+  swap_total: number | null;
+  pressure_pct: number | null;
+  gpu_usage: number | null;
+  gpu_power_w: number | null;
+  battery_percent: number | null;
+  fan_rpm_avg: number | null;
+  mem_compressed: number | null;
 }
 
 /// 与 Rust `MetricHistory` 一一对应。
@@ -90,7 +99,15 @@ export type HistoryMetricKey =
   | "rx_bps"
   | "tx_bps"
   | "disk_read_bps"
-  | "disk_write_bps";
+  | "disk_write_bps"
+  | "swap_used"
+  | "swap_total"
+  | "pressure_pct"
+  | "gpu_usage"
+  | "gpu_power_w"
+  | "battery_percent"
+  | "fan_rpm_avg"
+  | "mem_compressed";
 
 export interface HistorySeriesSpec {
   key: HistoryMetricKey;
@@ -133,6 +150,14 @@ function mockHistory(range: HistoryRange): MetricHistory {
       disk_read_bps: Math.max(0, 900_000 + 700_000 * Math.sin(phase * 0.9)),
       disk_write_bps: Math.max(0, 320_000 + 280_000 * Math.sin(phase * 1.4 + 2)),
       samples: 1,
+      swap_used: Math.max(0, 1_200_000_000 + 300_000_000 * Math.sin(phase / 3)),
+      swap_total: 2_147_483_648,
+      pressure_pct: Math.max(0, 38 + 14 * Math.sin(phase / 2 + 0.4)),
+      gpu_usage: Math.max(0, 0.22 + 0.14 * Math.sin(phase * 1.2 + 0.6)),
+      gpu_power_w: Math.max(0, 4.2 + 1.8 * Math.sin(phase * 0.8)),
+      battery_percent: Math.max(0, 78 - 6 * Math.sin(phase / 4)),
+      fan_rpm_avg: Math.max(0, 1_300 + 380 * Math.sin(phase / 2 + 1.1)),
+      mem_compressed: Math.max(0, 420_000_000 + 90_000_000 * Math.sin(phase / 2)),
     });
   }
   return { range, from_ms: from, to_ms: now, bucket_ms: bucketMs, points };
@@ -143,4 +168,16 @@ function mockHistory(range: HistoryRange): MetricHistory {
 export async function systemHistory(range: HistoryRange): Promise<MetricHistory> {
   if (isMockMode) return mockHistory(range);
   return invoke<MetricHistory>("system_history", { range });
+}
+
+/// M16.3 历史导出：dir 来自 settings_pick_directory；成功返回写入文件绝对路径，失败抛中文错误。
+export type HistoryExportFormat = "csv" | "json";
+
+export async function systemHistoryExport(
+  range: HistoryRange,
+  format: HistoryExportFormat,
+  dir: string,
+): Promise<string> {
+  if (isMockMode) throw new Error("mock 模式不支持历史导出");
+  return invoke<string>("system_history_export", { range, format, dir });
 }

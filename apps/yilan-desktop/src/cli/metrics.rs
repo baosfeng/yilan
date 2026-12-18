@@ -5,12 +5,11 @@
 
 use std::path::Path;
 
-use yilan_core::metrics::{HistoryRange, MetricHistory, MetricHistoryPoint};
+use yilan_core::metrics::{HistoryRange, MetricHistory};
 use yilan_store::Store;
 
-/// CSV 表头（字段顺序冻结；新增列只能追加在末尾）。
-pub const METRICS_CSV_HEADER: &str =
-    "ts_ms,cpu,mem_ratio,mem_used,mem_total,rx_bps,tx_bps,disk_read_bps,disk_write_bps,samples";
+/// CSV 生成与表头由 `yilan-core::metrics` 提供（M16.3）：CLI 与 UI 导出共用同一份实现。
+pub use yilan_core::metrics::{metrics_csv, METRICS_CSV_HEADER};
 
 /// 空结果信封：range 原样回显，窗口 [now - span, now]。
 pub fn empty_history(range: HistoryRange, now_ms: u64) -> MetricHistory {
@@ -42,33 +41,4 @@ pub fn metrics_report(now_ms: u64, db: Option<&Path>, range: HistoryRange) -> Me
             empty_history(range, now_ms)
         }
     }
-}
-
-/// CSV：表头 + 每点一行（`\n` 分隔，末尾不带换行，由调用方 `println!` 补一个）；
-/// Option 为 None 的格留空（不填 0）。
-pub fn metrics_csv(history: &MetricHistory) -> String {
-    let mut out = String::with_capacity(METRICS_CSV_HEADER.len() + history.points.len() * 96);
-    out.push_str(METRICS_CSV_HEADER);
-    for point in &history.points {
-        out.push('\n');
-        out.push_str(&metrics_csv_row(point));
-    }
-    out
-}
-
-fn metrics_csv_row(point: &MetricHistoryPoint) -> String {
-    let opt = |value: Option<f64>| value.map(|v| v.to_string()).unwrap_or_default();
-    let cells = [
-        point.ts_ms.to_string(),
-        point.cpu.to_string(),
-        point.mem_ratio.to_string(),
-        point.mem_used.to_string(),
-        point.mem_total.to_string(),
-        opt(point.rx_bps),
-        opt(point.tx_bps),
-        opt(point.disk_read_bps),
-        opt(point.disk_write_bps),
-        point.samples.to_string(),
-    ];
-    cells.join(",")
 }

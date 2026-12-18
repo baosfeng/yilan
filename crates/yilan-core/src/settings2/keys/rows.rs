@@ -386,4 +386,10 @@ pub const CONTRACT_ROWS: &[ContractRow] = &[
             "clipboard.showSpecialSymbols",
         ],
     ),
+    row(
+        80,
+        Section::System,
+        "历史保留期（M16.3）",
+        &["systemMonitor.historyRetentionDays"],
+    ),
 ];

@@ -1,5 +1,7 @@
 <script lang="ts">
   import Card from "../Card.svelte";
+  import HistoryCurve from "./HistoryCurve.svelte";
+  import HistoryExport from "./HistoryExport.svelte";
   import {
     formatBytesShort,
     formatIops,
@@ -51,6 +53,7 @@
   const disk = $derived(snap?.disk ?? null);
   const thermal = $derived(snap?.thermal ?? null);
   const battery = $derived(snap?.battery ?? null);
+  const batteryHistorySeries = [{ key: "battery_percent" as const, label: "电量", color: "var(--green)" }];
   const memory = $derived(snap?.memory ?? null);
   const load = $derived(snap?.load ?? null);
   const wifi = $derived(snap?.network?.wifi ?? null);
@@ -101,7 +104,10 @@
 <div class="stack" data-testid="system-stack">
   <div class="pagehead">
     <h1>系统</h1>
-    <span class="muted">采样 {sampleLabel} · {snap?.process_count ?? "—"} 进程</span>
+    <div class="head-tools">
+      <span class="muted">采样 {sampleLabel} · {snap?.process_count ?? "—"} 进程</span>
+      <HistoryExport />
+    </div>
   </div>
 
   <section class="quad">
@@ -280,6 +286,10 @@
     {/if}
   </div>
 
+  {#if battery}
+    <HistoryCurve title="电池历史" accent="green" unit="percent100" series={batteryHistorySeries} />
+  {/if}
+
   <section class="status" data-testid="status-band">
     {#if showThermal}
     <div class="st">
@@ -318,6 +328,14 @@
   }
 
   .pagehead h1 { font-size: 14px; margin: 0; font-weight: 650; }
+
+  .head-tools {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 2px;
+    min-width: 0;
+  }
 
   .muted { color: var(--ink-3); font-size: 11px; }
 

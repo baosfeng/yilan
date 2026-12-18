@@ -1,6 +1,7 @@
 <script lang="ts">
   import Card from "../Card.svelte";
-  import { formatPercent, formatRate } from "../format";
+  import { formatBytesShort, formatPercent, formatPower, formatRate } from "../format";
+  import HistoryExport from "./HistoryExport.svelte";
   import { historySegments, historyValue, latestValue } from "./history";
   import {
     HISTORY_RANGES,
@@ -17,12 +18,15 @@
     unit = "percent",
     accent = "blue",
     initialRange = "24h",
+    exportable = false,
   }: {
     title: string;
     series: HistorySeriesSpec[];
-    unit?: "percent" | "rate";
+    /// percent = 0..=1 占比；percent100 = 0..=100；其余按各自单位格式化并取序列最大值作 yMax。
+    unit?: "percent" | "percent100" | "rate" | "bytes" | "watts" | "rpm";
     accent?: "blue" | "cyan" | "green" | "violet" | "amber" | "red";
     initialRange?: HistoryRange;
+    exportable?: boolean;
   } = $props();
 
   const W = 300;
@@ -60,7 +64,20 @@
   );
 
   function formatValue(value: number): string {
-    return unit === "percent" ? formatPercent(value) : formatRate(value);
+    switch (unit) {
+      case "percent":
+        return formatPercent(value);
+      case "percent100":
+        return formatPercent(value / 100);
+      case "rate":
+        return formatRate(value);
+      case "bytes":
+        return formatBytesShort(value);
+      case "watts":
+        return formatPower(value);
+      case "rpm":
+        return Math.round(value) + " RPM";
+    }
   }
 
   function latest(key: HistoryMetricKey): string {
@@ -81,7 +98,7 @@
 
   const chart = $derived.by(() => {
     let yMax = 1;
-    if (unit === "rate") {
+    if (unit !== "percent") {
       yMax = 0;
       for (const point of points) {
         for (const item of series) {
@@ -121,6 +138,9 @@
       {/each}
     </div>
   </div>
+  {#if exportable}
+    <div class="tools"><HistoryExport {range} /></div>
+  {/if}
   <div class="plot">
     {#if !hasData}
       <p class="empty">{failed ? "历史读取失败 —" : loading ? "载入历史…" : "暂无历史采样 —"}</p>
@@ -225,6 +245,8 @@
     font-weight: 650;
     box-shadow: 0 1px 2px rgba(15, 23, 42, 0.1);
   }
+
+  .tools { margin: -1px 0 2px; }
 
   .plot { position: relative; }
 

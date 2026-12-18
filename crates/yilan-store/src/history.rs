@@ -4,7 +4,8 @@
 
 use rusqlite::{params, Connection, Row};
 use yilan_core::metrics::{
-    HistoryRange, MetricHistory, MetricHistoryPoint, MetricHistorySample, HISTORY_RETENTION_MS,
+    history_retention_ms, HistoryRange, MetricHistory, MetricHistoryPoint, MetricHistorySample,
+    HISTORY_RETENTION_DAYS,
 };
 
 use crate::Store;
@@ -28,14 +29,72 @@ pub(crate) fn migrate(conn: &Connection) -> rusqlite::Result<()> {
     conn.execute_batch(V7)
 }
 
+/// schema v10（M16.3）：历史表追加可空列，旧行保持 NULL（曲线断线，不伪造 0）。
+/// 列名冻结；`gpu_freq_mhz` 因 snapshot 现状不可取未加（见 docs/m16/sys-history.md §1）。
+pub(crate) const V10_COLUMNS: &[(&str, &str)] = &[
+    (
+        "swap_used",
+        "ALTER TABLE system_metric_samples ADD COLUMN swap_used INTEGER;",
+    ),
+    (
+        "swap_total",
+        "ALTER TABLE system_metric_samples ADD COLUMN swap_total INTEGER;",
+    ),
+    (
+        "pressure_pct",
+        "ALTER TABLE system_metric_samples ADD COLUMN pressure_pct REAL;",
+    ),
+    (
+        "gpu_usage",
+        "ALTER TABLE system_metric_samples ADD COLUMN gpu_usage REAL;",
+    ),
+    (
+        "gpu_power_w",
+        "ALTER TABLE system_metric_samples ADD COLUMN gpu_power_w REAL;",
+    ),
+    (
+        "battery_percent",
+        "ALTER TABLE system_metric_samples ADD COLUMN battery_percent REAL;",
+    ),
+    (
+        "fan_rpm_avg",
+        "ALTER TABLE system_metric_samples ADD COLUMN fan_rpm_avg REAL;",
+    ),
+    (
+        "mem_compressed",
+        "ALTER TABLE system_metric_samples ADD COLUMN mem_compressed INTEGER;",
+    ),
+];
+
+/// v9→v10 迁移：逐列 `has_column` 后 ADD COLUMN，可重复执行（幂等）。
+pub(crate) fn migrate_v10(conn: &Connection) -> rusqlite::Result<()> {
+    for (column, ddl) in V10_COLUMNS {
+        if !crate::has_column(conn, "system_metric_samples", column)? {
+            conn.execute_batch(ddl)?;
+        }
+    }
+    Ok(())
+}
+
 impl Store {
-    /// 写入一拍并顺带裁掉保留期外的旧行：一条 upsert + 一条按主键范围的 DELETE，自动提交。
+    /// 写入一拍并顺带裁掉保留期外的旧行（默认 7 天，兼容旧调用）：一条 upsert + 一条 DELETE，自动提交。
     pub fn history_insert(&self, sample: &MetricHistorySample) -> rusqlite::Result<()> {
+        self.history_insert_with_retention(sample, HISTORY_RETENTION_DAYS)
+    }
+
+    /// 写入一拍并按 `retention_days`（clamp 7..=30）裁掉保留期外的旧行。
+    pub fn history_insert_with_retention(
+        &self,
+        sample: &MetricHistorySample,
+        retention_days: u32,
+    ) -> rusqlite::Result<()> {
         let conn = self.lock()?;
         conn.execute(
             "INSERT OR REPLACE INTO system_metric_samples
-               (ts_ms, cpu, mem_ratio, mem_used, mem_total, rx_bps, tx_bps, disk_read_bps, disk_write_bps)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+               (ts_ms, cpu, mem_ratio, mem_used, mem_total, rx_bps, tx_bps, disk_read_bps, disk_write_bps,
+                swap_used, swap_total, pressure_pct, gpu_usage, gpu_power_w, battery_percent, fan_rpm_avg,
+                mem_compressed)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)",
             params![
                 sample.ts_ms as i64,
                 sample.cpu,
@@ -46,9 +105,19 @@ impl Store {
                 sample.tx_bps,
                 sample.disk_read_bps,
                 sample.disk_write_bps,
+                sample.swap_used.map(|value| value as i64),
+                sample.swap_total.map(|value| value as i64),
+                sample.pressure_pct,
+                sample.gpu_usage,
+                sample.gpu_power_w,
+                sample.battery_percent,
+                sample.fan_rpm_avg,
+                sample.mem_compressed.map(|value| value as i64),
             ],
         )?;
-        let cutoff = sample.ts_ms.saturating_sub(HISTORY_RETENTION_MS) as i64;
+        let cutoff = sample
+            .ts_ms
+            .saturating_sub(history_retention_ms(retention_days)) as i64;
         conn.execute(
             "DELETE FROM system_metric_samples WHERE ts_ms < ?1",
             params![cutoff],
@@ -77,9 +146,15 @@ impl Store {
         let conn = self.lock()?;
         let mut stmt = conn.prepare_cached(
             "SELECT ?1 + MIN((ts_ms - ?1) / ?2, ?4 - 1) * ?2 AS bucket_ts,
-                    AVG(cpu), AVG(mem_ratio), AVG(mem_used), AVG(mem_total),
-                    AVG(rx_bps), AVG(tx_bps), AVG(disk_read_bps), AVG(disk_write_bps),
-                    COUNT(*)
+                    AVG(cpu) AS cpu, AVG(mem_ratio) AS mem_ratio, AVG(mem_used) AS mem_used,
+                    AVG(mem_total) AS mem_total,
+                    AVG(rx_bps) AS rx_bps, AVG(tx_bps) AS tx_bps,
+                    AVG(disk_read_bps) AS disk_read_bps, AVG(disk_write_bps) AS disk_write_bps,
+                    COUNT(*) AS samples,
+                    AVG(swap_used) AS swap_used, AVG(swap_total) AS swap_total,
+                    AVG(pressure_pct) AS pressure_pct, AVG(gpu_usage) AS gpu_usage,
+                    AVG(gpu_power_w) AS gpu_power_w, AVG(battery_percent) AS battery_percent,
+                    AVG(fan_rpm_avg) AS fan_rpm_avg, AVG(mem_compressed) AS mem_compressed
              FROM system_metric_samples
              WHERE ts_ms >= ?1 AND ts_ms <= ?3
              GROUP BY bucket_ts
@@ -102,18 +177,26 @@ impl Store {
 }
 
 fn point_from(row: &Row<'_>) -> rusqlite::Result<MetricHistoryPoint> {
-    let samples: i64 = row.get(9)?;
+    let samples: i64 = row.get("samples")?;
     Ok(MetricHistoryPoint {
-        ts_ms: row.get::<_, i64>(0)? as u64,
-        cpu: row.get(1)?,
-        mem_ratio: row.get(2)?,
-        mem_used: row.get(3)?,
-        mem_total: row.get(4)?,
-        rx_bps: row.get(5)?,
-        tx_bps: row.get(6)?,
-        disk_read_bps: row.get(7)?,
-        disk_write_bps: row.get(8)?,
+        ts_ms: row.get::<_, i64>("bucket_ts")? as u64,
+        cpu: row.get("cpu")?,
+        mem_ratio: row.get("mem_ratio")?,
+        mem_used: row.get("mem_used")?,
+        mem_total: row.get("mem_total")?,
+        rx_bps: row.get("rx_bps")?,
+        tx_bps: row.get("tx_bps")?,
+        disk_read_bps: row.get("disk_read_bps")?,
+        disk_write_bps: row.get("disk_write_bps")?,
         samples: samples.max(0) as u32,
+        swap_used: row.get("swap_used")?,
+        swap_total: row.get("swap_total")?,
+        pressure_pct: row.get("pressure_pct")?,
+        gpu_usage: row.get("gpu_usage")?,
+        gpu_power_w: row.get("gpu_power_w")?,
+        battery_percent: row.get("battery_percent")?,
+        fan_rpm_avg: row.get("fan_rpm_avg")?,
+        mem_compressed: row.get("mem_compressed")?,
     })
 }
 
@@ -121,6 +204,7 @@ fn point_from(row: &Row<'_>) -> rusqlite::Result<MetricHistoryPoint> {
 mod tests {
     use super::*;
     use std::path::{Path, PathBuf};
+    use yilan_core::metrics::HISTORY_RETENTION_MS;
 
     const NOW: u64 = 1_800_000_000_000;
 
@@ -135,6 +219,14 @@ mod tests {
             tx_bps: Some(500.0),
             disk_read_bps: Some(2_000.0),
             disk_write_bps: Some(1_000.0),
+            swap_used: None,
+            swap_total: None,
+            pressure_pct: None,
+            gpu_usage: None,
+            gpu_power_w: None,
+            battery_percent: None,
+            fan_rpm_avg: None,
+            mem_compressed: None,
         }
     }
 
@@ -270,5 +362,105 @@ mod tests {
         let hour = store.history_query(HistoryRange::Hour, NOW).unwrap();
         assert_eq!(hour.points.len(), 1);
         assert_eq!(hour.points[0].cpu, 0.9);
+    }
+
+    #[test]
+    fn new_series_downsample_ignores_nulls_and_keeps_bucket_sample_count() {
+        let store = Store::open_in_memory().unwrap();
+        let from = NOW - 3_600_000;
+        let mut first = sample(from + 1_000, 0.2);
+        first.swap_used = Some(100);
+        first.swap_total = Some(400);
+        first.pressure_pct = Some(30.0);
+        first.gpu_usage = Some(0.4);
+        first.gpu_power_w = Some(2.0);
+        first.battery_percent = Some(80.0);
+        first.fan_rpm_avg = Some(1_200.0);
+        first.mem_compressed = Some(4_000);
+        let mut second = sample(from + 2_000, 0.4);
+        second.swap_used = None;
+        second.swap_total = None;
+        second.pressure_pct = Some(50.0);
+        second.gpu_usage = None;
+        second.gpu_power_w = None;
+        second.battery_percent = None;
+        second.fan_rpm_avg = Some(1_400.0);
+        second.mem_compressed = Some(6_000);
+        store.history_insert(&first).unwrap();
+        store.history_insert(&second).unwrap();
+
+        let hour = store.history_query(HistoryRange::Hour, NOW).unwrap();
+        let p = &hour.points[0];
+        assert_eq!(p.samples, 2, "samples 仍为桶内原始行数");
+        assert_eq!(p.swap_used, Some(100.0), "NULL 不参与 AVG");
+        assert_eq!(p.swap_total, Some(400.0));
+        assert_eq!(p.pressure_pct, Some(40.0));
+        assert_eq!(p.gpu_usage, Some(0.4));
+        assert_eq!(p.gpu_power_w, Some(2.0));
+        assert_eq!(p.battery_percent, Some(80.0));
+        assert_eq!(p.fan_rpm_avg, Some(1_300.0));
+        assert_eq!(p.mem_compressed, Some(5_000.0));
+
+        // 整桶全 NULL 的序列 → None（不填 0）。
+        let mut third = sample(from + 16_000, 0.8);
+        store.history_insert(&third).unwrap();
+        let hour = store.history_query(HistoryRange::Hour, NOW).unwrap();
+        let p2 = &hour.points[1];
+        assert_eq!(p2.samples, 1);
+        assert_eq!(p2.swap_used, None);
+        assert_eq!(p2.pressure_pct, None);
+        assert_eq!(p2.gpu_usage, None);
+        assert_eq!(p2.battery_percent, None);
+        assert_eq!(p2.fan_rpm_avg, None);
+        assert_eq!(p2.mem_compressed, None);
+        // 旧行（v10 前）的新列 NULL → 曲线断线而不是 0。
+        third.swap_used = Some(0);
+        store.history_insert(&third).unwrap();
+        let hour = store.history_query(HistoryRange::Hour, NOW).unwrap();
+        assert_eq!(
+            hour.points[1].swap_used,
+            Some(0.0),
+            "0 是合法值，不当作缺失"
+        );
+    }
+
+    #[test]
+    fn retention_days_controls_prune_window_and_is_clamped() {
+        let store = Store::open_in_memory().unwrap();
+        let day = 24 * 3_600_000u64;
+        let old = NOW - 20 * day;
+        // 30 天保留：20 天前的行写入后保留。
+        store
+            .history_insert_with_retention(&sample(old, 0.5), 30)
+            .unwrap();
+        assert_eq!(store.history_count().unwrap(), 1);
+        // 改成 7 天保留：下一次写入时裁掉 20 天前的旧行，只留下新行。
+        store
+            .history_insert_with_retention(&sample(NOW, 0.2), 7)
+            .unwrap();
+        assert_eq!(
+            store.history_count().unwrap(),
+            1,
+            "7 天保留应裁掉 20 天前的行"
+        );
+        // 30 天保留：20 天前的行与现在的行都在。
+        store
+            .history_insert_with_retention(&sample(old, 0.5), 30)
+            .unwrap();
+        store
+            .history_insert_with_retention(&sample(NOW, 0.2), 30)
+            .unwrap();
+        assert_eq!(store.history_count().unwrap(), 2);
+        // 非法小值按 7 天 clamp：6 天前的行在写入 NOW+1s（retention=1 → 7 天）后仍保留，
+        // 而 20 天前的行被裁掉（总数为 old? 否：six_days_ago、NOW、NOW+1s 三条）。
+        let six_days_ago = NOW + 1_000 - 6 * day;
+        store
+            .history_insert_with_retention(&sample(six_days_ago, 0.1), 30)
+            .unwrap();
+        assert_eq!(store.history_count().unwrap(), 3);
+        store
+            .history_insert_with_retention(&sample(NOW + 1_000, 0.3), 1)
+            .unwrap();
+        assert_eq!(store.history_count().unwrap(), 3);
     }
 }

@@ -10,6 +10,11 @@
 
   const memory = $derived(snap?.memory ?? null);
   const historySeries = [{ key: "mem_ratio" as const, label: "内存占比", color: "var(--green)" }];
+  const pressureSeries = [{ key: "pressure_pct" as const, label: "内存压力", color: "var(--amber)" }];
+  const swapSeries = [
+    { key: "swap_used" as const, label: "已用", color: "var(--green)" },
+    { key: "swap_total" as const, label: "总量", color: "var(--violet)" },
+  ];
   const segments = $derived(memorySegments(memory, snap?.mem_total));
   const pressure = $derived(pressureBadge(memory?.pressure));
   const breakdownTotal = $derived(
@@ -78,7 +83,9 @@
     </div>
   </Card>
 
-  <HistoryCurve title="内存历史" accent="green" series={historySeries} />
+  <HistoryCurve title="内存历史" accent="green" series={historySeries} exportable />
+  <HistoryCurve title="内存压力历史" accent="amber" unit="percent100" series={pressureSeries} />
+  <HistoryCurve title="交换空间历史" accent="cyan" unit="bytes" series={swapSeries} />
 </DetailShell>
 
 <style>

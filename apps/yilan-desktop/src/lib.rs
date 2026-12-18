@@ -148,6 +148,7 @@ pub fn run() {
             snip::history_commands::snip_output_options,
             snip::pin_commands::snip_pin_edit,
             system_info::system_history,
+            system_info::system_history_export,
             system_info::system_process_tree,
             system_info::system_process_detail,
             system_info::system_disk_smart,

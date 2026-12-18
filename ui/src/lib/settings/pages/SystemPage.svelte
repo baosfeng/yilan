@@ -31,6 +31,25 @@
     patch({ systemMonitor: { sampleInterval: Number(id) } });
   }
 
+  const RETENTION_OPTIONS = [
+    { id: "7", label: "7 天" },
+    { id: "14", label: "14 天" },
+    { id: "30", label: "30 天" },
+  ];
+
+  /// 保留期键允许 7–30 任意整数（读时 clamp）；旧配置里的非标准值也列出，避免控件无选中。
+  const retentionOptions = $derived.by(() => {
+    const current = settings.systemMonitor.historyRetentionDays;
+    if (RETENTION_OPTIONS.some((option) => option.id === String(current))) return RETENTION_OPTIONS;
+    return [...RETENTION_OPTIONS, { id: String(current), label: `${current} 天` }].sort(
+      (a, b) => Number(a.id) - Number(b.id),
+    );
+  });
+
+  function setRetention(id: string) {
+    patch({ systemMonitor: { historyRetentionDays: Number(id) } });
+  }
+
   function setPanel(id: (typeof PANEL_ITEMS)[number]["id"], value: boolean) {
     patch({ systemMonitor: { panel: { [id]: value } } } as DeepPartial<Settings>);
   }
@@ -46,6 +65,14 @@
         options={intervals}
         value={String(settings.systemMonitor.sampleInterval)}
         onchange={setInterval}
+      />
+    </Row>
+    <Row title="历史保留期" hint="7 / 14 / 30 天；默认 7 天，读取时 clamp 到 7–30 天" anchor="historyRetentionDays">
+      <Segmented
+        label="历史保留期"
+        options={retentionOptions}
+        value={String(settings.systemMonitor.historyRetentionDays)}
+        onchange={setRetention}
       />
     </Row>
   </Card>

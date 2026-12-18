@@ -85,7 +85,9 @@ pub fn start_sampling(app: AppHandle, settings: Arc<SettingsState>) {
                     if let Some(sample) =
                         yilan_core::metrics::MetricHistorySample::from_snapshot(&snap)
                     {
-                        match store.history_insert(&sample) {
+                        let retention_days =
+                            current.system_monitor.history_retention_days.max(0) as u32;
+                        match store.history_insert_with_retention(&sample, retention_days) {
                             Ok(()) => history_failure_logged = false,
                             Err(err) => {
                                 if !history_failure_logged {

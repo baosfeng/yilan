@@ -261,6 +261,8 @@ pub struct SystemMonitorSettings {
     pub menu_bar: SystemMenuBar,
     /// 契约第 73 行：老仓已判定为死开关（不做），键位保留；单位毫秒，夹紧 500–5000。
     pub sample_interval: i64,
+    /// M16.3 历史保留期（天）：默认 7，读时 clamp 7..=30（设置键 systemMonitor.historyRetentionDays）。
+    pub history_retention_days: i64,
 }
 
 impl Default for SystemMonitorSettings {
@@ -269,6 +271,7 @@ impl Default for SystemMonitorSettings {
             panel: PanelItems::default(),
             menu_bar: SystemMenuBar::default(),
             sample_interval: 1_000,
+            history_retention_days: i64::from(crate::metrics::HISTORY_RETENTION_DAYS),
         }
     }
 }
@@ -276,6 +279,9 @@ impl Default for SystemMonitorSettings {
 impl Normalize for SystemMonitorSettings {
     fn normalize(&mut self) {
         self.sample_interval = clamp_i64(self.sample_interval, 500, 5_000);
+        self.history_retention_days = i64::from(crate::metrics::clamp_history_retention_days(
+            self.history_retention_days,
+        ));
     }
 }
 
@@ -473,6 +479,25 @@ mod tests {
         system.sample_interval = 60_000;
         system.normalize();
         assert_eq!(system.sample_interval, 5_000);
+    }
+
+    #[test]
+    fn history_retention_days_defaults_to_seven_and_is_clamped_to_range() {
+        let mut system = SystemMonitorSettings::default();
+        assert_eq!(system.history_retention_days, 7);
+        for (raw, expected) in [
+            (i64::MIN, 7),
+            (0, 7),
+            (7, 7),
+            (14, 14),
+            (30, 30),
+            (31, 30),
+            (i64::MAX, 30),
+        ] {
+            system.history_retention_days = raw;
+            system.normalize();
+            assert_eq!(system.history_retention_days, expected, "raw={raw}");
+        }
     }
 
     #[test]

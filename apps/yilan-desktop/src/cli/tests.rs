@@ -424,6 +424,14 @@ fn metrics_report_exports_history_json_and_csv_shapes() {
             tx_bps: None,
             disk_read_bps: Some(2_000.0),
             disk_write_bps: None,
+            swap_used: Some(1_024),
+            swap_total: Some(2_048),
+            pressure_pct: Some(42.0),
+            gpu_usage: Some(0.5),
+            gpu_power_w: Some(3.5),
+            battery_percent: Some(88.0),
+            fan_rpm_avg: Some(1_200.0),
+            mem_compressed: Some(4_096),
         };
         store.history_insert(&sample).unwrap();
         store
@@ -454,20 +462,32 @@ fn metrics_report_exports_history_json_and_csv_shapes() {
         "disk_read_bps",
         "disk_write_bps",
         "samples",
+        "swap_used",
+        "swap_total",
+        "pressure_pct",
+        "gpu_usage",
+        "gpu_power_w",
+        "battery_percent",
+        "fan_rpm_avg",
+        "mem_compressed",
     ] {
         assert!(point.get(key).is_some(), "缺字段 {key}");
     }
     assert!(point["tx_bps"].is_null());
+    assert_eq!(point["swap_used"], 1_024.0);
 
     let csv = metrics_csv(&history);
     let lines: Vec<&str> = csv.lines().collect();
     assert_eq!(lines[0], METRICS_CSV_HEADER);
     assert_eq!(lines.len(), history.points.len() + 1);
     let cells: Vec<&str> = lines[1].split(',').collect();
-    assert_eq!(cells.len(), 10);
+    assert_eq!(cells.len(), 18);
     assert_eq!(cells[1], "0.25");
     assert_eq!(cells[6], "", "None 的速率留空，不填 0");
     assert_eq!(cells[9], "1");
+    assert_eq!(cells[10], "1024");
+    assert_eq!(cells[12], "42");
+    assert_eq!(cells[17], "4096");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
