@@ -1,0 +1,40 @@
+{
+  "sessionId": "gemini-sess-1",
+  "projectHash": "project-a",
+  "startTime": "2026-12-13T12:00:00.000Z",
+  "lastUpdated": "2026-12-13T12:01:00.000Z",
+  "messages": [
+    {
+      "id": "msg-a",
+      "timestamp": "2026-12-13T12:00:30.000Z",
+      "type": "gemini",
+      "model": "gemini-3-flash-preview",
+      "tokens": {
+        "input": 1000,
+        "output": 50,
+        "cached": 200,
+        "thoughts": 30,
+        "tool": 5,
+        "total": 1085
+      }
+    },
+    {
+      "id": "msg-b",
+      "timestamp": "2026-12-13T12:01:00.000Z",
+      "type": "gemini",
+      "model": "gemini-3-flash-preview",
+      "tokens": {
+        "input": 200,
+        "output": 10,
+        "cached": 50,
+        "total": 260
+      }
+    },
+    {
+      "id": "msg-user",
+      "timestamp": "2026-12-13T12:00:40.000Z",
+      "type": "user",
+      "content": "hi"
+    }
+  ]
+}

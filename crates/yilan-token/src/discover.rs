@@ -1,4 +1,4 @@
-//! 多数据源发现：DSH / Claude Code / Codex / OpenCode。
+//! 多数据源发现：DSH / Claude Code / Codex / OpenCode / Gemini CLI / GitHub Copilot CLI / OpenClaw。
 //!
 //! 目录契约（缺失 / 不可读一律静默跳过，不报错）：
 //! - DSH：`~/.dsh/sessions/<编码 cwd>/<sessionId>/session[.vN].jsonl.zstd`
@@ -6,6 +6,9 @@
 //! - Codex：`~/.codex/sessions/**/*.jsonl`（YYYY/MM/DD/rollout-*.jsonl）
 //! - OpenCode：`~/.local/share/opencode/storage/message/<sessionId>/*.json`；
 //!   cwd 从同 storage 的 `session/**/*.json` 的 `directory` / `path.cwd` 读。
+//! - Gemini CLI：`~/.gemini/tmp/**/*.{json,jsonl}`（M16.4；不要求 tmp/chats 路径段）
+//! - GitHub Copilot CLI：`~/.copilot/session-state/<sessionId>/events.jsonl`（M16.4；OTEL 未接）
+//! - OpenClaw：`~/.openclaw/**/*.jsonl`（含 `.jsonl.deleted.*` / `.jsonl.reset.*` 归档；SQLite 未接）
 
 use std::collections::HashMap;
 use std::fs;
@@ -47,7 +50,7 @@ impl std::fmt::Display for DiscoverError {
 
 impl std::error::Error for DiscoverError {}
 
-/// 四家来源的根目录（由 HOME 派生；不依赖平台层）。
+/// 七家来源的根目录（由 HOME 派生；不依赖平台层）。
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct SourceRoots {
     /// `~/.dsh/sessions`
@@ -58,6 +61,12 @@ pub struct SourceRoots {
     pub codex: Option<PathBuf>,
     /// `~/.local/share/opencode/storage`（message/ 与 session/ 的父目录）
     pub opencode_storage: Option<PathBuf>,
+    /// `~/.gemini/tmp`（M16.4；其下递归 *.json / *.jsonl）
+    pub gemini: Option<PathBuf>,
+    /// `~/.copilot`（M16.4；其下 session-state/ 与未接管的 otel/）
+    pub copilot: Option<PathBuf>,
+    /// `~/.openclaw`（M16.4；其下 agents/ 与会话 JSONL）
+    pub openclaw: Option<PathBuf>,
 }
 
 impl SourceRoots {
@@ -72,17 +81,23 @@ impl SourceRoots {
                 .join("opencode")
                 .join("storage"),
         );
+        let gemini = Some(home.join(".gemini").join("tmp"));
+        let copilot = Some(home.join(".copilot"));
+        let openclaw = Some(home.join(".openclaw"));
         Self {
             dsh,
             claude_code,
             codex,
             opencode_storage: opencode,
+            gemini,
+            copilot,
+            openclaw,
         }
     }
 
     /// 当前机器上实际存在且是目录的来源根（按 TokenSource::ALL 顺序）。
     pub fn present(&self) -> Vec<(TokenSource, PathBuf)> {
-        let candidates: [(TokenSource, Option<PathBuf>); 4] = [
+        let candidates: [(TokenSource, Option<PathBuf>); 7] = [
             (TokenSource::Dsh, self.dsh.clone()),
             (TokenSource::ClaudeCode, self.claude_code.clone()),
             (TokenSource::Codex, self.codex.clone()),
@@ -92,6 +107,9 @@ impl SourceRoots {
                     .as_ref()
                     .map(|path| path.join("message")),
             ),
+            (TokenSource::Gemini, self.gemini.clone()),
+            (TokenSource::Copilot, self.copilot.clone()),
+            (TokenSource::OpenClaw, self.openclaw.clone()),
         ];
         let mut found = Vec::new();
         for (source, path) in candidates {
@@ -156,6 +174,15 @@ impl SourceRoots {
                 .flatten(),
             opencode_storage: enabled(token, "opencode")
                 .then(|| root_or(token, "opencode", self.opencode_storage.clone()))
+                .flatten(),
+            gemini: enabled(token, "gemini")
+                .then(|| root_or(token, "gemini", self.gemini.clone()))
+                .flatten(),
+            copilot: enabled(token, "copilot")
+                .then(|| root_or(token, "copilot", self.copilot.clone()))
+                .flatten(),
+            openclaw: enabled(token, "openclaw")
+                .then(|| root_or(token, "openclaw", self.openclaw.clone()))
                 .flatten(),
         }
     }
@@ -304,6 +331,100 @@ pub fn discover_opencode(storage: &Path) -> Vec<SessionFile> {
     files
 }
 
+/// Gemini CLI：`<tmp>/**/*.{json,jsonl}`（≤6 层；session 兜底取文件名）。
+pub fn discover_gemini(root: &Path) -> Vec<SessionFile> {
+    let mut paths = Vec::new();
+    collect_by_extension(root, "json", 6, &mut paths);
+    collect_by_extension(root, "jsonl", 6, &mut paths);
+    paths.sort();
+    paths.dedup();
+    let mut files = Vec::new();
+    for path in paths {
+        let session_id = path
+            .file_stem()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        push_file(&mut files, path, session_id, TokenSource::Gemini, None);
+    }
+    files.sort_by(|left, right| left.path.cmp(&right.path));
+    files
+}
+
+/// GitHub Copilot CLI：`<copilot>/session-state/<sessionId>/events.jsonl`（仅一层 session 目录）。
+pub fn discover_copilot(root: &Path) -> Vec<SessionFile> {
+    let mut files = Vec::new();
+    let Ok(entries) = fs::read_dir(root.join("session-state")) else {
+        return files;
+    };
+    for entry in entries.flatten() {
+        let dir = entry.path();
+        if !dir.is_dir() {
+            continue;
+        }
+        let path = dir.join("events.jsonl");
+        if !path.is_file() {
+            continue;
+        }
+        let session_id = entry.file_name().to_string_lossy().into_owned();
+        push_file(&mut files, path, session_id, TokenSource::Copilot, None);
+    }
+    files.sort_by(|left, right| left.path.cmp(&right.path));
+    files
+}
+
+/// OpenClaw 会话文件：`<name>.jsonl` 或归档 `<name>.jsonl.deleted.*` / `.jsonl.reset.*`。
+pub fn is_openclaw_session_file(name: &str) -> bool {
+    let Some(index) = name.find(".jsonl") else {
+        return false;
+    };
+    let suffix = &name[index..];
+    suffix == ".jsonl"
+        || suffix.starts_with(".jsonl.deleted.")
+        || suffix.starts_with(".jsonl.reset.")
+}
+
+fn collect_openclaw_paths(root: &Path, depth: usize, out: &mut Vec<PathBuf>) {
+    if depth == 0 {
+        return;
+    }
+    let Ok(entries) = fs::read_dir(root) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let Ok(file_type) = entry.file_type() else {
+            continue;
+        };
+        if file_type.is_dir() {
+            collect_openclaw_paths(&path, depth - 1, out);
+        } else if file_type.is_file()
+            && is_openclaw_session_file(&entry.file_name().to_string_lossy())
+        {
+            out.push(path);
+        }
+    }
+}
+
+/// OpenClaw：`<openclaw>/**/*.jsonl`（≤6 层，含 deleted / reset 归档）。
+pub fn discover_openclaw(root: &Path) -> Vec<SessionFile> {
+    let mut paths = Vec::new();
+    collect_openclaw_paths(root, 6, &mut paths);
+    let mut files = Vec::new();
+    for path in paths {
+        let name = path
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let session_id = name
+            .find(".jsonl")
+            .map(|index| name[..index].to_string())
+            .unwrap_or(name);
+        push_file(&mut files, path, session_id, TokenSource::OpenClaw, None);
+    }
+    files.sort_by(|left, right| left.path.cmp(&right.path));
+    files
+}
+
 /// 读 `storage/session/**/*.json`：session id → directory（兼容 `directory` 与 `path.cwd`）。
 fn opencode_session_cwds(root: &Path) -> HashMap<String, String> {
     let mut paths = Vec::new();
@@ -344,7 +465,7 @@ fn opencode_session_cwds(root: &Path) -> HashMap<String, String> {
     map
 }
 
-/// 四家一起发现：目录缺失静默跳过；无任何来源根时返回空表。
+/// 七家一起发现：目录缺失静默跳过；无任何来源根时返回空表。
 pub fn discover_all(roots: &SourceRoots) -> Vec<SessionFile> {
     let mut files = Vec::new();
     if let Some(root) = roots.dsh.as_deref() {
@@ -360,6 +481,15 @@ pub fn discover_all(roots: &SourceRoots) -> Vec<SessionFile> {
     }
     if let Some(storage) = roots.opencode_storage.as_deref() {
         files.extend(discover_opencode(storage));
+    }
+    if let Some(root) = roots.gemini.as_deref() {
+        files.extend(discover_gemini(root));
+    }
+    if let Some(root) = roots.copilot.as_deref() {
+        files.extend(discover_copilot(root));
+    }
+    if let Some(root) = roots.openclaw.as_deref() {
+        files.extend(discover_openclaw(root));
     }
     files.sort_by(|left, right| {
         left.source
@@ -657,5 +787,113 @@ mod tests {
         token.normalize();
         let effective = base.apply_settings(&token, &HarnessSettings::default());
         assert_eq!(effective.dsh, base.dsh);
+    }
+
+    #[test]
+    fn discovers_gemini_copilot_and_openclaw_layouts() {
+        let tree = temp_tree("m164");
+        let home = tree.0.clone();
+        // Gemini：~/.gemini/tmp 下递归 *.json 与 *.jsonl；其它扩展名忽略。
+        let gemini = home.join(".gemini").join("tmp").join("proj").join("chats");
+        fs::create_dir_all(&gemini).unwrap();
+        fs::write(gemini.join("session-a.jsonl"), "{}").unwrap();
+        fs::write(gemini.join("session-b.json"), "{}").unwrap();
+        fs::write(gemini.join("notes.txt"), "x").unwrap();
+        // Copilot：只认 session-state/<id>/events.jsonl；otel 与同目录其它文件不发现。
+        let copilot = home.join(".copilot").join("session-state").join("sess-a");
+        fs::create_dir_all(&copilot).unwrap();
+        fs::write(copilot.join("events.jsonl"), "{}").unwrap();
+        fs::write(copilot.join("other.jsonl"), "{}").unwrap();
+        let otel = home.join(".copilot").join("otel");
+        fs::create_dir_all(&otel).unwrap();
+        fs::write(otel.join("trace.jsonl"), "{}").unwrap();
+        // OpenClaw：*.jsonl 与 deleted / reset 归档，session id 截到第一个 .jsonl。
+        let openclaw = home
+            .join(".openclaw")
+            .join("agents")
+            .join("main")
+            .join("sessions");
+        fs::create_dir_all(&openclaw).unwrap();
+        fs::write(openclaw.join("abc.jsonl"), "{}").unwrap();
+        fs::write(
+            openclaw.join("arc.jsonl.reset.2026-03-20T06-34-44.520Z"),
+            "{}",
+        )
+        .unwrap();
+        fs::write(openclaw.join("old.jsonl.deleted.1700000000000"), "{}").unwrap();
+        fs::write(openclaw.join("skip.json"), "{}").unwrap();
+        let roots = SourceRoots::from_home(&home);
+        assert_eq!(roots.gemini, Some(home.join(".gemini").join("tmp")));
+        assert_eq!(roots.copilot, Some(home.join(".copilot")));
+        assert_eq!(roots.openclaw, Some(home.join(".openclaw")));
+        let files = discover_all(&roots);
+        let gemini_files: Vec<_> = files
+            .iter()
+            .filter(|file| file.source == TokenSource::Gemini)
+            .collect();
+        assert_eq!(gemini_files.len(), 2);
+        assert!(gemini_files
+            .iter()
+            .any(|file| file.session_id == "session-a"));
+        assert!(gemini_files
+            .iter()
+            .any(|file| file.session_id == "session-b"));
+        let copilot_files: Vec<_> = files
+            .iter()
+            .filter(|file| file.source == TokenSource::Copilot)
+            .collect();
+        assert_eq!(copilot_files.len(), 1);
+        assert_eq!(copilot_files[0].session_id, "sess-a");
+        assert!(copilot_files[0]
+            .path
+            .ends_with("session-state/sess-a/events.jsonl"));
+        let openclaw_files: Vec<_> = files
+            .iter()
+            .filter(|file| file.source == TokenSource::OpenClaw)
+            .collect();
+        assert_eq!(openclaw_files.len(), 3);
+        for id in ["abc", "arc", "old"] {
+            assert!(
+                openclaw_files.iter().any(|file| file.session_id == id),
+                "缺 openclaw 会话 {id}: {openclaw_files:?}"
+            );
+        }
+        // 不存在的目录静默空表。
+        assert!(discover_gemini(&home.join("nope")).is_empty());
+        assert!(discover_copilot(&home.join("nope")).is_empty());
+        assert!(discover_openclaw(&home.join("nope")).is_empty());
+    }
+
+    #[test]
+    fn settings_enable_and_root_override_apply_to_new_sources() {
+        let base = SourceRoots::from_home(Path::new("/tmp/demo-home"));
+        let mut token = TokenSettings::default();
+        token.source.insert(
+            "gemini".into(),
+            TokenSourceSettings {
+                enabled: false,
+                root_path: "/tmp/gemini-ignored".into(),
+            },
+        );
+        token.source.insert(
+            "copilot".into(),
+            TokenSourceSettings {
+                enabled: true,
+                root_path: "/tmp/copilot-root".into(),
+            },
+        );
+        token.source.insert(
+            "openclaw".into(),
+            TokenSourceSettings {
+                enabled: true,
+                root_path: String::new(),
+            },
+        );
+        let effective = base.apply_settings(&token, &HarnessSettings::default());
+        assert_eq!(effective.gemini, None, "禁用来源的 rootPath 不生效");
+        assert_eq!(effective.copilot, Some(PathBuf::from("/tmp/copilot-root")));
+        assert_eq!(effective.openclaw, base.openclaw, "空 rootPath 回落默认根");
+        let defaults = base.apply_settings(&TokenSettings::default(), &HarnessSettings::default());
+        assert_eq!(defaults, base, "七类默认都启用并保持默认根");
     }
 }

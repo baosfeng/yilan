@@ -1,0 +1,4 @@
+{"sessionId":"gemini-sess-l","projectHash":"project-a","startTime":"2026-12-13T13:00:00.000Z"}
+{"id":"g-1","timestamp":"2026-12-13T13:00:10.000Z","type":"gemini","model":"gemini-3-flash-preview","tokens":{"input":100,"output":20,"cached":40,"thoughts":5,"tool":2,"total":127}}
+{"id":"g-1","timestamp":"2026-12-13T13:00:10.000Z","type":"gemini","model":"gemini-3-flash-preview","tokens":{"input":100,"output":30,"cached":40,"thoughts":5,"tool":2,"total":137}}
+{"id":"g-2","timestamp":"2026-12-13T13:00:20.000Z","type":"gemini","tokens":{"output":7}}

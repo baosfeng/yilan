@@ -1,7 +1,16 @@
 /** Token 面板来源筛选纯函数：白名单与 ?source= 直达 / 设置持久化的优先级。 */
 
 /** 与 core TokenSource::ALL 的字符串 id 一致；`all` 表示不过滤。 */
-export const TOKEN_SOURCE_FILTERS = ["all", "dsh", "claude-code", "codex", "opencode"] as const;
+export const TOKEN_SOURCE_FILTERS = [
+  "all",
+  "dsh",
+  "claude-code",
+  "codex",
+  "opencode",
+  "gemini",
+  "copilot",
+  "openclaw",
+] as const;
 
 /** 非法 / 空值一律回落 all（core normalized() 同口径）。 */
 export function normalizeSourceFilter(value: unknown): string {

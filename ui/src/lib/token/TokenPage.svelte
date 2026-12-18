@@ -44,7 +44,7 @@
   let range = $state<TokenRange>(initialRange);
   const initialScreen = initialParams.get("screen");
   let screen = $state<"overview" | "distro">(initialScreen === "distro" ? "distro" : "overview");
-  /// 来源筛选：all / dsh / claude-code / codex / opencode。
+  /// 来源筛选：all / dsh / claude-code / codex / opencode / gemini / copilot / openclaw。
   /// ?source= 直达优先（非法也回 all）；无参数时加载 settings.token.selectedSource。
   const initialSourceParam = initialParams.get("source");
   let source = $state<string>(resolveSourceFilter(initialSourceParam, null));

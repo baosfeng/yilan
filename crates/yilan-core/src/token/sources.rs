@@ -26,11 +26,11 @@ pub struct SourceParseStats {
     pub skipped_lines: u64,
 }
 
-fn parse_json(line: &str) -> Result<Value, ()> {
+pub(crate) fn parse_json(line: &str) -> Result<Value, ()> {
     serde_json::from_str::<Value>(line).map_err(|_| ())
 }
 
-fn str_field<'a>(value: &'a Value, key: &str) -> Option<&'a str> {
+pub(crate) fn str_field<'a>(value: &'a Value, key: &str) -> Option<&'a str> {
     value
         .get(key)
         .and_then(Value::as_str)
@@ -38,7 +38,7 @@ fn str_field<'a>(value: &'a Value, key: &str) -> Option<&'a str> {
         .filter(|s| !s.is_empty())
 }
 
-fn u64_field(value: &Value, key: &str) -> u64 {
+pub(crate) fn u64_field(value: &Value, key: &str) -> u64 {
     match value.get(key) {
         Some(Value::Number(number)) => number
             .as_u64()
@@ -49,7 +49,7 @@ fn u64_field(value: &Value, key: &str) -> u64 {
     }
 }
 
-fn i64_number(value: &Value) -> Option<i64> {
+pub(crate) fn i64_number(value: &Value) -> Option<i64> {
     match value {
         Value::Number(number) => number
             .as_i64()

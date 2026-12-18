@@ -111,7 +111,7 @@ export interface TokenSourceRow {
 export interface TokenSnapshot {
   range: string;
   generated_ms: number;
-  /// 当前来源筛选："all" 或来源 id（dsh / claude-code / codex / opencode）。
+  /// 当前来源筛选："all" 或来源 id（dsh / claude-code / codex / opencode / gemini / copilot / openclaw）。
   source?: string;
   /// 窗口内各来源汇总（切换条的数据源）。
   sources?: TokenSourceRow[];
@@ -265,6 +265,9 @@ export const SOURCE_LABEL: Record<string, string> = {
   "claude-code": "Claude Code",
   codex: "Codex",
   opencode: "OpenCode",
+  gemini: "Gemini CLI",
+  copilot: "GitHub Copilot CLI",
+  openclaw: "OpenClaw",
 };
 
 export function sourceLabel(id: string): string {

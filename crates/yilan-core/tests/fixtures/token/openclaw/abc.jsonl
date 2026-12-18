@@ -1,0 +1,5 @@
+{"type":"model_change","provider":"openai-codex","modelId":"gpt-5.2"}
+{"type":"message","id":"oc-1","message":{"role":"assistant","usage":{"input":1660,"output":55,"cacheRead":108928,"cacheWrite":20,"totalTokens":110663,"cost":{"total":0.02}},"timestamp":1769753935279}}
+{"type":"message","id":"oc-1","message":{"role":"assistant","usage":{"input":1660,"output":55,"cacheRead":108928,"cacheWrite":20,"totalTokens":110663},"timestamp":1769753935279}}
+{"type":"message","id":"oc-2","message":{"role":"assistant","model":"deepseek-v4-flash","provider":"deepseek","usage":{"input":100,"output":20,"cacheRead":10,"cacheWrite":0},"timestamp":"2026-01-30T12:00:00.000Z"}}
+{"type":"message","id":"oc-user","message":{"role":"user","content":"hi"}}

@@ -276,7 +276,7 @@ fn scan_once(state: &TokenState, rebuild: bool, roots: &SourceRoots) {
     if !roots.any_present() {
         fail(
             state,
-            "找不到启用的数据源目录（~/.dsh/sessions / ~/.claude/projects / ~/.codex/sessions / ~/.local/share/opencode；在 Token 设置里启用来源或填写根目录）",
+            "找不到启用的数据源目录（DSH / Claude Code / Codex / OpenCode / Gemini CLI / Copilot CLI / OpenClaw；在 Token 设置里启用来源或填写根目录）",
         );
         return;
     }
@@ -389,7 +389,7 @@ fn initial_status(roots: &SourceRoots, db_ready: bool) -> TokenStatus {
     } else if available {
         None
     } else {
-        Some("找不到数据源目录（~/.dsh/sessions / ~/.claude/projects / ~/.codex/sessions / OpenCode）".to_string())
+        Some("找不到数据源目录（DSH / Claude Code / Codex / OpenCode / Gemini CLI / Copilot CLI / OpenClaw）".to_string())
     };
     TokenStatus {
         available,

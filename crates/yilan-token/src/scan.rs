@@ -10,8 +10,8 @@ use crate::discover::SessionFile;
 use yilan_core::token::source::TokenSource;
 use yilan_core::token::sources::SourceParseStats;
 use yilan_core::token::{
-    interesting, parse_line, parse_opencode_document, ClaudeCodeParser, CodexParser, ParsedLine,
-    TokenEvent,
+    interesting, parse_gemini_document, parse_line, parse_opencode_document, ClaudeCodeParser,
+    CodexParser, CopilotParser, GeminiParser, OpenClawParser, ParsedLine, TokenEvent,
 };
 
 /// 单文件扫描结果。
@@ -161,13 +161,24 @@ pub fn scan_chunk(
 enum PlainParser {
     Claude(ClaudeCodeParser),
     Codex(CodexParser),
+    Gemini(GeminiParser),
+    Copilot(CopilotParser),
+    OpenClaw(OpenClawParser),
 }
 
-/// 按来源扫描一个文件：DSH 走 zstd 多帧；Claude / Codex 走 JSONL；OpenCode 整文件 JSON。
+/// 按来源扫描一个文件：DSH 走 zstd 多帧；Claude / Codex / Copilot / OpenClaw 走 JSONL；
+/// Gemini 走 JSONL 或整文件 JSON；OpenCode 整文件 JSON。
 pub fn scan_source_file(file: &SessionFile) -> Result<FileScan, ScanError> {
     match file.source {
         TokenSource::Dsh => scan_file(&file.path, &file.session_id),
-        TokenSource::ClaudeCode | TokenSource::Codex => scan_jsonl_plain(file),
+        TokenSource::ClaudeCode
+        | TokenSource::Codex
+        | TokenSource::Copilot
+        | TokenSource::OpenClaw => scan_jsonl_plain(file),
+        TokenSource::Gemini => match file.path.extension().and_then(|ext| ext.to_str()) {
+            Some("jsonl") => scan_jsonl_plain(file),
+            _ => scan_gemini_document_file(file),
+        },
         TokenSource::OpenCode => scan_opencode_file(file),
     }
 }
@@ -178,7 +189,10 @@ fn scan_jsonl_plain(file: &SessionFile) -> Result<FileScan, ScanError> {
     let mut parser = match file.source {
         TokenSource::ClaudeCode => PlainParser::Claude(ClaudeCodeParser::new(&file.session_id)),
         TokenSource::Codex => PlainParser::Codex(CodexParser::new(&file.session_id)),
-        _ => unreachable!("scan_jsonl_plain 只处理 Claude / Codex"),
+        TokenSource::Gemini => PlainParser::Gemini(GeminiParser::new(&file.session_id)),
+        TokenSource::Copilot => PlainParser::Copilot(CopilotParser::new(&file.session_id)),
+        TokenSource::OpenClaw => PlainParser::OpenClaw(OpenClawParser::new(&file.session_id)),
+        _ => unreachable!("scan_jsonl_plain 只处理 JSONL 来源"),
     };
     let mut line = Vec::new();
     loop {
@@ -200,12 +214,26 @@ fn scan_jsonl_plain(file: &SessionFile) -> Result<FileScan, ScanError> {
         match &mut parser {
             PlainParser::Claude(parser) => parser.feed_line(&text),
             PlainParser::Codex(parser) => parser.feed_line(&text),
+            PlainParser::Gemini(parser) => parser.feed_line(&text),
+            PlainParser::Copilot(parser) => parser.feed_line(&text),
+            PlainParser::OpenClaw(parser) => parser.feed_line(&text),
         }
     }
     let (events, stats) = match parser {
         PlainParser::Claude(parser) => parser.into_parts(),
         PlainParser::Codex(parser) => parser.into_parts(),
+        PlainParser::Gemini(parser) => parser.into_parts(),
+        PlainParser::Copilot(parser) => parser.into_parts(),
+        PlainParser::OpenClaw(parser) => parser.into_parts(),
     };
+    Ok(scan_from_parts(file, events, stats))
+}
+
+/// Gemini CLI 整文件 JSON（`messages[]` / 单记录 / `stats`）；mtime 作为缺时间 fallback。
+fn scan_gemini_document_file(file: &SessionFile) -> Result<FileScan, ScanError> {
+    let bytes = std::fs::read(&file.path).map_err(|err| error(&file.path, err))?;
+    let text = String::from_utf8_lossy(&bytes);
+    let (events, stats) = parse_gemini_document(&text, &file.session_id, file.mtime_ms);
     Ok(scan_from_parts(file, events, stats))
 }
 

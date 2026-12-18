@@ -5,12 +5,20 @@
  */
 import type { DeepPartial, Settings, TokenSettingsOverview } from "./types";
 
-export const TOKEN_SOURCE_IDS = ["dsh", "claude-code", "codex", "opencode"] as const;
+export const TOKEN_SOURCE_IDS = [
+  "dsh",
+  "claude-code",
+  "codex",
+  "opencode",
+  "gemini",
+  "copilot",
+  "openclaw",
+] as const;
 export const TOKEN_INTERVAL_MIN_MS = 60_000;
 export const TOKEN_INTERVAL_MAX_MS = 3_600_000;
 export const TOKEN_INTERVAL_DEFAULT_MS = 60_000;
 
-/// 每来源启用默认值（core `TokenSettings::default()` 同口径）：四类均开；缺失条目按 true（取既有行为）。
+/// 每来源启用默认值（core `TokenSettings::default()` 同口径）：七类均开；缺失条目按 true（取既有行为）。
 export function tokenSourceEnabled(settings: Settings, id: string): boolean {
   const entry = settings.token.source[id];
   return entry ? entry.enabled : true;

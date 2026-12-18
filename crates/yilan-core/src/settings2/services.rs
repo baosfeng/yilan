@@ -6,8 +6,17 @@ use serde::{Deserialize, Serialize};
 
 use super::{clamp_f64, clamp_i64, dedupe_trim, one_of, positive_or, Normalize};
 
-/// `token.selectedSource` 白名单：`all` + 四个真实来源 id（与 `TokenSource::ALL` 的 as_str 一致）。
-pub const TOKEN_SOURCES: [&str; 5] = ["all", "dsh", "claude-code", "codex", "opencode"];
+/// `token.selectedSource` 白名单：`all` + 七个真实来源 id（与 `TokenSource::ALL` 的 as_str 一致）。
+pub const TOKEN_SOURCES: [&str; 8] = [
+    "all",
+    "dsh",
+    "claude-code",
+    "codex",
+    "opencode",
+    "gemini",
+    "copilot",
+    "openclaw",
+];
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
@@ -173,24 +182,32 @@ impl Normalize for HarnessSettings {
 pub struct TokenSettings {
     pub auto_index: TokenAutoIndex,
     pub selected_source: String,
-    /// `token.source.<id>.{enabled,rootPath}`；M15 修正：四类来源默认都开（缺失条目也按 true）。
+    /// `token.source.<id>.{enabled,rootPath}`；M15 修正：四类来源默认都开（缺失条目也按 true）；M16.4 补三源共七类。
     pub source: BTreeMap<String, TokenSourceSettings>,
 }
 
 impl Default for TokenSettings {
     fn default() -> Self {
-        let source = ["dsh", "claude-code", "codex", "opencode"]
-            .into_iter()
-            .map(|id| {
-                (
-                    id.to_string(),
-                    TokenSourceSettings {
-                        enabled: true,
-                        root_path: String::new(),
-                    },
-                )
-            })
-            .collect();
+        let source = [
+            "dsh",
+            "claude-code",
+            "codex",
+            "opencode",
+            "gemini",
+            "copilot",
+            "openclaw",
+        ]
+        .into_iter()
+        .map(|id| {
+            (
+                id.to_string(),
+                TokenSourceSettings {
+                    enabled: true,
+                    root_path: String::new(),
+                },
+            )
+        })
+        .collect();
         Self {
             auto_index: TokenAutoIndex::default(),
             selected_source: "all".into(),
@@ -427,8 +444,8 @@ mod tests {
     }
 
     #[test]
-    fn token_selected_source_keeps_all_five_valid_values() {
-        for id in ["all", "dsh", "claude-code", "codex", "opencode"] {
+    fn token_selected_source_keeps_all_eight_valid_values() {
+        for id in super::TOKEN_SOURCES {
             let mut token = TokenSettings {
                 selected_source: id.into(),
                 ..TokenSettings::default()
@@ -447,13 +464,21 @@ mod tests {
     }
 
     #[test]
-    fn token_default_enables_all_four_sources() {
+    fn token_default_enables_all_seven_sources() {
         let token = TokenSettings::default();
-        for id in ["dsh", "claude-code", "codex", "opencode"] {
+        for id in [
+            "dsh",
+            "claude-code",
+            "codex",
+            "opencode",
+            "gemini",
+            "copilot",
+            "openclaw",
+        ] {
             assert!(token.source.get(id).unwrap().enabled, "{id} 默认应启用");
             assert!(token.source.get(id).unwrap().root_path.is_empty());
         }
-        assert_eq!(token.source.len(), 4);
+        assert_eq!(token.source.len(), 7);
     }
 
     #[test]

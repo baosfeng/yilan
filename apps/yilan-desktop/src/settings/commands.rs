@@ -270,6 +270,9 @@ fn token_source_dirs(effective: &yilan_token::SourceRoots) -> Vec<TokenSourceDir
             yilan_core::token::TokenSource::Codex => roots.codex.clone(),
             // 与 `token.source.opencode.rootPath` 同口径：storage 根（present 仍校验其下 message/ 存在）。
             yilan_core::token::TokenSource::OpenCode => roots.opencode_storage.clone(),
+            yilan_core::token::TokenSource::Gemini => roots.gemini.clone(),
+            yilan_core::token::TokenSource::Copilot => roots.copilot.clone(),
+            yilan_core::token::TokenSource::OpenClaw => roots.openclaw.clone(),
         };
     yilan_core::token::TokenSource::ALL
         .iter()
@@ -519,6 +522,37 @@ mod tests {
             super::super::WRITABLE_ROOTS.contains(&"harness"),
             "settings_patch 校验的顶层白名单含 harness"
         );
+    }
+
+    #[test]
+    fn token_source_dirs_include_all_seven_sources_in_order() {
+        let paths = token_source_dirs(&yilan_token::SourceRoots::from_home(Path::new(
+            "/tmp/demo-home",
+        )));
+        let ids: Vec<_> = paths.iter().map(|row| row.id.as_str()).collect();
+        assert_eq!(
+            ids,
+            [
+                "dsh",
+                "claude-code",
+                "codex",
+                "opencode",
+                "gemini",
+                "copilot",
+                "openclaw"
+            ]
+        );
+        let labels: Vec<_> = paths.iter().map(|row| row.label.as_str()).collect();
+        assert!(labels.contains(&"Gemini CLI"));
+        assert!(labels.contains(&"GitHub Copilot CLI"));
+        assert!(labels.contains(&"OpenClaw"));
+        let gemini = paths.iter().find(|row| row.id == "gemini").unwrap();
+        assert!(gemini.dir.ends_with(".gemini/tmp"), "{}", gemini.dir);
+        let copilot = paths.iter().find(|row| row.id == "copilot").unwrap();
+        assert!(copilot.dir.ends_with(".copilot"), "{}", copilot.dir);
+        let openclaw = paths.iter().find(|row| row.id == "openclaw").unwrap();
+        assert!(openclaw.dir.ends_with(".openclaw"), "{}", openclaw.dir);
+        assert!(paths.iter().all(|row| !row.present));
     }
 }
 

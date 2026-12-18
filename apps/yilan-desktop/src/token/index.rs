@@ -23,7 +23,7 @@ pub const SEED_MAX_FILE_BYTES: i64 = 64 * 1024 * 1024;
 /// `token_scan` 哨兵行：CLI 播种只尝试一次，二次调用必须走缓存。
 pub const SEED_MARKER: &str = "cli:source-seed";
 
-/// 从 `HOME` 派生四家来源根（缺失环境变量 → 全部 None，发现时静默跳过）。
+/// 从 `HOME` 派生七家来源根（缺失环境变量 → 全部 None，发现时静默跳过）。
 pub fn roots_from_env() -> SourceRoots {
     let Some(home) = std::env::var_os("HOME")
         .or_else(|| std::env::var_os("USERPROFILE"))
@@ -38,7 +38,7 @@ pub fn roots_from_env() -> SourceRoots {
     roots
 }
 
-/// 把设置里的来源启用 / 根目录覆写应用到默认四家根（索引线程与 CLI 播种共用）。
+/// 把设置里的来源启用 / 根目录覆写应用到默认七家根（索引线程与 CLI 播种共用）。
 pub fn effective_roots(base: SourceRoots, settings: &SettingsV2) -> SourceRoots {
     base.apply_settings(&settings.token, &settings.harness)
 }

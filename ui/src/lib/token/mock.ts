@@ -401,10 +401,13 @@ export const mockTokenStatus: TokenStatus = {
 
 /// 来源切换条的 mock 切分（与后端 sources 字段同形；份额和为 1）。
 const SOURCE_SPLITS = [
-  { id: "dsh", label: "DSH", share: 0.64, priced: true },
+  { id: "dsh", label: "DSH", share: 0.55, priced: true },
   { id: "claude-code", label: "Claude Code", share: 0.22, priced: false },
   { id: "codex", label: "Codex", share: 0.09, priced: false },
   { id: "opencode", label: "OpenCode", share: 0.05, priced: false },
+  { id: "gemini", label: "Gemini CLI", share: 0.04, priced: false },
+  { id: "copilot", label: "GitHub Copilot CLI", share: 0.03, priced: false },
+  { id: "openclaw", label: "OpenClaw", share: 0.02, priced: false },
 ];
 
 function scaleUsage(usage: TokenUsage, factor: number): TokenUsage {
