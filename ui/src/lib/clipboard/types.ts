@@ -200,6 +200,10 @@ export interface ClipLockStatus {
   has_passcode: boolean;
   timeout_secs: number;
   retry_after_secs: number;
+  /// G9-B：口令存在即数据库（SQLCipher）与图片（AES-256-GCM）加密。
+  encrypted: boolean;
+  /// 最近一次启用加密前的明文库备份路径（没有则 null）。
+  backup_path?: string | null;
 }
 
 /// 口令操作结果（设置 / 清除 / 解锁共用）。

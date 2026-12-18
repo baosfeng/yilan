@@ -220,7 +220,22 @@ fn seed_if_needed(now_ms: i64, db: Option<&Path>) {
 
 /// CLI `--cli token`：按 `offline` 决定是否走缓存 / 在线刷新；失败回落内嵌，不报错。
 pub fn token_report_cli(now_ms: i64, db: Option<&Path>, offline: bool) -> TokenReport {
-    seed_if_needed(now_ms, db);
+    let opened = open_plain_store(db).ok().flatten();
+    token_report_cli_with_store(now_ms, db, offline, opened.as_ref())
+}
+
+/// CLI 入口（静态加密）：store 由调用方按口令解锁后传入；加密库不做首次播种。
+pub fn token_report_cli_with_store(
+    now_ms: i64,
+    db: Option<&Path>,
+    offline: bool,
+    store: Option<&Store>,
+) -> TokenReport {
+    let plain =
+        db.is_some_and(|path| path.is_file() && !yilan_store::cipher::is_encrypted_db(path));
+    if plain {
+        seed_if_needed(now_ms, db);
+    }
     let override_path = crate::token::pricing::override_path();
     let table = if offline {
         PriceTable::load(override_path.as_deref())
@@ -234,7 +249,7 @@ pub fn token_report_cli(now_ms: i64, db: Option<&Path>, offline: bool) -> TokenR
             crate::token::pricing::fetch_snapshot,
         )
     };
-    token_report_with_table(now_ms, db, table)
+    token_report_with_store(now_ms, db, table, store)
 }
 
 /// 读 `<config_dir>/yilan/token-pricing.json` 覆盖表后的 Token 报告（内嵌快照，不走缓存 / 网络）。
@@ -254,9 +269,20 @@ pub fn token_report_with(
     token_report_with_table(now_ms, db, table)
 }
 
-/// 指定定价表的版本（缓存刷新 / 内嵌回落都汇到这里）。
+/// 指定定价表的版本（缓存刷新 / 内嵌回落都汇到这里）；明文库自开自用。
 pub fn token_report_with_table(now_ms: i64, db: Option<&Path>, table: PriceTable) -> TokenReport {
-    let mut report = TokenReport {
+    match open_plain_store(db) {
+        Ok(store) => token_report_with_store(now_ms, db, table, store.as_ref()),
+        Err(err) => {
+            let mut report = empty_token_report(now_ms, db, &table);
+            report.error = Some(err);
+            report
+        }
+    }
+}
+
+fn empty_token_report(now_ms: i64, db: Option<&Path>, table: &PriceTable) -> TokenReport {
+    TokenReport {
         app: APP_NAME,
         version: VERSION,
         generated_ms: now_ms,
@@ -265,36 +291,51 @@ pub fn token_report_with_table(now_ms: i64, db: Option<&Path>, table: PriceTable
         error: None,
         events: 0,
         totals: TotalsReport::default(),
-        cost: cost_report(&table, &[], now_ms),
-        blocks: blocks::report(&table, now_ms, &[]),
+        cost: cost_report(table, &[], now_ms),
+        blocks: blocks::report(table, now_ms, &[]),
         sessions: Vec::new(),
         daily: Vec::new(),
         sources: Vec::new(),
-    };
-    let Some(path) = db.filter(|path| path.is_file()) else {
+    }
+}
+
+/// 指定定价表 + 已打开的库（明文 / 已解锁加密库）的 Token 报告。
+pub fn token_report_with_store(
+    now_ms: i64,
+    db: Option<&Path>,
+    table: PriceTable,
+    store: Option<&Store>,
+) -> TokenReport {
+    let mut report = empty_token_report(now_ms, db, &table);
+    let Some(store) = store else {
         return report;
     };
-    match Store::open(path) {
-        Ok(store) => match store.token_events_since(now_ms - LOAD_DAYS * DAY_MS) {
-            Ok(events) => {
-                report.available = true;
-                report.events = events.len();
-                report.totals = TotalsReport {
-                    today: totals_in(&events, window(TokenRange::Today, now_ms)),
-                    days7: totals_in(&events, window(TokenRange::Days7, now_ms)),
-                    days30: totals_in(&events, window(TokenRange::Days30, now_ms)),
-                };
-                report.cost = cost_report(&table, &events, now_ms);
-                report.blocks = blocks::report(&table, now_ms, &events);
-                report.sessions = session_rows(&table, &events, now_ms);
-                report.daily = daily_rows(&table, &events, now_ms, DAILY_ROWS);
-                report.sources = source_rows(&table, &events, now_ms);
-            }
-            Err(err) => report.error = Some(err.to_string()),
-        },
+    match store.token_events_since(now_ms - LOAD_DAYS * DAY_MS) {
+        Ok(events) => {
+            report.available = true;
+            report.events = events.len();
+            report.totals = TotalsReport {
+                today: totals_in(&events, window(TokenRange::Today, now_ms)),
+                days7: totals_in(&events, window(TokenRange::Days7, now_ms)),
+                days30: totals_in(&events, window(TokenRange::Days30, now_ms)),
+            };
+            report.cost = cost_report(&table, &events, now_ms);
+            report.blocks = blocks::report(&table, now_ms, &events);
+            report.sessions = session_rows(&table, &events, now_ms);
+            report.daily = daily_rows(&table, &events, now_ms, DAILY_ROWS);
+            report.sources = source_rows(&table, &events, now_ms);
+        }
         Err(err) => report.error = Some(err.to_string()),
     }
     report
+}
+
+/// 打开明文库（文件不存在 = Ok(None)）；加密库 / 损坏库返回中文错误。
+pub(crate) fn open_plain_store(db: Option<&Path>) -> Result<Option<Store>, String> {
+    let Some(path) = db.filter(|path| path.is_file()) else {
+        return Ok(None);
+    };
+    Store::open(path).map(Some).map_err(|err| err.to_string())
 }
 
 /// 三个窗口的成本：口径与 `totals` 一一对应。
@@ -508,7 +549,18 @@ fn csv_field(value: &str) -> String {
 }
 
 pub fn billing_report(now_ms: i64, db: Option<&Path>) -> BillingReport {
-    let mut report = BillingReport {
+    match open_plain_store(db) {
+        Ok(store) => billing_report_with_store(now_ms, db, store.as_ref()),
+        Err(err) => {
+            let mut report = empty_billing_report(now_ms, db);
+            report.error = Some(err);
+            report
+        }
+    }
+}
+
+fn empty_billing_report(now_ms: i64, db: Option<&Path>) -> BillingReport {
+    BillingReport {
         app: APP_NAME,
         version: VERSION,
         generated_ms: now_ms,
@@ -516,16 +568,18 @@ pub fn billing_report(now_ms: i64, db: Option<&Path>) -> BillingReport {
         available: false,
         error: None,
         instances: Vec::new(),
-    };
-    let Some(path) = db.filter(|path| path.is_file()) else {
+    }
+}
+
+/// 已打开的库（明文 / 已解锁加密库）→ 额度缓存报告。
+pub fn billing_report_with_store(
+    now_ms: i64,
+    db: Option<&Path>,
+    store: Option<&Store>,
+) -> BillingReport {
+    let mut report = empty_billing_report(now_ms, db);
+    let Some(store) = store else {
         return report;
-    };
-    let store = match Store::open(path) {
-        Ok(store) => store,
-        Err(err) => {
-            report.error = Some(err.to_string());
-            return report;
-        }
     };
     let instances = match store.list_instances() {
         Ok(instances) => instances,

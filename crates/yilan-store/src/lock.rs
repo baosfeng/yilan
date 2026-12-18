@@ -1,6 +1,8 @@
-//! 口令锁屏（M16.4 · G9 阶段 A）口令校验文件：PBKDF2-HMAC-SHA256 + 随机 salt，独立文件 0600。
+//! 口令锁屏 + 静态加密口令文件（M16.4 · G9 A/B）：PBKDF2-HMAC-SHA256 + 随机 salt，独立文件 0600。
 //!
-//! 只存 verifier（哈希 + 参数），不存明文口令；库仍是明文（G9 B 静态加密不在本批）。
+//! 只存 verifier（哈希 + 参数），不存明文口令。库加密密钥与图片密钥由同一口令 + 同一随机 salt
+//! 经不同域（`KEY_DOMAIN`）再派生，**不复用 verifier 哈希**（否则拿到口令文件即可解密）。
+//! 图片密钥 = HMAC-SHA256(派生材料, "image")，数据库密钥 = HMAC-SHA256(派生材料, "db")。
 
 use std::fs::{self, OpenOptions};
 use std::io::Write;
@@ -29,6 +31,44 @@ struct PasscodeRecord {
     iterations: u32,
     salt: String,
     hash: String,
+}
+
+/// 静态加密用的密钥对（G9 阶段 B）：数据库（SQLCipher 原始 key）与图片（AES-256-GCM）。
+/// Debug 不打印密钥字节。
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct ClipKey {
+    db: [u8; HASH_LEN],
+    image: [u8; HASH_LEN],
+}
+
+impl ClipKey {
+    pub fn db(&self) -> &[u8; HASH_LEN] {
+        &self.db
+    }
+
+    pub fn image(&self) -> &[u8; HASH_LEN] {
+        &self.image
+    }
+}
+
+impl std::fmt::Debug for ClipKey {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("ClipKey(<redacted>)")
+    }
+}
+
+/// 已计算好新 salt / verifier / 密钥但尚未落盘的记录：改口令时先重加密库再 commit。
+pub struct PendingPasscode {
+    path: PathBuf,
+    json: Vec<u8>,
+    pub keys: ClipKey,
+}
+
+impl PendingPasscode {
+    /// 原子替换口令文件（创建即 0600）。
+    pub fn commit(self) -> Result<(), String> {
+        write_atomic_private(&self.path, &self.json)
+    }
 }
 
 /// 口令文件读写句柄；测试可用低迭代次数构造。
@@ -63,9 +103,15 @@ impl PasscodeStore {
 
     /// 写入 verifier（原子替换，创建即 0600）：每次生成新 salt，不保留旧文件。
     pub fn set(&self, passcode: &str) -> Result<(), String> {
+        self.stage(passcode)?.commit()
+    }
+
+    /// 先生成新口令记录与密钥但不落盘；调用方重加密数据库后再 `commit`。
+    pub fn stage(&self, passcode: &str) -> Result<PendingPasscode, String> {
         let mut salt = [0u8; SALT_LEN];
         fill_random(&mut salt).map_err(|err| format!("生成口令盐失败：{err}"))?;
         let hash = pbkdf2_sha256(passcode.as_bytes(), &salt, self.iterations);
+        let keys = derive_keys(passcode, &salt, self.iterations);
         let record = PasscodeRecord {
             version: 1,
             kdf: KDF.to_string(),
@@ -75,28 +121,43 @@ impl PasscodeStore {
         };
         let json = serde_json::to_vec_pretty(&record)
             .map_err(|err| format!("口令文件序列化失败：{err}"))?;
-        let dir = self.path.parent().unwrap_or_else(|| Path::new("."));
-        fs::create_dir_all(dir).map_err(|err| format!("创建口令目录失败：{err}"))?;
-        let temp = dir.join(format!(".clipboard-lock-{}.tmp", uuid::Uuid::new_v4()));
-        let mut options = OpenOptions::new();
-        options.write(true).create_new(true);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::OpenOptionsExt;
-            options.mode(0o600);
+        Ok(PendingPasscode {
+            path: self.path.clone(),
+            json,
+            keys,
+        })
+    }
+
+    /// 校验口令并返回静态加密密钥；口令错 / 文件缺失 / 损坏一律 `Ok(None)`。
+    pub fn unlock(&self, passcode: &str) -> Result<Option<ClipKey>, String> {
+        let bytes = match fs::read(&self.path) {
+            Ok(bytes) => bytes,
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(err) => return Err(format!("读取口令文件失败：{err}")),
+        };
+        let Ok(record) = serde_json::from_slice::<PasscodeRecord>(&bytes) else {
+            return Ok(None);
+        };
+        if record.version != 1 || record.kdf != KDF || record.iterations == 0 {
+            return Ok(None);
         }
-        let write_result = (|| -> std::io::Result<()> {
-            let mut file = options.open(&temp)?;
-            file.write_all(&json)?;
-            file.sync_all()?;
-            fs::rename(&temp, &self.path)?;
-            Ok(())
-        })();
-        if let Err(err) = write_result {
-            let _ = fs::remove_file(&temp);
-            return Err(format!("写入口令文件失败：{err}"));
+        let Ok(salt) = BASE64.decode(record.salt.as_bytes()) else {
+            return Ok(None);
+        };
+        let Ok(expected) = BASE64.decode(record.hash.as_bytes()) else {
+            return Ok(None);
+        };
+        if salt.len() < 8 || expected.len() != HASH_LEN {
+            return Ok(None);
         }
-        Ok(())
+        let iterations = record.iterations.min(10_000_000);
+        if !constant_time_eq(
+            &pbkdf2_sha256(passcode.as_bytes(), &salt, iterations),
+            &expected,
+        ) {
+            return Ok(None);
+        }
+        Ok(Some(derive_keys(passcode, &salt, iterations)))
     }
 
     /// 校验口令；文件缺失 / 损坏 / 参数不认识一律 false（失败关闭，不放行）。
@@ -134,6 +195,53 @@ impl PasscodeStore {
             Err(err) => Err(format!("删除口令文件失败：{err}")),
         }
     }
+}
+
+/// 密钥派生材料的域分隔：与 verifier 的 salt 输入不同，避免 verifier 哈希等价于密钥。
+const KEY_DOMAIN: &[u8] = b"yilan-clipboard-file-key-v1\0";
+
+/// 口令 + 随机 salt → 32 字节材料 → 两把独立子密钥（HMAC 域分离）。
+fn derive_keys(passcode: &str, salt: &[u8], iterations: u32) -> ClipKey {
+    let mut domain_salt = Vec::with_capacity(KEY_DOMAIN.len() + salt.len());
+    domain_salt.extend_from_slice(KEY_DOMAIN);
+    domain_salt.extend_from_slice(salt);
+    let material = pbkdf2_sha256(passcode.as_bytes(), &domain_salt, iterations);
+    ClipKey {
+        db: hmac_sha256(&material, b"db"),
+        image: hmac_sha256(&material, b"image"),
+    }
+}
+
+fn hmac_sha256(key: &[u8], data: &[u8]) -> [u8; HASH_LEN] {
+    let mut mac = HmacSha256::new_from_slice(key).expect("HMAC 接受任意长度密钥");
+    mac.update(data);
+    mac.finalize().into_bytes().into()
+}
+
+/// 原子写 0600 私有文件（口令 / 后续密钥元数据）。
+fn write_atomic_private(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    let dir = path.parent().unwrap_or_else(|| Path::new("."));
+    fs::create_dir_all(dir).map_err(|err| format!("创建口令目录失败：{err}"))?;
+    let temp = dir.join(format!(".clipboard-lock-{}.tmp", uuid::Uuid::new_v4()));
+    let mut options = OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let write_result = (|| -> std::io::Result<()> {
+        let mut file = options.open(&temp)?;
+        file.write_all(bytes)?;
+        file.sync_all()?;
+        fs::rename(&temp, path)?;
+        Ok(())
+    })();
+    if let Err(err) = write_result {
+        let _ = fs::remove_file(&temp);
+        return Err(format!("写入口令文件失败：{err}"));
+    }
+    Ok(())
 }
 
 /// PBKDF2-HMAC-SHA256（单块 32 字节）。无外部 KDF crate，只用现有 hmac + sha2。

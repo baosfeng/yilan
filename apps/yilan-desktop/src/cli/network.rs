@@ -38,6 +38,15 @@ pub fn network_report(now_ms: u64, db: Option<&Path>, minutes: u32) -> NetworkPr
             return empty_network_history(minutes, now_ms);
         }
     };
+    query_or_empty(&store, now_ms, minutes)
+}
+
+/// 已由调用方打开 Store（加密库解锁后）：同一查询 / 降级口径。
+pub fn network_report_with_store(store: &Store, now_ms: u64, minutes: u32) -> NetworkProcessHistory {
+    query_or_empty(store, now_ms, minutes)
+}
+
+fn query_or_empty(store: &Store, now_ms: u64, minutes: u32) -> NetworkProcessHistory {
     match store.network_history_query(minutes, now_ms, None, None) {
         Ok(history) => history,
         Err(err) => {

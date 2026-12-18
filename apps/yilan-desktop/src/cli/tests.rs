@@ -537,6 +537,7 @@ fn metrics_report_empty_and_missing_db_yield_empty_points() {
 }
 
 
+
 #[test]
 fn network_flags_parse_minutes_and_modes() {
     let plain = parse_args(args(&["--cli", "network"])).unwrap().unwrap();
@@ -843,6 +844,58 @@ fn clipboard_cli_missing_corrupt_and_no_db_paths() {
     std::fs::write(&corrupt, b"not a sqlite database").unwrap();
     assert!(clipboard::run(Some(&corrupt), &list).is_err());
     assert_eq!(clipboard::execute(Some(&corrupt), &list), 1);
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn encrypted_db_requires_passcode_and_unlocked_reports_work() {
+    let dir = temp_dir("encrypted");
+    let db = dir.join(paths::CLIPBOARD_DB);
+    let lock_path = dir.join("clipboard-lock.json");
+    let lock = yilan_store::lock::PasscodeStore::with_iterations(&lock_path, 100);
+    lock.set("cli-pass-1234").unwrap();
+    let key = lock.unlock("cli-pass-1234").unwrap().unwrap();
+    let now = 1_700_000_000_000i64;
+    let store = Store::open(&db).unwrap();
+    let event = yilan_core::token::TokenEvent {
+        session_id: "s".to_string(),
+        cwd: "/tmp/project".to_string(),
+        provider: "dsh".to_string(),
+        model: "m".to_string(),
+        ts_ms: now - 1_000,
+        usage: yilan_core::token::TokenUsage {
+            uncached_in: 5,
+            output: 3,
+            cache_read: 0,
+            cache_write: 0,
+        },
+    };
+    store.insert_token_events(&[event]).unwrap();
+    let backup = store.rewrap(Some(key.db())).unwrap();
+    assert!(backup.is_file());
+    drop(store);
+
+    // 缺口令 / 错口令：中文原因，不静默降级为空报告。
+    let missing = match open_cli_store_from(Some(&db), Some(&lock_path), "") {
+        Err(err) => err,
+        Ok(_) => panic!("缺口令应被拒绝"),
+    };
+    assert!(missing.contains("YILAN_CLIP_PASSCODE"), "{missing}");
+    let wrong = match open_cli_store_from(Some(&db), Some(&lock_path), "wrong-pass") {
+        Err(err) => err,
+        Ok(_) => panic!("错口令应被拒绝"),
+    };
+    assert!(wrong.contains("口令错误"), "{wrong}");
+    // 正口令：可读；store-aware 报告拿到事件；旧明文入口给出错误而不是 panic。
+    let opened = open_cli_store_from(Some(&db), Some(&lock_path), "cli-pass-1234")
+        .unwrap()
+        .unwrap();
+    assert_eq!(opened.token_events_since(0).unwrap().len(), 1);
+    let billing = billing_report_with_store(now, Some(&db), Some(&opened));
+    assert!(billing.available);
+    let plaintext_path = token_report(now, Some(&db));
+    assert!(plaintext_path.error.is_some());
 
     let _ = std::fs::remove_dir_all(&dir);
 }

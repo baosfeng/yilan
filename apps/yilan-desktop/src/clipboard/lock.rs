@@ -5,9 +5,11 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 
-use yilan_core::clipboard::lock::{clamp_timeout, passcode_problem, should_auto_lock};
+#[cfg(test)]
+use yilan_core::clipboard::lock::passcode_problem;
+use yilan_core::clipboard::lock::{clamp_timeout, should_auto_lock};
 use yilan_core::clipboard::{ClipLockResult, ClipLockStatus, LockGate};
-use yilan_store::lock::PasscodeStore;
+use yilan_store::lock::{ClipKey, PasscodeStore};
 
 pub struct LockRuntime {
     store: Option<PasscodeStore>,
@@ -82,6 +84,8 @@ impl LockRuntime {
             has_passcode,
             timeout_secs,
             retry_after_secs: self.retry_after(now),
+            encrypted: false,
+            backup_path: None,
         }
     }
 
@@ -93,8 +97,13 @@ impl LockRuntime {
         self.status(enabled, timeout_secs, now)
     }
 
-    /// 验证当前口令；供设置 / 清除口令复用，走同一退避闸门。
-    fn verify_current(&self, current: &str, now: f64) -> Result<(), ClipLockResult> {
+    /// 口令存储句柄（静态加密编排用：stage / clear / unlock 派生密钥）。
+    pub fn passcode_store(&self) -> Option<&PasscodeStore> {
+        self.store.as_ref()
+    }
+
+    /// 验证当前口令并返回静态加密密钥；失败走同一退避闸门。
+    pub fn verify_current_key(&self, current: &str, now: f64) -> Result<ClipKey, ClipLockResult> {
         let retry = self.retry_after(now);
         if retry > 0 {
             return Err(ClipLockResult::failed(
@@ -105,15 +114,15 @@ impl LockRuntime {
         let Some(store) = self.store.as_ref() else {
             return Err(ClipLockResult::failed("无法确定口令存储位置", 0));
         };
-        let verified = match store.verify(current) {
+        let unlocked = match store.unlock(current) {
             Ok(value) => value,
             Err(err) => {
                 eprintln!("yilan: 读取口令文件失败 {err}");
-                false
+                None
             }
         };
-        if verified {
-            Ok(())
+        if let Some(key) = unlocked {
+            Ok(key)
         } else {
             let delay = self
                 .gate
@@ -131,7 +140,14 @@ impl LockRuntime {
         }
     }
 
+    /// 验证当前口令；供设置 / 清除口令复用，走同一退避闸门。
+    #[cfg(test)]
+    fn verify_current(&self, current: &str, now: f64) -> Result<(), ClipLockResult> {
+        self.verify_current_key(current, now).map(|_| ())
+    }
+
     /// 设置 / 修改口令：已有口令先验 current；新口令长度合法才写文件。
+    #[cfg(test)]
     pub fn set_passcode(&self, current: &str, next: &str, now: f64) -> ClipLockResult {
         if let Some(problem) = passcode_problem(next) {
             return ClipLockResult::failed(problem, 0);
@@ -159,6 +175,7 @@ impl LockRuntime {
     }
 
     /// 清除口令：必须验当前口令；成功后解锁并清退避状态。
+    #[cfg(test)]
     pub fn clear_passcode(&self, current: &str, now: f64) -> ClipLockResult {
         let Some(store) = self.store.as_ref() else {
             return ClipLockResult::failed("未设置口令", 0);
@@ -185,44 +202,71 @@ impl LockRuntime {
         }
     }
 
-    /// 解锁：未锁直接成功；退避期内拒绝；口令正确才解锁并清零失败计数。
-    pub fn unlock(&self, passcode: &str, now: f64) -> ClipLockResult {
+    /// 解锁并返回静态加密密钥（未锁 / 失败时为 None）。
+    pub fn unlock_with_key(&self, passcode: &str, now: f64) -> (ClipLockResult, Option<ClipKey>) {
         if !self.is_locked() {
-            return ClipLockResult::ok("已解锁");
+            return (ClipLockResult::ok("已解锁"), None);
         }
         let retry = self.retry_after(now);
         if retry > 0 {
-            return ClipLockResult::failed(format!("请 {retry} 秒后再试"), retry);
+            return (
+                ClipLockResult::failed(format!("请 {retry} 秒后再试"), retry),
+                None,
+            );
         }
         let Some(store) = self.store.as_ref() else {
-            return ClipLockResult::failed("未设置口令", 0);
+            return (ClipLockResult::failed("未设置口令", 0), None);
         };
-        let verified = match store.verify(passcode) {
-            Ok(value) => value && !passcode.is_empty(),
+        let unlocked = match store.unlock(passcode) {
+            Ok(value) => value,
             Err(err) => {
                 eprintln!("yilan: 读取口令文件失败 {err}");
-                false
+                None
             }
         };
-        if verified {
-            self.set_locked(false);
-            if let Ok(mut gate) = self.gate.lock() {
-                gate.on_success();
+        match unlocked {
+            Some(key) if !passcode.is_empty() => {
+                self.set_locked(false);
+                if let Ok(mut gate) = self.gate.lock() {
+                    gate.on_success();
+                }
+                self.touch_at(now);
+                (ClipLockResult::ok("已解锁"), Some(key))
             }
-            self.touch_at(now);
-            ClipLockResult::ok("已解锁")
-        } else {
-            let delay = self
-                .gate
-                .lock()
-                .map(|mut gate| gate.on_failure(now))
-                .unwrap_or(0);
-            if delay > 0 {
-                ClipLockResult::failed(format!("口令错误，请 {delay} 秒后再试"), delay)
-            } else {
-                ClipLockResult::failed("口令错误", 0)
+            _ => {
+                let delay = self
+                    .gate
+                    .lock()
+                    .map(|mut gate| gate.on_failure(now))
+                    .unwrap_or(0);
+                let message = if delay > 0 {
+                    format!("口令错误，请 {delay} 秒后再试")
+                } else {
+                    "口令错误".to_string()
+                };
+                (ClipLockResult::failed(message, delay), None)
             }
         }
+    }
+
+    /// 解锁：未锁直接成功；退避期内拒绝；口令正确才解锁并清零失败计数。
+    #[cfg(test)]
+    pub fn unlock(&self, passcode: &str, now: f64) -> ClipLockResult {
+        self.unlock_with_key(passcode, now).0
+    }
+
+    /// 口令流程成功后的收尾：解锁、清退避、刷新活动时间（密码校验由命令层先行）。
+    pub fn accept_unlocked(&self, now: f64) {
+        self.set_locked(false);
+        if let Ok(mut gate) = self.gate.lock() {
+            gate.on_success();
+        }
+        self.touch_at(now);
+    }
+
+    /// 打开加密库失败时回到锁定态（口令虽然对，但库打不开）。
+    pub fn relock(&self) {
+        self.set_locked(true);
     }
 }
 

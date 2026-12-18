@@ -390,6 +390,12 @@ pub struct ClipLockStatus {
     pub timeout_secs: i64,
     #[serde(default)]
     pub retry_after_secs: u64,
+    /// G9-B：口令存在即库与图片处于静态加密模式（锁定态也为 true）。
+    #[serde(default)]
+    pub encrypted: bool,
+    /// 最近一次启用加密前的明文库备份路径（没有则 None）。
+    #[serde(default)]
+    pub backup_path: Option<String>,
 }
 
 /// 口令操作结果（设置 / 清除 / 解锁共用）：不抛字符串错误，给 UI 可展示中文。

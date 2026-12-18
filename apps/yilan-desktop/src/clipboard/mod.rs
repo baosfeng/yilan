@@ -2,6 +2,7 @@
 
 pub mod backup;
 pub mod capture;
+pub mod cipher;
 pub mod commands;
 pub mod hotkey;
 pub mod images;
@@ -25,7 +26,8 @@ use yilan_core::clipboard::{
 };
 use yilan_platform::clipboard::{backend, ClipboardPort, SourceApp};
 use yilan_platform::paths;
-use yilan_store::lock::PasscodeStore;
+use yilan_store::cipher as store_cipher;
+use yilan_store::lock::{ClipKey, PasscodeStore};
 use yilan_store::Store;
 
 use crate::state::SettingsState;
@@ -52,25 +54,57 @@ pub struct ClipboardState {
     pub link_inflight: Mutex<HashSet<String>>,
     /// 口令锁屏运行态（M16.4 · G9 阶段 A）。
     pub lock: lock::LockRuntime,
+    /// 解锁后的静态加密密钥（G9-B）：锁定 / 清除口令即丢弃。
+    pub keys: Mutex<Option<ClipKey>>,
+    /// 口令 / 加密迁移串行闸门（同步命令间避免重封装与解锁交错）。
+    pub cipher_op: Mutex<()>,
 }
 
 impl ClipboardState {
     pub fn new(settings: Arc<SettingsState>) -> Arc<Self> {
-        let store = paths::clipboard_db_path().and_then(|path| match Store::open(&path) {
-            Ok(store) => Some(Arc::new(store)),
-            Err(err) => {
-                eprintln!("yilan: 打开剪贴板数据库失败 {err}");
-                None
+        Self::from_paths(
+            settings,
+            paths::clipboard_db_path(),
+            paths::clipboard_images_dir(),
+            paths::clipboard_lock_path(),
+            yilan_store::lock::PASSCODE_ITERATIONS,
+        )
+    }
+
+    /// 指定路径构造（单测用）；生产走 `new`。`iterations` 仅测试传低值。
+    pub fn from_paths(
+        settings: Arc<SettingsState>,
+        db_path: Option<PathBuf>,
+        images_dir: Option<PathBuf>,
+        lock_path: Option<PathBuf>,
+        iterations: u32,
+    ) -> Arc<Self> {
+        let db_encrypted = db_path
+            .as_deref()
+            .is_some_and(store_cipher::is_encrypted_db);
+        let store = db_path.and_then(|path| {
+            let opened = if db_encrypted {
+                // 加密库先以锁定态建立句柄：解锁前不建连接、不持 key。
+                Ok(Store::open_locked(&path))
+            } else {
+                Store::open(&path)
+            };
+            match opened {
+                Ok(store) => Some(Arc::new(store)),
+                Err(err) => {
+                    eprintln!("yilan: 打开剪贴板数据库失败 {err}");
+                    None
+                }
             }
         });
-        let images_dir = paths::clipboard_images_dir();
         if let Some(dir) = images_dir.as_deref() {
             if let Err(err) = fs::create_dir_all(dir) {
                 eprintln!("yilan: 创建图片目录失败 {dir:?} {err}");
             }
         }
-        let passcode_store = paths::clipboard_lock_path().map(PasscodeStore::new);
-        let lock_enabled = settings.current().clipboard.lock_enabled;
+        let passcode_store = lock_path.map(|path| PasscodeStore::with_iterations(path, iterations));
+        // 加密库一定需要解锁：即使设置里 lockEnabled 被改回 false 也不能明文跳过。
+        let lock_enabled = settings.current().clipboard.lock_enabled || db_encrypted;
         let has_passcode = passcode_store.as_ref().is_some_and(|store| store.exists());
         let lock = lock::LockRuntime::new(passcode_store, lock_enabled && has_passcode, now_secs());
         Arc::new(Self {
@@ -87,7 +121,56 @@ impl ClipboardState {
             link_tx: OnceLock::new(),
             link_inflight: Mutex::new(HashSet::new()),
             lock,
+            keys: Mutex::new(None),
+            cipher_op: Mutex::new(()),
         })
+    }
+
+    /// 当前图片加密 key（仅加密且解锁态为 Some；锁定时 keys 已清）。
+    pub fn image_key(&self) -> Option<[u8; 32]> {
+        self.keys
+            .lock()
+            .ok()
+            .and_then(|slot| *slot)
+            .map(|key| *key.image())
+    }
+
+    /// 解锁后打开存储并补加密迁移中断遗留的明文图片。
+    pub fn open_storage(&self, key: &ClipKey) -> Result<(), String> {
+        let Some(store) = self.store.as_ref() else {
+            return Err("历史暂不可用".to_string());
+        };
+        if store.is_encrypted() && !store.is_open() {
+            store
+                .unlock_with_key(key.db())
+                .map_err(|err| format!("数据库无法用该口令打开：{err}"))?;
+        } else if !store.is_encrypted() {
+            // 口令存在但库被删后重建成了明文：解锁时补做加密，保持「有口令即加密」不变量。
+            store
+                .rewrap(Some(key.db()))
+                .map_err(|err| format!("数据库补加密失败：{err}"))?;
+        }
+        if let Ok(mut slot) = self.keys.lock() {
+            *slot = Some(*key);
+        }
+        if let Some(dir) = self.images_dir.as_deref() {
+            if let Err(err) = images::encrypt_existing(dir, key.image()) {
+                eprintln!("yilan: 图片补加密未完成（下次解锁重试）：{err}");
+            }
+        }
+        Ok(())
+    }
+
+    /// 锁定：丢连接 + 丢 key（加密库才需要；明文库没有 key 可丢）。
+    pub fn close_storage(&self) {
+        if let Some(store) = self.store.as_ref() {
+            if store.is_encrypted() && store.is_open() {
+                store.close();
+            }
+        }
+        if let Ok(mut slot) = self.keys.lock() {
+            *slot = None;
+        }
     }
 
     pub fn clip_settings(&self) -> ClipSettings {
@@ -120,12 +203,17 @@ impl ClipboardState {
 
     fn item_with_mask(&self, row: &ClipRow, mask: bool) -> ClipItem {
         let hide = row.is_secret && mask;
-        let image_path = if hide {
+        // 加密库：磁盘上是密文，不把文件路径下发给 WebView（缩略图走 clipboard_thumbnail 的 data URI）。
+        let sealed = self
+            .store
+            .as_ref()
+            .is_some_and(|store| store.is_encrypted());
+        let image_path = if hide || sealed {
             None
         } else {
             self.absolute_image(row.image_file.as_deref())
         };
-        let thumb_path = if hide {
+        let thumb_path = if hide || sealed {
             None
         } else {
             image_path.as_ref().and_then(|_| {
@@ -197,13 +285,36 @@ impl ClipboardState {
     }
 
     /// 当前锁状态（含自动锁结算）；命令层守护用它判断是否锁定。
+    /// 加密库启用与否由 store 决定：锁定即丢弃连接与 key；加密库但口令文件缺失时保持锁定（数据不可读）。
     pub fn lock_status(&self) -> ClipLockStatus {
         let clipboard = self.settings.current().clipboard;
-        self.lock.status(
-            clipboard.lock_enabled,
+        let encrypted = self
+            .store
+            .as_ref()
+            .is_some_and(|store| store.is_encrypted());
+        let mut status = self.lock.status(
+            clipboard.lock_enabled || encrypted,
             clipboard.lock_timeout_secs,
             now_secs(),
-        )
+        );
+        if status.locked {
+            self.close_storage();
+        } else if encrypted && self.store.as_ref().is_some_and(|store| !store.is_open()) {
+            status.locked = true;
+        }
+        if encrypted {
+            status.enabled = true;
+            status.backup_path = self.encryption_backup();
+        }
+        status.encrypted = encrypted;
+        status
+    }
+
+    /// 最近一次启用加密前的明文库备份路径（给设置页展示）。
+    pub fn encryption_backup(&self) -> Option<String> {
+        let path = self.store.as_ref().and_then(|store| store.path())?;
+        store_cipher::latest_backup(path, "pre-encrypt")
+            .map(|path| path.to_string_lossy().into_owned())
     }
 
     pub fn is_locked(&self) -> bool {

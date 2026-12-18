@@ -107,6 +107,10 @@ pub fn run_at_startup() {
         .map(|path| path.exists())
         .unwrap_or(false);
     let outcome = match paths::clipboard_db_path() {
+        // 加密库（G9-B）在解锁前读不了：旧设置行迁移等下次解锁后再做，不阻断启动。
+        Some(db) if db.exists() && yilan_store::cipher::is_encrypted_db(&db) => {
+            run_with(&path, &NoRows, traffic_present)
+        }
         Some(db) if db.exists() => match Store::open(&db) {
             Ok(store) => run_with(&path, &SqliteRows(&store), traffic_present),
             Err(err) => MigrationOutcome::failed(format!("打开设置库失败：{err}")),

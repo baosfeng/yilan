@@ -137,21 +137,39 @@ pub(super) enum ClipError {
 /// 执行 `--cli clipboard`：输出 JSON 到 stdout，错误到 stderr；返回进程退出码。
 pub fn execute(db: Option<&Path>, invocation: &ClipInvocation) -> i32 {
     match run(db, invocation) {
-        Ok(items) => match serde_json::to_string_pretty(&items) {
-            Ok(text) => {
-                println!("{text}");
-                0
-            }
-            Err(err) => {
-                eprintln!("yilan: 序列化失败 {err}");
-                1
-            }
-        },
-        Err(ClipError::Usage(message)) => {
+        Ok(items) => print_items(items),
+        Err(err) => report_error(err),
+    }
+}
+
+/// 已由调用方按口令打开的 Store（加密库）：复用同一查询与输出路径。
+pub fn execute_with_store(store: &Store, invocation: &ClipInvocation) -> i32 {
+    match run_with_store(store, invocation) {
+        Ok(items) => print_items(items),
+        Err(err) => report_error(err),
+    }
+}
+
+fn print_items(items: Vec<CliClipItem>) -> i32 {
+    match serde_json::to_string_pretty(&items) {
+        Ok(text) => {
+            println!("{text}");
+            0
+        }
+        Err(err) => {
+            eprintln!("yilan: 序列化失败 {err}");
+            1
+        }
+    }
+}
+
+fn report_error(err: ClipError) -> i32 {
+    match err {
+        ClipError::Usage(message) => {
             eprintln!("{message}");
             2
         }
-        Err(ClipError::Runtime(message)) => {
+        ClipError::Runtime(message) => {
             eprintln!("yilan: {message}");
             1
         }
@@ -171,6 +189,14 @@ pub(super) fn run(
     }
     let store = Store::open_read_only(path)
         .map_err(|err| ClipError::Runtime(format!("打开只读剪贴板库失败：{err}")))?;
+    run_with_store(&store, invocation)
+}
+
+/// 纯查询部分：调用方已打开 Store（明文只读 / 加密解锁后）。
+fn run_with_store(
+    store: &Store,
+    invocation: &ClipInvocation,
+) -> Result<Vec<CliClipItem>, ClipError> {
     let version = store
         .schema_version()
         .map_err(|err| ClipError::Runtime(format!("读取 schema 版本失败：{err}")))?;
@@ -210,7 +236,7 @@ pub(super) fn run(
                     )
                     .map_err(|err| ClipError::Runtime(format!("读取剪贴板列表失败：{err}")))?
             } else {
-                search(&store, query, invocation)?
+                search(store, query, invocation)?
             }
         }
     };

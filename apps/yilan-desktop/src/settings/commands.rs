@@ -42,6 +42,22 @@ pub fn settings_patch(
     store: State<'_, Arc<SettingsStore>>,
     patch: serde_json::Value,
 ) -> Result<SettingsV2, SettingsError> {
+    if patch
+        .get("clipboard")
+        .and_then(|value| value.get("lockEnabled"))
+        .and_then(|value| value.as_bool())
+        == Some(false)
+        && yilan_platform::paths::clipboard_lock_path().is_some_and(|path| path.is_file())
+    {
+        // 口令与静态加密绑定：关掉 lockEnabled 只能走清除口令（校验当前口令 → 解密）。
+        return Err(SettingsError {
+            code: "passcode_required".into(),
+            field: "clipboard.lockEnabled".into(),
+            message:
+                "关闭口令锁屏会解除静态加密：请先在「剪贴板 → 口令锁屏」清除口令（需当前口令）"
+                    .into(),
+        });
+    }
     let sections = changed_sections(&patch);
     let next = store.patch(&patch)?;
     emit_changed(&app, sections);
@@ -59,6 +75,15 @@ pub fn settings_reset_section(
         field: "section".into(),
         message: format!("{section} 不是已知分类"),
     })?;
+    if parsed == Section::Clipboard
+        && yilan_platform::paths::clipboard_lock_path().is_some_and(|path| path.is_file())
+    {
+        return Err(SettingsError {
+            code: "passcode_required".into(),
+            field: "section".into(),
+            message: "存在口令时不能重置剪贴板设置（含口令锁屏）：请先清除口令".into(),
+        });
+    }
     let next = store.reset_section(parsed)?;
     emit_changed(&app, vec![section]);
     Ok(next)

@@ -39,6 +39,11 @@ fn run(app: AppHandle, state: Arc<ClipboardState>) {
     let mut last_capacity = Instant::now() - Duration::from_secs(60);
     loop {
         let settings = state.clip_settings();
+        // 锁定态已丢弃数据库连接与 key：不采集（解锁后按 change_count 重试本轮）。
+        if state.is_locked() {
+            thread::sleep(Duration::from_millis(500));
+            continue;
+        }
         if settings.is_paused(now_secs()) {
             thread::sleep(Duration::from_millis(500));
             continue;
@@ -113,7 +118,7 @@ pub fn capture_on_panel_open(app: &AppHandle) {
         return;
     }
     let paused = settings.is_paused(now_secs());
-    if paused {
+    if paused || state.is_locked() {
         return;
     }
     let current = state.port.change_count();
@@ -145,6 +150,9 @@ pub fn capture_on_panel_open(app: &AppHandle) {
 
 /// 立即采集一次（手动 / 按需）；失败返回 Err 由命令层记日志。
 pub fn capture_once(app: &AppHandle, state: &ClipboardState) -> Result<Option<ClipItem>, String> {
+    if state.is_locked() {
+        return Ok(None);
+    }
     let settings = state.clip_settings();
     let read = state.port.read(&settings.ignored_bundle_ids)?;
     if read.hidden {
@@ -251,7 +259,8 @@ fn image_draft(
     source: Option<&yilan_platform::clipboard::SourceApp>,
 ) -> Result<Option<ClipDraft>, String> {
     let dir = state.images_dir.as_deref().ok_or("图片目录不可用")?;
-    let Some(prepared) = images::prepare(bytes, dir) else {
+    let key = state.image_key();
+    let Some(prepared) = images::prepare(bytes, dir, key.as_ref()) else {
         return Ok(None);
     };
     Ok(Some(ClipDraft {

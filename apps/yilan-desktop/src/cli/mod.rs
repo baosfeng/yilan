@@ -11,11 +11,13 @@ mod report;
 #[cfg(test)]
 mod tests;
 
+use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::Serialize;
 use yilan_core::metrics::HistoryRange;
 use yilan_platform::paths;
+use yilan_store::Store;
 
 pub use metrics::*;
 pub use network::*;
@@ -245,13 +247,45 @@ pub fn execute(invocation: Invocation) -> i32 {
     }
     let dir = config_dir();
     let db = dir.as_deref().map(|dir| dir.join(paths::CLIPBOARD_DB));
+    let now = now_ms();
+    let is_encrypted = db.as_deref().is_some_and(yilan_store::cipher::is_encrypted_db);
     if invocation.command == Command::Clipboard {
         let Some(clip) = invocation.clip.as_ref() else {
             return 2;
         };
+        if is_encrypted {
+            match open_cli_store(db.as_deref()) {
+                Ok(Some(store)) => return clipboard::execute_with_store(&store, clip),
+                Ok(None) => {}
+                Err(message) => {
+                    eprintln!("yilan: {message}");
+                    return 1;
+                }
+            }
+        }
         return clipboard::execute(db.as_deref(), clip);
     }
-    let now = now_ms();
+    // 加密库（G9-B）：token / billing / metrics / network 要读库，需要 YILAN_CLIP_PASSCODE；缺失 / 错误直接拒绝。
+    // network 的明文库仍走原只读打开（不迁移、不改库）；clipboard 明文库仍走只读打开（见上）。
+    let opened = match invocation.command {
+        Command::Token | Command::Billing | Command::Metrics => {
+            match open_cli_store(db.as_deref()) {
+                Ok(store) => store,
+                Err(message) => {
+                    eprintln!("yilan: {message}");
+                    return 1;
+                }
+            }
+        }
+        Command::Network if is_encrypted => match open_cli_store(db.as_deref()) {
+            Ok(store) => store,
+            Err(message) => {
+                eprintln!("yilan: {message}");
+                return 1;
+            }
+        },
+        _ => None,
+    };
     let rendered = match invocation.command {
         Command::Version => to_json(&VersionReport {
             app: APP_NAME,
@@ -259,22 +293,35 @@ pub fn execute(invocation: Invocation) -> i32 {
         }),
         Command::Status => to_json(&status_report(now, dir.as_deref())),
         Command::Token => {
-            let report = token_report_cli(now, db.as_deref(), invocation.offline);
+            let report = token_report_cli_with_store(
+                now,
+                db.as_deref(),
+                invocation.offline,
+                opened.as_ref(),
+            );
             match invocation.format {
                 OutputFormat::Csv => Ok(token_csv(&report)),
                 OutputFormat::Json => to_json(&report),
             }
         }
-        Command::Billing => to_json(&billing_report(now, db.as_deref())),
+        Command::Billing => to_json(&billing_report_with_store(
+            now,
+            db.as_deref(),
+            opened.as_ref(),
+        )),
         Command::Metrics => {
-            let history = metrics_report(now.max(0) as u64, db.as_deref(), invocation.range);
+            let history =
+                metrics_report_with_store(now.max(0) as u64, opened.as_ref(), invocation.range);
             match invocation.format {
                 OutputFormat::Csv => Ok(metrics_csv(&history)),
                 OutputFormat::Json => to_json(&history),
             }
         }
         Command::Network => {
-            let history = network_report(now.max(0) as u64, db.as_deref(), invocation.minutes);
+            let history = match opened.as_ref() {
+                Some(store) => network_report_with_store(store, now.max(0) as u64, invocation.minutes),
+                None => network_report(now.max(0) as u64, db.as_deref(), invocation.minutes),
+            };
             match invocation.format {
                 OutputFormat::Csv => Ok(network_csv(&history)),
                 OutputFormat::Json => to_json(&history),
@@ -294,6 +341,41 @@ pub fn execute(invocation: Invocation) -> i32 {
             1
         }
     }
+}
+
+/// CLI 打开剪贴板库：明文直接开；加密库要求 `YILAN_CLIP_PASSCODE`（缺失 / 口令错给中文原因）。
+fn open_cli_store(db: Option<&Path>) -> Result<Option<Store>, String> {
+    let lock_path = paths::clipboard_lock_path();
+    let passcode = std::env::var("YILAN_CLIP_PASSCODE").unwrap_or_default();
+    open_cli_store_from(db, lock_path.as_deref(), &passcode)
+}
+
+/// 可单测入口：口令与口令文件路径由调用方给（环境变量读取在 `open_cli_store`）。
+fn open_cli_store_from(
+    db: Option<&Path>,
+    lock_path: Option<&Path>,
+    passcode: &str,
+) -> Result<Option<Store>, String> {
+    let Some(path) = db.filter(|path| path.is_file()) else {
+        return Ok(None);
+    };
+    if !yilan_store::cipher::is_encrypted_db(path) {
+        return Store::open(path)
+            .map(Some)
+            .map_err(|err| format!("打开剪贴板数据库失败：{err}"));
+    }
+    if passcode.is_empty() {
+        return Err("剪贴板数据库已加密：请设置环境变量 YILAN_CLIP_PASSCODE 后重试".to_string());
+    }
+    let lock_path =
+        lock_path.ok_or_else(|| "拿不到口令文件路径，无法解锁剪贴板数据库".to_string())?;
+    let key = yilan_store::lock::PasscodeStore::new(lock_path)
+        .unlock(passcode)
+        .map_err(|err| format!("读取口令文件失败：{err}"))?
+        .ok_or_else(|| "口令错误：无法解锁已加密的剪贴板数据库".to_string())?;
+    Store::open_encrypted(path, key.db())
+        .map(Some)
+        .map_err(|err| format!("打开加密剪贴板数据库失败：{err}"))
 }
 
 fn to_json<T: Serialize>(value: &T) -> Result<String, serde_json::Error> {
