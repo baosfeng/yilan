@@ -96,6 +96,7 @@ const seedBase: SeedItem[] = [
     content_hash: "5d1f8c24b0", source_bundle_id: "com.apple.screencaptureui", source_app_name: "截图",
     copy_count: 1, is_pinned: false, created_at: NOW - 900, pinned_at: null,
     stack_position: null, truncated: false,
+    ocr_text: "发票 INV-2026\n金额 ¥128.00\n购买方：一览科技", ocr_state: "done",
   },
   {
     id: "clip-05", kind: "text", text_kind: "plain",

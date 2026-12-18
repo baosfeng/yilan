@@ -61,6 +61,10 @@ export interface ClipItem {
   sort_order: number | null;
   /// 最近一次用户编辑正文的时间。
   edited_at: number | null;
+  /// 图片 OCR 文本（M16.1）；未识别 / 无文字 / 非图片为 null。
+  ocr_text?: string | null;
+  /// 图片 OCR 状态（M16.1）；缺省视为 none。
+  ocr_state?: "none" | "pending" | "done" | "failed";
 }
 
 /// 标签聚合（M12.5）。

@@ -13,7 +13,7 @@ use yilan_core::clipboard::{
 };
 use yilan_platform::clipboard::ClipboardContent;
 
-use super::{delete_rows, emit_changed, images, now_secs, ClipboardState};
+use super::{delete_rows, emit_changed, images, now_secs, ocr, ClipboardState};
 
 /// 采集启动：单次错误只跳过本轮，线程不退出。
 pub fn start(app: AppHandle, state: Arc<ClipboardState>) {
@@ -167,6 +167,7 @@ pub fn capture_once(app: &AppHandle, state: &ClipboardState) -> Result<Option<Cl
     };
     let store = state.store.as_ref().ok_or("数据库不可用")?;
     let row = store.upsert(&draft, now).map_err(|err| err.to_string())?;
+    ocr::enqueue_after_capture(state, &row);
     let count = store.count().unwrap_or(0);
     emit_changed(app, CHANGED_REASON_CAPTURED, count);
     Ok(Some(state.item(&row)))

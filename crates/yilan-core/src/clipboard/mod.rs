@@ -8,6 +8,7 @@ pub mod export;
 pub mod hash;
 pub mod limits;
 pub mod model;
+pub mod ocr;
 pub mod organize;
 pub mod poll;
 pub mod rich;
@@ -29,8 +30,9 @@ pub use model::{
     CaptureMode, ClipChangedEvent, ClipCollection, ClipDraft, ClipEditResult, ClipExportResult,
     ClipFilter, ClipImportPreview, ClipImportResult, ClipItem, ClipKind, ClipPasteResult, ClipRow,
     ClipSearchResult, ClipSettings, ClipSnippet, ClipSnippetInput, ClipSource, ClipStack,
-    ClipStatus, ClipTag, ClipboardAccess, Hotkey, PasteOutcome, TextKind,
+    ClipStatus, ClipTag, ClipboardAccess, Hotkey, OcrState, PasteOutcome, TextKind,
 };
+pub use ocr::{normalize_ocr_text, retry_allowed, should_enqueue, MAX_OCR_ATTEMPTS, OCR_MAX_CHARS};
 pub use organize::{
     move_id, normalize_collection_name, normalize_tag, normalize_tags, COLLECTION_NAME_MAX_CHARS,
     MAX_TAGS_PER_ITEM, TAG_MAX_CHARS,

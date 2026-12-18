@@ -10,7 +10,7 @@ use rusqlite::{params, Connection, OptionalExtension, Row};
 use yilan_core::clipboard::{
     normalize_collection_name, normalize_tags, preview_text, sha256_hex, CapacityEntry,
     ClipCollection, ClipDraft, ClipKind, ClipRow, ClipSettings, ClipSnippet, ClipSnippetInput,
-    ClipSource, ClipTag, TEXT_MAX_BYTES,
+    ClipSource, ClipTag, OcrState, TEXT_MAX_BYTES,
 };
 
 pub mod backup;
@@ -27,14 +27,15 @@ pub use token::ScanRecord;
 /// 用 COALESCE 把 NULL 与空串归一，避免历史行（NULL）与显式空串分裂成两组。
 const SOURCE_PREDICATE: &str = "(?2 IS NULL\n                 OR (?2 = '' AND COALESCE(source_bundle_id, '') = '')\n                 OR source_bundle_id = ?2)";
 
-pub const LATEST_SCHEMA_VERSION: i64 = 7;
+pub const LATEST_SCHEMA_VERSION: i64 = 8;
 
 /// 最近删除保留期：7 天（秒）。软删后 7 天内可恢复，之后由清扫线程物理删除。
 pub const TRASH_RETENTION_SECS: f64 = 7.0 * 24.0 * 3600.0;
 
 const COLUMNS: &str = "id, kind, text, preview, image_path, image_width, image_height, \
      content_hash, source_bundle_id, source_app_name, copy_count, is_pinned, created_at, \
-     pinned_at, stack_position, truncated, rtf, html, rtf_dropped, sort_order, edited_at";
+     pinned_at, stack_position, truncated, rtf, html, rtf_dropped, sort_order, edited_at, \
+     ocr_text, ocr_state";
 
 /// 列表 / 搜索统一排序（M12.5 / M12.7）：收藏优先 → 手动排序 → 时间倒序。
 const ORDER_BY: &str = "is_pinned DESC, (sort_order IS NULL) ASC, sort_order ASC, created_at DESC";
@@ -210,6 +211,55 @@ impl Store {
         let row = hydrate_row(&tx, row)?;
         tx.commit()?;
         Ok(row)
+    }
+
+    /// OCR 队列认领（M16.1）：仅图片且状态为 none / failed 时置 pending，返回是否抢到。
+    pub fn claim_ocr(&self, id: &str) -> rusqlite::Result<bool> {
+        let conn = self.lock()?;
+        let changed = conn.execute(
+            "UPDATE clipboard_items SET ocr_state = 'pending'
+             WHERE id = ?1 AND kind = 'image' AND ocr_state IN ('none', 'failed')",
+            [id],
+        )?;
+        Ok(changed == 1)
+    }
+
+    /// 回写 OCR 结果：done + 文本（None = 没有识别到文字）。
+    pub fn finish_ocr(&self, id: &str, ocr_text: Option<&str>) -> rusqlite::Result<bool> {
+        let conn = self.lock()?;
+        let changed = conn.execute(
+            "UPDATE clipboard_items SET ocr_text = ?2, ocr_state = 'done' WHERE id = ?1",
+            params![id, ocr_text],
+        )?;
+        Ok(changed == 1)
+    }
+
+    /// 标记识别失败：不写文本、不清空既有文本。
+    pub fn fail_ocr(&self, id: &str) -> rusqlite::Result<bool> {
+        let conn = self.lock()?;
+        let changed = conn.execute(
+            "UPDATE clipboard_items SET ocr_state = 'failed' WHERE id = ?1",
+            [id],
+        )?;
+        Ok(changed == 1)
+    }
+
+    /// 入队失败（队列已满）时回滚认领：pending → none。
+    pub fn release_ocr_claim(&self, id: &str) -> rusqlite::Result<usize> {
+        let conn = self.lock()?;
+        conn.execute(
+            "UPDATE clipboard_items SET ocr_state = 'none' WHERE id = ?1 AND ocr_state = 'pending'",
+            [id],
+        )
+    }
+
+    /// 启动时清理崩溃遗留的 pending（进程内队列态），返回清理条数。
+    pub fn reset_stale_ocr(&self) -> rusqlite::Result<usize> {
+        let conn = self.lock()?;
+        conn.execute(
+            "UPDATE clipboard_items SET ocr_state = 'none' WHERE ocr_state = 'pending'",
+            [],
+        )
     }
 
     pub fn get(&self, id: &str) -> rusqlite::Result<Option<ClipRow>> {
@@ -1090,6 +1140,27 @@ fn migrate(conn: &mut Connection) -> rusqlite::Result<()> {
         history::migrate(&tx)?;
         tx.pragma_update(None, "user_version", 7)?;
         tx.commit()?;
+        version = 7;
+    }
+    if version < 8 {
+        let tx = conn.transaction()?;
+        // 图片 OCR 入库（M16.1）：加法列，历史行 ocr_text=NULL / ocr_state=none。
+        for (column, ddl) in [
+            (
+                "ocr_text",
+                "ALTER TABLE clipboard_items ADD COLUMN ocr_text TEXT;",
+            ),
+            (
+                "ocr_state",
+                "ALTER TABLE clipboard_items ADD COLUMN ocr_state TEXT NOT NULL DEFAULT 'none';",
+            ),
+        ] {
+            if !has_column(&tx, "clipboard_items", column)? {
+                tx.execute_batch(ddl)?;
+            }
+        }
+        tx.pragma_update(None, "user_version", 8)?;
+        tx.commit()?;
     }
     Ok(())
 }
@@ -1164,6 +1235,8 @@ fn row_from(row: &Row<'_>) -> rusqlite::Result<ClipRow> {
         rtf: row.get("rtf")?,
         html: row.get("html")?,
         rtf_dropped: row.get::<_, i64>("rtf_dropped")? != 0,
+        ocr_text: row.get("ocr_text")?,
+        ocr_state: OcrState::parse(&row.get::<_, String>("ocr_state")?).unwrap_or_default(),
         sort_order: row.get("sort_order")?,
         edited_at: row.get("edited_at")?,
         tags: Vec::new(),
@@ -1760,6 +1833,120 @@ mod tests {
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .unwrap();
         assert_eq!(version, LATEST_SCHEMA_VERSION);
+    }
+
+    #[test]
+    fn v7_upgrades_to_v8_with_ocr_columns_and_is_idempotent() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(V1).unwrap();
+        conn.pragma_update(None, "user_version", 1).unwrap();
+        conn.execute(
+            "INSERT INTO clipboard_items (id, kind, text, preview, content_hash, created_at)
+             VALUES ('legacy', 'text', '旧库内容', '旧库内容', 'legacy-hash', 1.0)",
+            [],
+        )
+        .unwrap();
+        let mut conn = conn;
+        migrate(&mut conn).unwrap();
+        // 模拟升级前的 v7 用户库：已有 v1–v7 全部对象，仅缺 v8 的 OCR 两列。
+        conn.execute_batch(
+            "ALTER TABLE clipboard_items DROP COLUMN ocr_text;
+             ALTER TABLE clipboard_items DROP COLUMN ocr_state;",
+        )
+        .unwrap();
+        conn.pragma_update(None, "user_version", 7).unwrap();
+        migrate(&mut conn).unwrap();
+        let version: i64 = conn
+            .pragma_query_value(None, "user_version", |row| row.get(0))
+            .unwrap();
+        assert_eq!(version, LATEST_SCHEMA_VERSION);
+        assert!(has_column(&conn, "clipboard_items", "ocr_text").unwrap());
+        assert!(has_column(&conn, "clipboard_items", "ocr_state").unwrap());
+        let (state, text): (String, Option<String>) = conn
+            .query_row(
+                "SELECT ocr_state, ocr_text FROM clipboard_items WHERE id = 'legacy'",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!(state, "none");
+        assert_eq!(text, None);
+        let before = schema_fingerprint(&conn);
+        migrate(&mut conn).unwrap();
+        assert_eq!(schema_fingerprint(&conn), before);
+    }
+
+    fn image_draft(hash: &str) -> ClipDraft {
+        ClipDraft {
+            kind: ClipKind::Image,
+            text: None,
+            preview: "图片".to_string(),
+            image_file: Some(format!("{hash}.png")),
+            image_width: Some(40),
+            image_height: Some(30),
+            content_hash: hash.to_string(),
+            source_bundle_id: None,
+            source_app_name: None,
+            truncated: false,
+            rtf: None,
+            html: None,
+            rtf_dropped: false,
+        }
+    }
+
+    #[test]
+    fn ocr_claim_finish_fail_and_upsert_preserves_result() {
+        let store = Store::open_in_memory().unwrap();
+        let image = store.upsert(&image_draft("img-1"), 10.0).unwrap();
+        assert_eq!(image.ocr_state, OcrState::None);
+        assert_eq!(image.ocr_text, None);
+        assert!(store.claim_ocr(&image.id).unwrap());
+        assert!(!store.claim_ocr(&image.id).unwrap(), "pending 不重复认领");
+        assert!(store.finish_ocr(&image.id, Some("发票 INV-2026")).unwrap());
+        let row = store.get(&image.id).unwrap().unwrap();
+        assert_eq!(row.ocr_state, OcrState::Done);
+        assert_eq!(row.ocr_text.as_deref(), Some("发票 INV-2026"));
+        assert!(!store.claim_ocr(&image.id).unwrap(), "done 不重跑");
+        let again = store.upsert(&image_draft("img-1"), 20.0).unwrap();
+        assert_eq!(again.ocr_state, OcrState::Done, "再复制不重置状态");
+        assert_eq!(again.ocr_text.as_deref(), Some("发票 INV-2026"));
+
+        let failed = store.upsert(&image_draft("img-2"), 30.0).unwrap();
+        assert!(store.claim_ocr(&failed.id).unwrap());
+        assert!(store.fail_ocr(&failed.id).unwrap());
+        let row = store.get(&failed.id).unwrap().unwrap();
+        assert_eq!(row.ocr_state, OcrState::Failed);
+        assert_eq!(row.ocr_text, None, "失败不伪造文本");
+        assert!(store.claim_ocr(&failed.id).unwrap(), "failed 可被再次入队");
+        assert_eq!(store.release_ocr_claim(&failed.id).unwrap(), 1);
+        assert_eq!(
+            store.get(&failed.id).unwrap().unwrap().ocr_state,
+            OcrState::None
+        );
+
+        let text = store.upsert(&draft("txt", "正文"), 40.0).unwrap();
+        assert!(!store.claim_ocr(&text.id).unwrap(), "非图片不认领");
+
+        assert!(store.claim_ocr(&failed.id).unwrap());
+        assert_eq!(store.reset_stale_ocr().unwrap(), 1);
+        assert_eq!(
+            store.get(&failed.id).unwrap().unwrap().ocr_state,
+            OcrState::None
+        );
+    }
+
+    #[test]
+    fn import_rows_keeps_ocr_fields() {
+        let store = Store::open_in_memory().unwrap();
+        let mut row = store.upsert(&image_draft("img-import"), 10.0).unwrap();
+        row.ocr_text = Some("Invoice Number 42".to_string());
+        row.ocr_state = OcrState::Done;
+        let target = Store::open_in_memory().unwrap();
+        let stats = target.import_rows(&[row]).unwrap();
+        assert_eq!(stats.imported, 1);
+        let imported = target.get_by_hash("img-import").unwrap().unwrap();
+        assert_eq!(imported.ocr_state, OcrState::Done);
+        assert_eq!(imported.ocr_text.as_deref(), Some("Invoice Number 42"));
     }
 
     #[test]

@@ -151,11 +151,10 @@
         onchange={(value) => patch({ clipboard: { maxBytes: value * 1024 * 1024 } })}
       />
     </Row>
-    <Row title="图片文字识别" hint="暂未接入（保留设置键）：本地 OCR 入库尚未实现，开关不会影响采集">
+    <Row title="图片文字识别" hint="本地 Vision 识别图片中的文字并入库，可直接搜索；关闭后新复制的图片不识别，已有文字仍可搜索">
       <Switch
         checked={settings.clipboard.imageOCREnabled}
         label="图片文字识别"
-        disabled={true}
         onchange={(value) => patch({ clipboard: { imageOCREnabled: value } })}
       />
     </Row>

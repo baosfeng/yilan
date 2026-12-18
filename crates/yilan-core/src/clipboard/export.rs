@@ -13,7 +13,7 @@ use std::collections::HashSet;
 use serde::{Deserialize, Serialize};
 use time::{OffsetDateTime, UtcOffset};
 
-use crate::clipboard::model::{ClipKind, ClipRow};
+use crate::clipboard::model::{ClipKind, ClipRow, OcrState};
 
 /// 备份包格式版本：读到更高版本直接拒绝，不猜字段。
 pub const SCHEMA_VERSION: u32 = 1;
@@ -66,6 +66,11 @@ pub struct ExportItem {
     pub html: Option<String>,
     #[serde(default)]
     pub rtf_dropped: bool,
+    /// 图片 OCR 文本（M16.1）：旧包缺省 = 未识别。
+    #[serde(default)]
+    pub ocr_text: Option<String>,
+    #[serde(default)]
+    pub ocr_state: OcrState,
 }
 
 fn one() -> i64 {
@@ -94,6 +99,8 @@ impl ExportItem {
             rtf: row.rtf.clone(),
             html: row.html.clone(),
             rtf_dropped: row.rtf_dropped,
+            ocr_text: row.ocr_text.clone(),
+            ocr_state: row.ocr_state,
         }
     }
 
@@ -119,6 +126,8 @@ impl ExportItem {
             rtf: self.rtf.clone(),
             html: self.html.clone(),
             rtf_dropped: self.rtf_dropped,
+            ocr_text: self.ocr_text.clone(),
+            ocr_state: self.ocr_state,
             sort_order: None,
             edited_at: None,
             tags: Vec::new(),
@@ -295,6 +304,8 @@ mod tests {
             rtf: Some(r"{\rtf1 Hello}".to_string()),
             html: Some("<p>Hello</p>".to_string()),
             rtf_dropped: false,
+            ocr_text: Some("发票 INV-2026".to_string()),
+            ocr_state: OcrState::Done,
             sort_order: None,
             edited_at: None,
             tags: Vec::new(),

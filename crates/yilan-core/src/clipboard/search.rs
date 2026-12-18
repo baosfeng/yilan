@@ -139,9 +139,16 @@ pub fn best_score(
     preview: &str,
     text: Option<&str>,
     app: Option<&str>,
+    ocr: Option<&str>,
 ) -> Option<i64> {
     let text_prefix: String = text.unwrap_or("").chars().take(500).collect();
-    let candidates = [preview, text_prefix.as_str(), app.unwrap_or("")];
+    let ocr_prefix: String = ocr.unwrap_or("").chars().take(500).collect();
+    let candidates = [
+        preview,
+        text_prefix.as_str(),
+        app.unwrap_or(""),
+        ocr_prefix.as_str(),
+    ];
     candidates
         .iter()
         .filter_map(|target| score(query, target))
@@ -163,6 +170,7 @@ pub fn rank_rows(query: &str, rows: Vec<ClipRow>) -> Vec<ClipRow> {
                 &row.preview,
                 row.text.as_deref(),
                 row.source_app_name.as_deref(),
+                row.ocr_text.as_deref(),
             )?;
             Some((value, index, row))
         })
@@ -219,12 +227,13 @@ pub fn search(
     }
 }
 
-/// 精确 / 正则看全文（摘要 + 完整正文 + 来源 App）；模糊仍只看正文前 500 字。
-fn targets(row: &ClipRow) -> [&str; 3] {
+/// 精确 / 正则看全文（摘要 + 完整正文 + 来源 App + OCR 文本）；模糊仍只看前 500 字。
+fn targets(row: &ClipRow) -> [&str; 4] {
     [
         row.preview.as_str(),
         row.text.as_deref().unwrap_or(""),
         row.source_app_name.as_deref().unwrap_or(""),
+        row.ocr_text.as_deref().unwrap_or(""),
     ]
 }
 
@@ -273,6 +282,8 @@ mod tests {
             rtf: None,
             html: None,
             rtf_dropped: false,
+            ocr_text: None,
+            ocr_state: crate::clipboard::model::OcrState::None,
             sort_order: None,
             edited_at: None,
             tags: Vec::new(),
@@ -351,9 +362,39 @@ mod tests {
 
     #[test]
     fn best_score_checks_app_and_text() {
-        let value = best_score("term", "random", Some("body"), Some("Terminal")).unwrap();
+        let value = best_score("term", "random", Some("body"), Some("Terminal"), None).unwrap();
         assert_eq!(value, 800 + 42);
-        assert!(best_score("body", "random", Some("body content"), None).is_some());
+        assert!(best_score("body", "random", Some("body content"), None, None).is_some());
+    }
+
+    fn ocr_row(id: &str, ocr: Option<&str>) -> ClipRow {
+        let mut item = row(id, "image.png", "", "Preview", false, 1.0);
+        item.kind = ClipKind::Image;
+        item.text = None;
+        item.ocr_text = ocr.map(str::to_string);
+        item
+    }
+
+    #[test]
+    fn ocr_text_is_searchable_in_every_mode() {
+        let rows = vec![
+            ocr_row("cn", Some("发票 INV-2026 金额 ¥128")),
+            ocr_row("en", Some("Invoice Number 42")),
+            ocr_row("none", None),
+            ocr_row("blank", Some("   ")),
+        ];
+        let hits = search("发票", SearchMode::Mixed, rows.clone()).unwrap();
+        assert_eq!(ids(&hits), ["cn"]);
+        let hits = search("invoice", SearchMode::Fuzzy, rows.clone()).unwrap();
+        assert_eq!(ids(&hits), ["en"]);
+        let hits = search("INV-2026", SearchMode::Regex, rows.clone()).unwrap();
+        assert_eq!(ids(&hits), ["cn"]);
+        let hits = search("Invoice Number 42", SearchMode::Exact, rows.clone()).unwrap();
+        assert_eq!(ids(&hits), ["en"]);
+        assert!(search("nothing-matches", SearchMode::Mixed, rows.clone())
+            .unwrap()
+            .is_empty());
+        assert_eq!(search(" ", SearchMode::Mixed, rows).unwrap().len(), 4);
     }
 
     #[test]

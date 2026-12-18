@@ -5,12 +5,14 @@ pub mod capture;
 pub mod commands;
 pub mod hotkey;
 pub mod images;
+pub mod ocr;
 pub mod paste;
 
 use std::fs;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::mpsc::SyncSender;
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use tauri::{AppHandle, Emitter, Manager};
@@ -38,6 +40,8 @@ pub struct ClipboardState {
     pub target: Mutex<Option<SourceApp>>,
     /// 热键运行态（M12.7）：上一轮注册的键 + 最近一次可用性结果。
     pub hotkey: Mutex<hotkey::HotkeyRuntime>,
+    /// 图片 OCR 有界队列发送端（M16.1）；由 `init()` 里 `ocr::start` 注册。
+    pub ocr_tx: OnceLock<SyncSender<ocr::OcrJob>>,
 }
 
 impl ClipboardState {
@@ -65,6 +69,7 @@ impl ClipboardState {
             clipboard_ok: AtomicBool::new(true),
             target: Mutex::new(None),
             hotkey: Mutex::new(hotkey::HotkeyRuntime::default()),
+            ocr_tx: OnceLock::new(),
         })
     }
 
@@ -126,6 +131,8 @@ impl ClipboardState {
             collection_ids: row.collection_ids.clone(),
             sort_order: row.sort_order,
             edited_at: row.edited_at,
+            ocr_text: row.ocr_text.clone(),
+            ocr_state: row.ocr_state,
         }
     }
 
@@ -193,6 +200,7 @@ pub fn init(app: &AppHandle, settings: Arc<SettingsState>) -> Arc<ClipboardState
     let state = ClipboardState::new(settings);
     app.manage(Arc::clone(&state));
     let _ = hotkey::install(app, Arc::clone(&state));
+    ocr::start(app.clone(), Arc::clone(&state));
     capture::start(app.clone(), Arc::clone(&state));
     capture::start_sweep(app.clone(), Arc::clone(&state));
     state

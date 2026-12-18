@@ -32,6 +32,39 @@ impl ClipKind {
     }
 }
 
+/// 图片 OCR 状态（M16.1）：`none` 未识别，`pending` 已入队，`done` 已回写，
+/// `failed` 识别失败（保留既有文本，可被下一次复制重新入队）。
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum OcrState {
+    #[default]
+    None,
+    Pending,
+    Done,
+    Failed,
+}
+
+impl OcrState {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::None => "none",
+            Self::Pending => "pending",
+            Self::Done => "done",
+            Self::Failed => "failed",
+        }
+    }
+
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "none" => Some(Self::None),
+            "pending" => Some(Self::Pending),
+            "done" => Some(Self::Done),
+            "failed" => Some(Self::Failed),
+            _ => None,
+        }
+    }
+}
+
 /// 列表过滤条件：未知值统一归一为 all。
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -225,6 +258,9 @@ pub struct ClipRow {
     pub rtf: Option<String>,
     pub html: Option<String>,
     pub rtf_dropped: bool,
+    /// 图片 OCR 文本（M16.1）；未识别 / 无文字 / 非图片为 None。
+    pub ocr_text: Option<String>,
+    pub ocr_state: OcrState,
     pub sort_order: Option<i64>,
     pub edited_at: Option<f64>,
     pub tags: Vec<String>,
@@ -273,6 +309,12 @@ pub struct ClipItem {
     /// 最近一次用户编辑正文的时间（M12.7）。
     #[serde(default)]
     pub edited_at: Option<f64>,
+    /// 图片 OCR 文本（M16.1）；旧前端缺省为 null。
+    #[serde(default)]
+    pub ocr_text: Option<String>,
+    /// 图片 OCR 状态（M16.1）；旧数据缺省为 none。
+    #[serde(default)]
+    pub ocr_state: OcrState,
 }
 
 /// Paste Stack 快照。
@@ -459,6 +501,8 @@ pub mod reason {
     pub const REORDERED: &str = "reordered";
     pub const RESTORED: &str = "restored";
     pub const SNIPPETS: &str = "snippets";
+    /// 后台图片 OCR 回写完成 / 失败（M16.1）。
+    pub const OCR: &str = "ocr";
 }
 
 /// 标签聚合项（M12.5）：count 只算未删除条目。

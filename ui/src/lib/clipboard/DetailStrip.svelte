@@ -33,6 +33,9 @@
 
   let bodyEl: HTMLDivElement | undefined = $state();
   let imageFailed = $state(false);
+  /// 图片 OCR 文字复制反馈（M16.1）：短暂显示「已复制」。
+  let ocrCopied = $state(false);
+  let ocrTimer: number | undefined;
   let thumb = $state<string | null>(null);
   let thumbSeq = 0;
 
@@ -90,6 +93,7 @@
     untrack(() => {
       const current = item;
       imageFailed = false;
+      ocrCopied = false;
       editing = false;
       editError = null;
       saving = false;
@@ -106,6 +110,33 @@
     });
     void id;
   });
+
+  /// 复制 OCR 文本（M16.1）：优先 webview clipboard，失败回退 execCommand。
+  async function copyOcrText(text: string): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      const area = document.createElement("textarea");
+      area.value = text;
+      area.setAttribute("readonly", "");
+      area.style.position = "fixed";
+      area.style.left = "-9999px";
+      area.style.opacity = "0";
+      document.body.appendChild(area);
+      area.select();
+      try {
+        document.execCommand("copy");
+      } catch {
+        /* 写剪贴板失败时不给成功反馈 */
+        return;
+      } finally {
+        area.remove();
+      }
+    }
+    ocrCopied = true;
+    window.clearTimeout(ocrTimer);
+    ocrTimer = window.setTimeout(() => (ocrCopied = false), 1200);
+  }
 
   /// 屏幕阅读器只念一个 group：正文 + 元信息；空态只念空态文案。
   const groupLabel = $derived.by(() => {
@@ -180,6 +211,15 @@
             <span class="muted">{item.preview}</span>
           </div>
         </div>
+        {#if item.ocr_text}
+          <div class="ocr" data-testid="clip-ocr">
+            <div class="ocr-head">
+              <span class="ocr-title">图片文字</span>
+              <button type="button" class="ocr-copy" onclick={() => copyOcrText(item.ocr_text ?? "")}>{ocrCopied ? "已复制" : "复制文字"}</button>
+            </div>
+            <pre class="ocr-text">{item.ocr_text}</pre>
+          </div>
+        {/if}
       {:else}
         <ul class="paths">
           {#each (item.text ?? "").split("\n").filter(Boolean) as path, index (path + index)}
@@ -340,6 +380,59 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  .ocr {
+    margin-top: 5px;
+    padding-top: 4px;
+    border-top: 1px dashed var(--line);
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .ocr-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+
+  .ocr-title {
+    font-size: 10px;
+    font-weight: 600;
+    color: var(--ink-3);
+    letter-spacing: 0.02em;
+  }
+
+  .ocr-copy {
+    appearance: none;
+    border: 1px solid var(--line);
+    background: var(--card);
+    color: var(--ink-2);
+    font: inherit;
+    font-size: 10px;
+    line-height: 16px;
+    padding: 0 7px;
+    border-radius: 5px;
+    cursor: pointer;
+  }
+
+  .ocr-copy:hover {
+    color: var(--blue);
+    border-color: color-mix(in srgb, var(--blue) 36%, var(--line));
+  }
+
+  .ocr-text {
+    margin: 0;
+    color: var(--ink-2);
+    font: inherit;
+    font-size: 11px;
+    line-height: 1.4;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    user-select: text;
+    cursor: text;
   }
 
   .paths {

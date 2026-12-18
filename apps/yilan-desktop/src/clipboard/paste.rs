@@ -249,6 +249,8 @@ mod tests {
             rtf: rtf.map(str::to_string),
             html: html.map(str::to_string),
             rtf_dropped: false,
+            ocr_text: None,
+            ocr_state: yilan_core::clipboard::OcrState::None,
             sort_order: None,
             edited_at: None,
             tags: Vec::new(),
