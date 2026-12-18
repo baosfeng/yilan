@@ -8,6 +8,7 @@ pub mod capture;
 pub mod compose;
 pub mod display;
 pub mod geometry;
+pub mod opener;
 pub mod permission;
 pub mod pin_render;
 pub mod scroll;

@@ -1,11 +1,12 @@
 //! 提交收尾编排（M16.1）：合成后的「落盘 / 仅复制」与历史写入。
 //!
 //! 不依赖 Tauri state，可在隔离临时目录 + 注入 ClipboardPort / HistoryStore 下单测。
-//! 口径：`yilan_core::snip::after_capture::commit_plan` —— 默认确认始终保存并复制；
-//! 仅复制时由 `snip.autoSaveAfterCopy` 决定是否同时落盘并写历史。
+//! 口径：`yilan_core::snip::after_capture::commit_plan` —— 默认确认动作由
+//! `snip.afterCapture.action` 决定（saveAndCopy / saveOnly / copyOnly）；
+//! 仅复制（显式 ⌘⇧C 或 copyOnly 动作）时由 `snip.autoSaveAfterCopy` 决定是否同时落盘并写历史。
 
 use yilan_core::settings2::SnipSettings;
-use yilan_core::snip::after_capture::{commit_plan, CommitPlan};
+use yilan_core::snip::after_capture::{commit_plan, AfterCaptureAction, CommitPlan};
 use yilan_core::snip::OutputStyle;
 use yilan_platform::clipboard::ClipboardPort;
 use yilan_platform::snip::SnipRect;
@@ -27,10 +28,11 @@ pub struct CommitFinal {
 
 /// 供命令层在关窗/合成前判断落盘口径（与 `finalize_commit` 同一来源）。
 pub fn plan_commit(copy_only: bool, snip: &SnipSettings) -> CommitPlan {
-    commit_plan(copy_only, snip.auto_save_after_copy)
+    let action = AfterCaptureAction::from_slug(&snip.after_capture.action).unwrap_or_default();
+    commit_plan(action, snip.auto_save_after_copy, copy_only)
 }
 
-/// 合成后的统一收尾：按计划只写剪贴板，或落盘 + 复制 + 写历史。
+/// 合成后的统一收尾：按计划只写剪贴板，或落盘（saveOnly 不复制）+ 写历史。
 #[allow(clippy::too_many_arguments)]
 pub fn finalize_commit(
     png: &[u8],
@@ -60,7 +62,9 @@ pub fn finalize_commit(
     }
     let style =
         OutputStyle::from_parts(&snip.output_preset, &snip.output_background).with_override(preset);
-    let exported = export::save_selection_output(png, scale, snip, preset, timestamp, Some(port))?;
+    // saveOnly：只落盘不写剪贴板；saveAndCopy / 仅复制+autoSave：照旧同时复制。
+    let clipboard = plan.copy.then_some(port);
+    let exported = export::save_selection_output(png, scale, snip, preset, timestamp, clipboard)?;
     if plan.record_history {
         record_history(
             history,
@@ -246,8 +250,16 @@ mod tests {
     }
 
     fn settings(directory: &std::path::Path, auto_save: bool) -> SnipSettings {
+        settings_with(directory, auto_save, "saveAndCopy")
+    }
+
+    fn settings_with(directory: &std::path::Path, auto_save: bool, action: &str) -> SnipSettings {
         SnipSettings {
             auto_save_after_copy: auto_save,
+            after_capture: yilan_core::settings2::AfterCaptureSettings {
+                action: action.to_string(),
+                ..Default::default()
+            },
             quick_save_directory_path: directory.to_string_lossy().into_owned(),
             output_preset: "none".into(),
             save_format: "png".into(),
@@ -386,5 +398,112 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         let _ = fs::remove_dir_all(&reference_dir);
         let _ = fs::remove_dir_all(&history_dir);
+    }
+
+    #[test]
+    fn save_only_action_writes_file_and_history_without_clipboard() {
+        let dir = temp_dir("save-only");
+        let history_dir = temp_dir("save-only-history");
+        let snip = settings_with(&dir, false, "saveOnly");
+        let png = png();
+        let port = RecordingPort::default();
+        let history = HistoryStore::new(history_dir.clone());
+        let out = finalize_commit(
+            &png,
+            Some(&png),
+            1.0,
+            &snip,
+            None,
+            1_704_135_845_000,
+            &port,
+            Some(&history),
+            &[],
+            rect(),
+            1,
+            false,
+        )
+        .expect("saveOnly");
+        let exported = out.exported.expect("saveOnly 必落盘");
+        assert_eq!(fs::read(&exported.path).expect("读落盘文件"), png);
+        assert_eq!(history.load().entries.len(), 1, "saveOnly 写历史");
+        assert!(
+            port.written.lock().expect("测试锁").is_empty(),
+            "saveOnly 不写剪贴板"
+        );
+        assert_eq!(out.copied_bytes, 0);
+        let _ = fs::remove_dir_all(&dir);
+        let _ = fs::remove_dir_all(&history_dir);
+    }
+
+    #[test]
+    fn copy_only_action_without_autosave_does_not_save_or_record_history() {
+        let dir = temp_dir("copy-only-action");
+        let history_dir = temp_dir("copy-only-action-history");
+        let snip = settings_with(&dir, false, "copyOnly");
+        let png = png();
+        let port = RecordingPort::default();
+        let history = HistoryStore::new(history_dir.clone());
+        let out = finalize_commit(
+            &png,
+            Some(&png),
+            1.0,
+            &snip,
+            None,
+            1_704_135_845_000,
+            &port,
+            Some(&history),
+            &[],
+            rect(),
+            1,
+            false,
+        )
+        .expect("copyOnly 动作");
+        assert!(out.exported.is_none(), "copyOnly 不落盘");
+        assert!(!dir.exists(), "不创建保存目录");
+        assert!(history.load().entries.is_empty(), "不写历史");
+        assert_eq!(port.written.lock().expect("测试锁").len(), 1);
+        let _ = fs::remove_dir_all(&dir);
+        let _ = fs::remove_dir_all(&history_dir);
+    }
+
+    #[test]
+    fn copy_only_action_with_autosave_saves_copies_and_records_history() {
+        let dir = temp_dir("copy-only-action-autosave");
+        let history_dir = temp_dir("copy-only-action-autosave-history");
+        let snip = settings_with(&dir, true, "copyOnly");
+        let png = png();
+        let port = RecordingPort::default();
+        let history = HistoryStore::new(history_dir.clone());
+        let out = finalize_commit(
+            &png,
+            Some(&png),
+            1.0,
+            &snip,
+            None,
+            1_704_135_845_000,
+            &port,
+            Some(&history),
+            &[],
+            rect(),
+            1,
+            false,
+        )
+        .expect("copyOnly + autoSave");
+        assert!(out.exported.is_some(), "开启 autoSave 时落盘");
+        assert_eq!(history.load().entries.len(), 1);
+        assert_eq!(port.written.lock().expect("测试锁").len(), 1);
+        let _ = fs::remove_dir_all(&dir);
+        let _ = fs::remove_dir_all(&history_dir);
+    }
+
+    #[test]
+    fn explicit_copy_only_overrides_save_only_action() {
+        let dir = temp_dir("explicit-copy");
+        let snip = settings_with(&dir, false, "saveOnly");
+        let plan = plan_commit(true, &snip);
+        assert!(!plan.save_file && plan.copy && !plan.record_history);
+        let snip = settings_with(&dir, false, "bogus");
+        let plan = plan_commit(false, &snip);
+        assert!(plan.save_file && plan.copy && plan.record_history && plan.notify);
     }
 }

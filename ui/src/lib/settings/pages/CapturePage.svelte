@@ -10,6 +10,7 @@
   import HotkeyRecorder from "../controls/HotkeyRecorder.svelte";
   import OrderedMetrics from "../controls/OrderedMetrics.svelte";
   import PathField from "../controls/PathField.svelte";
+  import Segmented from "../controls/Segmented.svelte";
   import Select from "../controls/Select.svelte";
   import Slider from "../controls/Slider.svelte";
   import Stepper from "../controls/Stepper.svelte";
@@ -23,7 +24,7 @@
   import { isMockMode } from "../../mock";
   import { TOOLS } from "../../snip/tools";
   import { resolveToolbarTools, toolbarFromOrdered } from "../../snip/prefs";
-  import type { DeepPartial, Hotkey, NotifyEventConfig, OutputPreset, SaveFormat, Settings, ToolbarPosition } from "../types";
+  import type { AfterCaptureAction, DeepPartial, Hotkey, NotifyEventConfig, OutputPreset, SaveFormat, Settings, ToolbarPosition } from "../types";
 
   const OUTPUT_PRESETS: { id: OutputPreset; title: string }[] = [
     { id: "none", title: "无（保持原图）" },
@@ -61,6 +62,12 @@
   const FORMATS = [
     { id: "png", title: "PNG（无损）" },
     { id: "jpeg", title: "JPEG（体积小）" },
+  ];
+
+  const AFTER_CAPTURE_ACTIONS: { id: AfterCaptureAction; label: string }[] = [
+    { id: "saveAndCopy", label: "保存并复制" },
+    { id: "copyOnly", label: "仅复制" },
+    { id: "saveOnly", label: "仅保存" },
   ];
 
   const POSITIONS = [
@@ -217,7 +224,7 @@
         onchange={(value) => patch({ snip: { jpegQuality: value } })}
       />
     </Row>
-    <Row title="仅复制时同时保存" hint="关闭（默认）：按「仅复制」（⌘⇧C）只写剪贴板，不落盘、不写历史；开启：仅复制时也保存文件并写入历史。Enter /「完成」始终保存并复制。">
+    <Row title="仅复制时同时保存" hint="关闭（默认）：按「仅复制」（⌘⇧C）只写剪贴板，不落盘、不写历史；开启：仅复制时也保存文件并写入历史。Enter /「完成」的动作由下方「默认确认动作」决定。">
       <Switch
         checked={settings.snip.autoSaveAfterCopy}
         label="仅复制时同时保存"
@@ -235,6 +242,33 @@
     {#if pickError}
       <div class="pick-error" role="alert">{pickError}</div>
     {/if}
+  </Card>
+
+  <Card title="提交后">
+    <Row title="默认确认动作" hint="Enter /「完成」/ ⌘F 的行为。保存并复制＝落盘并写剪贴板；仅保存＝落盘不复制；仅复制＝只写剪贴板，是否同时保存由上一项决定。⌘⇧C 始终是仅复制。" anchor="afterCaptureAction">
+      <Segmented
+        label="默认确认动作"
+        options={AFTER_CAPTURE_ACTIONS}
+        value={settings.snip.afterCapture.action}
+        onchange={(id) => patch({ snip: { afterCapture: { action: id as AfterCaptureAction } } })}
+      />
+    </Row>
+    <Row title="提交后停留显示快速动作条" hint="开启：保存成功后覆盖层不自动关闭，显示「打开文件 / 在 Finder 显示 / 复制路径 / 用配置 App 打开」；Esc 或「关闭」退出。默认关闭＝提交后自动关窗。" anchor="showQuickActions">
+      <Switch
+        checked={settings.snip.afterCapture.showQuickActions}
+        label="提交后停留显示快速动作条"
+        onchange={(value) => patch({ snip: { afterCapture: { showQuickActions: value } } })}
+      />
+    </Row>
+    <Row title="用配置 App 打开" hint="填写 App 名称或 bundle id（如 Preview / com.apple.Preview）；留空 = 未配置（快速动作条不显示该按钮）。不接受路径分隔符与 shell 元字符。" anchor="openWith">
+      <input
+        class="text-input"
+        aria-label="用配置 App 打开"
+        placeholder="com.apple.Preview"
+        value={settings.snip.afterCapture.openWith}
+        onchange={(event) => patch({ snip: { afterCapture: { openWith: (event.currentTarget as HTMLInputElement).value } } })}
+      />
+    </Row>
   </Card>
 
   <Card title="输出增强与历史">

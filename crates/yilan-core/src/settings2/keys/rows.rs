@@ -392,4 +392,14 @@ pub const CONTRACT_ROWS: &[ContractRow] = &[
         "历史保留期（M16.3）",
         &["systemMonitor.historyRetentionDays"],
     ),
+    row(
+        81,
+        Section::Snip,
+        "提交后动作 / 快速动作条（M16.4）",
+        &[
+            "snip.afterCapture.action",
+            "snip.afterCapture.openWith",
+            "snip.afterCapture.showQuickActions",
+        ],
+    ),
 ];

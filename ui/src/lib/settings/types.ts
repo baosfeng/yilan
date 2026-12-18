@@ -153,6 +153,20 @@ export interface SnipSettings {
   outputBackground: string;
   /** M11.5：最近截图历史条数 1–20。 */
   historyLimit: number;
+  /** M16.4：提交后动作 / 快速动作条配置（snip.afterCapture.*）。 */
+  afterCapture: AfterCaptureSettings;
+}
+
+/** 默认确认（Enter /「完成」/ ⌘F）提交后做什么。 */
+export type AfterCaptureAction = "saveAndCopy" | "copyOnly" | "saveOnly";
+
+export interface AfterCaptureSettings {
+  /** saveAndCopy（默认）/ copyOnly / saveOnly。 */
+  action: AfterCaptureAction;
+  /** 用配置 App 打开：App 名称或 bundle id；空 = 未配置。 */
+  openWith: string;
+  /** 提交后覆盖层是否停留显示快速动作条（默认 false：仍自动关闭）。 */
+  showQuickActions: boolean;
 }
 
 export interface TransferSettings {

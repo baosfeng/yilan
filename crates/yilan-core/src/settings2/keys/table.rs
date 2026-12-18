@@ -23,6 +23,7 @@ const CAPTURE_MODES: &[&str] = &["polling", "on_demand"];
 const SAVE_FORMATS: &[&str] = &["png", "jpeg"];
 const TOOLBAR_POSITIONS: &[&str] = &["top", "bottom", "left", "right"];
 const OUTPUT_PRESETS: &[&str] = &["none", "padding", "rounded", "shadow", "card"];
+const AFTER_CAPTURE_ACTIONS: &[&str] = &["saveAndCopy", "copyOnly", "saveOnly"];
 const DEFAULT_NAMING_TEMPLATE: &str = "Snipaste_{date}_{time}";
 const DEFAULT_OUTPUT_BACKGROUND: &str = "#F2F2F7";
 const SOUNDS: &[&str] = &["builtin", "custom"];
@@ -569,4 +570,14 @@ pub const KEYS: &[KeyDef] = &[
         NOTE,
         77,
     ),
+    // 81 提交后动作 / 快速动作条（M16.4）
+    e(
+        "snip.afterCapture.action",
+        AFTER_CAPTURE_ACTIONS,
+        "saveAndCopy",
+        SNIP,
+        81,
+    ),
+    t("snip.afterCapture.openWith", "", SNIP, 81),
+    b("snip.afterCapture.showQuickActions", false, SNIP, 81),
 ];

@@ -19,7 +19,7 @@ pub mod notify;
 pub mod permissions;
 pub mod services;
 
-pub use features::{ClipboardSettings, SnipSettings, TransferSettings};
+pub use features::{AfterCaptureSettings, ClipboardSettings, SnipSettings, TransferSettings};
 pub use general::{
     AppearanceSettings, DisplaySettings, GeneralSettings, MenuBarSettings, OrderSettings,
     ScrollSettings,

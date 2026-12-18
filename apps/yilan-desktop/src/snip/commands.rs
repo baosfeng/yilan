@@ -93,6 +93,10 @@ pub struct SnipCommitDto {
     /// M16.1：是否落盘。仅复制且未开启 autoSaveAfterCopy 时为 false（path 为空、bytes 为剪贴板载荷字节数）。
     #[serde(default)]
     pub saved: bool,
+    /// M16.4：本次提交后覆盖层是否保持打开（已落盘且 `snip.afterCapture.showQuickActions=true`），
+    /// 由前端展示快速动作条；false = 旧行为，已自动关闭。
+    #[serde(default)]
+    pub quick_actions: bool,
 }
 
 /// 点（屏本地点，左上原点）。
@@ -455,9 +459,12 @@ fn commit_blocking(
         .map_err(|error| error.code().to_string())?;
     let snip = crate::settings::SettingsStore::new().current().snip;
     let plan = commit_flow::plan_commit(copy_only, &snip);
-    // 默认确认（含仅复制且 autoSaveAfterCopy=true）：与既有行为一致，确认后立刻撤掉覆盖层。
+    // M16.4：已落盘且开启 showQuickActions 时覆盖层保持打开，由前端显示快速动作条
+    // （Esc / 关闭再走 snip_cancel）。未开启 = 旧行为逐字节不变。
+    let keep_open = plan.save_file && snip.after_capture.show_quick_actions;
+    // 落盘路径（未开快速动作条）：与既有行为一致，确认后立刻撤掉覆盖层。
     // 仅复制且不落盘：等剪贴板写入成功再关窗；失败时覆盖层保留，用户可重试。
-    if plan.save_file {
+    if plan.save_file && !keep_open {
         state.close_overlays();
     }
     let scale = display.scale();
@@ -496,17 +503,20 @@ fn commit_blocking(
         rect.w,
         rect.h,
     );
-    state.finish_commit(
-        session_id,
-        display_id,
-        global,
-        commit.pixel_w,
-        commit.pixel_h,
-        commit
-            .exported
-            .as_ref()
-            .map(|exported| exported.path.as_path()),
-    );
+    // 快速动作条停留期间保留会话与覆盖层；前端关闭时调 snip_cancel 收尾。
+    if !keep_open {
+        state.finish_commit(
+            session_id,
+            display_id,
+            global,
+            commit.pixel_w,
+            commit.pixel_h,
+            commit
+                .exported
+                .as_ref()
+                .map(|exported| exported.path.as_path()),
+        );
+    }
     match commit.exported {
         Some(exported) => {
             // 保存 + 历史都成功后投递：失败路径（上面的 `?`）不会走到这里。
@@ -519,6 +529,7 @@ fn commit_blocking(
                 bytes: exported.bytes,
                 annotations: annotations.len(),
                 saved: true,
+                quick_actions: keep_open,
             })
         }
         None => Ok(SnipCommitDto {
@@ -529,6 +540,7 @@ fn commit_blocking(
             bytes: commit.copied_bytes,
             annotations: annotations.len(),
             saved: false,
+            quick_actions: false,
         }),
     }
 }

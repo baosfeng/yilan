@@ -22,6 +22,7 @@ pub mod pin_input;
 pub mod pin_store;
 #[cfg(target_os = "macos")]
 pub mod pin_window;
+pub mod quick_actions;
 pub mod scroll;
 pub mod upload;
 

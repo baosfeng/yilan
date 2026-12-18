@@ -13,6 +13,8 @@ export interface CommitResult {
   annotations: number;
   /** M16.1：是否落盘；仅复制且未开启 autoSaveAfterCopy 时为 false（旧后端缺省按 true 读）。 */
   saved?: boolean;
+  /** M16.4：后端是否保留覆盖层等待快速动作条（showQuickActions=true 且已落盘）。旧后端缺省 undefined。 */
+  quickActions?: boolean;
 }
 
 /** 覆盖层启动载荷：整屏底图（data URL）+ 该屏窗口候选。 */
@@ -234,6 +236,28 @@ export function scrollStop(): Promise<boolean> {
 /** 取消：Rust 侧会关掉全部屏的覆盖层。 */
 export function cancelSnip(sessionId: string): Promise<boolean> {
   return invoke<boolean>("snip_cancel", { sessionId });
+}
+
+// ---- M16.4：提交后快速动作 ----
+
+/** 用默认程序打开落盘的截图文件。 */
+export function openSnipFile(path: string): Promise<void> {
+  return invoke<void>("snip_open_file", { path });
+}
+
+/** 在 Finder 中显示落盘的截图文件。 */
+export function revealSnipPath(path: string): Promise<void> {
+  return invoke<void>("snip_reveal_path", { path });
+}
+
+/** 复制截图文件路径文本（普通剪贴板写入，不写截图历史）。 */
+export function copySnipPath(path: string): Promise<void> {
+  return invoke<void>("snip_copy_path", { path });
+}
+
+/** 用配置的 App 打开落盘截图；app 缺省时后端读 snip.afterCapture.openWith。 */
+export function openSnipWith(path: string, app?: string | null): Promise<void> {
+  return invoke<void>("snip_open_with", { path, app: app ?? null });
 }
 
 /** 覆盖层 ⌘O / OCR 热键：对选区（或整屏）跑本地 Vision；返回块列表 + 隐私候选。 */

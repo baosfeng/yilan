@@ -224,6 +224,8 @@ pub fn clamp_panel_origin(
 }
 
 pub const SAVE_FORMATS: [&str; 2] = ["png", "jpeg"];
+/// M16.4：默认确认提交后的动作白名单（与 `snip::after_capture::AFTER_CAPTURE_ACTIONS` 一致）。
+pub const AFTER_CAPTURE_ACTIONS: [&str; 3] = ["saveAndCopy", "copyOnly", "saveOnly"];
 pub const TOOLBAR_POSITIONS: [&str; 4] = ["top", "bottom", "left", "right"];
 /// 输出增强预设（M11.5）：与 core `snip::beautify::OutputPreset` 白名单一致。
 pub const OUTPUT_PRESETS: [&str; 5] = ["none", "padding", "rounded", "shadow", "card"];
@@ -400,6 +402,8 @@ pub struct SnipSettings {
     pub pin_display_image_files: bool,
     pub ocr_pin_result: bool,
     pub toolbar: ToolbarSettings,
+    /// M16.4：提交后动作 / 快速动作条配置（`snip.afterCapture.*`）。
+    pub after_capture: AfterCaptureSettings,
     /// 命名模板（M11.5）：`{date}` `{time}` `{datetime}` `{timestamp}` `{seq}` 等占位符。
     pub naming_template: String,
     /// 输出增强预设（M11.5）：none / padding / rounded / shadow / card。
@@ -425,6 +429,7 @@ impl Default for SnipSettings {
             pin_display_image_files: true,
             ocr_pin_result: false,
             toolbar: ToolbarSettings::default(),
+            after_capture: AfterCaptureSettings::default(),
             naming_template: DEFAULT_NAMING_TEMPLATE.to_string(),
             output_preset: "none".to_string(),
             output_background: DEFAULT_OUTPUT_BACKGROUND.to_string(),
@@ -443,6 +448,7 @@ impl Normalize for SnipSettings {
         self.pin_default_alpha = clamp_f64(self.pin_default_alpha, 0.0, 1.0, 1.0);
         self.pin_recoverable_count = clamp_i64(self.pin_recoverable_count, 1, 10);
         self.toolbar.normalize();
+        self.after_capture.normalize();
         self.naming_template = self.naming_template.trim().to_string();
         if self.naming_template.is_empty() {
             self.naming_template = DEFAULT_NAMING_TEMPLATE.to_string();
@@ -457,6 +463,35 @@ impl Normalize for SnipSettings {
             self.history_limit = HISTORY_LIMIT_MAX;
         }
         self.history_limit = self.history_limit.clamp(1, HISTORY_LIMIT_MAX);
+    }
+}
+
+/// `snip.afterCapture.*`（M16.4）：默认确认动作、用配置 App 打开、提交后是否停留显示快速动作条。
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct AfterCaptureSettings {
+    /// `saveAndCopy`（默认）/ `copyOnly` / `saveOnly`；决定 Enter /「完成」/ ⌘F 的行为。
+    pub action: String,
+    /// 配置的 App（bundle id 或名称）；空 = 未配置。校验在 `validate_open_with`（命令层）。
+    pub open_with: String,
+    /// 提交后覆盖层是否停留显示快速动作条（默认 false：仍自动关闭）。
+    pub show_quick_actions: bool,
+}
+
+impl Default for AfterCaptureSettings {
+    fn default() -> Self {
+        Self {
+            action: "saveAndCopy".into(),
+            open_with: String::new(),
+            show_quick_actions: false,
+        }
+    }
+}
+
+impl Normalize for AfterCaptureSettings {
+    fn normalize(&mut self) {
+        one_of(&mut self.action, &AFTER_CAPTURE_ACTIONS, "saveAndCopy");
+        self.open_with = truncate_chars(self.open_with.trim(), 128);
     }
 }
 
@@ -606,6 +641,49 @@ mod tests {
         assert_eq!(snip.pin_default_alpha, 0.0);
         assert_eq!(snip.pin_recoverable_count, 10);
         assert_eq!(snip.save_format, "png");
+    }
+
+    #[test]
+    fn snip_after_capture_defaults_and_normalize() {
+        let snip = SnipSettings::default();
+        assert_eq!(snip.after_capture.action, "saveAndCopy");
+        assert_eq!(snip.after_capture.open_with, "");
+        assert!(!snip.after_capture.show_quick_actions);
+
+        let mut bad = SnipSettings {
+            after_capture: AfterCaptureSettings {
+                action: "fancy".into(),
+                open_with: "  Preview  ".into(),
+                show_quick_actions: true,
+            },
+            ..SnipSettings::default()
+        };
+        bad.normalize();
+        assert_eq!(bad.after_capture.action, "saveAndCopy");
+        assert_eq!(bad.after_capture.open_with, "Preview");
+        assert!(bad.after_capture.show_quick_actions);
+
+        for action in ["saveAndCopy", "copyOnly", "saveOnly"] {
+            let mut custom = SnipSettings {
+                after_capture: AfterCaptureSettings {
+                    action: action.into(),
+                    open_with: "x".repeat(200),
+                    show_quick_actions: false,
+                },
+                ..SnipSettings::default()
+            };
+            custom.normalize();
+            assert_eq!(custom.after_capture.action, action);
+            assert_eq!(custom.after_capture.open_with.chars().count(), 128);
+        }
+
+        // 旧 settings JSON 缺 afterCapture → 默认值
+        let parsed: SnipSettings =
+            serde_json::from_value(serde_json::json!({ "saveFormat": "jpeg" }))
+                .unwrap_or_else(|_| SnipSettings::default());
+        assert_eq!(parsed.after_capture.action, "saveAndCopy");
+        assert_eq!(parsed.after_capture.open_with, "");
+        assert!(!parsed.after_capture.show_quick_actions);
     }
 
     #[test]

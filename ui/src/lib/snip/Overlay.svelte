@@ -8,12 +8,16 @@
     commitHistoryEdit,
     commitSnip,
     copyOverlayText,
+    copySnipPath,
     fetchBackdrop,
     fetchHistoryBackdrop,
     fetchOutputOptions,
     fetchPinEditBackdrop,
     ocrRegion,
+    openSnipFile,
+    openSnipWith,
     pinFromSelection,
+    revealSnipPath,
     scrollCapture,
     scrollStop,
     uploadSelection,
@@ -65,6 +69,11 @@
   import OcrPanel from "./OcrPanel.svelte";
   import Toolbar from "./Toolbar.svelte";
   import { blockRect, categoryLabel, privacyMosaicAnnotations, type OcrState } from "./ocr";
+  import {
+    quickActionButtons,
+    quickActionTarget,
+    type QuickActionKind,
+  } from "./quickActions";
   import "./overlay.css";
 
   interface Props {
@@ -163,6 +172,17 @@
   let outputPreset = $state("");
   let outputPresets = $state<{ slug: string; label: string }[]>([]);
   let defaultOutputPreset = $state("none");
+  /** M16.4：提交后动作设置（是否停留显示快速动作条 / 配置的 App）。 */
+  let afterCapture = $state({ showQuickActions: false, openWith: "" });
+  interface QuickActionsState {
+    path: string;
+    openWith: string;
+    notice: string;
+    error: string;
+  }
+  /** 提交成功且后端保留覆盖层时的快速动作条；null = 未显示。 */
+  let quickActions = $state<QuickActionsState | null>(null);
+  let quickActionBusy = $state<QuickActionKind | null>(null);
   let toastTimer: number | undefined;
 
   type DragMode = "create" | "move" | "resize" | "draw" | "moveAnnotation";
@@ -184,7 +204,7 @@
   const canRedo = $derived(redoStack.length > 0);
   const selectedAnnotation = $derived(annotations.find((item) => item.id === selectedId) ?? null);
   const showMagnifier = $derived(
-    !isCountdown && !!backdrop && !!cursor && !busy && !textEdit && !ocr && (tool === "pick" || !selection),
+    !isCountdown && !!backdrop && !!cursor && !busy && !textEdit && !ocr && !quickActions && (tool === "pick" || !selection),
   );
   const hoverLabel = $derived(
     hoverWindow ? hoverWindow.owner || hoverWindow.title || (hoverWindow.dock ? "Dock" : "窗口") : "",
@@ -254,6 +274,11 @@
     try {
       const settings = await settingsGet();
       snipPrefs = prefsFromSnip(settings.snip);
+      const after = settings.snip.afterCapture;
+      afterCapture = {
+        showQuickActions: after?.showQuickActions === true,
+        openWith: typeof after?.openWith === "string" ? after.openWith : "",
+      };
       // 初始标注样式取设置（新开覆盖层生效）；工具栏提示档 / 位置 / 常驻由 snipPrefs.toolbar 驱动。
       const annotation = snipPrefs.annotation;
       color = annotation.color;
@@ -271,7 +296,7 @@
   /** `snip.scrollAdjustEnabled`：当前工具下滚轮调线宽（形状类）/ 字号（文字、序号）。 */
   function onWheel(event: WheelEvent) {
     if (!snipPrefs.scrollAdjustEnabled) return;
-    if (busy || scroll || ocr || textEdit || isCountdown) return;
+    if (busy || scroll || ocr || textEdit || isCountdown || quickActions) return;
     if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
     const next = wheelAdjustedStyle(tool, { lineWidth, fontSize }, event.deltaY);
     if (!next) return;
@@ -471,7 +496,7 @@
   }
 
   function onPointerDown(event: PointerEvent) {
-    if (event.button !== 0 || busy || isCountdown || ocr) return;
+    if (event.button !== 0 || busy || isCountdown || ocr || quickActions) return;
     const point = pointOf(event);
     if (tool === "pick") {
       void pickColor(point);
@@ -1074,6 +1099,14 @@
 
   function onKeyDown(event: KeyboardEvent) {
     if (textEdit || isCountdown) return;
+    // 快速动作条打开期间：Esc 关闭退出，其余键不穿透到画布 / 工具栏。
+    if (quickActions) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        void closeQuickActions();
+      }
+      return;
+    }
     if (event.key === "Shift") shiftHeld = true;
     // 滚动截图期间只响应停止 / 关闭，避免误触改选区或提交。
     if (scroll) {
@@ -1247,6 +1280,47 @@
     return `left:${left}px;top:${top}px;width:${cardWidth}px;`;
   });
 
+  /** M16.4：关闭快速动作条并退出覆盖层（不重复提交 / 不写历史）。 */
+  async function closeQuickActions() {
+    quickActions = null;
+    try {
+      await cancelSnip(sessionId);
+    } catch (error) {
+      console.error("关闭快速动作条失败", error);
+      try {
+        const { getCurrentWindow } = await import("@tauri-apps/api/window");
+        await getCurrentWindow().close();
+      } catch {
+        // 非 Tauri 环境忽略。
+      }
+    }
+  }
+
+  /** 执行快速动作：失败只更新条内中文错误，不重复提交 / 不重复复制图像。 */
+  async function runQuickAction(kind: QuickActionKind) {
+    const current = quickActions;
+    if (!current || quickActionBusy) return;
+    quickActionBusy = kind;
+    quickActions = { ...current, notice: "", error: "" };
+    try {
+      if (kind === "open") {
+        await openSnipFile(current.path);
+      } else if (kind === "reveal") {
+        await revealSnipPath(current.path);
+      } else if (kind === "copyPath") {
+        await copySnipPath(current.path);
+        quickActions = { ...current, notice: "已复制路径", error: "" };
+      } else {
+        await openSnipWith(current.path, current.openWith || null);
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      quickActions = { ...current, notice: "", error: `操作失败：${message}` };
+    } finally {
+      quickActionBusy = null;
+    }
+  }
+
   async function cancel() {
     try {
       if (pinEdit && pinEditId !== null) {
@@ -1295,7 +1369,7 @@
         }
         return;
       }
-      await commitSnip({
+      const result = await commitSnip({
         sessionId,
         displayId,
         rect: selected,
@@ -1304,6 +1378,12 @@
         preset: outputPreset || null,
         copyOnly,
       });
+      // M16.4：showQuickActions=true 且已落盘 → 覆盖层保持打开，显示快速动作条。
+      const target = quickActionTarget(result, afterCapture);
+      if (target) {
+        quickActions = { path: target.path, openWith: target.openWith, notice: "", error: "" };
+        busy = false;
+      }
     } catch (error) {
       console.error(pinEdit ? "贴图再标注提交失败" : "确认截图失败", error);
       if (pinEdit) notify(`保存贴图失败：${String(error)}`, 9000);
@@ -1373,7 +1453,7 @@
       <div class="pin-edit-chip">历史重新标注 · 保存为新条目</div>
     {/if}
 
-    {#if selection && !scroll && !ocr && !pinEdit && !historyEdit && outputPresets.length > 0}
+    {#if selection && !scroll && !ocr && !pinEdit && !historyEdit && !quickActions && outputPresets.length > 0}
       <label class="preset-pill">
         <span>输出</span>
         <select
@@ -1388,7 +1468,7 @@
       </label>
     {/if}
 
-    {#if !scroll && !ocr && (selection || (snipPrefs.toolbar.pinned && !pinEdit && !historyEdit))}
+    {#if !scroll && !ocr && !quickActions && (selection || (snipPrefs.toolbar.pinned && !pinEdit && !historyEdit))}
       <div class="toolbar-anchor" style={toolbarStyle}>
         <Toolbar
           {tool}
@@ -1434,6 +1514,30 @@
       </div>
     {/if}
 
+    {#if quickActions}
+      <div class="quick-card" role="dialog" aria-label="截图快速动作">
+        <div class="quick-head">
+          <div class="quick-title">截图已保存</div>
+          <div class="quick-path" title={quickActions.path}>{quickActions.path}</div>
+        </div>
+        <div class="quick-actions">
+          {#each quickActionButtons(quickActions.openWith) as button (button.kind)}
+            <button
+              type="button"
+              class="quick-btn"
+              class:primary={button.kind === "open"}
+              disabled={quickActionBusy !== null}
+              onclick={() => void runQuickAction(button.kind)}
+            >{quickActionBusy === button.kind ? "处理中…" : button.label}</button>
+          {/each}
+          <button type="button" class="quick-btn ghost" onclick={() => void closeQuickActions()}>关闭</button>
+        </div>
+        {#if quickActions.error}<div class="quick-error" role="alert">{quickActions.error}</div>{/if}
+        {#if quickActions.notice}<div class="quick-notice">{quickActions.notice}</div>{/if}
+        <div class="quick-hint">Esc 关闭 · 不会重复保存或复制</div>
+      </div>
+    {/if}
+
     {#if textEdit}
       <input
         class="text-input"
@@ -1457,7 +1561,7 @@
       />
     {/if}
 
-    {#if selection && tool && tool !== "pick" && !scroll && !ocr}
+    {#if selection && tool && tool !== "pick" && !scroll && !ocr && !quickActions}
       <div class="tool-chip">{toolLabel(tool)}</div>
     {/if}
 
