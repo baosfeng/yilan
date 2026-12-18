@@ -8,11 +8,11 @@ use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use yilan_core::metrics::{metrics_csv, HistoryRange, MetricHistory};
-use yilan_core::sensor_history::{
-    sensor_history_targets, SensorHistory, SensorHistoryRange, SensorHistorySeries,
-};
 use yilan_core::network_history::{
     clamp_network_history_minutes, network_series_bucket_ms, NetworkProcessHistory,
+};
+use yilan_core::sensor_history::{
+    sensor_history_targets, SensorHistory, SensorHistoryRange, SensorHistorySeries,
 };
 use yilan_core::{DiskSmart, ProcessDetail, ProcessTreeNode};
 

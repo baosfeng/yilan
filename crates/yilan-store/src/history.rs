@@ -8,13 +8,13 @@ use yilan_core::metrics::{
     history_retention_ms, HistoryRange, MetricHistory, MetricHistoryPoint, MetricHistorySample,
     HISTORY_RETENTION_DAYS,
 };
-use yilan_core::sensor_history::{
-    SensorHistory, SensorHistoryPoint, SensorHistoryRange, SensorHistoryReading,
-    SensorHistorySeries, SENSOR_HISTORY_RETENTION_MS,
-};
 use yilan_core::network_history::{
     aggregate_network_history, clamp_network_history_minutes, NetworkHistorySample,
     NetworkProcessHistory, NETWORK_HISTORY_RETENTION_MS,
+};
+use yilan_core::sensor_history::{
+    SensorHistory, SensorHistoryPoint, SensorHistoryRange, SensorHistoryReading,
+    SensorHistorySeries, SENSOR_HISTORY_RETENTION_MS,
 };
 
 use crate::Store;

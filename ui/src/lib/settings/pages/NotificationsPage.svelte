@@ -9,6 +9,7 @@
   import StatePill from "../StatePill.svelte";
   import Stepper from "../controls/Stepper.svelte";
   import Switch from "../controls/Switch.svelte";
+  import { ALERT_GROUPS, ALERT_RULES, type AlertRuleId } from "../alertRules";
   import { EVENTS, eventPatch, resolveEvent } from "../events";
   import { systemPermissionOpen } from "../api";
   import type { DeepPartial, NotifyEventConfig, NotifyEventId, PermissionState, Settings, SoundEntry } from "../types";
@@ -42,30 +43,8 @@
   const pillText = $derived((authorized ? "已授权" : "未授权") + " · 音量 " + volume + "%");
 
 
-  type AlertRuleId = "cpu" | "memory" | "diskFree" | "thermal" | "swap" | "battery" | "gpuTemp" | "fanRpm";
-  const ALERT_GROUPS = ["基础指标", "扩展指标（默认关闭）"] as const;
-
-  /// 八条规则的名字 / 量程 / 方向文案；阈值、开关、持续、回差的真值在 settings.notify.systemAlertRules。
-  /// 扩展指标只用既有快照真值，拿不到时引擎跳过（不塞假 0）。
-  const ALERT_RULES: {
-    id: AlertRuleId;
-    title: string;
-    hint: string;
-    unit: string;
-    min: number;
-    max: number;
-    recoverMax: number;
-    group: (typeof ALERT_GROUPS)[number];
-  }[] = [
-    { id: "cpu", title: "CPU 占用", hint: "连续高于阈值触发", unit: "%", min: 10, max: 100, recoverMax: 100, group: "基础指标" },
-    { id: "memory", title: "内存占用", hint: "连续高于阈值触发", unit: "%", min: 10, max: 100, recoverMax: 100, group: "基础指标" },
-    { id: "diskFree", title: "磁盘剩余", hint: "连续低于阈值触发", unit: "%", min: 1, max: 100, recoverMax: 100, group: "基础指标" },
-    { id: "thermal", title: "SoC 温度", hint: "连续高于阈值触发；拿不到传感器时跳过", unit: "℃", min: 30, max: 120, recoverMax: 90, group: "基础指标" },
-    { id: "swap", title: "交换空间", hint: "swap 使用率连续高于阈值；无 swap 或读不到时跳过", unit: "%", min: 10, max: 100, recoverMax: 100, group: "扩展指标（默认关闭）" },
-    { id: "battery", title: "电池电量", hint: "电量连续低于阈值；无电池时跳过", unit: "%", min: 0, max: 100, recoverMax: 100, group: "扩展指标（默认关闭）" },
-    { id: "gpuTemp", title: "GPU 温度", hint: "GPU 温度传感器最大值连续高于阈值；无传感器时跳过", unit: "℃", min: 30, max: 120, recoverMax: 90, group: "扩展指标（默认关闭）" },
-    { id: "fanRpm", title: "风扇转速", hint: "任一风扇转速连续低于阈值（停转告警）；无风扇时跳过", unit: "RPM", min: 0, max: 10_000, recoverMax: 10_000, group: "扩展指标（默认关闭）" },
-  ];
+  /// 12 条规则的展示元数据在 alertRules.ts（纯逻辑、可单测）；阈值 / 开关 / 持续 / 回差的真值
+  /// 在 settings.notify.systemAlertRules。拿不到快照 / 探针读数时引擎跳过（不塞假 0）。
 
   function alertRule(id: AlertRuleId) {
     return settings.notify.systemAlertRules[id];
@@ -171,7 +150,7 @@
     {/each}
   </Card>
 
-  <Card title="系统告警阈值" meta="基础 4 条 + 扩展 4 条">
+  <Card title="系统告警阈值" meta="基础 4 条 + 扩展 8 条">
     {#each ALERT_GROUPS as group (group)}
       <div class="alert-group">{group}</div>
       {#each ALERT_RULES.filter((rule) => rule.group === group) as rule (rule.id)}
@@ -187,17 +166,21 @@
               label={`${rule.title}启用`}
               onchange={(value) => setAlertEnabled(rule.id, value)}
             />
-            <Slider
-              label={`${rule.title}阈值`}
-              min={rule.min}
-              max={rule.max}
-              step={1}
-              width={120}
-              value={alertRule(rule.id).threshold}
-              format={(value) => `${value}${rule.unit}`}
-              disabled={!alertRule(rule.id).enabled}
-              onchange={(value) => setAlertThreshold(rule.id, value)}
-            />
+            {#if rule.binary}
+              <span class="alert-label">{rule.fixedHint}</span>
+            {:else}
+              <Slider
+                label={`${rule.title}阈值`}
+                min={rule.min}
+                max={rule.max}
+                step={1}
+                width={120}
+                value={alertRule(rule.id).threshold}
+                format={(value) => `${value}${rule.unit}`}
+                disabled={!alertRule(rule.id).enabled}
+                onchange={(value) => setAlertThreshold(rule.id, value)}
+              />
+            {/if}
             <span class="alert-unit">
               <span class="alert-label">持续</span>
               <Stepper
@@ -211,20 +194,22 @@
                 onchange={(seconds) => setAlertSustain(rule.id, seconds)}
               />
             </span>
-            <span class="alert-unit">
-              <span class="alert-label">回差</span>
-              <Stepper
-                label={`${rule.title}回差`}
-                value={alertRule(rule.id).recover}
-                min={0}
-                max={rule.recoverMax}
-                step={1}
-                suffix={rule.unit}
-                width={42}
-                disabled={!alertRule(rule.id).enabled}
-                onchange={(value) => setAlertRecover(rule.id, value)}
-              />
-            </span>
+            {#if !rule.binary}
+              <span class="alert-unit">
+                <span class="alert-label">回差</span>
+                <Stepper
+                  label={`${rule.title}回差`}
+                  value={alertRule(rule.id).recover}
+                  min={0}
+                  max={rule.recoverMax}
+                  step={1}
+                  suffix={rule.unit}
+                  width={42}
+                  disabled={!alertRule(rule.id).enabled}
+                  onchange={(value) => setAlertRecover(rule.id, value)}
+                />
+              </span>
+            {/if}
           </div>
         </Row>
       {/each}

@@ -8,8 +8,8 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use yilan_core::{
     disk_rates, disk_stats, load_from_raw, thermal_stats, BatteryHealth, BatteryStats,
-    DiskCounters, DiskStats, GpuGate, GpuStats, LoadAverage, MemoryBreakdown, SensorSnapshot,
-    ThermalStats, VolumeStats,
+    DiskCounters, DiskSmart, DiskStats, GpuGate, GpuStats, LoadAverage, MemoryBreakdown,
+    SensorSnapshot, ThermalStats, VolumeStats,
 };
 use yilan_platform::{battery, disk, gpu, memory, sensors};
 
@@ -17,6 +17,8 @@ use yilan_platform::{battery, disk, gpu, memory, sensors};
 pub type ThermalCache = Arc<Mutex<Option<f32>>>;
 /// 逐路传感器缓存：独立线程写，1s 节拍读。
 pub type SensorCache = Arc<Mutex<Option<SensorSnapshot>>>;
+/// SMART 缓存：独立线程写（60s 刷新），1s 节拍读。
+pub type SmartCache = Arc<Mutex<Option<DiskSmart>>>;
 
 /// 温度 / 传感器刷新间隔。
 const THERMAL_INTERVAL: Duration = Duration::from_secs(5);
@@ -26,6 +28,8 @@ const BATTERY_INTERVAL_MS: u64 = 5_000;
 const CAPACITY_INTERVAL_MS: u64 = 10_000;
 /// 卷列表刷新间隔（与容量同源，稍慢一拍）。
 const VOLUME_INTERVAL_MS: u64 = 10_000;
+/// SMART 刷新间隔：`diskutil` 走子进程（最长 2s×2），独立线程 60s 问一次足够。
+const SMART_INTERVAL: Duration = Duration::from_secs(60);
 
 /// 一次采样产出的系统页字段。
 #[derive(Debug, Clone, Default)]
@@ -217,6 +221,21 @@ pub fn spawn_thermal_probe() -> ThermalCache {
             },
             None => std::thread::sleep(Duration::from_secs(60)),
         }
+    });
+    cache
+}
+
+/// SMART 探针线程：立即采一次、之后每 60s 刷新；1s 节拍只读缓存。
+/// 只在用户启用 smartStatus 规则后由桌面采样循环启动（见 state.rs），默认关时不跑 `diskutil`。
+pub fn spawn_smart_probe() -> SmartCache {
+    let cache: SmartCache = Arc::new(Mutex::new(None));
+    let slot = Arc::clone(&cache);
+    std::thread::spawn(move || loop {
+        let status = disk::smart_status();
+        if let Ok(mut slot) = slot.lock() {
+            *slot = Some(status);
+        }
+        std::thread::sleep(SMART_INTERVAL);
     });
     cache
 }

@@ -16,7 +16,10 @@ pub mod system;
 
 pub use network::NetworkSampler;
 pub use proctree::{process_detail, process_tree};
-pub use system::{sensor_cache, spawn_thermal_probe, SystemParts, SystemSampler, ThermalCache};
+pub use system::{
+    sensor_cache, spawn_smart_probe, spawn_thermal_probe, SmartCache, SystemParts, SystemSampler,
+    ThermalCache,
+};
 
 use process::TrafficCache;
 

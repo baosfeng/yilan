@@ -110,6 +110,8 @@ pub fn start_sampling(app: AppHandle, settings: Arc<SettingsState>) {
         // 阈值告警引擎：只在设置变化时重建，正常 tick 不读盘、也不清掉连续越线计时。
         let mut rules = SystemAlertRules::default();
         let mut engine = AlertEngine::new(rules.rules());
+        // M16.4：SMART 探针惰性启动 —— 只有启用 smartStatus 规则后才起线程跑 diskutil。
+        let mut smart: Option<yilan_metrics::SmartCache> = None;
         let mut histories = Histories::default();
         let base_icon = tray_icon_rgba();
         let mut icon_works = base_icon.is_some();
@@ -240,13 +242,31 @@ pub fn start_sampling(app: AppHandle, settings: Arc<SettingsState>) {
                 rules = current.notify.system_alert_rules;
                 engine = AlertEngine::new(rules.rules());
             }
+            if rules.smart_status.enabled && smart.is_none() {
+                smart = Some(yilan_metrics::spawn_smart_probe());
+            }
+            let smart_status = smart.as_ref().and_then(|cache| {
+                cache
+                    .lock()
+                    .ok()
+                    .and_then(|slot| slot.as_ref().map(|disk| disk.status))
+            });
+            // 默认路由探测只在 networkDown 启用时做（关闭时零额外系统调用）。
+            let network_down = if rules.network_down.enabled {
+                yilan_platform::net::has_default_route().map(|up| !up)
+            } else {
+                None
+            };
+            let real_reading = Reading::from_snapshot(&snap)
+                .with_network_down(network_down)
+                .with_smart_status(smart_status);
             #[cfg(debug_assertions)]
             let reading = match selftest.as_mut() {
                 Some(state) => state.reading(),
-                None => Reading::from_snapshot(&snap),
+                None => real_reading,
             };
             #[cfg(not(debug_assertions))]
-            let reading = Reading::from_snapshot(&snap);
+            let reading = real_reading;
             for hit in engine.update(&reading, snap.sampled_at_ms) {
                 let delivered = crate::notify::deliver::deliver_alert(&app, &hit);
                 eprintln!(

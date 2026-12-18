@@ -40,7 +40,8 @@ test("11 分类齐全，互传在表里但不进侧栏", () => {
 });
 
 test("设置项全部登记，每条都归属一个分类", () => {
-  assert.equal(ITEMS.length, 102);
+  // M16.4：主分支新增进程网络 / 菜单栏 / sparkline 等搜索项，本分支新增 4 条告警搜索项。
+  assert.equal(ITEMS.length, 106);
   for (const item of ITEMS) assert.ok(SECTIONS.some((section) => section.id === item.section));
 });
 

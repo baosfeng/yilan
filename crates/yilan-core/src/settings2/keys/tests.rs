@@ -15,10 +15,10 @@ fn covers(pattern: &str, path: &str) -> bool {
 
 #[test]
 fn key_table_size_is_stable() {
-    // 契约 §2 的 122 键 - M16.2 删除 3 个旧菜单栏告警键 + 系统告警 45 键 + M11.5 4 键 + M16.2 体验包 4 键 + M16.3 保留期 1 键 + M16.4 提交后动作 3 键 + 长截图 2 键 + 链接预览/口令锁 3 键 + 传感器历史 1 键 + 进程网络 2 键 + 菜单栏每指标模板 1 键 + sparkline 指标 1 键。
+    // 契约 §2 的 122 键 - M16.2 删除 3 个旧菜单栏告警键 + 系统告警 45 键 + M11.5 4 键 + M16.2 体验包 4 键 + M16.3 保留期 1 键 + M16.4 提交后动作 3 键 + 长截图 2 键 + 链接预览/口令锁 3 键 + 传感器历史 1 键 + 进程网络 2 键 + 菜单栏每指标模板 1 键 + sparkline 指标 1 键 + 告警 4 指标 20 键（gpuUsage / memoryPressure / networkDown / smartStatus）。
     assert_eq!(
         KEYS.len(),
-        186,
+        206,
         "契约 §2 + M13.5/M16.2 + M11.5 + 体验包展开后的具体键数"
     );
     assert_eq!(all_keys().len(), KEYS.len());
@@ -269,6 +269,14 @@ fn durations_use_millisecond_unit() {
         "notify.systemAlertRules.battery.cooldown",
         "notify.systemAlertRules.gpuTemp.cooldown",
         "notify.systemAlertRules.fanRpm.cooldown",
+        "notify.systemAlertRules.gpuUsage.sustain",
+        "notify.systemAlertRules.memoryPressure.sustain",
+        "notify.systemAlertRules.networkDown.sustain",
+        "notify.systemAlertRules.smartStatus.sustain",
+        "notify.systemAlertRules.gpuUsage.cooldown",
+        "notify.systemAlertRules.memoryPressure.cooldown",
+        "notify.systemAlertRules.networkDown.cooldown",
+        "notify.systemAlertRules.smartStatus.cooldown",
         "notify.systemAlertRules.cooldown",
     ] {
         let key = key_by_path(path).unwrap();

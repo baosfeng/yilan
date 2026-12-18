@@ -1,6 +1,6 @@
 /// 默认值：逐字照抄 `crates/yilan-core/src/settings2/` 各段 `Default` 实现。
 /// UI 不在这里发明默认值；归一与夹紧仍在 core 的 normalized()。
-import { EVENTS } from "./events";
+import { EVENTS } from "./events.ts";
 import type { NotifySettings, SectionId, Settings } from "./types";
 
 /// 菜单栏指标 id 与 core `MetricId::ALL` 一致（17 项，顺序即 ALL 顺序）。
@@ -86,7 +86,8 @@ function defaultNotify(): NotifySettings {
   const notify = {
     inAppVolume: 1,
     /// core 的 SystemAlertRules::default()：CPU 90% / 内存 90% / 磁盘剩余 10% / 温度 95℃，
-    /// 持续 10s，冷却 300s。
+    /// 持续 10s，冷却 300s；M16.4 的 4 条新指标（gpuUsage / memoryPressure / networkDown /
+    /// smartStatus）默认关，阈值 / 回差见 docs/m16/m164-extra-alerts.md §1。
     systemAlertRules: {
       cpu: { threshold: 90, sustain: 10_000, enabled: true, recover: 0, cooldown: 0 },
       memory: { threshold: 90, sustain: 10_000, enabled: true, recover: 0, cooldown: 0 },
@@ -96,6 +97,10 @@ function defaultNotify(): NotifySettings {
       battery: { threshold: 20, sustain: 10_000, enabled: false, recover: 5, cooldown: 0 },
       gpuTemp: { threshold: 95, sustain: 10_000, enabled: false, recover: 5, cooldown: 0 },
       fanRpm: { threshold: 100, sustain: 10_000, enabled: false, recover: 100, cooldown: 0 },
+      gpuUsage: { threshold: 90, sustain: 10_000, enabled: false, recover: 5, cooldown: 0 },
+      memoryPressure: { threshold: 80, sustain: 10_000, enabled: false, recover: 5, cooldown: 0 },
+      networkDown: { threshold: 1, sustain: 10_000, enabled: false, recover: 0, cooldown: 0 },
+      smartStatus: { threshold: 1, sustain: 10_000, enabled: false, recover: 0, cooldown: 0 },
       cooldown: 300_000,
     },
   } as NotifySettings;
