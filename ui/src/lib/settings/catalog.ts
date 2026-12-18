@@ -69,6 +69,8 @@ const RAW: Raw[] = [
   ["general", "菜单栏标签档", "menubarLabelStyle"],
   ["general", "菜单栏布局", "menubarLayout"],
   ["general", "逐项自定义前缀", "menubarCustomLabels"],
+  ["general", "每指标模板", "menubarMetricTemplates"],
+  ["general", "菜单栏 sparkline 指标", "menubarSparkline"],
   ["general", "菜单栏指标（勾选 + 顺序）", "menubarMetrics"],
   ["general", "面板分页顺序", "panelTabs"],
   ["general", "菜单栏超限告警"],

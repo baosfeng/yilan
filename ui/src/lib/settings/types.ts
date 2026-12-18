@@ -46,6 +46,10 @@ export interface MenuBarSettings {
   labelStyle: string;
   layout: string;
   customLabels: Record<string, string>;
+  /// M16.4 · S8：每指标模板（metricId -> 白名单占位符模板串）；空串/未知/超长由 core 归一化丢弃。
+  metricTemplates: Record<string, string>;
+  /// M16.4 · S8：托盘 sparkline 指标（`auto` 或 17 指标 id）。
+  sparklineMetric: string;
   metrics: string[];
 }
 
