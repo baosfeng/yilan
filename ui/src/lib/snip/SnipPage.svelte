@@ -9,6 +9,20 @@
   import type { HistoryView, PinView } from "./api";
   import * as backend from "./page_api";
   import {
+    buildCombineRequest,
+    buildRotateRequest,
+    buildScaleRequest,
+    combinePlan,
+    toggleSelection,
+    COMBINE_GAP_DEFAULT,
+    COMBINE_GAP_MAX,
+    COMBINE_LAYOUTS,
+    SCALE_PERCENT_DEFAULT,
+    SCALE_PERCENT_MAX,
+    SCALE_PERCENT_MIN,
+    type CombineLayout,
+  } from "./outputTools";
+  import {
     baseName,
     formatSnipTime,
     modeLabel,
@@ -33,9 +47,39 @@
   let mockPreview = $state<{ entry: HistoryView; sessionId: string } | null>(null);
   let pinBusy = $state(false);
 
+  // M16.4 输出工具：多选合并 / 旋转缩放（每条操作另存新历史条目）
+  let selected = $state<string[]>([]);
+  let combineLayout = $state<CombineLayout>("vertical");
+  let combineGap = $state(String(COMBINE_GAP_DEFAULT));
+  let combineBackground = $state("");
+  let combining = $state(false);
+  let scaleDrafts = $state<Record<string, string>>({});
+
   const selectedPreset = $derived(settings?.snip.outputPreset ?? "none");
   const templatePreview = $derived(previewTemplate(templateDraft));
   const visiblePins = $derived(pins.length);
+  const orderedIds = $derived(entries.map((entry) => entry.id));
+  const combinePreview = $derived.by(() => {
+    const chosen = entries.filter((entry) => selected.includes(entry.id));
+    if (chosen.length === 0) return { text: "勾选至少 2 张后可合并", bad: false };
+    if (chosen.length < 2) return { text: `已选 ${chosen.length} 张，再选 1 张`, bad: false };
+    const gapText = combineGap.trim();
+    const gap = /^\d+$/.test(gapText) ? Math.min(COMBINE_GAP_MAX, Number(gapText)) : COMBINE_GAP_DEFAULT;
+    const plan = combinePlan(
+      chosen.map((entry) => {
+        const scale = entry.scale > 0 ? entry.scale : 1;
+        return {
+          w: Math.max(1, Math.round(entry.width * scale)),
+          h: Math.max(1, Math.round(entry.height * scale)),
+        };
+      }),
+      combineLayout,
+      gap,
+    );
+    return plan.ok
+      ? { text: `合并后 ${plan.value.width} × ${plan.value.height} px`, bad: false }
+      : { text: plan.error, bad: true };
+  });
 
   function notify(message: string) {
     toast = message;
@@ -55,6 +99,7 @@
       settings = nextSettings;
       templateDraft = nextSettings.snip.namingTemplate;
       entries = history.entries;
+      selected = selected.filter((id) => history.entries.some((entry) => entry.id === id));
       limit = history.limit;
       pins = pinList;
     } catch (cause) {
@@ -151,12 +196,94 @@
       confirming = null;
       if (ok) {
         entries = entries.filter((item) => item.id !== entry.id);
+        selected = selected.filter((id) => id !== entry.id);
         notify("已删除历史记录（成品文件保留）");
       } else {
         notify("删除失败（条目可能已不存在）");
       }
     } catch (cause) {
       notify(`删除失败：${String(cause)}`);
+    } finally {
+      busyId = null;
+    }
+  }
+
+  function scaleDraft(id: string): string {
+    return scaleDrafts[id] ?? String(SCALE_PERCENT_DEFAULT);
+  }
+
+  function togglePick(id: string) {
+    selected = toggleSelection(orderedIds, selected, id);
+  }
+
+  async function refreshEntries() {
+    entries = (await backend.fetchHistory()).entries;
+    selected = selected.filter((id) => entries.some((entry) => entry.id === id));
+  }
+
+  async function combineSelected() {
+    const built = buildCombineRequest(selected, combineLayout, combineGap, combineBackground);
+    if (!built.ok) {
+      notify(built.error);
+      return;
+    }
+    combining = true;
+    try {
+      const result = await backend.combineHistory(
+        built.value.ids,
+        built.value.layout,
+        built.value.gap,
+        built.value.background,
+      );
+      await refreshEntries();
+      selected = [];
+      notify(`已合并为新条目（${result.pixelW} × ${result.pixelH} px）`);
+    } catch (cause) {
+      notify(`合并失败：${String(cause)}`);
+    } finally {
+      combining = false;
+    }
+  }
+
+  async function rotateEntry(entry: HistoryView) {
+    if (!entry.originalExists) {
+      notify("原图缺失，无法旋转");
+      return;
+    }
+    const built = buildRotateRequest(90);
+    if (!built.ok) {
+      notify(built.error);
+      return;
+    }
+    busyId = entry.id;
+    try {
+      const result = await backend.transformHistory(entry.id, built.value, null);
+      await refreshEntries();
+      notify(`已旋转 ${built.value}° 并另存为新条目（${result.pixelW} × ${result.pixelH} px）`);
+    } catch (cause) {
+      notify(`旋转失败：${String(cause)}`);
+    } finally {
+      busyId = null;
+    }
+  }
+
+  async function scaleEntry(entry: HistoryView) {
+    if (!entry.originalExists) {
+      notify("原图缺失，无法缩放");
+      return;
+    }
+    const built = buildScaleRequest(scaleDraft(entry.id));
+    if (!built.ok) {
+      notify(built.error);
+      return;
+    }
+    busyId = entry.id;
+    try {
+      const result = await backend.transformHistory(entry.id, null, built.value);
+      await refreshEntries();
+      notify(`已缩放至 ${built.value}% 并另存为新条目（${result.pixelW} × ${result.pixelH} px）`);
+    } catch (cause) {
+      notify(`缩放失败：${String(cause)}`);
     } finally {
       busyId = null;
     }
@@ -265,9 +392,61 @@
         <div class="empty-copy">按 <kbd>⌃⇧S</kbd> 框选区域，保存后会出现在这里（最多保留 {limit} 条）。</div>
       </div>
     {:else}
+      <div class="combine-bar" role="group" aria-label="多图合并">
+        <span class="combine-label">多选合并</span>
+        <span class="count-pill">已选 {selected.length} 张</span>
+        <select class="combine-select" aria-label="合并布局" bind:value={combineLayout}>
+          {#each COMBINE_LAYOUTS as option (option.slug)}
+            <option value={option.slug}>{option.label}</option>
+          {/each}
+        </select>
+        <label class="combine-field">
+          间距
+          <input
+            class="combine-input gap"
+            type="number"
+            min="0"
+            max={COMBINE_GAP_MAX}
+            step="1"
+            aria-label="合并间距（px）"
+            value={combineGap}
+            oninput={(event) => (combineGap = (event.currentTarget as HTMLInputElement).value)}
+          />
+          px
+        </label>
+        <label class="combine-field">
+          背景
+          <input
+            class="combine-input bg"
+            type="text"
+            spellcheck="false"
+            placeholder={settings?.snip.outputBackground ?? "#F2F2F7"}
+            title="留空沿用设置 snip.outputBackground"
+            aria-label="合并背景色（#RRGGBB）"
+            value={combineBackground}
+            oninput={(event) => (combineBackground = (event.currentTarget as HTMLInputElement).value)}
+          />
+        </label>
+        <button
+          type="button"
+          class="btn primary"
+          disabled={combining || selected.length < 2}
+          onclick={() => void combineSelected()}
+        >{combining ? "合并中…" : "合并为新条目"}</button>
+        <span class="combine-hint" class:bad={combinePreview.bad}>{combinePreview.text}</span>
+      </div>
       <ul class="history-list">
         {#each entries as entry (entry.id)}
           <li class="history-row" class:missing={!entry.exists}>
+            <input
+              type="checkbox"
+              class="pick"
+              checked={selected.includes(entry.id)}
+              disabled={!entry.originalExists}
+              aria-label={`选择 ${baseName(entry.outputPath)} 用于合并`}
+              title={entry.originalExists ? "勾选后可合并为新条目" : "原图缺失，无法合并"}
+              onchange={() => togglePick(entry.id)}
+            />
             <div class="thumb-wrap">
               {#if entry.thumb}
                 <img class="thumb" src={entry.thumb} alt={`截图缩略图 ${formatSnipTime(entry.createdAt)}`} />
@@ -292,6 +471,40 @@
                 <span class="dot-sep">·</span>
                 <span class="tag">{modeLabel(entry.mode)}</span>
                 <span class="tag">{presetLabel(entry.preset)}</span>
+              </div>
+              <div class="meta-tools">
+                <button
+                  type="button"
+                  class="btn"
+                  disabled={busyId === entry.id || !entry.originalExists}
+                  title="顺时针旋转 90° 并另存为新条目"
+                  onclick={() => void rotateEntry(entry)}
+                >旋转 90°</button>
+                <label class="scale-label">
+                  缩放
+                  <input
+                    class="scale-input"
+                    type="number"
+                    min={SCALE_PERCENT_MIN}
+                    max={SCALE_PERCENT_MAX}
+                    step="10"
+                    aria-label="缩放比例（%）"
+                    disabled={!entry.originalExists}
+                    value={scaleDraft(entry.id)}
+                    oninput={(event) =>
+                      (scaleDrafts = {
+                        ...scaleDrafts,
+                        [entry.id]: (event.currentTarget as HTMLInputElement).value,
+                      })}
+                  />%
+                </label>
+                <button
+                  type="button"
+                  class="btn"
+                  disabled={busyId === entry.id || !entry.originalExists}
+                  title="按比例缩放并另存为新条目（10–400%）"
+                  onclick={() => void scaleEntry(entry)}
+                >缩放另存</button>
               </div>
             </div>
             <div class="row-actions">
@@ -428,7 +641,33 @@
     padding: 1px 4px; border-radius: 4px; background: color-mix(in srgb, var(--ink-3) 12%, transparent); color: var(--ink-2);
   }
 
+  .combine-bar {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 8px; margin: 4px 0 8px;
+    border: 1px solid var(--line); border-radius: 8px; background: color-mix(in srgb, var(--ink-3) 3%, var(--card));
+    font-size: 10.5px; color: var(--ink-2);
+  }
+  .combine-label { font-size: 11px; font-weight: 600; color: var(--ink-2); }
+  .combine-field { display: inline-flex; align-items: center; gap: 3px; font-size: 10px; color: var(--ink-3); }
+  .combine-select, .combine-input {
+    font: inherit; font-size: 10.5px; padding: 3px 6px; border: 1px solid var(--line);
+    border-radius: 6px; background: var(--card); color: var(--ink); outline: none;
+  }
+  .combine-select:focus, .combine-input:focus, .scale-input:focus { border-color: var(--blue); }
+  .combine-input.gap { width: 52px; }
+  .combine-input.bg { width: 82px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .combine-hint { margin-left: auto; font-size: 10px; color: var(--ink-3); white-space: nowrap; }
+  .combine-hint.bad { color: var(--red); }
+
   .history-list, .pin-list { list-style: none; margin: 4px 0 2px; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+  .pick { flex: 0 0 auto; width: 14px; height: 14px; margin: 0; accent-color: var(--blue); cursor: pointer; }
+  .pick:disabled { cursor: default; opacity: 0.4; }
+  .meta-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 2px; }
+  .scale-label { display: inline-flex; align-items: center; gap: 3px; font-size: 10px; color: var(--ink-3); }
+  .scale-input {
+    width: 44px; font: inherit; font-size: 10.5px; padding: 2px 4px; border: 1px solid var(--line);
+    border-radius: 5px; background: var(--card); color: var(--ink); outline: none;
+  }
+  .scale-input:disabled { opacity: 0.45; }
   .history-row {
     display: flex; align-items: center; gap: 10px; padding: 6px; border-radius: 9px;
     border: 1px solid var(--line); background: color-mix(in srgb, var(--ink-3) 2%, var(--card));

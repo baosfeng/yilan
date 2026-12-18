@@ -6,6 +6,7 @@ pub mod after_capture;
 pub mod annotation;
 pub mod beautify;
 pub mod budget;
+pub mod combine;
 pub mod format;
 pub mod geometry;
 pub mod history;
@@ -22,6 +23,7 @@ pub mod render;
 pub mod scroll;
 pub mod selection;
 pub mod stack;
+pub mod transform;
 pub mod upload;
 pub mod window_hit;
 
@@ -33,6 +35,7 @@ pub use beautify::{OutputPreset, OutputStyle};
 pub use budget::{
     decide, decide_from_sizes, BudgetTier, PasteboardChoice, PASTEBOARD_BUDGET_BYTES,
 };
+pub use combine::{CombineLayout, CombineOptions, CombinePlan, Placement};
 pub use format::{clamp_jpeg_quality, SnipFormat};
 pub use geometry::{
     appkit_to_cg_y, assign_single, cg_to_appkit_y, compose_point, overlap_area, pixel_to_point,
@@ -66,6 +69,7 @@ pub use scroll::{
 };
 pub use selection::{hit_handle, Handle, SelectionPhase, SelectionState};
 pub use stack::{AnnotationStack, MAX_HISTORY};
+pub use transform::{normalize_rotate, TransformPlan};
 pub use window_hit::{
     accepts, clip_to_display, cycle, display_candidates, dock_band, hit_test, layer_allowed,
     pick_local, selection_for_point, to_local, WindowCandidate, WindowPick,

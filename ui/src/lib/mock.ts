@@ -1,4 +1,5 @@
 import type { MetricsSnapshot, PressureLevel, ProcessLoad } from "./types";
+import { combinePlan, transformPlan, type CombineLayout } from "./snip/outputTools";
 
 /// 只在 Vite dev 且不在 Tauri 宿主里启用，生产包与真实后端都不会走到这里。
 export const isMockMode: boolean =
@@ -264,6 +265,7 @@ function mockThumb(top: string, bottom: string, accent: string): string {
 }
 
 const NOW = Date.now();
+let mockSerial = 1;
 let mockHistory: MockHistoryEntry[] = [
   { id: "mock-6", createdAt: NOW - 42_000, width: 640, height: 400, pixelWidth: 1280, pixelHeight: 800, originalPath: "originals/mock-6.png", outputPath: "/Users/mock/Pictures/NetworkMonitor Snips/Snipaste_2026-12-17_02-14-33.png", thumbnailPath: "thumbs/mock-6.png", sidecarPath: "annotations/mock-6.json", selection: { x: 120, y: 80, w: 640, h: 400 }, crop: { x: 120, y: 80, w: 640, h: 400 }, scale: 2, displayId: 1, mode: "region", format: "png", preset: "card", annotationCount: 3, exists: true, originalExists: true, sidecarExists: true, thumb: mockThumb("#1e3a8a", "#0ea5e9", "#fbbf24") },
   { id: "mock-5", createdAt: NOW - 7 * 60_000, width: 800, height: 480, pixelWidth: 1600, pixelHeight: 960, originalPath: "originals/mock-5.png", outputPath: "/Users/mock/Pictures/NetworkMonitor Snips/Snipaste_2026-12-17_02-08_12.png", thumbnailPath: "thumbs/mock-5.png", sidecarPath: "annotations/mock-5.json", selection: { x: 0, y: 0, w: 800, h: 480 }, crop: { x: 0, y: 0, w: 800, h: 480 }, scale: 2, displayId: 1, mode: "window", format: "png", preset: "none", annotationCount: 1, exists: true, originalExists: true, sidecarExists: true, thumb: mockThumb("#064e3b", "#10b981", "#f472b6") },
@@ -278,6 +280,33 @@ let mockPinsState: MockPin[] = [
   { id: 2, x: 640, y: 260, w: 240, h: 150, scale: 2, alpha: 0.85, group: null, clickThrough: true, rotated: 0, hidden: false },
   { id: 3, x: 980, y: 140, w: 180, h: 120, scale: 2, alpha: 1, group: null, clickThrough: false, rotated: 90, hidden: true },
 ];
+
+function derivedEntry(id: string, thumb: string | null, w: number, h: number, mode: string): MockHistoryEntry {
+  return {
+    id,
+    createdAt: Date.now(),
+    width: w,
+    height: h,
+    pixelWidth: w,
+    pixelHeight: h,
+    originalPath: `originals/${id}.png`,
+    outputPath: `/Users/mock/Pictures/NetworkMonitor Snips/Snipaste_${id}.png`,
+    thumbnailPath: `thumbs/${id}.png`,
+    sidecarPath: `annotations/${id}.json`,
+    selection: { x: 0, y: 0, w, h },
+    crop: { x: 0, y: 0, w, h },
+    scale: 1,
+    displayId: 1,
+    mode,
+    format: "png",
+    preset: "none",
+    annotationCount: 0,
+    exists: true,
+    originalExists: true,
+    sidecarExists: true,
+    thumb,
+  };
+}
 
 export const mockSnip = {
   list() {
@@ -304,6 +333,59 @@ export const mockSnip = {
     const entry = mockHistory.find((item) => item.id === id);
     if (!entry) throw new Error("历史条目不存在");
     return { sessionId: `mock-history-${id}`, id, width: entry.width, height: entry.height, scale: entry.scale };
+  },
+  combine(ids: string[], layout: string, gap?: number | null, background?: string | null) {
+    void background;
+    if (ids.length < 2) throw new Error("至少选择两张截图进行合并");
+    if (ids.length > 12) throw new Error("一次最多合并 12 张截图");
+    if (new Set(ids).size !== ids.length) throw new Error("不能重复选择同一张截图");
+    if (layout !== "vertical" && layout !== "horizontal" && layout !== "grid2") {
+      throw new Error(`未知合并布局：${layout}`);
+    }
+    const sources = ids.map((id) => {
+      const entry = mockHistory.find((item) => item.id === id);
+      if (!entry) throw new Error(`历史条目不存在：${id}`);
+      if (!entry.originalExists) throw new Error(`原图缺失，无法合并：${id}`);
+      return entry;
+    });
+    const plan = combinePlan(
+      sources.map((entry) => ({
+        w: Math.max(1, Math.round(entry.width * entry.scale)),
+        h: Math.max(1, Math.round(entry.height * entry.scale)),
+      })),
+      layout as CombineLayout,
+      Math.min(200, Math.max(0, Math.round(gap ?? 16))),
+    );
+    if (!plan.ok) throw new Error(plan.error);
+    const id = `mock-combine-${mockSerial++}`;
+    const w = plan.value.width;
+    const h = plan.value.height;
+    const entry = derivedEntry(id, mockThumb("#1e293b", "#0ea5e9", "#fbbf24"), w, h, "combine");
+    mockHistory = [entry, ...mockHistory];
+    return { historyId: id, path: entry.outputPath, pixelW: w, pixelH: h, bytes: w * h, scale: 1, mode: "combine" };
+  },
+  transform(id: string, rotate?: number | null, scalePercent?: number | null) {
+    const entry = mockHistory.find((item) => item.id === id);
+    if (!entry) throw new Error(`历史条目不存在：${id}`);
+    if (!entry.originalExists) throw new Error(`原图缺失，无法变换：${id}`);
+    const deg = rotate ?? 0;
+    const pct = scalePercent ?? 100;
+    if (deg % 90 !== 0) throw new Error("旋转角度仅支持 90° 的整数倍");
+    const normalized = ((deg % 360) + 360) % 360;
+    if (normalized === 0 && pct === 100) throw new Error("未指定旋转或缩放");
+    const plan = transformPlan(
+      Math.max(1, Math.round(entry.width * entry.scale)),
+      Math.max(1, Math.round(entry.height * entry.scale)),
+      normalized,
+      pct,
+    );
+    if (!plan.ok) throw new Error(plan.error);
+    const nextId = `mock-transform-${mockSerial++}`;
+    const w = plan.value.width;
+    const h = plan.value.height;
+    const next = derivedEntry(nextId, entry.thumb, w, h, "transform");
+    mockHistory = [next, ...mockHistory];
+    return { historyId: nextId, path: next.outputPath, pixelW: w, pixelH: h, bytes: w * h, scale: 1, mode: "transform" };
   },
   pins(): MockPin[] {
     return mockPinsState.map((pin) => ({ ...pin }));

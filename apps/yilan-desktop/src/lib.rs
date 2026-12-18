@@ -159,6 +159,8 @@ pub fn run() {
             snip::history_commands::snip_history_copy,
             snip::history_commands::snip_history_reveal,
             snip::history_commands::snip_output_options,
+            snip::history_output::snip_combine_history,
+            snip::history_output::snip_transform_history,
             snip::pin_commands::snip_pin_edit,
             system_info::system_history,
             system_info::system_history_export,
