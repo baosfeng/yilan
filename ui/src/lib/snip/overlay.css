@@ -302,6 +302,10 @@
   white-space: nowrap;
 }
 
+.snip-overlay .pick-toast.with-multi {
+  bottom: 78px;
+}
+
 .snip-overlay .pick-toast {
   top: auto;
   bottom: 20px;

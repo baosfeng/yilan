@@ -29,7 +29,7 @@ export const MENU_TEMPLATE_MAX_CHARS = 64;
 
 /// sparkline 指标选择：`auto` = core 旧逻辑（CPU → 内存 → 下载），其余 17 项按指标 id。
 export const SPARKLINE_OPTIONS = [
-  { id: "auto", title: "自动（CPU → 内存 → 下载）" },
+  { id: "auto", title: "自动（按旧逻辑）" },
   ...METRICS.map((metric) => ({ id: metric.id, title: metric.label })),
 ];
 

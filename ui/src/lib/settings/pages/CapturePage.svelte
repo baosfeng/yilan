@@ -250,7 +250,7 @@
   </Card>
 
   <Card title="提交后">
-    <Row title="默认确认动作" hint="Enter /「完成」/ ⌘F 的行为。保存并复制＝落盘并写剪贴板；仅保存＝落盘不复制；仅复制＝只写剪贴板，是否同时保存由上一项决定。⌘⇧C 始终是仅复制。" anchor="afterCaptureAction">
+    <Row title="默认确认动作" hint="Enter /「完成」/ ⌘F 的默认行为：保存并复制 / 仅保存 / 仅复制；⌘⇧C 始终仅复制。" anchor="afterCaptureAction">
       <Segmented
         label="默认确认动作"
         options={AFTER_CAPTURE_ACTIONS}
@@ -265,7 +265,7 @@
         onchange={(value) => patch({ snip: { afterCapture: { showQuickActions: value } } })}
       />
     </Row>
-    <Row title="用配置 App 打开" hint="填写 App 名称或 bundle id（如 Preview / com.apple.Preview）；留空 = 未配置（快速动作条不显示该按钮）。不接受路径分隔符与 shell 元字符。" anchor="openWith">
+    <Row title="用配置 App 打开" hint="App 名称或 bundle id（如 Preview / com.apple.Preview）；留空不显示该按钮。" anchor="openWith">
       <input
         class="text-input"
         aria-label="用配置 App 打开"

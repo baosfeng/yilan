@@ -305,7 +305,7 @@
   </Card>
 
   <Card title="口令锁屏" meta={lockStatus?.encrypted ? "静态加密已启用" : lockStatus?.has_passcode ? "已设置口令" : "未设置口令"}>
-    <Row title="口令" hint="PBKDF2-HMAC-SHA256 哈希 + 随机盐存独立 0600 文件，不存明文；口令同时派生数据库（SQLCipher）与图片（AES-256-GCM）密钥。忘记口令无法解密，可用启用前的明文备份或解锁后导出的明文包恢复" anchor="clipLock">
+    <Row title="口令" hint="PBKDF2 哈希 + 随机盐存独立 0600 文件；口令派生数据库/图片密钥，忘记口令无法解密（靠启用前明文备份恢复）。" anchor="clipLock">
       {#if lockStatus?.has_passcode}
         <button type="button" class="plain" onclick={() => { passNotice = null; passError = null; clearing = false; passFormOpen = !passFormOpen; }}>修改口令…</button>
         <button type="button" class="danger" onclick={() => { passNotice = null; passError = null; passFormOpen = false; clearing = !clearing; }}>清除口令…</button>
@@ -343,7 +343,7 @@
     {/if}
     {#if passError}<p class="pass-error" role="alert">{passError}</p>{/if}
     {#if passNotice}<p class="pass-notice" role="status">{passNotice}</p>{/if}
-    <Row title="启用口令锁屏" hint={lockStatus?.encrypted ? "已加密：关闭口令锁屏会解除加密，请用下方「清除口令…」（校验当前口令后解密为明文）" : lockStatus?.has_passcode ? "打开后：重启即锁、空闲超时自动锁；锁定时只显示解锁输入，后台采集照常进行" : "先设置口令才能启用"}>
+    <Row title="启用口令锁屏" hint={lockStatus?.encrypted ? "已加密：关闭口令锁屏会解除加密，请用下方「清除口令…」（校验当前口令后解密为明文）" : lockStatus?.has_passcode ? "打开后：重启即锁、空闲超时自动锁；锁定时只显示解锁输入并暂停采集，解锁后恢复" : "先设置口令才能启用"}>
       <Switch
         checked={settings.clipboard.lockEnabled || (lockStatus?.encrypted ?? false)}
         label="启用口令锁屏"

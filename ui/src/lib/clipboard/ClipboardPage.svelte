@@ -293,8 +293,11 @@
       clearRevealed();
       closeSearch();
       menuOpen = false;
-      unlockError = null;
-      if (!wasLocked) void tick().then(() => lockInputEl?.focus());
+      // 只有从「未锁 → 锁定」才清空错误；重复上报 locked 不能抹掉刚显示的口令错误。
+      if (!wasLocked) {
+        unlockError = null;
+        void tick().then(() => lockInputEl?.focus());
+      }
     } else {
       locked = false;
     }
@@ -1065,7 +1068,7 @@
         {#if lockStatus && lockStatus.retry_after_secs > 0}
           <p class="lock-hint">请 {lockStatus.retry_after_secs} 秒后再试</p>
         {/if}
-        <p class="lock-foot">锁定时仍在后台采集，解锁后可见</p>
+        <p class="lock-foot">锁定时暂停采集，解锁后恢复</p>
       </div>
     </div>
   {:else}

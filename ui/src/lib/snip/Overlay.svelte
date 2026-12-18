@@ -2077,7 +2077,10 @@
       <input
         class="text-input"
         bind:this={textInputEl}
-        bind:value={textEdit.value}
+        value={textEdit.value}
+        oninput={(event) => {
+          if (textEdit) textEdit.value = (event.currentTarget as HTMLInputElement).value;
+        }}
         style:left={`${textEdit.x}px`}
         style:top={`${textEdit.y}px`}
         style:color={color}
@@ -2105,7 +2108,7 @@
     {/if}
 
     {#if pickToast && !scroll}
-      <div class="pick-toast">{pickToast}</div>
+      <div class="pick-toast" class:with-multi={multiRegions.length >= 2 && !scroll && !ocr.open && !quickActions}>{pickToast}</div>
     {/if}
 
     {#if ocr.open}
