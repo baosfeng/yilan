@@ -7,6 +7,8 @@ use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
 
+use crate::system::BatteryState;
+
 /// 传感器量的种类；单位由 kind 唯一决定，读数不重复带单位。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "lowercase")]
@@ -189,12 +191,64 @@ pub fn time_remaining_min(raw: Option<u32>) -> Option<u32> {
     raw.filter(|value| *value > 0 && *value <= 1_440)
 }
 
+/// 充电剩余时间：仅充电时有效；-1（不可得）、0、缺失、超过 24 小时一律 None。
+pub fn time_to_full_min(raw: Option<i64>, charging: bool) -> Option<u32> {
+    if !charging {
+        return None;
+    }
+    raw.filter(|value| *value > 0 && *value <= 1_440)
+        .map(|value| value as u32)
+}
+
 /// 电池功耗（瓦）：毫伏 × 毫安 / 1e6，一位小数。
 pub fn battery_power_w(voltage_mv: Option<u32>, amperage_ma: Option<i32>) -> Option<f32> {
     let voltage = voltage_mv? as f32;
     let amperage = amperage_ma? as f32;
     let watts = voltage * amperage / 1_000_000.0;
     watts.is_finite().then(|| (watts * 10.0).round() / 10.0)
+}
+
+/// 放电功率（瓦，非负）：仅有符号 `power_w` 为负时取绝对值；充电 / 静置 / 缺失 → None。
+pub fn battery_drain_w(power_w: Option<f32>) -> Option<f32> {
+    let power_w = power_w.filter(|value| value.is_finite())?;
+    (power_w < 0.0).then(|| ((-power_w) * 10.0).round() / 10.0)
+}
+
+/// 分钟数 → 展示时长：`<60` → 「N 分钟」；整小时 → 「N 小时」；否则「N 小时 M 分」；None/0 → 「—」。
+pub fn format_battery_minutes(minutes: Option<u32>) -> String {
+    let Some(minutes) = minutes.filter(|value| *value > 0) else {
+        return "—".to_string();
+    };
+    let hours = minutes / 60;
+    let rest = minutes % 60;
+    if hours == 0 {
+        format!("{rest} 分钟")
+    } else if rest == 0 {
+        format!("{hours} 小时")
+    } else {
+        format!("{hours} 小时 {rest} 分")
+    }
+}
+
+/// 电池 ETA 文案：充电「充满还需 X」/ 放电「剩余 X」/ 满电「已充满」；取不到时间为「—」。
+pub fn battery_eta_text(
+    state: BatteryState,
+    time_to_full_min: Option<u32>,
+    time_remaining_min: Option<u32>,
+) -> String {
+    match state {
+        BatteryState::Charging => format!("充满还需 {}", format_battery_minutes(time_to_full_min)),
+        BatteryState::Discharging => format!("剩余 {}", format_battery_minutes(time_remaining_min)),
+        BatteryState::Full => "已充满".to_string(),
+    }
+}
+
+/// 功率文案：绝对值一位小数 + W；缺失 / 非有限 → 「—」。
+pub fn battery_power_text(power_w: Option<f32>) -> String {
+    match power_w {
+        Some(value) if value.is_finite() => format!("{:.1} W", value.abs()),
+        _ => "—".to_string(),
+    }
 }
 
 /// 从 `diskutil info -plist` 的输出里取 SMART 状态；解析不到给 Unknown。
@@ -349,9 +403,65 @@ mod tests {
     }
 
     #[test]
+    fn time_to_full_only_accepts_charging_minutes_in_range() {
+        assert_eq!(time_to_full_min(Some(125), true), Some(125));
+        assert_eq!(time_to_full_min(Some(1_440), true), Some(1_440));
+        // -1（IOPS 不可得）/ 0 / 缺失 / 超过 24h（含 65535）都不显示
+        assert_eq!(time_to_full_min(Some(-1), true), None);
+        assert_eq!(time_to_full_min(Some(0), true), None);
+        assert_eq!(time_to_full_min(None, true), None);
+        assert_eq!(time_to_full_min(Some(65_535), true), None);
+        assert_eq!(time_to_full_min(Some(1_441), true), None);
+        // 未充电时即使字典给了数值也不采用
+        assert_eq!(time_to_full_min(Some(30), false), None);
+    }
+
+    #[test]
     fn battery_power_w_from_millivolt_and_milliamp() {
         assert_eq!(battery_power_w(Some(12_717), Some(-1_500)), Some(-19.1));
         assert_eq!(battery_power_w(Some(12_000), None), None);
+    }
+
+    #[test]
+    fn battery_drain_w_is_negative_power_magnitude_only() {
+        assert_eq!(battery_drain_w(Some(-10.3)), Some(10.3));
+        assert_eq!(battery_drain_w(Some(20.4)), None, "充电功率不是耗电速率");
+        assert_eq!(battery_drain_w(Some(0.0)), None);
+        assert_eq!(battery_drain_w(None), None);
+        assert_eq!(battery_drain_w(Some(f32::NAN)), None);
+    }
+
+    #[test]
+    fn battery_texts_format_minutes_state_and_power() {
+        assert_eq!(format_battery_minutes(Some(45)), "45 分钟");
+        assert_eq!(format_battery_minutes(Some(60)), "1 小时");
+        assert_eq!(format_battery_minutes(Some(125)), "2 小时 5 分");
+        assert_eq!(format_battery_minutes(Some(312)), "5 小时 12 分");
+        assert_eq!(format_battery_minutes(Some(0)), "—");
+        assert_eq!(format_battery_minutes(None), "—");
+        assert_eq!(
+            battery_eta_text(BatteryState::Charging, Some(125), None),
+            "充满还需 2 小时 5 分"
+        );
+        assert_eq!(
+            battery_eta_text(BatteryState::Charging, None, Some(125)),
+            "充满还需 —"
+        );
+        assert_eq!(
+            battery_eta_text(BatteryState::Discharging, Some(30), Some(312)),
+            "剩余 5 小时 12 分"
+        );
+        assert_eq!(
+            battery_eta_text(BatteryState::Discharging, None, None),
+            "剩余 —"
+        );
+        assert_eq!(
+            battery_eta_text(BatteryState::Full, None, Some(99)),
+            "已充满"
+        );
+        assert_eq!(battery_power_text(Some(-10.3)), "10.3 W");
+        assert_eq!(battery_power_text(Some(0.0)), "0.0 W");
+        assert_eq!(battery_power_text(None), "—");
     }
 
     #[test]

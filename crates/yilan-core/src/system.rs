@@ -47,6 +47,34 @@ pub struct BatteryStats {
     pub charging: bool,
     /// 是否接着外接电源
     pub on_ac: bool,
+    /// 充电剩余时间（分钟）；仅充电时有效，不可得 / 不适用为 None（不显示 0 分钟）
+    #[serde(default)]
+    pub time_to_full_min: Option<u32>,
+    /// 充放电状态（core 归一化；旧 payload 缺省按放电）
+    #[serde(default)]
+    pub state: BatteryState,
+}
+
+/// 电池充放电状态（归一化三态）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum BatteryState {
+    Charging,
+    #[default]
+    Discharging,
+    Full,
+}
+
+/// 充放电状态判定：正在充电优先；否则外接电源且「已充满或 100%」为满电；其余按放电。
+/// `charged` 来自 IOPS `Is Charged`；缺键时由 `percent >= 100` 兜底（兼容旧数据）。
+pub fn battery_state(charging: bool, on_ac: bool, percent: u8, charged: bool) -> BatteryState {
+    if charging {
+        BatteryState::Charging
+    } else if on_ac && (charged || percent >= 100) {
+        BatteryState::Full
+    } else {
+        BatteryState::Discharging
+    }
 }
 
 /// 电池健康与电气读数（AppleSmartBattery）；台式机整块 None。
@@ -295,11 +323,30 @@ pub fn battery_from_capacity(
     let max = max.filter(|m| *m > 0)?;
     let current = current?;
     let percent = (current.max(0) as f64 * 100.0 / max as f64).round() as i64;
+    let percent = percent.clamp(0, 100) as u8;
     Some(BatteryStats {
-        percent: percent.clamp(0, 100) as u8,
+        percent,
         charging,
         on_ac,
+        time_to_full_min: None,
+        state: battery_state(charging, on_ac, percent, false),
     })
+}
+
+/// IOPS 字典的原始值 → BatteryStats：容量换算之外补上充电 ETA 与三态。
+/// `charged` 为 IOPS `Is Charged`；`time_to_full_raw` 为 `Time to Full Charge`（分钟，-1/0/过大 → None）。
+pub fn battery_from_iops(
+    current: Option<i64>,
+    max: Option<i64>,
+    charging: bool,
+    on_ac: bool,
+    charged: bool,
+    time_to_full_raw: Option<i64>,
+) -> Option<BatteryStats> {
+    let mut stats = battery_from_capacity(current, max, charging, on_ac)?;
+    stats.time_to_full_min = crate::system_sensors::time_to_full_min(time_to_full_raw, charging);
+    stats.state = battery_state(charging, on_ac, stats.percent, charged);
+    Some(stats)
 }
 
 /// 温度 / 功耗原始值 → 快照字段，越界值丢弃；两项都拿不到返回 None（整块显示「—」）。
@@ -507,6 +554,76 @@ mod tests {
         );
         assert_eq!(battery_from_capacity(Some(50), Some(0), false, true), None);
         assert_eq!(battery_from_capacity(None, Some(100), false, true), None);
+    }
+
+    #[test]
+    fn battery_state_prefers_charging_then_full_then_discharging() {
+        assert_eq!(battery_state(true, true, 100, true), BatteryState::Charging);
+        assert_eq!(
+            battery_state(true, false, 50, false),
+            BatteryState::Charging
+        );
+        assert_eq!(battery_state(false, true, 100, true), BatteryState::Full);
+        assert_eq!(battery_state(false, true, 100, false), BatteryState::Full);
+        assert_eq!(battery_state(false, true, 80, true), BatteryState::Full);
+        assert_eq!(
+            battery_state(false, false, 100, true),
+            BatteryState::Discharging
+        );
+        assert_eq!(
+            battery_state(false, true, 80, false),
+            BatteryState::Discharging
+        );
+        assert_eq!(
+            battery_state(false, false, 50, false),
+            BatteryState::Discharging
+        );
+    }
+
+    #[test]
+    fn battery_from_iops_maps_eta_and_state() {
+        let charging = battery_from_iops(Some(60), Some(100), true, true, false, Some(85))
+            .expect("充电中有电池");
+        assert_eq!(charging.time_to_full_min, Some(85));
+        assert_eq!(charging.state, BatteryState::Charging);
+        assert_eq!(charging.percent, 60);
+
+        // -1 / 0 / 超大 → None（不显示 0 分钟）
+        for raw in [Some(-1), Some(0), Some(65_535), None] {
+            let stats = battery_from_iops(Some(60), Some(100), true, true, false, raw).unwrap();
+            assert_eq!(stats.time_to_full_min, None, "raw={raw:?}");
+            assert_eq!(stats.state, BatteryState::Charging);
+        }
+
+        let full =
+            battery_from_iops(Some(100), Some(100), false, true, true, Some(30)).expect("充满");
+        assert_eq!(full.state, BatteryState::Full);
+        assert_eq!(full.time_to_full_min, None, "非充电不采用充电 ETA");
+
+        let discharging =
+            battery_from_iops(Some(40), Some(100), false, false, false, None).expect("放电");
+        assert_eq!(discharging.state, BatteryState::Discharging);
+
+        assert!(battery_from_iops(None, Some(100), false, false, false, None).is_none());
+        assert!(battery_from_iops(Some(50), Some(0), false, false, false, None).is_none());
+    }
+
+    #[test]
+    fn battery_stats_old_json_defaults_new_fields() {
+        let old = r#"{"percent":88,"charging":true,"on_ac":true}"#;
+        let stats: BatteryStats = serde_json::from_str(old).unwrap();
+        assert_eq!(stats.time_to_full_min, None);
+        assert_eq!(stats.state, BatteryState::Discharging);
+        let json = serde_json::to_value(BatteryStats {
+            percent: 60,
+            charging: true,
+            on_ac: true,
+            time_to_full_min: Some(45),
+            state: BatteryState::Charging,
+        })
+        .unwrap();
+        assert_eq!(json["time_to_full_min"], 45);
+        assert_eq!(json["state"], "charging");
     }
 
     #[test]

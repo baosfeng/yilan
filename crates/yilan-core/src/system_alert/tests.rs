@@ -289,6 +289,7 @@ fn reading_from_snapshot_converts_and_keeps_missing_as_none() {
             percent: 17,
             charging: false,
             on_ac: false,
+            ..Default::default()
         }),
         sensors: Some(crate::SensorSnapshot {
             sampled_at_ms: 0,

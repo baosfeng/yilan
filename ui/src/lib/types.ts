@@ -48,10 +48,17 @@ export interface ThermalStats {
   gpu_power_w: number | null;
 }
 
+/// M16.4：充放电状态（后端归一化，旧 payload 缺省时前端按字段回退）。
+export type BatteryState = "charging" | "discharging" | "full";
+
 export interface BatteryStats {
   percent: number;
   charging: boolean;
   on_ac: boolean;
+  /// 充电剩余时间（分钟）；仅充电时有效，不可得 / 不适用缺省或 null
+  time_to_full_min?: number | null;
+  /// 充放电状态；后端下发，旧 payload 可缺省
+  state?: BatteryState;
 }
 
 export type PressureLevel = "normal" | "warning" | "critical";

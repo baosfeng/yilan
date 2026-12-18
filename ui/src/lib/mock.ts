@@ -133,7 +133,7 @@ function nextSnapshot(): MetricsSnapshot {
       cpu_temp_c: 44 + wave(8, 0.5) * 12,
       gpu_power_w: 1.2 + wave(9, 0.9) * 2.4,
     },
-    battery: { percent: 86, charging: false, on_ac: true },
+    battery: { percent: 86, charging: false, on_ac: false, time_to_full_min: null, state: "discharging" },
     battery_health: {
       design_capacity_mah: 6075,
       max_capacity_mah: 5640,

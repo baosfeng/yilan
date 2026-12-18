@@ -28,14 +28,16 @@ pub use network::{NetworkSnapshot, ProcessTraffic, WifiLink};
 pub use process::{top_by_cpu, top_by_mem, ProcessLoad};
 pub use settings::Settings;
 pub use system::{
-    battery_from_capacity, disk_rates, disk_stats, load_from_raw, pages_to_bytes,
-    pressure_from_level, pressure_percent_from_level, swap_usage, thermal_stats, BatteryHealth,
-    BatteryStats, DiskCounters, DiskRates, DiskStats, GpuGate, GpuStats, LoadAverage,
-    MemoryBreakdown, MemoryPages, PressureLevel, SwapUsage, ThermalStats, VolumeStats,
+    battery_from_capacity, battery_from_iops, battery_state, disk_rates, disk_stats, load_from_raw,
+    pages_to_bytes, pressure_from_level, pressure_percent_from_level, swap_usage, thermal_stats,
+    BatteryHealth, BatteryState, BatteryStats, DiskCounters, DiskRates, DiskStats, GpuGate,
+    GpuStats, LoadAverage, MemoryBreakdown, MemoryPages, PressureLevel, SwapUsage, ThermalStats,
+    VolumeStats,
 };
 pub use system_proctree::{build_tree, matches_query, ProcessDetail, ProcessNode, ProcessTreeNode};
 pub use system_sensors::{
-    battery_health_percent, battery_power_w, checked_value, is_user_volume, parse_smart_status,
-    plist_value, sensor_category, sort_sensors, time_remaining_min, unique_key, DiskSmart,
+    battery_drain_w, battery_eta_text, battery_health_percent, battery_power_text, battery_power_w,
+    checked_value, format_battery_minutes, is_user_volume, parse_smart_status, plist_value,
+    sensor_category, sort_sensors, time_remaining_min, time_to_full_min, unique_key, DiskSmart,
     FanReading, SensorCategory, SensorKind, SensorReading, SensorSnapshot, SmartStatus,
 };

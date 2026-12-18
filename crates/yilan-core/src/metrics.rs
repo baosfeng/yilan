@@ -423,6 +423,7 @@ mod history_tests {
                 percent: 88,
                 charging: false,
                 on_ac: false,
+                ..Default::default()
             }),
             sensors: Some(SensorSnapshot {
                 sampled_at_ms: 1_700_000_000_000,

@@ -170,15 +170,6 @@ export function fanSummary(fans: FanReading[] | null | undefined): string {
 
 /* ---- M13.6 电池 / 磁盘 ---- */
 
-/// 剩余时间（分钟）→ 「3 小时 12 分」；不可得「—」。
-export function formatMinutes(minutes: number | null | undefined): string {
-  if (minutes === null || minutes === undefined || minutes <= 0) return "—";
-  const hours = Math.floor(minutes / 60);
-  const rest = Math.round(minutes % 60);
-  if (hours === 0) return `${rest} 分钟`;
-  return rest === 0 ? `${hours} 小时` : `${hours} 小时 ${rest} 分`;
-}
-
 /// 健康度：一位小数 + %；缺值「—」。
 export function formatHealth(percent: number | null | undefined): string {
   if (percent === null || percent === undefined) return "—";
