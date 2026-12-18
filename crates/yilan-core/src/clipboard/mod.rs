@@ -7,6 +7,7 @@ pub mod classify;
 pub mod export;
 pub mod filter;
 pub mod hash;
+pub mod images;
 pub mod limits;
 pub mod model;
 pub mod ocr;
@@ -28,6 +29,7 @@ pub use export::{
 };
 pub use filter::{matches_ignored, pattern_is_valid};
 pub use hash::{normalize_newlines, normalize_text, preview_text, sha256_hex, truncate_utf8};
+pub use images::save_image_copy;
 pub use limits::*;
 pub use model::{
     CaptureMode, ClipChangedEvent, ClipCollection, ClipDraft, ClipEditResult, ClipExportResult,

@@ -599,6 +599,20 @@
     }
   }
 
+  /// 图片另存（M16.2 · G7）：先选目录（取消无副作用），成功 toast 目标路径。
+  async function saveImage(item: ClipItem): Promise<void> {
+    try {
+      const dir = await pickDirectory();
+      if (!dir) return;
+      const path = await api.clipboardImageSave(item.id, dir);
+      showToast(`已另存到 ${path}`);
+    } catch (error) {
+      const message =
+        typeof error === "string" ? error : error instanceof Error ? error.message : "另存失败";
+      showToast(message || "另存失败");
+    }
+  }
+
   async function pushItem(item: ClipItem): Promise<void> {
     try {
       stack = await api.clipboardStackPush(item.id);
@@ -950,6 +964,7 @@
       onpush={pushItem}
       ondelete={deleteItem}
       onorganize={(item) => (organizeItem = item)}
+      onsave={saveImage}
       onchanged={() => { void reload(); void refreshMeta(); }}
     />
   {/if}

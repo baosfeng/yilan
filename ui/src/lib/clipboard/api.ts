@@ -146,6 +146,12 @@ export async function clipboardThumbnail(id: string) {
   return invoke<string | null>("clipboard_thumbnail", { id });
 }
 
+/// 图片另存（M16.2 · G7）：`dir` 来自 settings_pick_directory；返回目标绝对路径或中文错误。
+export async function clipboardImageSave(id: string, dir: string): Promise<string> {
+  if (isMockMode) throw new Error("mock 模式不支持图片另存");
+  return invoke<string>("clipboard_image_save", { id, dir });
+}
+
 /// 最近来源（M12.3）：条数 + 名字，按最后一次出现时间倒序；空来源显示「—」。
 export async function clipboardSources(limit = 8) {
   if (isMockMode) return (await mock()).sources(limit);

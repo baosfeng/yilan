@@ -67,6 +67,7 @@ pub fn run() {
             clipboard::commands::clipboard_settings_get,
             clipboard::commands::clipboard_settings_set,
             clipboard::commands::clipboard_thumbnail,
+            clipboard::commands::clipboard_image_save,
             clipboard::commands::clipboard_search_mode,
             clipboard::commands::clipboard_export,
             clipboard::commands::clipboard_import_preview,

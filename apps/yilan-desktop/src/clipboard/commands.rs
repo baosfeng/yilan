@@ -446,6 +446,32 @@ pub fn clipboard_thumbnail(id: String, state: State<'_, Arc<ClipboardState>>) ->
     Some(thumb.to_string_lossy().into_owned())
 }
 
+/// 图片另存（M16.2 · G7）：把条目原图复制到用户选定目录，重名追加 -2…，不覆盖。
+#[tauri::command]
+pub fn clipboard_image_save(
+    id: String,
+    dir: String,
+    state: State<'_, Arc<ClipboardState>>,
+) -> Result<String, String> {
+    let store = state
+        .store
+        .as_ref()
+        .ok_or_else(|| "历史暂不可用".to_string())?;
+    let row = store
+        .get(&id)
+        .map_err(|err| format!("读取条目失败：{err}"))?
+        .ok_or_else(|| "找不到该条目".to_string())?;
+    let source = state
+        .absolute_image(row.image_file.as_deref())
+        .map(std::path::PathBuf::from);
+    yilan_core::clipboard::save_image_copy(
+        row.kind,
+        source.as_deref(),
+        std::path::Path::new(&dir),
+        &row.content_hash,
+    )
+}
+
 /// 导出整库：默认 `~/Downloads/yilan-clipboard/yilan-clipboard-<stamp>/`，返回包目录路径。
 #[tauri::command]
 pub fn clipboard_export(

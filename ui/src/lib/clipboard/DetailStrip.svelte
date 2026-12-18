@@ -14,6 +14,7 @@
     ondelete,
     onorganize,
     onchanged,
+    onsave,
   }: {
     item: ClipItem | null;
     canPaste: boolean;
@@ -25,6 +26,8 @@
     ondelete: (item: ClipItem) => void;
     /// 打开标签 / 集合整理弹层（M12.5）。
     onorganize: (item: ClipItem) => void;
+    /// 图片另存到目录（M16.2 · G7）：仅图片态显示按钮。
+    onsave: (item: ClipItem) => void;
     /// 编辑保存成功后让页面重载列表（M12.7）。
     onchanged: () => void;
   } = $props();
@@ -255,6 +258,9 @@
         <button type="button" onclick={() => onorganize(item)} title="标签 / 集合">整理</button>
         {#if item.kind === "text"}
           <button type="button" data-testid="clip-edit" onclick={startEdit} title="编辑正文">编辑</button>
+        {/if}
+        {#if item.kind === "image"}
+          <button type="button" data-testid="clip-image-save" onclick={() => onsave(item)} title="把原图另存到目录">另存</button>
         {/if}
         <button type="button" class="danger" onclick={() => ondelete(item)}>删除</button>
       {/if}
