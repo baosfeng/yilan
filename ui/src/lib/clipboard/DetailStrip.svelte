@@ -165,6 +165,7 @@
   class="detail"
   class:empty={!item}
   class:editing
+  class:has-ocr={!!item?.ocr_text}
   data-testid="clip-detail"
   role="group"
   aria-label={groupLabel}
@@ -282,9 +283,10 @@
 
 <style>
   .detail {
-    flex: 0 0 102px;
-    height: 102px;
-    min-height: 102px;
+    --detail-h: 102px;
+    flex: 0 0 var(--detail-h);
+    height: var(--detail-h);
+    min-height: var(--detail-h);
     display: flex;
     flex-direction: column;
     gap: 3px;
@@ -408,10 +410,17 @@
   }
 
   .ocr-head {
+    position: sticky;
+    top: 0;
+    z-index: 1;
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 6px;
+    padding: 1px 2px;
+    margin: 0 -2px;
+    border-radius: 4px;
+    background: var(--card);
   }
 
   .ocr-title {
@@ -522,7 +531,10 @@
   }
 
   /* 编辑态临时增高，给 textarea 留出可读空间（列表相应变短）。 */
-  .detail.editing { flex-basis: 188px; height: 188px; min-height: 188px; }
+  .detail.editing { --detail-h: 188px; }
+
+  /* 有 OCR 时增高详情条：「图片文字」标题/按钮与正文同屏；长文本在 body 内滚动，标题吸顶。 */
+  .detail.has-ocr { --detail-h: 170px; }
 
   .editor {
     width: 100%;

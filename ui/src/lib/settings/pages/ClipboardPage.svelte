@@ -10,6 +10,7 @@
   import Row from "../Row.svelte";
   import StatePill from "../StatePill.svelte";
   import { formatBytesShort } from "../../format";
+  import type { ClipSortMode } from "../../clipboard/types";
   import type { CaptureMode, ClipStorage, DeepPartial, Hotkey, PanelHeightLayout, PanelPosition, Settings } from "../types";
 
   let {
@@ -39,6 +40,13 @@
   const MODES = [
     { id: "polling", title: "轮询（实时）" },
     { id: "on_demand", title: "按需（打开面板时）" },
+  ];
+
+  /// 与面板下拉同一组顺序（M16.2 · G3）。
+  const SORTS = [
+    { id: "lastCopiedAt", title: "最近复制" },
+    { id: "firstCopiedAt", title: "首次复制" },
+    { id: "numberOfCopies", title: "复制次数" },
   ];
 
   /// 高度档 = 相对基准 panelHeight 的偏移（与 core effective_panel_height 同口径）。
@@ -91,6 +99,15 @@
         step={20}
         suffix="pt"
         onchange={(value) => patch({ clipboard: { panelHeight: value } })}
+      />
+    </Row>
+    <Row title="默认排序" hint="面板列表的默认排序；搜索时仍按相关度" anchor="clipSortMode">
+      <Select
+        label="默认排序"
+        width={96}
+        options={SORTS}
+        value={settings.clipboard.sortMode}
+        onchange={(value) => patch({ clipboard: { sortMode: value as ClipSortMode } })}
       />
     </Row>
     <Row title="⌘1–⌘9 快速粘贴" hint="数字键直接粘贴第 N 条">

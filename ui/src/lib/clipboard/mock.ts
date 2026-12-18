@@ -15,6 +15,7 @@ import type {
   ClipQuery,
   ClipSearchResult,
   ClipSettings,
+  ClipSortMode,
   ClipSnippet,
   ClipSnippetInput,
   ClipSource,
@@ -208,6 +209,23 @@ const SETTINGS: ClipSettings = {
   hotkey: { modifiers: ["alt", "meta"], key: "v" },
 };
 
+/// mock 设置与 settings/mock.ts 共用 localStorage 键；排序读当前设置，等价真实后端读 settings2。
+const MOCK_SETTINGS_KEY = "yilan.settings.mock";
+
+function mockSortMode(): ClipSortMode {
+  try {
+    if (typeof localStorage === "undefined") return "lastCopiedAt";
+    const raw = localStorage.getItem(MOCK_SETTINGS_KEY);
+    if (raw) {
+      const sort = (JSON.parse(raw) as { clipboard?: { sortMode?: unknown } }).clipboard?.sortMode;
+      if (sort === "lastCopiedAt" || sort === "firstCopiedAt" || sort === "numberOfCopies") return sort;
+    }
+  } catch {
+    /* 坏 JSON / 无 localStorage 退回默认排序 */
+  }
+  return "lastCopiedAt";
+}
+
 function delay(ms = 50): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
@@ -218,10 +236,13 @@ function decorate(item: ClipItem): ClipItem {
   return { ...item, stack_position: index >= 0 ? index + 1 : null };
 }
 
-/// 与后端同口径（M12.5 / M12.7）：收藏优先 → 手动排序（NULL 在后）→ 创建时间倒序。
-function sorted(items: ClipItem[]): ClipItem[] {
+/// 与后端同口径（M12.5 / M12.7 / M16.2 · G3）：收藏始终优先；
+/// lastCopiedAt 保留手动排序（NULL 在后）→ 创建时间倒序；其余按模式 + 创建时间倒序。
+function sorted(items: ClipItem[], sort: ClipSortMode = "lastCopiedAt"): ClipItem[] {
   return [...items].sort((a, b) => {
     if (a.is_pinned !== b.is_pinned) return a.is_pinned ? -1 : 1;
+    if (sort === "firstCopiedAt") return a.created_at - b.created_at || a.id.localeCompare(b.id);
+    if (sort === "numberOfCopies") return b.copy_count - a.copy_count || b.created_at - a.created_at || a.id.localeCompare(b.id);
     const aOrder = a.sort_order;
     const bOrder = b.sort_order;
     if ((aOrder === null) !== (bOrder === null)) return aOrder === null ? 1 : -1;
@@ -293,6 +314,30 @@ function searchRows(query: string, list: ClipItem[], mode: SearchMode): ClipSear
   return { items: hits, error: null, mode };
 }
 
+/// 与 core::clipboard::highlight_ranges 同口径（M16.2 · G5）：
+/// exact 整串（trim 后全等）、regex/mixed 的正则命中；fuzzy 不伪造位置。下标按 Unicode 标量。
+function highlightRanges(query: string, mode: SearchMode, preview: string): [number, number][] {
+  const needle = query.trim();
+  const chars = Array.from(preview);
+  if (!needle || chars.length === 0) return [];
+  if (mode === "exact") {
+    return preview.trim().toLowerCase() === needle.toLowerCase() ? [[0, chars.length]] : [];
+  }
+  if (mode === "regex" || mode === "mixed") {
+    const { regex } = compileRegex(needle);
+    if (!regex) return [];
+    const global = new RegExp(regex.source, regex.flags.includes("g") ? regex.flags : `${regex.flags}g`);
+    const ranges: [number, number][] = [];
+    for (const hit of preview.matchAll(global)) {
+      if (!hit[0]) continue;
+      const start = Array.from(preview.slice(0, hit.index ?? 0)).length;
+      ranges.push([start, start + Array.from(hit[0]).length]);
+    }
+    return ranges;
+  }
+  return [];
+}
+
 function stackSnapshot(): ClipStack {
   return { ordered_ids: [...stackIds], total: stackIds.length };
 }
@@ -357,7 +402,7 @@ export const mockClipboard: ClipboardPort = {
     await delay();
     const limit = Math.max(0, query.limit ?? 200);
     const offset = Math.max(0, query.offset ?? 0);
-    const hits = sorted(rows.filter((item) => matchesQuery(item, query)));
+    const hits = sorted(rows.filter((item) => matchesQuery(item, query)), mockSortMode());
     return hits.slice(offset, offset + limit).map(decorate);
   },
 
@@ -365,9 +410,16 @@ export const mockClipboard: ClipboardPort = {
     await delay(80);
     const base = sorted(rows.filter((item) => matchesQuery(item, filter)));
     const result = searchRows(query, base, mode);
+    const items = result.items.slice(0, Math.max(0, filter.limit ?? 100)).map((item) => {
+      const ranges = highlightRanges(query, mode, item.preview);
+      return { ...decorate(item), ranges };
+    });
     return {
       ...result,
-      items: result.items.slice(0, Math.max(0, filter.limit ?? 100)).map(decorate),
+      items,
+      highlights: items
+        .filter((item) => (item.ranges?.length ?? 0) > 0)
+        .map((item) => ({ id: item.id, ranges: item.ranges ?? [] })),
     };
   },
 
@@ -443,7 +495,7 @@ export const mockClipboard: ClipboardPort = {
 
   async settings() {
     await delay(20);
-    return { ...SETTINGS, hotkey: { ...SETTINGS.hotkey } };
+    return { ...SETTINGS, hotkey: { ...SETTINGS.hotkey }, sort_mode: mockSortMode() };
   },
 
   async thumbnail(id) {

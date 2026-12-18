@@ -166,6 +166,9 @@ function nextSnapshot(): MetricsSnapshot {
       app: appMem,
       cached: cachedMem,
       pressure,
+      swap_used_bytes: 1_610_612_736,
+      swap_total_bytes: 4_294_967_296,
+      pressure_percent: 34,
     },
     load: {
       one: 1.1 + wave(6, 0.4) * 2.2,

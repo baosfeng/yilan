@@ -48,6 +48,8 @@
   let sortMode = $state<ClipSortMode>("lastCopiedAt");
   /// Quick Mode 状态机（M16.2 · G2）：纯 TS 模块，按键事件只在这里驱动。
   const quickState = new QuickModeState();
+  /// 模板读这个 $state 镜像：每次状态机迁移后同步，纯 TS 类本身不是响应式依赖。
+  let quickActive = $state(false);
   const quickConfig = $derived(
     quickConfigFromHotkey(
       settings?.quick_mode_enabled ?? true,
@@ -680,6 +682,7 @@
     if (event.key === "Escape" && quickState.active) {
       event.preventDefault();
       quickState.escape();
+      quickActive = quickState.active;
       return;
     }
     if (!typing) {
@@ -693,6 +696,7 @@
           event.shiftKey ? "shift" : "",
         ].filter(Boolean),
       );
+      quickActive = quickState.active;
       if (quickAction === "activate" || quickAction === "next") {
         event.preventDefault();
         moveSelection(1);
@@ -801,13 +805,17 @@
   /// Quick Mode：松开配置的修饰键 → 粘贴当前选中项并关面板；confirm 一次后锁存防双粘贴。
   function onKeyup(event: KeyboardEvent): void {
     const action = quickState.keyupModifier(quickConfig, event.key);
+    quickActive = quickState.active;
     if (action !== "confirm") return;
     event.preventDefault();
     const item = selected;
     const finish = (): void => {
       void api.closePanel();
       // 面板关闭后解锁；300ms 内的重复 keyup 已因 active=false 被忽略。
-      setTimeout(() => quickState.reset(), 300);
+      setTimeout(() => {
+        quickState.reset();
+        quickActive = false;
+      }, 300);
     };
     if (!item) {
       finish();
@@ -825,7 +833,7 @@
   });
 </script>
 
-<svelte:window onkeydown={onKeydown} onkeyup={onKeyup} onfocus={() => quickState.reset()} />
+<svelte:window onkeydown={onKeydown} onkeyup={onKeyup} onfocus={() => { quickState.reset(); quickActive = false; }} />
 
 <div class="page" data-testid="clipboard-page">
   <header class="pagehead">
@@ -896,6 +904,13 @@
 
   {#if hotkeyNotice}
     <p class="hotkey-warn" role="alert" data-testid="hotkey-warn">⚠ {hotkeyNotice}</p>
+  {/if}
+
+  {#if quickActive}
+    <p class="quick-hint" role="status" data-testid="quick-mode-hint">
+      <span class="quick-dot" aria-hidden="true"></span>
+      Quick Mode · 松开修饰键粘贴，Esc 取消
+    </p>
   {/if}
 
   {#if menuOpen}
@@ -1197,6 +1212,29 @@
     color: color-mix(in srgb, var(--amber) 70%, var(--ink));
     font-size: 10px;
     line-height: 1.4;
+  }
+
+  .quick-hint {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0 14px 6px;
+    padding: 4px 8px;
+    border: 1px solid color-mix(in srgb, var(--blue) 36%, var(--line));
+    border-radius: 7px;
+    background: color-mix(in srgb, var(--blue) 8%, var(--card));
+    color: color-mix(in srgb, var(--blue) 72%, var(--ink));
+    font-size: 10px;
+    line-height: 1.4;
+  }
+
+  .quick-dot {
+    flex: 0 0 auto;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--blue);
   }
 
   .menu-mask { position: fixed; inset: 0; z-index: 18; }

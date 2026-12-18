@@ -198,27 +198,33 @@
               disabled={!alertRule(rule.id).enabled}
               onchange={(value) => setAlertThreshold(rule.id, value)}
             />
-            <Stepper
-              label={`${rule.title}持续时长`}
-              value={alertRule(rule.id).sustain / 1000}
-              min={0}
-              max={600}
-              step={1}
-              suffix="秒"
-              disabled={!alertRule(rule.id).enabled}
-              onchange={(seconds) => setAlertSustain(rule.id, seconds)}
-            />
-            <Stepper
-              label={`${rule.title}回差`}
-              value={alertRule(rule.id).recover}
-              min={0}
-              max={rule.recoverMax}
-              step={1}
-              suffix={rule.unit}
-              width={42}
-              disabled={!alertRule(rule.id).enabled}
-              onchange={(value) => setAlertRecover(rule.id, value)}
-            />
+            <span class="alert-unit">
+              <span class="alert-label">持续</span>
+              <Stepper
+                label={`${rule.title}持续时长`}
+                value={alertRule(rule.id).sustain / 1000}
+                min={0}
+                max={600}
+                step={1}
+                suffix="秒"
+                disabled={!alertRule(rule.id).enabled}
+                onchange={(seconds) => setAlertSustain(rule.id, seconds)}
+              />
+            </span>
+            <span class="alert-unit">
+              <span class="alert-label">回差</span>
+              <Stepper
+                label={`${rule.title}回差`}
+                value={alertRule(rule.id).recover}
+                min={0}
+                max={rule.recoverMax}
+                step={1}
+                suffix={rule.unit}
+                width={42}
+                disabled={!alertRule(rule.id).enabled}
+                onchange={(value) => setAlertRecover(rule.id, value)}
+              />
+            </span>
           </div>
         </Row>
       {/each}
@@ -264,6 +270,19 @@
     justify-content: flex-end;
     flex-wrap: wrap;
     gap: 6px;
+  }
+
+  .alert-unit {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+
+  .alert-label {
+    font-size: 10.5px;
+    color: var(--ink-3);
   }
 
   .event-head {
