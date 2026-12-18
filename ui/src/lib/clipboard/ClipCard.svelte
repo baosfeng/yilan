@@ -73,6 +73,7 @@
       <span class="badge stack" title={`粘贴栈第 ${item.stack_position} 位`}>栈{item.stack_position}</span>
     {/if}
     {#if item.is_pinned}<span class="badge pin" title="已收藏" aria-label="已收藏">★</span>{/if}
+    {#if item.secret}<span class="badge secret" title="敏感内容：默认掩码，复制 / 粘贴仍是原文">敏感</span>{/if}
     <span class="time">{formatRelativeTime(item.created_at)}</span>
   {/snippet}
 
@@ -202,6 +203,11 @@
   }
 
   .badge.pin { color: var(--amber); font-size: 10px; padding: 0 1px; }
+
+  .badge.secret {
+    color: color-mix(in srgb, var(--red) 76%, var(--ink));
+    background: color-mix(in srgb, var(--red) 12%, transparent);
+  }
 
   .check {
     width: 14px;

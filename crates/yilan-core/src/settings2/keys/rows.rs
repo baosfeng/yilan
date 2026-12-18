@@ -392,4 +392,14 @@ pub const CONTRACT_ROWS: &[ContractRow] = &[
         "历史保留期（M16.3）",
         &["systemMonitor.historyRetentionDays"],
     ),
+    row(
+        81,
+        Section::Clipboard,
+        "剪贴板链接预览与口令锁（M16.4）",
+        &[
+            "clipboard.linkPreviewEnabled",
+            "clipboard.lockEnabled",
+            "clipboard.lockTimeoutSecs",
+        ],
+    ),
 ];

@@ -4,6 +4,7 @@
 import { matchesSource } from "./source";
 import { normalizeTag } from "./organize";
 import { renderTemplate } from "./template";
+import { SECRET_MASK } from "./secret";
 import type {
   ClipItem,
   ClipExportResult,
@@ -67,6 +68,16 @@ const seedBase: SeedItem[] = [
     content_hash: "9f1c0a", source_bundle_id: "com.apple.Safari", source_app_name: "Safari",
     copy_count: 2, is_pinned: true, created_at: NOW - 150, pinned_at: NOW - 90,
     stack_position: null, truncated: false,
+    link: {
+      content_hash: "9f1c0a",
+      url: "https://github.com/yilan/app/releases/tag/v0.2.0",
+      title: "Release v0.2.0 · yilan/app",
+      site: "github.com",
+      icon: null,
+      image: null,
+      fetched_at: NOW,
+      status: "ok",
+    },
     tags: ["链接", "收藏"], collection_ids: [1],
   },
   {
@@ -140,6 +151,15 @@ const seedBase: SeedItem[] = [
     copy_count: 7, is_pinned: false, created_at: NOW - 86400, pinned_at: null,
     stack_position: null, truncated: false, tags: ["开发"],
   },
+  {
+    id: "clip-09", kind: "text", text_kind: "plain",
+    text: "示例敏感文本：一次性验证码 482913（mock）",
+    preview: "示例敏感文本：一次性验证码 482913（mock）",
+    image_path: null, thumb_path: null, image_width: null, image_height: null,
+    content_hash: "5e0c7e7", source_bundle_id: "com.apple.Safari", source_app_name: "Safari",
+    copy_count: 1, is_pinned: false, created_at: NOW - 30, pinned_at: null,
+    stack_position: null, truncated: false, secret: true,
+  },
 ];
 
 const seed: ClipItem[] = seedBase.map((item) => ({
@@ -207,7 +227,39 @@ const SETTINGS: ClipSettings = {
   max_bytes: 104857600,
   ignored_bundle_ids: [],
   hotkey: { modifiers: ["alt", "meta"], key: "v" },
+  link_preview_enabled: true,
+  lock_enabled: false,
+  lock_timeout_secs: 300,
 };
+
+/// DEV mock 的口令锁状态（只活在本页内存；真实后端是 PBKDF2 文件 + 原子锁）。
+let mockPasscode: string | null = null;
+let mockLocked = false;
+let mockFailures = 0;
+
+/// 敏感条目对外只给掩码字段（与后端 state.item 同口径）；原文留在 rows 里供 reveal / 复制。
+function maskedItem(item: ClipItem): ClipItem {
+  if (!item.secret) return item;
+  return { ...item, text: null, preview: SECRET_MASK, ocr_text: null, link: null, ranges: [] };
+}
+
+function mockLockStatus() {
+  let enabled = false;
+  try {
+    enabled =
+      typeof localStorage !== "undefined" &&
+      JSON.parse(localStorage.getItem(MOCK_SETTINGS_KEY) ?? "{}").clipboard?.lockEnabled === true;
+  } catch {
+    enabled = false;
+  }
+  return {
+    locked: mockLocked && mockPasscode !== null,
+    enabled: enabled && mockPasscode !== null,
+    has_passcode: mockPasscode !== null,
+    timeout_secs: 300,
+    retry_after_secs: mockFailures >= 4 ? 1 : 0,
+  };
+}
 
 /// mock 设置与 settings/mock.ts 共用 localStorage 键；排序读当前设置，等价真实后端读 settings2。
 const MOCK_SETTINGS_KEY = "yilan.settings.mock";
@@ -403,7 +455,7 @@ export const mockClipboard: ClipboardPort = {
     const limit = Math.max(0, query.limit ?? 200);
     const offset = Math.max(0, query.offset ?? 0);
     const hits = sorted(rows.filter((item) => matchesQuery(item, query)), mockSortMode());
-    return hits.slice(offset, offset + limit).map(decorate);
+    return hits.slice(offset, offset + limit).map(decorate).map(maskedItem);
   },
 
   async search(query, filter, mode) {
@@ -411,6 +463,7 @@ export const mockClipboard: ClipboardPort = {
     const base = sorted(rows.filter((item) => matchesQuery(item, filter)));
     const result = searchRows(query, base, mode);
     const items = result.items.slice(0, Math.max(0, filter.limit ?? 100)).map((item) => {
+      if (item.secret) return maskedItem(decorate(item));
       const ranges = highlightRanges(query, mode, item.preview);
       return { ...decorate(item), ranges };
     });
@@ -503,19 +556,85 @@ export const mockClipboard: ClipboardPort = {
     return rows.find((item) => item.id === id)?.thumb_path ?? null;
   },
 
-  async exportBackup(targetDir?: string): Promise<ClipExportResult> {
+  async exportBackup(targetDir?: string, includeSecret = false): Promise<ClipExportResult> {
     await delay(120);
     const stamp = mockStamp(new Date());
     const dir = `${targetDir || EXPORT_ROOT}/yilan-clipboard-${stamp}`;
-    lastExport = { dir, items: rows.map((item) => ({ ...item })) };
-    const images = rows.filter((item) => item.kind === "image").length;
+    const exported = includeSecret ? rows : rows.filter((item) => !item.secret);
+    const skipped = rows.length - exported.length;
+    lastExport = { dir, items: exported.map((item) => ({ ...item })) };
+    const images = exported.filter((item) => item.kind === "image").length;
     return {
       ok: true,
       dir,
-      items: rows.length,
+      items: exported.length,
       images,
-      message: `已导出 ${rows.length} 条（图片 ${images} 张）`,
+      message: skipped > 0
+        ? `已导出 ${exported.length} 条（跳过敏感 ${skipped} 条，图片 ${images} 张）`
+        : `已导出 ${exported.length} 条（图片 ${images} 张）`,
     };
+  },
+
+  async setSecret(id, secret) {
+    await delay();
+    const index = rows.findIndex((item) => item.id === id);
+    if (index < 0) return null;
+    rows[index] = { ...rows[index], secret };
+    return maskedItem(rows[index]);
+  },
+
+  async revealSecret(id) {
+    await delay(30);
+    const item = rows.find((row) => row.id === id);
+    return item ? { ...decorate(item), ranges: [] } : null;
+  },
+
+  async lockStatus() {
+    await delay(10);
+    return mockLockStatus();
+  },
+
+  async lockSetPasscode(current, passcode) {
+    await delay(30);
+    if (passcode.length < 4) return { ok: false, message: "口令至少 4 个字符", retry_after_secs: 0 };
+    if (mockPasscode !== null && current !== mockPasscode) return { ok: false, message: "口令错误", retry_after_secs: 0 };
+    mockPasscode = passcode;
+    mockFailures = 0;
+    return { ok: true, message: "口令已设置", retry_after_secs: 0 };
+  },
+
+  async lockClearPasscode(current) {
+    await delay(30);
+    if (mockPasscode === null) return { ok: true, message: "未设置口令", retry_after_secs: 0 };
+    if (current !== mockPasscode) return { ok: false, message: "口令错误", retry_after_secs: 0 };
+    mockPasscode = null;
+    mockLocked = false;
+    mockFailures = 0;
+    return { ok: true, message: "口令已清除", retry_after_secs: 0 };
+  },
+
+  async lock() {
+    await delay(10);
+    if (mockPasscode !== null) mockLocked = true;
+    return mockLockStatus();
+  },
+
+  async unlock(passcode) {
+    await delay(30);
+    if (mockLockStatus().retry_after_secs > 0) {
+      return { ok: false, message: "请 1 秒后再试", retry_after_secs: 1 };
+    }
+    if (mockPasscode === null || passcode !== mockPasscode) {
+      mockFailures += 1;
+      return { ok: false, message: "口令错误", retry_after_secs: mockFailures >= 4 ? 1 : 0 };
+    }
+    mockLocked = false;
+    mockFailures = 0;
+    return { ok: true, message: "已解锁", retry_after_secs: 0 };
+  },
+
+  async lockTouch() {
+    return mockLockStatus();
   },
 
   async importPreview(): Promise<ClipImportPreview> {

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import { listen } from "@tauri-apps/api/event";
   import type {
     BackupNotice,
@@ -7,6 +7,7 @@
     ClipFilter,
     ClipImportPreview,
     ClipItem,
+    ClipLockStatus,
     ClipQuery,
     ClipSettings,
     ClipSource,
@@ -23,6 +24,14 @@
   import { hotkeyHint } from "./hotkey";
   import { QuickModeState, quickConfigFromHotkey } from "./quick";
   import { clipPinTargets } from "./pin";
+  import {
+    beginReveal,
+    clearRevealState,
+    createReveal,
+    revealRemaining,
+    visibleRevealId,
+    type RevealState,
+  } from "./secret";
   import BackupBar from "./BackupBar.svelte";
   import BatchBar from "./BatchBar.svelte";
   import ClipCard from "./ClipCard.svelte";
@@ -90,12 +99,29 @@
   /// 拖拽排序态（M12.7）。
   let dragId = $state<string | null>(null);
   let dragOverId = $state<string | null>(null);
+  /// M16.4 · G9 阶段 A：口令锁屏。锁定态只渲染解锁层，不加载 / 展示条目。
+  let lockStatus = $state<ClipLockStatus | null>(null);
+  let locked = $state(false);
+  let passcode = $state("");
+  let unlockError = $state<string | null>(null);
+  let unlocking = $state(false);
+  let lockInputEl: HTMLInputElement | undefined = $state();
+  /// M16.4 · G8：显式「显示」态；30 秒后自动回掩码，切换选中 / 失焦 / 重载立即清除。
+  let revealed = $state<ClipItem | null>(null);
+  let revealState: RevealState = createReveal();
+  let revealTimer: ReturnType<typeof setTimeout> | undefined;
+  let lockTimer: ReturnType<typeof setInterval> | undefined;
+  let lastTouchAt = 0;
+  let includeSecretExport = $state(false);
 
   let searchEl: HTMLInputElement | undefined = $state();
   let listEl: HTMLDivElement | undefined = $state();
 
   const selected = $derived(items.find((item) => item.id === selectedId) ?? null);
   const selectedIndex = $derived(items.findIndex((item) => item.id === selectedId));
+  /// 详情区展示的条目：显式显示时用 reveal 拿到的原文快照；卡片始终用掩码快照。
+  const displayItem = $derived(revealed && revealed.id === selectedId ? revealed : selected);
+  const selectedRevealed = $derived(!!revealed && revealed.id === selectedId);
   /// 「收藏」也走后端：kind=all + pinned=true（M12.5），不再前端过滤结果集。
   const kindParam = $derived(filter === "pinned" ? "all" : filter);
   const pinnedParam = $derived(filter === "pinned" ? true : null);
@@ -154,6 +180,7 @@
   }
 
   async function reload(): Promise<void> {
+    clearRevealed();
     loading = true;
     try {
       await loadList();
@@ -205,6 +232,150 @@
       if (stale) void reload();
     } catch {
       /* 保持上一次的元信息，列表仍可用 */
+    }
+  }
+
+  // ---- M16.4：口令锁屏 + 敏感显示态 ----
+
+  function clearRevealed(): void {
+    clearTimeout(revealTimer);
+    revealState = clearRevealState();
+    revealed = null;
+  }
+
+  function armRevealTimer(): void {
+    clearTimeout(revealTimer);
+    const left = revealRemaining(revealState, Date.now());
+    if (left <= 0) {
+      clearRevealed();
+      return;
+    }
+    revealTimer = setTimeout(() => {
+      if (visibleRevealId(revealState, Date.now()) === null) clearRevealed();
+    }, left);
+  }
+
+  async function showSecret(item: ClipItem): Promise<void> {
+    try {
+      const full = await api.clipboardRevealSecret(item.id);
+      if (!full) return;
+      revealed = full;
+      revealState = beginReveal(revealState, item.id, Date.now());
+      armRevealTimer();
+    } catch {
+      showToast("显示失败");
+    }
+  }
+
+  function hideSecret(): void {
+    clearRevealed();
+  }
+
+  async function toggleSecret(item: ClipItem): Promise<void> {
+    try {
+      const next = await api.clipboardSetSecret(item.id, !item.secret);
+      if (item.id === selectedId) clearRevealed();
+      if (next) showToast(next.secret ? "已标为敏感，默认隐藏" : "已取消敏感标记");
+      await reload();
+    } catch {
+      showToast("更新敏感标记失败");
+    }
+  }
+
+  function applyLockStatus(next: ClipLockStatus): void {
+    lockStatus = next;
+    if (next.locked) {
+      const wasLocked = locked;
+      locked = true;
+      items = [];
+      selectedId = null;
+      selection = new Set();
+      clearRevealed();
+      closeSearch();
+      menuOpen = false;
+      unlockError = null;
+      if (!wasLocked) void tick().then(() => lockInputEl?.focus());
+    } else {
+      locked = false;
+    }
+  }
+
+  async function refreshLock(): Promise<ClipLockStatus | null> {
+    try {
+      const next = await api.clipboardLockStatus();
+      applyLockStatus(next);
+      return next;
+    } catch {
+      return null;
+    }
+  }
+
+  async function unlockPanel(): Promise<void> {
+    if (unlocking || !passcode) return;
+    unlocking = true;
+    unlockError = null;
+    try {
+      const result = await api.clipboardLockUnlock(passcode);
+      if (result.ok) {
+        passcode = "";
+        const next = await refreshLock();
+        if (next && !next.locked) {
+          await refreshMeta();
+          await reload();
+          touchActivity(true);
+        }
+      } else {
+        unlockError = result.message || "口令错误";
+        await refreshLock();
+      }
+    } catch {
+      unlockError = "解锁失败";
+    }
+    unlocking = false;
+  }
+
+  async function lockNow(): Promise<void> {
+    menuOpen = false;
+    try {
+      applyLockStatus(await api.clipboardLock());
+    } catch {
+      /* 保持现状 */
+    }
+  }
+
+  /// 用户活动节流（5s）上报后端刷新最近活动时间；锁定时不刷新。
+  function touchActivity(force = false): void {
+    if (locked || isMockMode) return;
+    const now = Date.now();
+    if (!force && now - lastTouchAt < 5_000) return;
+    lastTouchAt = now;
+    void api.clipboardLockTouch().catch(() => {});
+  }
+
+  function onLockKey(event: KeyboardEvent): void {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      void unlockPanel();
+    } else if (event.key === "Escape") {
+      event.preventDefault();
+    }
+  }
+
+  async function bootstrap(): Promise<void> {
+    const status = await refreshLock();
+    if (status?.locked) return;
+    await refreshMeta();
+    await reload();
+    touchActivity(true);
+  }
+
+  async function pollLock(): Promise<void> {
+    const wasLocked = locked;
+    const next = await refreshLock();
+    if (wasLocked && next && !next.locked) {
+      await refreshMeta();
+      await reload();
+      touchActivity(true);
     }
   }
 
@@ -351,12 +522,20 @@
   }
 
   onMount(() => {
-    void refreshMeta();
-    void reload();
-    if (isMockMode) return;
+    void bootstrap();
+    lockTimer = setInterval(() => {
+      void pollLock();
+    }, 1_500);
+    if (isMockMode) {
+      return () => {
+        if (lockTimer) clearInterval(lockTimer);
+        if (revealTimer) clearTimeout(revealTimer);
+      };
+    }
     let disposed = false;
     const stops: (() => void)[] = [];
     listen("clipboard:changed", () => {
+      if (locked) return;
       void reload();
       void refreshMeta();
     })
@@ -369,6 +548,8 @@
       .catch(() => {});
     return () => {
       disposed = true;
+      if (lockTimer) clearInterval(lockTimer);
+      if (revealTimer) clearTimeout(revealTimer);
       for (const stop of stops) stop();
     };
   });
@@ -423,7 +604,7 @@
     menuOpen = false;
     busy = true;
     try {
-      const result = await api.clipboardExport(targetDir);
+      const result = await api.clipboardExport(targetDir, includeSecretExport);
       backupNotice = { kind: "export", ok: result.ok, text: result.message, path: result.dir };
       showToast(
         result.ok
@@ -675,6 +856,8 @@
   }
 
   function onKeydown(event: KeyboardEvent): void {
+    if (locked) return;
+    touchActivity();
     const mod = event.metaKey || event.ctrlKey;
     const typing = isTyping(event.target);
 
@@ -804,6 +987,7 @@
 
   /// Quick Mode：松开配置的修饰键 → 粘贴当前选中项并关面板；confirm 一次后锁存防双粘贴。
   function onKeyup(event: KeyboardEvent): void {
+    if (locked) return;
     const action = quickState.keyupModifier(quickConfig, event.key);
     quickActive = quickState.active;
     if (action !== "confirm") return;
@@ -831,11 +1015,60 @@
     const card = listEl.querySelector<HTMLElement>(`[data-clip-id="${CSS.escape(id)}"]`);
     card?.scrollIntoView({ block: "nearest" });
   });
+
+  /// 切换选中条目立即收回敏感显示态（M16.4 · G8）。
+  $effect(() => {
+    const id = selectedId;
+    if (revealed && revealed.id !== id) clearRevealed();
+  });
 </script>
 
-<svelte:window onkeydown={onKeydown} onkeyup={onKeyup} onfocus={() => { quickState.reset(); quickActive = false; }} />
+<svelte:window
+  onkeydown={onKeydown}
+  onkeyup={onKeyup}
+  onpointerdown={() => touchActivity()}
+  onfocus={() => { quickState.reset(); quickActive = false; }}
+  onblur={() => clearRevealed()}
+/>
 
 <div class="page" data-testid="clipboard-page">
+  {#if locked}
+    <div class="lock-screen" role="dialog" aria-modal="true" aria-label="剪贴板已锁定" data-testid="clip-lock-screen">
+      <div class="lock-card">
+        <svg class="lock-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <rect x="5" y="10.5" width="14" height="9.5" rx="2.4" fill="none" stroke="currentColor" stroke-width="1.6" />
+          <path d="M8.2 10.5V8a3.8 3.8 0 0 1 7.6 0v2.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+          <circle cx="12" cy="15.2" r="1.2" fill="currentColor" />
+        </svg>
+        <h2>已锁定</h2>
+        <p class="lock-sub">输入口令解锁剪贴板</p>
+        <input
+          bind:this={lockInputEl}
+          bind:value={passcode}
+          class="lock-input"
+          type="password"
+          placeholder="口令"
+          aria-label="锁屏口令"
+          autocomplete="off"
+          spellcheck="false"
+          disabled={unlocking}
+          onkeydown={onLockKey}
+        />
+        {#if unlockError}<p class="lock-error" role="alert">{unlockError}</p>{/if}
+        <button
+          type="button"
+          class="lock-btn"
+          data-testid="clip-lock-unlock"
+          onclick={() => void unlockPanel()}
+          disabled={unlocking || !passcode}
+        >{unlocking ? "解锁中…" : "解锁"}</button>
+        {#if lockStatus && lockStatus.retry_after_secs > 0}
+          <p class="lock-hint">请 {lockStatus.retry_after_secs} 秒后再试</p>
+        {/if}
+        <p class="lock-foot">锁定时仍在后台采集，解锁后可见</p>
+      </div>
+    </div>
+  {:else}
   <header class="pagehead">
     <h1>剪贴板</h1>
     <span class="count" title="历史条数 / 上限">{countText}</span>
@@ -920,6 +1153,13 @@
       <button type="button" role="menuitem" disabled={busy} onclick={exportBackupTo}>导出备份到…</button>
       <button type="button" role="menuitem" disabled={busy} onclick={startImport}>导入备份…</button>
       <button type="button" role="menuitem" onclick={() => { menuOpen = false; trashOpen = true; }}>最近删除…</button>
+      <label class="menu-check">
+        <input type="checkbox" bind:checked={includeSecretExport} />
+        <span>导出时包含敏感条目</span>
+      </label>
+      {#if lockStatus?.has_passcode && lockStatus?.enabled}
+        <button type="button" role="menuitem" onclick={() => void lockNow()}>立即锁定</button>
+      {/if}
       <p class="menu-hint">默认目录 ~/Downloads/yilan-clipboard</p>
       <p class="menu-hint">标签 / 片段不随包迁移</p>
     </div>
@@ -1048,7 +1288,8 @@
     />
   {:else}
     <DetailStrip
-      item={selected}
+      item={displayItem}
+      revealed={selectedRevealed}
       {canPaste}
       oncopy={copyItem}
       onpaste={pasteItem}
@@ -1058,6 +1299,9 @@
       ondelete={deleteItem}
       onorganize={(item) => (organizeItem = item)}
       onsave={saveImage}
+      onreveal={showSecret}
+      onhide={hideSecret}
+      onsecret={toggleSecret}
       onchanged={() => { void reload(); void refreshMeta(); }}
     />
   {/if}
@@ -1105,6 +1349,7 @@
   {/if}
 
   {#if toast}<div class="toast" role="status" aria-live="polite">{toast}</div>{/if}
+  {/if}
 </div>
 
 <style>
@@ -1400,4 +1645,89 @@
     box-shadow: 0 4px 14px rgba(15, 23, 42, 0.22);
     z-index: 10;
   }
+
+  .lock-screen {
+    position: absolute;
+    inset: 0;
+    z-index: 30;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    background: color-mix(in srgb, var(--bg) 92%, transparent);
+    backdrop-filter: blur(12px);
+  }
+
+  .lock-card {
+    width: min(280px, 100%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 7px;
+    padding: 22px 20px 18px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: var(--card);
+    box-shadow: 0 14px 36px rgba(15, 23, 42, 0.14);
+    text-align: center;
+  }
+
+  .lock-icon { width: 30px; height: 30px; color: var(--ink-3); }
+
+  .lock-card h2 { margin: 2px 0 0; font-size: 15px; font-weight: 650; }
+
+  .lock-sub { margin: 0 0 4px; font-size: 11px; color: var(--ink-3); }
+
+  .lock-input {
+    width: 100%;
+    height: 30px;
+    box-sizing: border-box;
+    padding: 0 10px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--bg);
+    color: var(--ink);
+    font: inherit;
+    font-size: 12px;
+    text-align: center;
+  }
+
+  .lock-input:focus {
+    outline: 0;
+    border-color: color-mix(in srgb, var(--blue) 55%, var(--line));
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--blue) 14%, transparent);
+  }
+
+  .lock-btn {
+    width: 100%;
+    height: 30px;
+    border: 1px solid color-mix(in srgb, var(--blue) 36%, var(--line));
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--blue) 10%, var(--card));
+    color: var(--blue);
+    font: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .lock-btn:disabled { opacity: 0.45; cursor: default; }
+
+  .lock-error { margin: 0; font-size: 10.5px; color: var(--red); }
+
+  .lock-hint { margin: 0; font-size: 10px; color: var(--ink-3); }
+
+  .lock-foot { margin: 4px 0 0; font-size: 9.5px; color: var(--ink-3); }
+
+  .menu-check {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 8px;
+    font-size: 10.5px;
+    color: var(--ink-2);
+    cursor: pointer;
+  }
+
+  .menu-check input { margin: 0; accent-color: var(--blue); }
 </style>

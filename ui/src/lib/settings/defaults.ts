@@ -122,6 +122,9 @@ export function defaultSettings(): Settings {
       ignoredPatterns: [],
       quickModeEnabled: true,
       showSpecialSymbols: true,
+      linkPreviewEnabled: true,
+      lockEnabled: false,
+      lockTimeoutSecs: 300,
     },
     snip: {
       hotkey: {

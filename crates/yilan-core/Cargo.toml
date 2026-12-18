@@ -9,6 +9,8 @@ serde.workspace = true
 serde_json.workspace = true
 sha2 = "0.11"
 memchr = "2"
+# M16.4 链接预览：URL 解析 / 相对地址归一（Cargo.lock 已有，离线可编译）
+url = "2"
 # OCR 隐私候选的白名单匹配（手机号 / 邮箱 / 身份证 / 银行卡）；已在锁文件里，不引入新 crate。
 regex = "1"
 time = { version = "0.3", default-features = false }

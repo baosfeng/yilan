@@ -70,6 +70,12 @@ pub struct ClipboardSettings {
     pub quick_mode_enabled: bool,
     /// M16.2：卡片预览显示换行 / 制表 / 首尾空格符号。
     pub show_special_symbols: bool,
+    /// M16.4 · G6：链接视觉预览（默认 true）。
+    pub link_preview_enabled: bool,
+    /// M16.4 · G9 阶段 A：口令锁屏开关（默认 false）。
+    pub lock_enabled: bool,
+    /// M16.4 · G9 阶段 A：空闲自动锁定秒数（默认 300，clamp 30..=3600）。
+    pub lock_timeout_secs: i64,
 }
 
 impl Default for ClipboardSettings {
@@ -92,6 +98,9 @@ impl Default for ClipboardSettings {
             ignored_patterns: Vec::new(),
             quick_mode_enabled: true,
             show_special_symbols: true,
+            link_preview_enabled: true,
+            lock_enabled: false,
+            lock_timeout_secs: crate::clipboard::lock::LOCK_TIMEOUT_DEFAULT_SECS,
         }
     }
 }
@@ -118,6 +127,7 @@ impl Normalize for ClipboardSettings {
         dedupe_trim(&mut self.ignored_bundle_ids);
         one_of(&mut self.sort_mode, &SORT_MODES, "lastCopiedAt");
         dedupe_trim(&mut self.ignored_patterns);
+        self.lock_timeout_secs = crate::clipboard::lock::clamp_timeout(self.lock_timeout_secs);
     }
 }
 
@@ -535,6 +545,25 @@ mod tests {
         assert!(clipboard.quick_paste_enabled);
         assert!(!clipboard.paused);
         assert_eq!(clipboard.capture_mode, "polling");
+        assert!(clipboard.link_preview_enabled);
+        assert!(!clipboard.lock_enabled);
+        assert_eq!(clipboard.lock_timeout_secs, 300);
+    }
+
+    #[test]
+    fn clipboard_lock_timeout_is_clamped() {
+        let mut low = ClipboardSettings {
+            lock_timeout_secs: 5,
+            ..ClipboardSettings::default()
+        };
+        low.normalize();
+        assert_eq!(low.lock_timeout_secs, 30);
+        let mut high = ClipboardSettings {
+            lock_timeout_secs: 9999,
+            ..ClipboardSettings::default()
+        };
+        high.normalize();
+        assert_eq!(high.lock_timeout_secs, 3600);
     }
 
     #[test]

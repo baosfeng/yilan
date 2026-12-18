@@ -12,6 +12,8 @@ pub const CLIPBOARD_DB: &str = "clipboard.db";
 pub const CLIPBOARD_IMAGES: &str = "images";
 /// 凭据加密用的密钥文件（32 字节随机，0600）。
 pub const CREDENTIALS_KEY: &str = "credentials.key";
+/// 口令锁屏的 verifier 文件（M16.4，0600）。
+pub const CLIPBOARD_LOCK: &str = "clipboard-lock.json";
 /// 自定义通知音效库：`<config_dir>/yilan/sounds`（契约 §2 第 62 行）。
 pub const SOUNDS_DIR: &str = "sounds";
 
@@ -47,6 +49,11 @@ pub fn clipboard_images_dir() -> Option<PathBuf> {
 /// 凭据密钥：`<data_dir>/yilan/credentials.key`（契约写的是 Application Support，同目录）。
 pub fn credentials_key_path() -> Option<PathBuf> {
     data_dir().map(|dir| dir.join(CREDENTIALS_KEY))
+}
+
+/// 剪贴板口令锁屏的 verifier 文件（M16.4 · G9 阶段 A，0600）：`<config_dir>/yilan/clipboard-lock.json`。
+pub fn clipboard_lock_path() -> Option<PathBuf> {
+    app_file(CLIPBOARD_LOCK)
 }
 
 /// 自定义音效库目录：`<config_dir>/yilan/sounds`。

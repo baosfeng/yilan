@@ -9,6 +9,8 @@ import type {
   ClipExportResult,
   ClipImportPreview,
   ClipImportResult,
+  ClipLockResult,
+  ClipLockStatus,
   ClipPasteResult,
   ClipQuery,
   ClipSearchResult,
@@ -173,9 +175,51 @@ export async function clipboardSources(limit = 8) {
 }
 
 /// 导出整库：不传目录 → 默认 ~/Downloads/yilan-clipboard/；传 `targetDir`（来自系统目录选择器）则导出到该目录。
-export async function clipboardExport(targetDir?: string) {
-  if (isMockMode) return (await mock()).exportBackup(targetDir);
-  return invoke<ClipExportResult>("clipboard_export", targetDir ? { targetDir } : {});
+/// `includeSecret` 默认 false：敏感条目跳过；显式 true 才包含（M16.4 · G8）。
+export async function clipboardExport(targetDir?: string, includeSecret = false) {
+  if (isMockMode) return (await mock()).exportBackup(targetDir, includeSecret);
+  return invoke<ClipExportResult>("clipboard_export", { targetDir: targetDir ?? null, includeSecret });
+}
+
+// ---- M16.4：敏感标记 / 链接预览 / 口令锁 ----
+export async function clipboardSetSecret(id: string, secret: boolean) {
+  if (isMockMode) return (await mock()).setSecret(id, secret);
+  return invoke<ClipItem | null>("clipboard_set_secret", { id, secret });
+}
+
+export async function clipboardRevealSecret(id: string) {
+  if (isMockMode) return (await mock()).revealSecret(id);
+  return invoke<ClipItem | null>("clipboard_reveal_secret", { id });
+}
+
+export async function clipboardLockStatus() {
+  if (isMockMode) return (await mock()).lockStatus();
+  return invoke<ClipLockStatus>("clipboard_lock_status");
+}
+
+export async function clipboardLockSetPasscode(current: string, passcode: string) {
+  if (isMockMode) return (await mock()).lockSetPasscode(current, passcode);
+  return invoke<ClipLockResult>("clipboard_lock_set_passcode", { current, passcode });
+}
+
+export async function clipboardLockClearPasscode(current: string) {
+  if (isMockMode) return (await mock()).lockClearPasscode(current);
+  return invoke<ClipLockResult>("clipboard_lock_clear_passcode", { current });
+}
+
+export async function clipboardLock() {
+  if (isMockMode) return (await mock()).lock();
+  return invoke<ClipLockStatus>("clipboard_lock");
+}
+
+export async function clipboardLockUnlock(passcode: string) {
+  if (isMockMode) return (await mock()).unlock(passcode);
+  return invoke<ClipLockResult>("clipboard_lock_unlock", { passcode });
+}
+
+export async function clipboardLockTouch() {
+  if (isMockMode) return (await mock()).lockTouch();
+  return invoke<ClipLockStatus>("clipboard_lock_touch");
 }
 
 /// 导入预检：只读清单，给确认浮层展示「哪个包 / 多少条 / 备份落哪」。

@@ -31,8 +31,13 @@ pub fn default_root() -> Option<PathBuf> {
     Some(base.join("yilan-clipboard"))
 }
 
-/// 导出整库到 `parent` 下的新包目录。
-pub fn export(env: &BackupEnv<'_>, parent: &Path, now: f64) -> ClipExportResult {
+/// 导出整库到 `parent` 下的新包目录；默认跳过敏感条目，`include_secret=true` 才导出（M16.4 · G8）。
+pub fn export(
+    env: &BackupEnv<'_>,
+    parent: &Path,
+    now: f64,
+    include_secret: bool,
+) -> ClipExportResult {
     if let Err(err) = fs::create_dir_all(parent) {
         return ClipExportResult::failed(format!("无法创建导出目录 {}：{err}", parent.display()));
     }
@@ -41,9 +46,19 @@ pub fn export(env: &BackupEnv<'_>, parent: &Path, now: f64) -> ClipExportResult 
     let dir = parent.join(&name);
     let images_out = dir.join(IMAGES_DIR);
 
-    let rows = match env.store.all_rows() {
+    let all_rows = match env.store.all_rows() {
         Ok(rows) => rows,
         Err(err) => return ClipExportResult::failed(format!("读取历史失败：{err}")),
+    };
+    let skipped_secret = if include_secret {
+        0
+    } else {
+        all_rows.iter().filter(|row| row.is_secret).count() as i64
+    };
+    let rows: Vec<ClipRow> = if include_secret {
+        all_rows
+    } else {
+        all_rows.into_iter().filter(|row| !row.is_secret).collect()
     };
     if let Err(err) = fs::create_dir_all(&images_out) {
         return ClipExportResult::failed(format!("无法创建图片目录：{err}"));
@@ -74,12 +89,17 @@ pub fn export(env: &BackupEnv<'_>, parent: &Path, now: f64) -> ClipExportResult 
     }
 
     let items = rows.len() as i64;
+    let message = if skipped_secret > 0 {
+        format!("已导出 {items} 条（跳过敏感 {skipped_secret} 条，图片 {images} 张）")
+    } else {
+        format!("已导出 {items} 条（图片 {images} 张）")
+    };
     ClipExportResult {
         ok: true,
         dir: dir.to_string_lossy().into_owned(),
         items,
         images,
-        message: format!("已导出 {items} 条（图片 {images} 张）"),
+        message,
     }
 }
 
@@ -411,7 +431,7 @@ mod tests {
         assert_eq!(fx.store.count().unwrap(), 3);
 
         let export_parent = fx.root.join("Downloads").join("yilan-clipboard");
-        let exported = export(&fx.env(), &export_parent, 1_704_135_845.0);
+        let exported = export(&fx.env(), &export_parent, 1_704_135_845.0, false);
         assert!(exported.ok, "{}", exported.message);
         assert_eq!(exported.items, 3);
         assert_eq!(exported.images, 1);
@@ -465,7 +485,7 @@ mod tests {
         let fx = fixture("idempotent");
         fx.seed();
         let export_parent = fx.root.join("export");
-        let exported = export(&fx.env(), &export_parent, 1_704_135_845.0);
+        let exported = export(&fx.env(), &export_parent, 1_704_135_845.0, false);
         assert!(exported.ok);
         let bundle = PathBuf::from(&exported.dir);
 
@@ -521,8 +541,8 @@ mod tests {
         let fx = fixture("collision");
         fx.seed();
         let export_parent = fx.root.join("export");
-        let first = export(&fx.env(), &export_parent, 1_704_135_845.0);
-        let second = export(&fx.env(), &export_parent, 1_704_135_845.0);
+        let first = export(&fx.env(), &export_parent, 1_704_135_845.0, false);
+        let second = export(&fx.env(), &export_parent, 1_704_135_845.0, false);
         assert!(first.ok && second.ok);
         assert_ne!(first.dir, second.dir);
         assert!(second.dir.ends_with("-2"));
@@ -536,7 +556,7 @@ mod tests {
         let fx = fixture("preview");
         fx.seed();
         let export_parent = fx.root.join("export");
-        let exported = export(&fx.env(), &export_parent, 1_704_135_845.0);
+        let exported = export(&fx.env(), &export_parent, 1_704_135_845.0, false);
         assert!(exported.ok);
 
         // 传根目录：自动挑最新包
@@ -553,5 +573,49 @@ mod tests {
         assert!(!missing.ok);
         assert!(missing.message.contains("没有可导入"));
         let _ = fs::remove_dir_all(&fx.root);
+    }
+
+    #[test]
+    fn export_skips_secret_unless_included_and_import_keeps_flag() {
+        let fx = fixture("secret-export");
+        fx.seed();
+        let row = fx.store.get_by_hash("h-text-1").unwrap().unwrap();
+        fx.store.set_secret(&row.id, true).unwrap();
+        let parent = fx.root.join("out");
+
+        let skipped = export(&fx.env(), &parent, 1_704_135_845.0, false);
+        assert!(skipped.ok, "{}", skipped.message);
+        assert_eq!(skipped.items, 2);
+        assert_eq!(skipped.images, 1);
+        assert!(skipped.message.contains("跳过敏感 1 条"));
+        let manifest: ExportManifest = serde_json::from_str(
+            &fs::read_to_string(Path::new(&skipped.dir).join(MANIFEST_FILE)).unwrap(),
+        )
+        .unwrap();
+        assert!(manifest
+            .items
+            .iter()
+            .all(|item| item.content_hash != "h-text-1"));
+
+        let included = export(&fx.env(), &parent, 1_704_135_846.0, true);
+        assert!(included.ok, "{}", included.message);
+        assert_eq!(included.items, 3);
+        let manifest: ExportManifest = serde_json::from_str(
+            &fs::read_to_string(Path::new(&included.dir).join(MANIFEST_FILE)).unwrap(),
+        )
+        .unwrap();
+        assert!(manifest
+            .items
+            .iter()
+            .any(|item| item.content_hash == "h-text-1" && item.is_secret));
+
+        // 导回新库：is_secret 保留。
+        let target = fixture("secret-import");
+        let result = import(&target.env(), Path::new(&included.dir), 1_704_135_847.0);
+        assert!(result.ok, "{}", result.message);
+        let imported = target.store.get_by_hash("h-text-1").unwrap().unwrap();
+        assert!(imported.is_secret);
+        let _ = fs::remove_dir_all(&fx.root);
+        let _ = fs::remove_dir_all(&target.root);
     }
 }

@@ -156,6 +156,10 @@ pub const KEYS: &[KeyDef] = &[
     l("clipboard.ignoredPatterns", EMPTY, CLIP, 79),
     b("clipboard.quickModeEnabled", true, CLIP, 79),
     b("clipboard.showSpecialSymbols", true, CLIP, 79),
+    // 81 剪贴板链接预览与口令锁（M16.4）
+    b("clipboard.linkPreviewEnabled", true, CLIP, 81),
+    b("clipboard.lockEnabled", false, CLIP, 81),
+    i("clipboard.lockTimeoutSecs", 300, 30, 3_600, CLIP, 81),
     // 38 剪贴板动作事件行
     b("notify.clipboardAction.enabled", false, NOTE, 38),
     e("notify.clipboardAction.sound", SOUNDS, "builtin", NOTE, 38),

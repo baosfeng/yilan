@@ -318,6 +318,7 @@ mod tests {
             rtf_dropped: false,
             ocr_text: None,
             ocr_state: crate::clipboard::model::OcrState::None,
+            is_secret: false,
             sort_order: None,
             edited_at: None,
             tags: Vec::new(),

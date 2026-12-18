@@ -500,6 +500,9 @@ mod tests {
         let clip = ClipSettings {
             max_items: 123,
             capture_mode: "on_demand".into(),
+            link_preview_enabled: false,
+            lock_enabled: true,
+            lock_timeout_secs: 45,
             hotkey: yilan_core::clipboard::Hotkey {
                 key: "b".into(),
                 ..Default::default()
@@ -508,6 +511,9 @@ mod tests {
         };
         let saved = store.update_clipboard(clip.clone());
         assert_eq!(saved.max_items, 123);
+        assert!(!saved.link_preview_enabled);
+        assert!(saved.lock_enabled);
+        assert_eq!(saved.lock_timeout_secs, 45);
         assert_eq!(store.current_clipboard(), saved);
         let on_disk = read_settings(&path);
         assert_eq!(on_disk.clipboard.max_items, 123);

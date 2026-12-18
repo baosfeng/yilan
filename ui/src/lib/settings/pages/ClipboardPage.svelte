@@ -9,8 +9,10 @@
   import PageHeader from "../PageHeader.svelte";
   import Row from "../Row.svelte";
   import StatePill from "../StatePill.svelte";
+  import { onMount } from "svelte";
   import { formatBytesShort } from "../../format";
-  import type { ClipSortMode } from "../../clipboard/types";
+  import * as clipApi from "../../clipboard/api";
+  import type { ClipLockStatus, ClipSortMode } from "../../clipboard/types";
   import type { CaptureMode, ClipStorage, DeepPartial, Hotkey, PanelHeightLayout, PanelPosition, Settings } from "../types";
 
   let {
@@ -61,6 +63,88 @@
   const effectiveHeight = $derived(
     Math.min(900, Math.max(420, settings.clipboard.panelHeight + HEIGHT_DELTAS[settings.clipboard.panelHeightLayout])),
   );
+
+  // ---- M16.4 · G9 阶段 A：口令锁屏 ----
+  let lockStatus = $state<ClipLockStatus | null>(null);
+  let passFormOpen = $state(false);
+  let clearing = $state(false);
+  let currentPass = $state("");
+  let newPass = $state("");
+  let confirmPass = $state("");
+  let passError = $state<string | null>(null);
+  let passNotice = $state<string | null>(null);
+  let passBusy = $state(false);
+
+  async function loadLockStatus(): Promise<void> {
+    try {
+      lockStatus = await clipApi.clipboardLockStatus();
+    } catch {
+      lockStatus = null;
+    }
+  }
+
+  onMount(() => {
+    void loadLockStatus();
+  });
+
+  function closePassForm(): void {
+    passFormOpen = false;
+    clearing = false;
+    currentPass = "";
+    newPass = "";
+    confirmPass = "";
+    passError = null;
+  }
+
+  async function savePasscode(): Promise<void> {
+    if (passBusy) return;
+    passError = null;
+    passNotice = null;
+    if (newPass.length < 4) {
+      passError = "口令至少 4 个字符";
+      return;
+    }
+    if (newPass !== confirmPass) {
+      passError = "两次输入的新口令不一致";
+      return;
+    }
+    passBusy = true;
+    try {
+      const result = await clipApi.clipboardLockSetPasscode(lockStatus?.has_passcode ? currentPass : "", newPass);
+      if (result.ok) {
+        if (!settings.clipboard.lockEnabled) patch({ clipboard: { lockEnabled: true } });
+        closePassForm();
+        await loadLockStatus();
+        passNotice = "口令已设置，口令锁屏已启用";
+      } else {
+        passError = result.message || "设置口令失败";
+      }
+    } catch {
+      passError = "设置口令失败";
+    }
+    passBusy = false;
+  }
+
+  async function clearPasscode(): Promise<void> {
+    if (passBusy) return;
+    passError = null;
+    passNotice = null;
+    passBusy = true;
+    try {
+      const result = await clipApi.clipboardLockClearPasscode(currentPass);
+      if (result.ok) {
+        if (settings.clipboard.lockEnabled) patch({ clipboard: { lockEnabled: false } });
+        closePassForm();
+        await loadLockStatus();
+        passNotice = "口令已清除，口令锁屏已关闭";
+      } else {
+        passError = result.message || "口令错误";
+      }
+    } catch {
+      passError = "清除口令失败";
+    }
+    passBusy = false;
+  }
 </script>
 
 <PageHeader title="剪贴板" subtitle="面板唤起、采集范围、操作通知与权限">
@@ -191,6 +275,70 @@
     </Row>
   </Card>
 
+  <Card title="链接预览">
+    <Row title="链接视觉预览" hint="文本 URL 在详情区显示站点 / 标题 / favicon / 可选分享图；仅抓公开 http/https，2s 超时、限 256KB、缓存 7 天；站内与 file 地址不抓" anchor="linkPreview">
+      <Switch
+        checked={settings.clipboard.linkPreviewEnabled}
+        label="链接视觉预览"
+        onchange={(value) => patch({ clipboard: { linkPreviewEnabled: value } })}
+      />
+    </Row>
+  </Card>
+
+  <Card title="口令锁屏" meta={lockStatus?.has_passcode ? "已设置口令" : "未设置口令"}>
+    <Row title="口令" hint="PBKDF2-HMAC-SHA256 哈希 + 随机盐存独立 0600 文件，不存明文；库本身仍是明文（静态加密 G9 B 后续）。忘记口令需手动删配置目录的 clipboard-lock.json" anchor="clipLock">
+      {#if lockStatus?.has_passcode}
+        <button type="button" class="plain" onclick={() => { passNotice = null; passError = null; clearing = false; passFormOpen = !passFormOpen; }}>修改口令…</button>
+        <button type="button" class="danger" onclick={() => { passNotice = null; passError = null; passFormOpen = false; clearing = !clearing; }}>清除口令…</button>
+      {:else}
+        <button type="button" class="plain" onclick={() => { passNotice = null; passError = null; clearing = false; passFormOpen = !passFormOpen; }}>设置口令…</button>
+      {/if}
+    </Row>
+    {#if passFormOpen}
+      <div class="pass-form">
+        {#if lockStatus?.has_passcode}
+          <input type="password" bind:value={currentPass} placeholder="当前口令" aria-label="当前口令" autocomplete="off" />
+        {/if}
+        <input type="password" bind:value={newPass} placeholder="新口令（至少 4 个字符）" aria-label="新口令" autocomplete="off" />
+        <input type="password" bind:value={confirmPass} placeholder="再次输入新口令" aria-label="确认新口令" autocomplete="off" />
+        <div class="pass-actions">
+          <button type="button" class="primary" disabled={passBusy} onclick={() => void savePasscode()}>{passBusy ? "保存中…" : "保存口令"}</button>
+          <button type="button" class="plain" onclick={closePassForm}>取消</button>
+        </div>
+      </div>
+    {/if}
+    {#if clearing}
+      <div class="pass-form">
+        <input type="password" bind:value={currentPass} placeholder="当前口令" aria-label="当前口令" autocomplete="off" />
+        <div class="pass-actions">
+          <button type="button" class="danger" disabled={passBusy} onclick={() => void clearPasscode()}>确认清除</button>
+          <button type="button" class="plain" onclick={closePassForm}>取消</button>
+        </div>
+      </div>
+    {/if}
+    {#if passError}<p class="pass-error" role="alert">{passError}</p>{/if}
+    {#if passNotice}<p class="pass-notice" role="status">{passNotice}</p>{/if}
+    <Row title="启用口令锁屏" hint={lockStatus?.has_passcode ? "打开后：重启即锁、空闲超时自动锁；锁定时只显示解锁输入，后台采集继续" : "先设置口令才能启用"}>
+      <Switch
+        checked={settings.clipboard.lockEnabled}
+        label="启用口令锁屏"
+        disabled={!lockStatus?.has_passcode}
+        onchange={(value) => patch({ clipboard: { lockEnabled: value } })}
+      />
+    </Row>
+    <Row title="空闲自动锁定" hint="无操作超过该秒数自动锁屏（30–3600 秒，默认 300）" anchor="lockTimeout">
+      <Stepper
+        label="空闲自动锁定"
+        value={settings.clipboard.lockTimeoutSecs}
+        min={30}
+        max={3600}
+        step={30}
+        suffix="秒"
+        onchange={(value) => patch({ clipboard: { lockTimeoutSecs: value } })}
+      />
+    </Row>
+  </Card>
+
   <Card title="忽略的应用" meta={`${settings.clipboard.ignoredBundleIDs.length} 个`}>
     <div class="set-pad">
       <ListEditor
@@ -264,6 +412,55 @@
 </div>
 
 <style>
+  .pass-form {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 6px 14px 8px;
+  }
+
+  .pass-form input {
+    height: 26px;
+    box-sizing: border-box;
+    padding: 0 8px;
+    border: 1px solid var(--set-card-border);
+    border-radius: 6px;
+    background: var(--set-card);
+    color: var(--ink);
+    font: inherit;
+    font-size: 11px;
+  }
+
+  .pass-form input:focus {
+    outline: 0;
+    border-color: color-mix(in srgb, var(--blue) 50%, var(--set-card-border));
+  }
+
+  .pass-actions {
+    display: flex;
+    gap: 6px;
+    justify-content: flex-end;
+  }
+
+  .primary {
+    appearance: none;
+    height: 22px;
+    padding: 0 9px;
+    border-radius: 6px;
+    border: 1px solid color-mix(in srgb, var(--blue) 36%, var(--set-card-border));
+    background: color-mix(in srgb, var(--blue) 10%, var(--set-card));
+    font: inherit;
+    font-size: 11px;
+    color: var(--blue);
+    cursor: pointer;
+  }
+
+  .primary:disabled { opacity: 0.5; cursor: default; }
+
+  .pass-error { margin: 0 14px 6px; font-size: 10.5px; color: var(--red); }
+
+  .pass-notice { margin: 0 14px 6px; font-size: 10.5px; color: var(--blue); }
+
   .plain,
   .danger {
     appearance: none;

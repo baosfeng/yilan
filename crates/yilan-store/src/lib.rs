@@ -9,13 +9,14 @@ use std::sync::Mutex;
 use rusqlite::{params, Connection, OptionalExtension, Row};
 use yilan_core::clipboard::{
     normalize_collection_name, normalize_tags, preview_text, sha256_hex, CapacityEntry,
-    ClipCollection, ClipDraft, ClipKind, ClipRow, ClipSettings, ClipSnippet, ClipSnippetInput,
-    ClipSortMode, ClipSource, ClipTag, OcrState, TEXT_MAX_BYTES,
+    ClipCollection, ClipDraft, ClipKind, ClipLinkMeta, ClipRow, ClipSettings, ClipSnippet,
+    ClipSnippetInput, ClipSortMode, ClipSource, ClipTag, OcrState, TEXT_MAX_BYTES,
 };
 
 pub mod backup;
 pub mod billing;
 pub mod history;
+pub mod lock;
 pub mod secret;
 pub mod token;
 
@@ -27,7 +28,7 @@ pub use token::ScanRecord;
 /// 用 COALESCE 把 NULL 与空串归一，避免历史行（NULL）与显式空串分裂成两组。
 const SOURCE_PREDICATE: &str = "(?2 IS NULL\n                 OR (?2 = '' AND COALESCE(source_bundle_id, '') = '')\n                 OR source_bundle_id = ?2)";
 
-pub const LATEST_SCHEMA_VERSION: i64 = 10;
+pub const LATEST_SCHEMA_VERSION: i64 = 11;
 
 /// 最近删除保留期：7 天（秒）。软删后 7 天内可恢复，之后由清扫线程物理删除。
 pub const TRASH_RETENTION_SECS: f64 = 7.0 * 24.0 * 3600.0;
@@ -35,7 +36,7 @@ pub const TRASH_RETENTION_SECS: f64 = 7.0 * 24.0 * 3600.0;
 const COLUMNS: &str = "id, kind, text, preview, image_path, image_width, image_height, \
      content_hash, source_bundle_id, source_app_name, copy_count, is_pinned, created_at, \
      pinned_at, stack_position, truncated, rtf, html, rtf_dropped, sort_order, edited_at, \
-     ocr_text, ocr_state, first_copied_at";
+     ocr_text, ocr_state, first_copied_at, is_secret";
 
 /// 列表 / 搜索默认排序（M12.5 / M12.7）：收藏优先 → 手动排序 → 时间倒序。
 const ORDER_BY: &str = "is_pinned DESC, (sort_order IS NULL) ASC, sort_order ASC, created_at DESC";
@@ -273,6 +274,63 @@ impl Store {
             "UPDATE clipboard_items SET ocr_state = 'none' WHERE ocr_state = 'pending'",
             [],
         )
+    }
+
+    /// 敏感标记（M16.4 · G8）：仅未删除行可标记；返回更新后的行。
+    pub fn set_secret(&self, id: &str, secret: bool) -> rusqlite::Result<Option<ClipRow>> {
+        let conn = self.lock()?;
+        let changed = conn.execute(
+            "UPDATE clipboard_items SET is_secret = ?1 WHERE id = ?2 AND deleted_at IS NULL",
+            params![secret as i64, id],
+        )?;
+        if changed == 0 {
+            return Ok(None);
+        }
+        let row = conn.query_row(
+            &format!("SELECT {COLUMNS} FROM clipboard_items WHERE id = ?1"),
+            [id],
+            row_from,
+        )?;
+        Ok(Some(hydrate_row(&conn, row)?))
+    }
+
+    /// 链接预览缓存读取（M16.4 · G6）：不存在返回 None；新鲜度由调用方按 TTL 判断。
+    pub fn get_url_meta(&self, content_hash: &str) -> rusqlite::Result<Option<ClipLinkMeta>> {
+        let conn = self.lock()?;
+        conn.query_row(
+            "SELECT content_hash, url, title, site, icon, image, fetched_at, status\n             FROM clip_url_meta WHERE content_hash = ?1",
+            [content_hash],
+            url_meta_from,
+        )
+        .optional()
+    }
+
+    /// 链接预览缓存写入 / 覆盖（M16.4 · G6）。
+    pub fn put_url_meta(&self, meta: &ClipLinkMeta) -> rusqlite::Result<()> {
+        self.lock()?.execute(
+            "INSERT INTO clip_url_meta
+               (content_hash, url, title, site, icon, image, fetched_at, status)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+             ON CONFLICT(content_hash) DO UPDATE SET
+               url = excluded.url,
+               title = excluded.title,
+               site = excluded.site,
+               icon = excluded.icon,
+               image = excluded.image,
+               fetched_at = excluded.fetched_at,
+               status = excluded.status",
+            params![
+                meta.content_hash,
+                meta.url,
+                meta.title,
+                meta.site,
+                meta.icon,
+                meta.image,
+                meta.fetched_at,
+                meta.status,
+            ],
+        )?;
+        Ok(())
     }
 
     pub fn get(&self, id: &str) -> rusqlite::Result<Option<ClipRow>> {
@@ -1221,6 +1279,20 @@ fn migrate(conn: &mut Connection) -> rusqlite::Result<()> {
         tx.pragma_update(None, "user_version", 10)?;
         tx.commit()?;
     }
+    if version < 11 {
+        let tx = conn.transaction()?;
+        // 敏感标记 + 链接预览缓存（M16.4）：加法列 / 新表，全部幂等。
+        if !has_column(&tx, "clipboard_items", "is_secret")? {
+            tx.execute_batch(
+                "ALTER TABLE clipboard_items ADD COLUMN is_secret INTEGER NOT NULL DEFAULT 0;",
+            )?;
+        }
+        tx.execute_batch(
+            "CREATE TABLE IF NOT EXISTS clip_url_meta (\n               content_hash TEXT PRIMARY KEY,\n               url TEXT NOT NULL,\n               title TEXT,\n               site TEXT,\n               icon TEXT,\n               image TEXT,\n               fetched_at REAL NOT NULL,\n               status TEXT NOT NULL DEFAULT 'ok'\n             );",
+        )?;
+        tx.pragma_update(None, "user_version", 11)?;
+        tx.commit()?;
+    }
     Ok(())
 }
 
@@ -1234,6 +1306,19 @@ pub(crate) fn has_column(conn: &Connection, table: &str, column: &str) -> rusqli
         }
     }
     Ok(false)
+}
+
+fn url_meta_from(row: &Row<'_>) -> rusqlite::Result<ClipLinkMeta> {
+    Ok(ClipLinkMeta {
+        content_hash: row.get("content_hash")?,
+        url: row.get("url")?,
+        title: row.get("title")?,
+        site: row.get("site")?,
+        icon: row.get("icon")?,
+        image: row.get("image")?,
+        fetched_at: row.get("fetched_at")?,
+        status: row.get("status")?,
+    })
 }
 
 fn snippet_from(row: &Row<'_>) -> rusqlite::Result<ClipSnippet> {
@@ -1300,6 +1385,7 @@ fn row_from(row: &Row<'_>) -> rusqlite::Result<ClipRow> {
         edited_at: row.get("edited_at")?,
         tags: Vec::new(),
         collection_ids: Vec::new(),
+        is_secret: row.get::<_, i64>("is_secret")? != 0,
     })
 }
 
@@ -2603,8 +2689,9 @@ mod tests {
 
     #[test]
     fn v9_upgrades_to_v10_with_nullable_history_columns_and_is_idempotent() {
-        // 模拟 v9 用户库：只有 v7 历史表列与 user_version=9。
+        // 模拟 v9 用户库：v7 历史表列 + v1 剪贴板表（v11 迁移会给它加列）+ user_version=9。
         let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(V1).unwrap();
         conn.execute_batch(history::V7).unwrap();
         conn.pragma_update(None, "user_version", 9).unwrap();
         conn.execute(
@@ -2644,5 +2731,94 @@ mod tests {
                 .unwrap(),
             LATEST_SCHEMA_VERSION
         );
+    }
+
+    #[test]
+    fn v10_upgrades_to_v11_and_is_idempotent() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(V1).unwrap();
+        conn.pragma_update(None, "user_version", 1).unwrap();
+        conn.execute(
+            "INSERT INTO clipboard_items (id, kind, text, preview, content_hash, created_at)\n             VALUES ('legacy', 'text', '旧库内容', '旧库内容', 'legacy-hash', 1.0)",
+            [],
+        )
+        .unwrap();
+        let mut conn = conn;
+        migrate(&mut conn).unwrap();
+        // 模拟 v10 用户库：去掉 v11 新增对象后把 user_version 拨回 10。
+        conn.execute_batch(
+            "DROP TABLE clip_url_meta;\n             ALTER TABLE clipboard_items DROP COLUMN is_secret;",
+        )
+        .unwrap();
+        conn.pragma_update(None, "user_version", 10).unwrap();
+        migrate(&mut conn).unwrap();
+        let version: i64 = conn
+            .pragma_query_value(None, "user_version", |row| row.get(0))
+            .unwrap();
+        assert_eq!(version, LATEST_SCHEMA_VERSION);
+        assert!(has_column(&conn, "clipboard_items", "is_secret").unwrap());
+        let table_count: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'clip_url_meta'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(table_count, 1);
+        // 旧行默认非敏感。
+        let secret: i64 = conn
+            .query_row(
+                "SELECT is_secret FROM clipboard_items WHERE id = 'legacy'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(secret, 0);
+        let before = schema_fingerprint(&conn);
+        migrate(&mut conn).unwrap();
+        assert_eq!(schema_fingerprint(&conn), before);
+    }
+
+    #[test]
+    fn set_secret_marks_and_survives_recopy() {
+        let store = Store::open_in_memory().unwrap();
+        let row = store.upsert(&draft("h-secret", "hunter2"), 100.0).unwrap();
+        assert!(!row.is_secret);
+        let marked = store.set_secret(&row.id, true).unwrap().expect("标记成功");
+        assert!(marked.is_secret);
+        assert_eq!(marked.text.as_deref(), Some("hunter2"));
+        // 重复复制不能把敏感标记冲掉。
+        let again = store.upsert(&draft("h-secret", "hunter2"), 200.0).unwrap();
+        assert!(again.is_secret);
+        assert_eq!(again.copy_count, 2);
+        let cleared = store.set_secret(&row.id, false).unwrap().expect("取消标记");
+        assert!(!cleared.is_secret);
+        assert!(store.set_secret("missing", true).unwrap().is_none());
+    }
+
+    #[test]
+    fn url_meta_cache_round_trips_and_overwrites() {
+        let store = Store::open_in_memory().unwrap();
+        assert!(store.get_url_meta("h-url").unwrap().is_none());
+        let meta = ClipLinkMeta {
+            content_hash: "h-url".to_string(),
+            url: "https://example.com/".to_string(),
+            title: Some("Example Domain".to_string()),
+            site: Some("example.com".to_string()),
+            icon: Some("https://example.com/favicon.ico".to_string()),
+            image: None,
+            fetched_at: 1000.0,
+            status: "ok".to_string(),
+        };
+        store.put_url_meta(&meta).unwrap();
+        assert_eq!(store.get_url_meta("h-url").unwrap(), Some(meta.clone()));
+        let updated = ClipLinkMeta {
+            title: Some("New title".to_string()),
+            image: Some("https://example.com/card.png".to_string()),
+            fetched_at: 2000.0,
+            ..meta
+        };
+        store.put_url_meta(&updated).unwrap();
+        assert_eq!(store.get_url_meta("h-url").unwrap(), Some(updated));
     }
 }
