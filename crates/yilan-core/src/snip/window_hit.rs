@@ -202,6 +202,177 @@ pub fn cycle(current: Option<usize>, len: usize, step: isize) -> Option<usize> {
     Some((start + step).rem_euclid(len) as usize)
 }
 
+/// 命中层级：窗口 / 控件（Tab 在两层间切）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Target {
+    Window,
+    Control,
+}
+
+impl Target {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Window => "window",
+            Self::Control => "control",
+        }
+    }
+}
+
+/// Tab 切层：窗口 ⇄ 控件。
+pub fn toggle_layer(layer: Target) -> Target {
+    match layer {
+        Target::Window => Target::Control,
+        Target::Control => Target::Window,
+    }
+}
+
+/// AX 控件候选（坐标空间由调用方与窗口候选统一；白名单已由平台过滤）。
+#[derive(Clone, Debug, PartialEq)]
+pub struct ControlCandidate {
+    pub role: String,
+    pub title: String,
+    pub frame: Rect,
+}
+
+/// 一次层级命中的结果：最终选区 + 命中的窗口下标 + 控件（仅控件命中）。
+#[derive(Clone, Debug, PartialEq)]
+pub struct TargetHit {
+    pub target: Target,
+    pub rect: Rect,
+    pub window_index: Option<usize>,
+    pub window_rect: Option<Rect>,
+    pub control: Option<ControlCandidate>,
+}
+
+/// 控件框夹到屏幕（与命中的窗口相交时再夹到窗口内）；无效或不足 1pt 返回 None。
+///
+/// 与窗口完全不相交时保留屏幕内裁剪：菜单 / 弹出控件所在的窗口可能不在窗口列表口径内。
+pub fn clip_control(frame: Rect, window: Option<Rect>, display: Rect) -> Option<Rect> {
+    if !frame.x.is_finite() || !frame.y.is_finite() || !frame.w.is_finite() || !frame.h.is_finite()
+    {
+        return None;
+    }
+    let in_display = frame.intersection(display)?;
+    if in_display.w < 1.0 || in_display.h < 1.0 {
+        return None;
+    }
+    if let Some(window) = window {
+        if let Some(in_window) = in_display.intersection(window) {
+            if in_window.w >= 1.0 && in_window.h >= 1.0 {
+                return Some(in_window);
+            }
+        }
+    }
+    Some(in_display)
+}
+
+/// 按点命中：窗口层走既有 pick_local；控件层优先有效控件，否则回退窗口层。
+pub fn hit_target(
+    candidates: &[WindowCandidate],
+    point: Point,
+    screen: Rect,
+    control: Option<&ControlCandidate>,
+    layer: Target,
+) -> Option<TargetHit> {
+    let window_pick = pick_local(candidates, point, screen);
+    if layer == Target::Control {
+        if let Some(control) = control {
+            if control.frame.contains(point) {
+                if let Some(rect) =
+                    clip_control(control.frame, window_pick.map(|pick| pick.rect), screen)
+                {
+                    if rect.contains(point) {
+                        return Some(TargetHit {
+                            target: Target::Control,
+                            rect,
+                            window_index: window_pick.map(|pick| pick.index),
+                            window_rect: window_pick.map(|pick| pick.rect),
+                            control: Some(control.clone()),
+                        });
+                    }
+                }
+            }
+        }
+    }
+    window_pick.map(|pick| TargetHit {
+        target: Target::Window,
+        rect: pick.rect,
+        window_index: Some(pick.index),
+        window_rect: Some(pick.rect),
+        control: None,
+    })
+}
+
+/// 区域裁到边界内并归一；宽/高 < 1pt 或非有限值返回 None。
+pub fn normalize_region(rect: Rect, bounds: Rect) -> Option<Rect> {
+    if !rect.x.is_finite() || !rect.y.is_finite() || !rect.w.is_finite() || !rect.h.is_finite() {
+        return None;
+    }
+    let clipped = rect.intersection(bounds)?;
+    (clipped.w >= 1.0 && clipped.h >= 1.0).then_some(clipped)
+}
+
+/// 两个区域是否相同（四边差 < 0.5pt；同一目标的重复命中/像素取整差）。
+pub fn same_region(a: Rect, b: Rect) -> bool {
+    (a.x - b.x).abs() < 0.5
+        && (a.y - b.y).abs() < 0.5
+        && (a.w - b.w).abs() < 0.5
+        && (a.h - b.h).abs() < 0.5
+}
+
+/// 累积：裁到边界内，重复（同区域）不追加。
+pub fn add_region(regions: &[Rect], rect: Rect, bounds: Rect) -> Vec<Rect> {
+    let Some(region) = normalize_region(rect, bounds) else {
+        return regions.to_vec();
+    };
+    if regions.iter().any(|item| same_region(*item, region)) {
+        return regions.to_vec();
+    }
+    let mut out = regions.to_vec();
+    out.push(region);
+    out
+}
+
+/// Shift+click 切换：已存在（同区域）则移除，否则追加。
+pub fn toggle_region(regions: &[Rect], rect: Rect, bounds: Rect) -> Vec<Rect> {
+    let Some(region) = normalize_region(rect, bounds) else {
+        return regions.to_vec();
+    };
+    match regions.iter().position(|item| same_region(*item, region)) {
+        Some(index) => remove_region_at(regions, index),
+        None => {
+            let mut out = regions.to_vec();
+            out.push(region);
+            out
+        }
+    }
+}
+
+/// 按下标移除（越界原样返回）。
+pub fn remove_region_at(regions: &[Rect], index: usize) -> Vec<Rect> {
+    regions
+        .iter()
+        .enumerate()
+        .filter(|(position, _)| *position != index)
+        .map(|(_, rect)| *rect)
+        .collect()
+}
+
+/// 批量归一（桌面命令入口用）：裁到边界、丢 <1pt、去重并保持顺序。
+pub fn clamp_regions(regions: &[Rect], bounds: Rect) -> Vec<Rect> {
+    let mut out: Vec<Rect> = Vec::new();
+    for rect in regions {
+        let Some(region) = normalize_region(*rect, bounds) else {
+            continue;
+        };
+        if out.iter().any(|item| same_region(*item, region)) {
+            continue;
+        }
+        out.push(region);
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -392,5 +563,145 @@ mod tests {
         assert_eq!(cycle(Some(0), 3, -1), Some(2));
         assert_eq!(cycle(None, 3, -1), Some(2));
         assert_eq!(cycle(Some(1), 1, 1), Some(0));
+    }
+
+    fn control(role: &str, frame: Rect) -> ControlCandidate {
+        ControlCandidate {
+            role: role.to_string(),
+            title: "控件".to_string(),
+            frame,
+        }
+    }
+
+    #[test]
+    fn toggle_layer_switches_between_window_and_control() {
+        assert_eq!(toggle_layer(Target::Window), Target::Control);
+        assert_eq!(toggle_layer(Target::Control), Target::Window);
+        assert_eq!(Target::Window.as_str(), "window");
+        assert_eq!(Target::Control.as_str(), "control");
+    }
+
+    #[test]
+    fn control_layer_prefers_control_and_clips_to_window() {
+        let screen = Rect::new(0.0, 0.0, 1512.0, 982.0);
+        let frame = Rect::new(100.0, 100.0, 400.0, 300.0);
+        let candidates = vec![window(1, frame, 10, NORMAL_LAYER)];
+        // 控件框右侧超出窗口（窗口 right=500），夹到窗口内。
+        let hit_control = control("AXButton", Rect::new(420.0, 120.0, 200.0, 40.0));
+        let hit = hit_target(
+            &candidates,
+            Point::new(430.0, 130.0),
+            screen,
+            Some(&hit_control),
+            Target::Control,
+        )
+        .expect("控件命中");
+        assert_eq!(hit.target, Target::Control);
+        assert_eq!(hit.rect, Rect::new(420.0, 120.0, 80.0, 40.0));
+        assert_eq!(hit.window_index, Some(0));
+        assert_eq!(hit.window_rect, Some(frame));
+        assert_eq!(
+            hit.control.as_ref().map(|item| item.role.as_str()),
+            Some("AXButton")
+        );
+    }
+
+    #[test]
+    fn clip_control_clips_to_display_when_outside_window_or_menu() {
+        let screen = Rect::new(0.0, 0.0, 1512.0, 982.0);
+        assert_eq!(
+            clip_control(Rect::new(1400.0, 900.0, 200.0, 200.0), None, screen),
+            Some(Rect::new(1400.0, 900.0, 112.0, 82.0))
+        );
+        // 与窗口不相交（弹出菜单）时只裁屏，不被错误夹没。
+        assert_eq!(
+            clip_control(
+                Rect::new(600.0, 600.0, 100.0, 30.0),
+                Some(Rect::new(100.0, 100.0, 400.0, 300.0)),
+                screen
+            ),
+            Some(Rect::new(600.0, 600.0, 100.0, 30.0))
+        );
+        // 完全在外 / 非有限 / 不足 1pt → None。
+        assert_eq!(
+            clip_control(Rect::new(2000.0, 0.0, 10.0, 10.0), None, screen),
+            None
+        );
+        assert_eq!(
+            clip_control(Rect::new(10.0, 10.0, 0.5, 10.0), None, screen),
+            None
+        );
+        assert_eq!(
+            clip_control(Rect::new(f64::NAN, 10.0, 10.0, 10.0), None, screen),
+            None
+        );
+    }
+
+    #[test]
+    fn control_layer_falls_back_to_window_without_valid_control() {
+        let screen = Rect::new(0.0, 0.0, 1512.0, 982.0);
+        let frame = Rect::new(100.0, 100.0, 400.0, 300.0);
+        let candidates = vec![window(1, frame, 10, NORMAL_LAYER)];
+        let point = Point::new(200.0, 200.0);
+        // 无控件（未授权 / 失败）→ 窗口。
+        let hit = hit_target(&candidates, point, screen, None, Target::Control).unwrap();
+        assert_eq!(hit.target, Target::Window);
+        assert_eq!(hit.rect, frame);
+        assert!(hit.control.is_none());
+        // 控件框不含当前点 → 窗口。
+        let miss = control("AXButton", Rect::new(500.0, 500.0, 40.0, 20.0));
+        let hit = hit_target(&candidates, point, screen, Some(&miss), Target::Control).unwrap();
+        assert_eq!(hit.target, Target::Window);
+        assert_eq!(hit.rect, frame);
+        // 控件框完全在屏外（裁剪失败）→ 窗口。
+        let outside = control("AXButton", Rect::new(2000.0, 2000.0, 40.0, 20.0));
+        let hit = hit_target(&candidates, point, screen, Some(&outside), Target::Control).unwrap();
+        assert_eq!(hit.target, Target::Window);
+        // window 层忽略控件。
+        let inside = control("AXButton", Rect::new(150.0, 150.0, 80.0, 30.0));
+        let hit = hit_target(&candidates, point, screen, Some(&inside), Target::Window).unwrap();
+        assert_eq!(hit.target, Target::Window);
+        assert_eq!(hit.rect, frame);
+    }
+
+    #[test]
+    fn multi_regions_accumulate_dedupe_toggle_and_remove() {
+        let bounds = Rect::new(0.0, 0.0, 1512.0, 982.0);
+        let first = Rect::new(10.0, 20.0, 100.0, 80.0);
+        let second = Rect::new(200.0, 40.0, 150.0, 90.0);
+        let regions = add_region(&[], first, bounds);
+        assert_eq!(regions, vec![first]);
+        // 重复（含亚像素差）不追加。
+        let duplicate = Rect::new(10.2, 20.1, 99.9, 80.2);
+        assert_eq!(add_region(&regions, duplicate, bounds), vec![first]);
+        let regions = add_region(&regions, second, bounds);
+        assert_eq!(regions, vec![first, second]);
+        // toggle：已存在则移除。
+        let toggled = toggle_region(&regions, first, bounds);
+        assert_eq!(toggled, vec![second]);
+        assert_eq!(toggle_region(&toggled, second, bounds), Vec::<Rect>::new());
+        // 越界裁剪、过小丢弃、越界移除原样。
+        let clipped = add_region(&[], Rect::new(-50.0, -20.0, 100.0, 60.0), bounds);
+        assert_eq!(clipped, vec![Rect::new(0.0, 0.0, 50.0, 40.0)]);
+        assert_eq!(
+            add_region(&regions, Rect::new(0.0, 0.0, 0.5, 0.5), bounds),
+            regions
+        );
+        assert_eq!(remove_region_at(&regions, 0), vec![second]);
+        assert_eq!(remove_region_at(&regions, 99), regions);
+        // 批量归一：保持顺序、去重、丢非法。
+        assert_eq!(
+            clamp_regions(
+                &[
+                    second,
+                    Rect::new(0.0, 0.0, 0.5, 0.5),
+                    first,
+                    duplicate,
+                    second
+                ],
+                bounds
+            ),
+            vec![second, first]
+        );
     }
 }

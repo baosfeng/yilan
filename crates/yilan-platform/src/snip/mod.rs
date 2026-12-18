@@ -4,6 +4,7 @@
 //! 像素尺寸取 `CGDisplayCopyDisplayMode().pixelWidth`，**不用** `CGDisplayPixelsWide`
 //! （macOS 27 的 2x 屏上它返回点数，见 `docs/14-M6契约.md` §1.3）。
 
+pub mod ax;
 pub mod capture;
 pub mod compose;
 pub mod display;
@@ -15,6 +16,7 @@ pub mod scroll;
 pub mod window_filter;
 pub mod window_list;
 
+pub use ax::{control_at_point, ControlInfo};
 pub use capture::{capture_region, CaptureError, CapturedImage};
 pub use compose::{base64_encode, compose, compose_rgba, Bitmap, ComposeError};
 pub use display::{list_displays, primary_display_height, DisplayInfo};

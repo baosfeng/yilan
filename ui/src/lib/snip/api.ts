@@ -1,7 +1,7 @@
 /** 覆盖层 ↔ Rust 的唯一通道（两个命令 + 一个取消）。 */
 
 import { invoke } from "@tauri-apps/api/core";
-import type { Annotation, Rect, WindowView } from "./types";
+import type { Annotation, ControlView, Point, Rect, WindowView } from "./types";
 import type { OcrOptions, OcrResult } from "./ocr";
 
 export interface CommitResult {
@@ -28,6 +28,48 @@ export function fetchBackdrop(
   displayId: number,
 ): Promise<OverlayBackdrop> {
   return invoke<OverlayBackdrop>("snip_overlay_backdrop", { sessionId, displayId });
+}
+
+// ---- M16.4：控件级命中 / 多选区拼合 / 权限 ----
+
+export interface SnipPermissionStatus {
+  screen_recording: boolean;
+  /** 辅助功能权限：未授权时控件层回退窗口层。
+   *  旧后端没有该字段，按 false 读。 */
+  accessibility: boolean;
+}
+
+export function fetchSnipPermission(): Promise<SnipPermissionStatus> {
+  return invoke<SnipPermissionStatus>("snip_permission_status");
+}
+
+/** 控件层悬停：后端探测 AX 控件；无权限 / 失败 / 回退窗口层返回 null。 */
+export function fetchControlAt(payload: {
+  sessionId: string;
+  displayId: number;
+  point: Point;
+}): Promise<ControlView | null> {
+  return invoke<ControlView | null>("snip_control_at", payload);
+}
+
+export interface MultiCaptureResult {
+  path: string;
+  pixelW: number;
+  pixelH: number;
+  scale: number;
+  bytes: number;
+  regions: number;
+  gapPx: number;
+  saved: boolean;
+}
+
+/** 多选区（≥2）竖向拼合抓取：后端关覆盖层 → 逐块抓屏 → 拼合 → 保存/复制/历史。 */
+export function captureRegions(payload: {
+  sessionId: string;
+  displayId: number;
+  regions: Rect[];
+}): Promise<MultiCaptureResult> {
+  return invoke<MultiCaptureResult>("snip_capture_regions", payload);
 }
 
 /** 确认：cropPngBase64 是前端按 scale 压平的选区 PNG（含标注）。 */

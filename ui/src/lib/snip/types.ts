@@ -103,6 +103,19 @@ export interface WindowView {
   dock: boolean;
 }
 
+/** 当前命中层：窗口层 / 控件层（Tab 切换）。 */
+export type TargetLayer = "window" | "control";
+
+/** 控件层悬停结果：屏本地点、已由后端裁到屏/窗口；role 为 AX 角色（如 AXButton）。 */
+export interface ControlView {
+  role: string;
+  title: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
 /** 覆盖层窗口 URL 参数（Rust `overlay.rs` 拼的）。 */
 export interface OverlayParams {
   sessionId: string;

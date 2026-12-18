@@ -67,6 +67,8 @@ pub use scroll::{
 pub use selection::{hit_handle, Handle, SelectionPhase, SelectionState};
 pub use stack::{AnnotationStack, MAX_HISTORY};
 pub use window_hit::{
-    accepts, clip_to_display, cycle, display_candidates, dock_band, hit_test, layer_allowed,
-    pick_local, selection_for_point, to_local, WindowCandidate, WindowPick,
+    accepts, add_region, clamp_regions, clip_control, clip_to_display, cycle, display_candidates,
+    dock_band, hit_target, hit_test, layer_allowed, normalize_region, pick_local, remove_region_at,
+    same_region, selection_for_point, to_local, toggle_layer, toggle_region, ControlCandidate,
+    Target, TargetHit, WindowCandidate, WindowPick,
 };

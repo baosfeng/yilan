@@ -10,6 +10,7 @@ pub mod export;
 pub mod history_commands;
 pub mod history_store;
 pub mod hotkey;
+pub mod multi;
 #[cfg(target_os = "macos")]
 mod overlay;
 #[cfg(target_os = "macos")]
@@ -401,6 +402,33 @@ impl SnipState {
             .find(|backdrop| backdrop.display_id == display_id)
             .map(|backdrop| backdrop.png.clone())
             .ok_or_else(|| format!("屏幕 {display_id} 没有背景图"))
+    }
+
+    /// 校验会话并取一块屏的几何（多选抓取 / AX 控件探测用；不复制底图）。
+    pub fn session_display(
+        &self,
+        session_id: Option<&str>,
+        display_id: u32,
+    ) -> Result<(String, DisplayInfo), String> {
+        let guard = self
+            .inner
+            .lock()
+            .map_err(|_| "会话状态锁失效".to_string())?;
+        let session = guard
+            .as_ref()
+            .ok_or_else(|| "没有进行中的截图会话".to_string())?;
+        if let Some(id) = session_id {
+            if session.id != id {
+                return Err("截图会话已失效".to_string());
+            }
+        }
+        let display = session
+            .displays
+            .iter()
+            .find(|display| display.id == display_id)
+            .copied()
+            .ok_or_else(|| format!("屏幕 {display_id} 不可用"))?;
+        Ok((session.id.clone(), display))
     }
 
     /// 本屏窗口候选（本地点、裁到屏内、保持前后序）：覆盖层启动时取一次。

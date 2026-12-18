@@ -75,9 +75,37 @@ pub struct SnipCaptureDto {
     pub bytes: usize,
 }
 
+/// 控件级命中（控件层悬停）：屏本地点，已裁到屏/窗口。
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ControlHitDto {
+    pub role: String,
+    pub title: String,
+    pub x: f64,
+    pub y: f64,
+    pub w: f64,
+    pub h: f64,
+}
+
+/// 多选区竖向拼合抓取结果（`snip_capture_regions`）。
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MultiCaptureDto {
+    pub path: String,
+    pub pixel_w: u32,
+    pub pixel_h: u32,
+    pub scale: f64,
+    pub bytes: usize,
+    pub regions: usize,
+    pub gap_px: u32,
+    pub saved: bool,
+}
+
 #[derive(Clone, Copy, Debug, Serialize)]
 pub struct SnipPermissionDto {
     pub screen_recording: bool,
+    /// M16.4：辅助功能权限（AX 控件探测；未授权时控件层回退窗口层）。
+    pub accessibility: bool,
 }
 
 /// 确认出口：最终落盘路径与像素尺寸。
@@ -234,6 +262,206 @@ pub async fn snip_capture_region(
     .map_err(|error| format!("截图任务失败：{error}"))?
 }
 
+/// 控件层悬停：取指针下的 AX 控件（白名单角色；无权限/失败/回退窗口层返回 null）。
+///
+/// 只对命中窗口所属 PID 的 AX 应用元素探测（避免覆盖层自己的置顶窗口挡住命中）。
+#[tauri::command]
+pub async fn snip_control_at(
+    state: State<'_, Arc<SnipState>>,
+    session_id: String,
+    display_id: u32,
+    point: PointDto,
+) -> Result<Option<ControlHitDto>, String> {
+    let state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        use yilan_core::snip::geometry::{Point, Rect};
+        use yilan_core::snip::window_hit::{self, ControlCandidate, Target};
+
+        if !permission::accessibility_granted() {
+            return Ok(None);
+        }
+        let (_, display) = state.session_display(Some(&session_id), display_id)?;
+        let local_point = Point::new(point.x, point.y);
+        if !local_point.x.is_finite()
+            || !local_point.y.is_finite()
+            || local_point.x < 0.0
+            || local_point.y < 0.0
+            || local_point.x > display.frame.w
+            || local_point.y > display.frame.h
+        {
+            return Ok(None);
+        }
+        let candidates = state.overlay_windows(&session_id, display_id)?;
+        let screen = Rect::new(0.0, 0.0, display.frame.w, display.frame.h);
+        let Some(under) = window_hit::pick_local(&candidates, local_point, screen) else {
+            return Ok(None);
+        };
+        let pid = candidates[under.index].pid;
+        let global = (
+            display.frame.x + local_point.x,
+            display.frame.y + local_point.y,
+        );
+        let Some(info) = yilan_platform::snip::ax::control_at_point(global, pid) else {
+            return Ok(None);
+        };
+        let display_rect = Rect::new(
+            display.frame.x,
+            display.frame.y,
+            display.frame.w,
+            display.frame.h,
+        );
+        // AX frame 是全局点 → 先裁到屏再转本地点（与窗口候选同坐标系）。
+        let Some(local) = window_hit::clip_to_display(
+            Rect::new(info.frame.x, info.frame.y, info.frame.w, info.frame.h),
+            display_rect,
+        ) else {
+            return Ok(None);
+        };
+        let control = ControlCandidate {
+            role: info.role,
+            title: info.title,
+            frame: local,
+        };
+        let Some(hit) = window_hit::hit_target(
+            &candidates,
+            local_point,
+            screen,
+            Some(&control),
+            Target::Control,
+        ) else {
+            return Ok(None);
+        };
+        if hit.target != Target::Control {
+            return Ok(None);
+        }
+        let Some(control) = hit.control else {
+            return Ok(None);
+        };
+        Ok(Some(ControlHitDto {
+            role: control.role,
+            title: control.title,
+            x: hit.rect.x,
+            y: hit.rect.y,
+            w: hit.rect.w,
+            h: hit.rect.h,
+        }))
+    })
+    .await
+    .map_err(|error| format!("控件探测任务失败：{error}"))?
+}
+
+/// 多选区抓取：关闭覆盖层后按 `regions` 顺序逐块抓屏 → 竖向拼合 → 走既有提交出口。
+///
+/// `regions` 为屏本地点矩形（覆盖层视口坐标），至少 2 个、最多 20 个；越界部分先裁到屏内。
+/// 间隔 8px 纯白、每张水平居中（见 `snip::multi`）。成功后会话结束；失败不落盘并结束会话。
+#[tauri::command]
+pub async fn snip_capture_regions(
+    state: State<'_, Arc<SnipState>>,
+    session_id: Option<String>,
+    display_id: u32,
+    regions: Vec<RectDto>,
+) -> Result<MultiCaptureDto, String> {
+    let state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        use yilan_core::snip::geometry::Rect as CoreRect;
+        use yilan_core::snip::window_hit::clamp_regions;
+
+        let (sid, display) = state.session_display(session_id.as_deref(), display_id)?;
+        let local: Vec<SnipRect> = regions
+            .iter()
+            .map(|rect| SnipRect::new(rect.x, rect.y, rect.w, rect.h))
+            .collect();
+        let bounds = CoreRect::new(0.0, 0.0, display.frame.w, display.frame.h);
+        let core_regions: Vec<CoreRect> = local
+            .iter()
+            .map(|rect| CoreRect::new(rect.x, rect.y, rect.w, rect.h))
+            .collect();
+        let normalized = clamp_regions(&core_regions, bounds);
+        if normalized.len() < 2 {
+            return Err("至少选择 2 个区域".to_string());
+        }
+        if normalized.len() > super::multi::MAX_MULTI_REGIONS {
+            return Err(format!(
+                "最多选择 {} 个区域",
+                super::multi::MAX_MULTI_REGIONS
+            ));
+        }
+        let local_regions: Vec<SnipRect> = normalized
+            .iter()
+            .map(|rect| SnipRect::new(rect.x, rect.y, rect.w, rect.h))
+            .collect();
+        // 覆盖层必须先撤干净再抓屏（与 snip_capture_region 同口径）。
+        state.close_overlays_blocking();
+        std::thread::sleep(std::time::Duration::from_millis(60));
+        let snip = crate::settings::SettingsStore::new().current().snip;
+        let history = crate::snip::history_store::store();
+        let outcome = super::multi::capture_and_commit(
+            &display,
+            &local_regions,
+            |global| {
+                yilan_platform::snip::capture_region(display.id, &global)
+                    .map_err(|error| error.to_string())
+            },
+            &snip,
+            None,
+            export::now_ms(),
+            state.port.as_ref(),
+            history.as_ref(),
+        );
+        match outcome {
+            Ok(outcome) => {
+                if outcome.saved {
+                    notify_snip_captured(state.app(), &outcome.path);
+                }
+                // 事件只带包围盒（诊断用）；真正输出是竖向拼合画布。
+                let mut min_x = f64::INFINITY;
+                let mut min_y = f64::INFINITY;
+                let mut max_x = f64::NEG_INFINITY;
+                let mut max_y = f64::NEG_INFINITY;
+                for region in &local_regions {
+                    min_x = min_x.min(display.frame.x + region.x);
+                    min_y = min_y.min(display.frame.y + region.y);
+                    max_x = max_x.max(display.frame.x + region.x + region.w);
+                    max_y = max_y.max(display.frame.y + region.y + region.h);
+                }
+                let union = SnipRect::new(min_x, min_y, max_x - min_x, max_y - min_y);
+                let path = outcome.saved.then_some(outcome.path.as_path());
+                state.finish_commit(
+                    &sid,
+                    display_id,
+                    union,
+                    outcome.pixel_w,
+                    outcome.pixel_h,
+                    path,
+                );
+                Ok(MultiCaptureDto {
+                    path: if outcome.saved {
+                        outcome.path.to_string_lossy().into_owned()
+                    } else {
+                        String::new()
+                    },
+                    pixel_w: outcome.pixel_w,
+                    pixel_h: outcome.pixel_h,
+                    scale: outcome.scale,
+                    bytes: outcome.bytes,
+                    regions: outcome.regions,
+                    gap_px: outcome.gap_px,
+                    saved: outcome.saved,
+                })
+            }
+            Err(error) => {
+                state.fail_session(
+                    &sid,
+                    &yilan_platform::snip::CaptureError::Failed(error.clone()),
+                );
+                Err(error)
+            }
+        }
+    })
+    .await
+    .map_err(|error| format!("多选区抓取任务失败：{error}"))?
+}
+
 /// 滚动截图结果（覆盖层卡片显示「已拼接 N 段 / 高度 H px」）。
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -341,6 +569,7 @@ pub fn snip_cancel(state: State<'_, Arc<SnipState>>, session_id: Option<String>)
 pub fn snip_permission_status() -> SnipPermissionDto {
     SnipPermissionDto {
         screen_recording: permission::screen_recording_granted(),
+        accessibility: permission::accessibility_granted(),
     }
 }
 

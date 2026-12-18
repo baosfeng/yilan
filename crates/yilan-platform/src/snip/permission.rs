@@ -21,6 +21,15 @@ mod imp {
         unsafe { CGPreflightScreenCaptureAccess() != 0 }
     }
 
+    #[link(name = "ApplicationServices", kind = "framework")]
+    extern "C" {
+        fn AXIsProcessTrusted() -> u8;
+    }
+
+    pub fn accessibility_granted() -> bool {
+        unsafe { AXIsProcessTrusted() != 0 }
+    }
+
     pub fn request() -> bool {
         unsafe { CGRequestScreenCaptureAccess() != 0 }
     }
@@ -31,6 +40,10 @@ mod imp {
             .status()
             .map(|status| status.success())
             .unwrap_or(false)
+    }
+
+    pub fn open_accessibility_settings() -> bool {
+        crate::permission::open_settings("accessibility")
     }
 }
 
@@ -48,6 +61,14 @@ mod imp {
     pub fn open_settings() -> bool {
         false
     }
+
+    pub fn accessibility_granted() -> bool {
+        false
+    }
+
+    pub fn open_accessibility_settings() -> bool {
+        false
+    }
 }
 
 /// 只读探测：是否已授予屏幕录制权限（不弹窗、不打扰）。
@@ -63,6 +84,16 @@ pub fn request_screen_recording() -> bool {
 /// 打开系统设置「隐私与安全性 → 屏幕录制」。
 pub fn open_screen_recording_settings() -> bool {
     imp::open_settings()
+}
+
+/// 只读探测：是否已授予辅助功能权限（AX 控件探测用；不弹窗）。
+pub fn accessibility_granted() -> bool {
+    imp::accessibility_granted()
+}
+
+/// 打开系统设置「隐私与安全性 → 辅助功能」。
+pub fn open_accessibility_settings() -> bool {
+    imp::open_accessibility_settings()
 }
 
 #[cfg(test)]
