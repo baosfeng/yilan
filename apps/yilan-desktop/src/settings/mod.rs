@@ -28,7 +28,7 @@ const SETTINGS_BAK: &str = "settings.json.bak";
 
 /// 可由 `settings_patch` 写入的顶层字段（camelCase，与 core 的 serde 一致）。
 /// `version` / `migration` 由系统维护，禁止前端覆盖。
-pub const WRITABLE_ROOTS: [&str; 15] = [
+pub const WRITABLE_ROOTS: [&str; 16] = [
     "general",
     "appearance",
     "menuBar",
@@ -36,6 +36,7 @@ pub const WRITABLE_ROOTS: [&str; 15] = [
     "settings",
     "scroll",
     "clipboard",
+    "panel",
     "snip",
     "transfer",
     "token",
@@ -202,7 +203,8 @@ pub fn section_roots(section: Section) -> &'static [&'static str] {
     match section {
         Section::General => &["general", "display", "scroll", "menuBar", "settings"],
         Section::Appearance => &["appearance"],
-        Section::Clipboard => &["clipboard"],
+        // M16.4 · G13：panel.lastPosition 归剪贴板页（面板位置）一起恢复默认。
+        Section::Clipboard => &["clipboard", "panel"],
         Section::Snip => &["snip"],
         Section::Transfer => &["transfer"],
         // harness.sessionsRootPath 是 Token 页「DSH 兼容根目录」的顶层键（契约第 68 行），随 Token 段重置。
@@ -405,6 +407,30 @@ mod tests {
     }
 
     #[test]
+    fn panel_last_position_patch_normalizes_and_resets_with_clipboard() {
+        let (store, path) = store("panel-last-position");
+        assert!(WRITABLE_ROOTS.contains(&"panel"), "panel 必须是可写顶层段");
+        let next = store
+            .patch(&serde_json::json!({ "panel": { "lastPosition": "0.25, 0.75" } }))
+            .unwrap();
+        assert_eq!(next.panel.last_position, "0.25,0.75");
+        assert_eq!(read_settings(&path).panel.last_position, "0.25,0.75");
+        let broken = store
+            .patch(&serde_json::json!({ "panel": { "lastPosition": "9,0.5" } }))
+            .unwrap();
+        assert_eq!(broken.panel.last_position, "0.5,0.5", "越界回默认");
+        store
+            .patch(&serde_json::json!({ "panel": { "lastPosition": "0.1,0.2" } }))
+            .unwrap();
+        let reset = store.reset_section(Section::Clipboard).unwrap();
+        assert_eq!(
+            reset.panel.last_position, "0.5,0.5",
+            "剪贴板页恢复默认一并重置面板位置"
+        );
+        let _ = fs::remove_dir_all(path.parent().unwrap());
+    }
+
+    #[test]
     fn patch_accepts_harness_sessions_root_and_trims() {
         let (store, path) = store("harness");
         assert!(
@@ -500,6 +526,7 @@ mod tests {
         let clip = ClipSettings {
             max_items: 123,
             capture_mode: "on_demand".into(),
+            pin_to: "bottom".into(),
             link_preview_enabled: false,
             lock_enabled: true,
             lock_timeout_secs: 45,
@@ -514,6 +541,7 @@ mod tests {
         assert!(!saved.link_preview_enabled);
         assert!(saved.lock_enabled);
         assert_eq!(saved.lock_timeout_secs, 45);
+        assert_eq!(saved.pin_to, "bottom");
         assert_eq!(store.current_clipboard(), saved);
         let on_disk = read_settings(&path);
         assert_eq!(on_disk.clipboard.max_items, 123);

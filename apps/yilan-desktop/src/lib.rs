@@ -29,6 +29,7 @@ pub fn run() {
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_notification::init())
         .invoke_handler(tauri::generate_handler![
+            panel::panel_start_drag,
             settings::commands::settings_open,
             settings::commands::settings_get,
             settings::commands::settings_patch,

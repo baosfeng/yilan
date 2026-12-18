@@ -19,7 +19,9 @@ pub mod notify;
 pub mod permissions;
 pub mod services;
 
-pub use features::{AfterCaptureSettings, ClipboardSettings, SnipSettings, TransferSettings};
+pub use features::{
+    AfterCaptureSettings, ClipboardSettings, PanelSettings, SnipSettings, TransferSettings,
+};
 pub use general::{
     AppearanceSettings, DisplaySettings, GeneralSettings, MenuBarSettings, OrderSettings,
     ScrollSettings,
@@ -103,6 +105,8 @@ pub struct SettingsV2 {
     pub settings: OrderSettings,
     pub scroll: ScrollSettings,
     pub clipboard: ClipboardSettings,
+    /// M16.4 · G13：面板最后位置（`panel.lastPosition`，归一化 "x,y"）。
+    pub panel: PanelSettings,
     pub snip: SnipSettings,
     pub transfer: TransferSettings,
     pub token: TokenSettings,
@@ -126,6 +130,7 @@ impl Default for SettingsV2 {
             settings: OrderSettings::default(),
             scroll: ScrollSettings::default(),
             clipboard: ClipboardSettings::default(),
+            panel: PanelSettings::default(),
             snip: SnipSettings::default(),
             transfer: TransferSettings::default(),
             token: TokenSettings::default(),
@@ -185,6 +190,7 @@ impl Normalize for SettingsV2 {
         self.display.normalize();
         self.scroll.normalize();
         self.clipboard.normalize();
+        self.panel.normalize();
         self.snip.normalize();
         self.transfer.normalize();
         self.token.normalize();

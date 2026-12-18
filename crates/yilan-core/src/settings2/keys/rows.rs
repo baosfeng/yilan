@@ -424,4 +424,10 @@ pub const CONTRACT_ROWS: &[ContractRow] = &[
         "传感器历史（M16.4）",
         &["systemMonitor.sensorHistoryEnabled"],
     ),
+    row(
+        85,
+        Section::Clipboard,
+        "剪贴板置顶项位置 / 面板最后位置（M16.4）",
+        &["clipboard.pinTo", "panel.lastPosition"],
+    ),
 ];

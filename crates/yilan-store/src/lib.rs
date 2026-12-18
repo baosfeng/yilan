@@ -9,8 +9,8 @@ use std::sync::Mutex;
 use rusqlite::{params, Connection, OptionalExtension, Row};
 use yilan_core::clipboard::{
     normalize_collection_name, normalize_tags, preview_text, sha256_hex, CapacityEntry,
-    ClipCollection, ClipDraft, ClipKind, ClipLinkMeta, ClipRow, ClipSettings, ClipSnippet,
-    ClipSnippetInput, ClipSortMode, ClipSource, ClipTag, OcrState, TEXT_MAX_BYTES,
+    ClipCollection, ClipDraft, ClipKind, ClipLinkMeta, ClipPinTo, ClipRow, ClipSettings,
+    ClipSnippet, ClipSnippetInput, ClipSortMode, ClipSource, ClipTag, OcrState, TEXT_MAX_BYTES,
 };
 
 pub mod backup;
@@ -41,16 +41,28 @@ const COLUMNS: &str = "id, kind, text, preview, image_path, image_width, image_h
 /// 列表 / 搜索默认排序（M12.5 / M12.7）：收藏优先 → 手动排序 → 时间倒序。
 const ORDER_BY: &str = "is_pinned DESC, (sort_order IS NULL) ASC, sort_order ASC, created_at DESC";
 
-/// 排序模式白名单（M16.2 · G3）：只返回静态串，绝不拼接用户输入。
+/// 排序模式白名单（M16.2 · G3 + M16.4 · G13）：只返回静态串，绝不拼接用户输入。
 ///
-/// 优先级：收藏始终最前 > 手动 sort_order（仅 lastCopiedAt 生效）> 模式 > created_at DESC。
-fn order_by(sort: ClipSortMode) -> &'static str {
-    match sort {
-        ClipSortMode::LastCopiedAt => ORDER_BY,
-        ClipSortMode::FirstCopiedAt => {
+/// 优先级：置顶（收藏 is_pinned）组方向由 pinTo 决定 > 手动 sort_order（仅 lastCopiedAt 生效）
+/// > 模式 > created_at DESC。pinTo=bottom 时置顶项排最后，组内次序不变。
+fn order_by(sort: ClipSortMode, pin_to: ClipPinTo) -> &'static str {
+    match (sort, pin_to) {
+        (ClipSortMode::LastCopiedAt, ClipPinTo::Top) => ORDER_BY,
+        (ClipSortMode::LastCopiedAt, ClipPinTo::Bottom) => {
+            "is_pinned ASC, (sort_order IS NULL) ASC, sort_order ASC, created_at DESC"
+        }
+        (ClipSortMode::FirstCopiedAt, ClipPinTo::Top) => {
             "is_pinned DESC, first_copied_at ASC, created_at DESC, id ASC"
         }
-        ClipSortMode::NumberOfCopies => "is_pinned DESC, copy_count DESC, created_at DESC, id ASC",
+        (ClipSortMode::FirstCopiedAt, ClipPinTo::Bottom) => {
+            "is_pinned ASC, first_copied_at ASC, created_at DESC, id ASC"
+        }
+        (ClipSortMode::NumberOfCopies, ClipPinTo::Top) => {
+            "is_pinned DESC, copy_count DESC, created_at DESC, id ASC"
+        }
+        (ClipSortMode::NumberOfCopies, ClipPinTo::Bottom) => {
+            "is_pinned ASC, copy_count DESC, created_at DESC, id ASC"
+        }
     }
 }
 
@@ -160,6 +172,18 @@ impl Store {
         let mut conn = conn;
         configure(&conn)?;
         migrate(&mut conn)?;
+        Ok(Self {
+            conn: Mutex::new(conn),
+        })
+    }
+
+    /// 只读打开（M16.4 · G10 CLI）：不建目录、不迁移、不写库（不设 WAL 等 pragma）。
+    /// 文件必须已存在；schema 过旧 / 损坏时后续 SELECT 返回错误，由调用方映射退出码。
+    pub fn open_read_only(path: &Path) -> rusqlite::Result<Self> {
+        let conn = Connection::open_with_flags(
+            path,
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX,
+        )?;
         Ok(Self {
             conn: Mutex::new(conn),
         })
@@ -377,12 +401,14 @@ impl Store {
             tag,
             collection,
             ClipSortMode::LastCopiedAt,
+            ClipPinTo::Top,
             limit,
             offset,
         )
     }
 
-    /// 列表 + 排序模式（M16.2 · G3）；过滤条件与 list 相同，ORDER BY 走静态白名单。
+    /// 列表 + 排序模式（M16.2 · G3）+ 置顶项位置（M16.4 · G13）；过滤条件与 list 相同，
+    /// ORDER BY 走静态白名单：pinTo 决定置顶组在最前（top）或最后（bottom）。
     #[allow(clippy::too_many_arguments)]
     pub fn list_sorted(
         &self,
@@ -392,6 +418,7 @@ impl Store {
         tag: Option<&str>,
         collection: Option<i64>,
         sort: ClipSortMode,
+        pin_to: ClipPinTo,
         limit: i64,
         offset: i64,
     ) -> rusqlite::Result<Vec<ClipRow>> {
@@ -408,7 +435,7 @@ impl Store {
                AND {COLLECTION_PREDICATE}
              ORDER BY {}
              LIMIT ?3 OFFSET ?4",
-            order_by(sort)
+            order_by(sort, pin_to)
         ))?;
         let mapped = stmt.query_map(
             params![kind, source, limit, offset, pinned, tag, collection],
@@ -2632,7 +2659,7 @@ mod tests {
         store.set_pinned(&c, true, 410.0).unwrap();
         let hashes = |sort: ClipSortMode| {
             store
-                .list_sorted(None, None, None, None, None, sort, 10, 0)
+                .list_sorted(None, None, None, None, None, sort, ClipPinTo::Top, 10, 0)
                 .unwrap()
                 .iter()
                 .map(|row| row.content_hash.clone())
@@ -2658,6 +2685,135 @@ mod tests {
         assert_eq!(hashes(ClipSortMode::LastCopiedAt), vec!["c", "a", "b"]);
         assert_eq!(hashes(ClipSortMode::FirstCopiedAt), vec!["c", "a", "b"]);
         assert_eq!(hashes(ClipSortMode::NumberOfCopies), vec!["c", "b", "a"]);
+    }
+
+    #[test]
+    fn pin_to_bottom_puts_pinned_last_across_modes_and_keeps_inner_order() {
+        let store = Store::open_in_memory().unwrap();
+        store.upsert(&draft("a", "alpha"), 100.0).unwrap();
+        store.upsert(&draft("b", "beta"), 200.0).unwrap();
+        store.upsert(&draft("c", "gamma"), 300.0).unwrap();
+        let hashes = |sort: ClipSortMode, pin_to: ClipPinTo| {
+            store
+                .list_sorted(None, None, None, None, None, sort, pin_to, 10, 0)
+                .unwrap()
+                .iter()
+                .map(|row| row.content_hash.clone())
+                .collect::<Vec<_>>()
+        };
+        let c = id_of(&store, "c");
+        store.set_pinned(&c, true, 310.0).unwrap();
+        // 置顶项在 bottom 时排最后；组内次序沿用 sortMode。
+        assert_eq!(
+            hashes(ClipSortMode::LastCopiedAt, ClipPinTo::Bottom),
+            vec!["b", "a", "c"]
+        );
+        assert_eq!(
+            hashes(ClipSortMode::FirstCopiedAt, ClipPinTo::Bottom),
+            vec!["a", "b", "c"]
+        );
+        assert_eq!(
+            hashes(ClipSortMode::NumberOfCopies, ClipPinTo::Bottom),
+            vec!["b", "a", "c"]
+        );
+        // 重复复制 a：copy_count+1、时间刷新、置顶标记/ sort_order 不动；置顶项仍在最后。
+        store.upsert(&draft("a", "alpha"), 400.0).unwrap();
+        assert_eq!(
+            hashes(ClipSortMode::LastCopiedAt, ClipPinTo::Bottom),
+            vec!["a", "b", "c"]
+        );
+        assert_eq!(
+            hashes(ClipSortMode::FirstCopiedAt, ClipPinTo::Bottom),
+            vec!["a", "b", "c"]
+        );
+        assert_eq!(
+            hashes(ClipSortMode::NumberOfCopies, ClipPinTo::Bottom),
+            vec!["a", "b", "c"]
+        );
+        // 再收藏 a：置顶组两个，bottom 下都在最后；手动排序只在 lastCopiedAt 调整组内顺序。
+        let a_id = id_of(&store, "a");
+        store.set_pinned(&a_id, true, 410.0).unwrap();
+        assert_eq!(
+            hashes(ClipSortMode::LastCopiedAt, ClipPinTo::Bottom),
+            vec!["b", "a", "c"]
+        );
+        store.reorder(&[c.clone(), a_id.clone()]).unwrap();
+        assert_eq!(
+            hashes(ClipSortMode::LastCopiedAt, ClipPinTo::Bottom),
+            vec!["b", "c", "a"]
+        );
+        assert_eq!(
+            hashes(ClipSortMode::FirstCopiedAt, ClipPinTo::Bottom),
+            vec!["b", "a", "c"]
+        );
+        // 同一数据 pinTo=top 时置顶组回到最前（旧行为）。
+        assert_eq!(
+            hashes(ClipSortMode::LastCopiedAt, ClipPinTo::Top),
+            vec!["c", "a", "b"]
+        );
+    }
+
+    #[test]
+    fn open_read_only_queries_without_writing_or_creating() {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|elapsed| elapsed.as_nanos())
+            .unwrap_or(0);
+        let dir = std::env::temp_dir().join(format!("yilan-store-ro-{nanos}"));
+        std::fs::create_dir_all(&dir).unwrap();
+        let db = dir.join("clipboard.db");
+        {
+            let store = Store::open(&db).unwrap();
+            store.upsert(&draft("a", "alpha"), 10.0).unwrap();
+        }
+        let before = std::fs::read(&db).unwrap();
+        let store = Store::open_read_only(&db).unwrap();
+        let rows = store
+            .list_sorted(
+                None,
+                None,
+                None,
+                None,
+                None,
+                ClipSortMode::LastCopiedAt,
+                ClipPinTo::Top,
+                10,
+                0,
+            )
+            .unwrap();
+        assert_eq!(rows.len(), 1);
+        assert!(
+            store
+                .search_candidates("alp", None, None, None, None, None, 10)
+                .unwrap()
+                .len()
+                == 1
+        );
+        drop(store);
+        assert_eq!(std::fs::read(&db).unwrap(), before, "只读查询不得改库");
+        // 文件不存在：报错且不创建文件 / 目录。
+        let missing = dir.join("nested").join("absent.db");
+        assert!(Store::open_read_only(&missing).is_err());
+        assert!(!missing.exists());
+        assert!(!missing.parent().unwrap().exists());
+        // 空库（无 schema）：查询报错而非隐式迁移。
+        let empty = dir.join("empty.db");
+        Connection::open(&empty).unwrap();
+        let empty_store = Store::open_read_only(&empty).unwrap();
+        assert!(empty_store
+            .list_sorted(
+                None,
+                None,
+                None,
+                None,
+                None,
+                ClipSortMode::LastCopiedAt,
+                ClipPinTo::Top,
+                10,
+                0
+            )
+            .is_err());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

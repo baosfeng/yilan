@@ -2,12 +2,13 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 use tauri::{
-    App, AppHandle, LogicalPosition, LogicalSize, Manager, PhysicalPosition, WebviewUrl,
-    WebviewWindowBuilder,
+    App, AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, PhysicalPosition, State,
+    WebviewUrl, WebviewWindowBuilder,
 };
 use yilan_core::settings2::features::{
-    clamp_panel_origin, effective_panel_height, monitor_index_at, pick_panel_monitor,
-    ClipboardSettings, PanelMonitor,
+    clamp_panel_origin, effective_panel_height, format_panel_position, monitor_index_at,
+    normalize_panel_position, panel_origin_from_ratio, parse_panel_position,
+    pick_last_position_monitor, pick_panel_monitor, ClipboardSettings, PanelMonitor,
 };
 
 pub const PANEL_LABEL: &str = "panel";
@@ -220,7 +221,9 @@ fn apply_geometry(
     anchor: Anchor<'_>,
     clipboard_page: bool,
 ) {
-    let clipboard = crate::settings::SettingsStore::new().current().clipboard;
+    let settings = crate::settings::SettingsStore::new().current();
+    let clipboard = settings.clipboard;
+    let last_position = settings.panel.last_position;
     let height = page_height(&clipboard, clipboard_page);
     let _ = window.set_size(LogicalSize::new(PANEL_WIDTH, height));
 
@@ -257,14 +260,35 @@ fn apply_geometry(
     });
 
     let fallback = tray_index.or(cursor_index);
-    let Some(index) = pick_panel_monitor(
-        &clipboard.panel_position,
-        cursor_index,
-        main_index,
-        active_index,
-        fallback,
-        monitors.len(),
-    ) else {
+    let window_index = window.outer_position().ok().and_then(|position| {
+        let size = window.outer_size().ok()?;
+        monitor_index_at(
+            &rects,
+            position.x as f64 + size.width as f64 / 2.0,
+            position.y as f64 + size.height as f64 / 2.0,
+        )
+    });
+    let last_position_mode = clipboard.panel_position == "lastPosition";
+    let picked = if last_position_mode {
+        // 上次所在屏优先（仍存在），其次鼠标屏 → 主屏 → 托盘所在屏 → 0。
+        pick_last_position_monitor(
+            window_index,
+            cursor_index,
+            main_index,
+            tray_index,
+            monitors.len(),
+        )
+    } else {
+        pick_panel_monitor(
+            &clipboard.panel_position,
+            cursor_index,
+            main_index,
+            active_index,
+            fallback,
+            monitors.len(),
+        )
+    };
+    let Some(index) = picked else {
         return;
     };
     let screen = rects[index];
@@ -275,21 +299,89 @@ fn apply_geometry(
     let panel_w = PANEL_WIDTH * scale;
     let panel_h = height * scale;
 
-    let origin = match anchor {
-        Anchor::Keep => return,
-        Anchor::Tray(_) => {
-            let Some((rx, ry, rw, rh)) = tray_physical else {
-                return;
-            };
-            (rx + rw / 2.0 - panel_w / 2.0, ry + rh + TRAY_GAP)
+    let origin = if last_position_mode {
+        // 保存的是面板中心相对所在屏的比例；还原后由 panel_origin_from_ratio 夹进屏内。
+        let (nx, ny) = parse_panel_position(&last_position).unwrap_or((0.5, 0.5));
+        panel_origin_from_ratio(nx, ny, panel_w, panel_h, screen)
+    } else {
+        match anchor {
+            Anchor::Keep => return,
+            Anchor::Tray(_) => {
+                let Some((rx, ry, rw, rh)) = tray_physical else {
+                    return;
+                };
+                (rx + rw / 2.0 - panel_w / 2.0, ry + rh + TRAY_GAP)
+            }
+            Anchor::Bottom => (
+                screen.x + (screen.width - panel_w) / 2.0,
+                screen.y + screen.height - panel_h - BOTTOM_GAP,
+            ),
         }
-        Anchor::Bottom => (
-            screen.x + (screen.width - panel_w) / 2.0,
-            screen.y + screen.height - panel_h - BOTTOM_GAP,
-        ),
     };
     let (x, y) = clamp_panel_origin(origin.0, origin.1, panel_w, panel_h, screen);
     let _ = window.set_position(PhysicalPosition::new(x, y));
+}
+
+/// 拖动面板（M16.4 · G13）：开始原生拖动，`start_dragging` 返回即拖动结束；
+/// 随后把面板中心相对所在屏的比例写入 `panel.lastPosition` 并广播设置变更。
+/// 程序化 `set_position`（打开面板时的摆位）不经过这里，不会污染 lastPosition。
+#[tauri::command]
+pub fn panel_start_drag(
+    window: tauri::WebviewWindow,
+    app: AppHandle,
+    store: State<'_, Arc<crate::settings::SettingsStore>>,
+) -> bool {
+    if window.start_dragging().is_err() {
+        return false;
+    }
+    if !remember_position(&window, &store) {
+        return false;
+    }
+    if let Err(err) = app.emit(
+        crate::settings::commands::SETTINGS_CHANGED_EVENT,
+        vec!["panel".to_string()],
+    ) {
+        eprintln!("yilan: 广播设置变更失败 {err}");
+    }
+    true
+}
+
+/// 拖动结束：读窗口位置 / 尺寸与所在屏，归一化写入 `panel.lastPosition`。
+fn remember_position(
+    window: &tauri::WebviewWindow,
+    store: &crate::settings::SettingsStore,
+) -> bool {
+    let (Ok(position), Ok(size)) = (window.outer_position(), window.outer_size()) else {
+        return false;
+    };
+    let center = (
+        position.x as f64 + size.width as f64 / 2.0,
+        position.y as f64 + size.height as f64 / 2.0,
+    );
+    let Some(screen) = window
+        .available_monitors()
+        .unwrap_or_default()
+        .iter()
+        .map(monitor_rect)
+        .find(|screen| screen.contains(center.0, center.1))
+    else {
+        return false;
+    };
+    let (nx, ny) = normalize_panel_position(
+        position.x as f64,
+        position.y as f64,
+        size.width as f64,
+        size.height as f64,
+        screen,
+    );
+    let patch = serde_json::json!({ "panel": { "lastPosition": format_panel_position(nx, ny) } });
+    match store.patch(&patch) {
+        Ok(_) => true,
+        Err(err) => {
+            eprintln!("yilan: 保存面板最后位置失败 {err}");
+            false
+        }
+    }
 }
 
 fn monitor_rect(monitor: &tauri::Monitor) -> PanelMonitor {

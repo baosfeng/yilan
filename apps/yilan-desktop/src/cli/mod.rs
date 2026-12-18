@@ -3,6 +3,7 @@
 //! 规则：不建窗口、不启动 Tauri 事件循环、结果写 stdout 后由调用方退出。
 //! 数据只读本地 JSON 与 SQLite 缓存；读不到时对应字段为 `null`，不伪造 0。
 
+mod clipboard;
 mod metrics;
 mod ocr;
 mod report;
@@ -23,9 +24,17 @@ pub const APP_NAME: &str = "yilan";
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// 子命令白名单：只在这里登记，未知命令直接报错。
-pub const COMMANDS: [&str; 6] = ["status", "token", "billing", "version", "ocr", "metrics"];
+pub const COMMANDS: [&str; 7] = [
+    "status",
+    "token",
+    "billing",
+    "version",
+    "ocr",
+    "metrics",
+    "clipboard",
+];
 
-pub const USAGE: &str = "用法：yilan-desktop --cli <status|token|billing|version|ocr|metrics> [--json|--csv]\n      yilan-desktop --cli token [--offline] [--json|--csv]\n      yilan-desktop --cli ocr [--privacy] <png>\n      yilan-desktop --cli metrics [--range <1h|6h|24h|7d>] [--json|--csv]";
+pub const USAGE: &str = "用法：yilan-desktop --cli <status|token|billing|version|ocr|metrics|clipboard> [--json|--csv]\n      yilan-desktop --cli token [--offline] [--json|--csv]\n      yilan-desktop --cli ocr [--privacy] <png>\n      yilan-desktop --cli metrics [--range <1h|6h|24h|7d>] [--json|--csv]\n      yilan-desktop --cli clipboard list [--json] [--limit N]\n      yilan-desktop --cli clipboard search <query> [--json] [--mode fuzzy|exact|regex] [--limit N]";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Command {
@@ -35,6 +44,7 @@ pub enum Command {
     Version,
     Ocr,
     Metrics,
+    Clipboard,
     Help,
 }
 
@@ -47,6 +57,7 @@ impl Command {
             "version" => Some(Self::Version),
             "ocr" => Some(Self::Ocr),
             "metrics" => Some(Self::Metrics),
+            "clipboard" => Some(Self::Clipboard),
             "help" | "-h" | "--help" => Some(Self::Help),
             _ => None,
         }
@@ -60,6 +71,7 @@ impl Command {
             Self::Version => "version",
             Self::Ocr => "ocr",
             Self::Metrics => "metrics",
+            Self::Clipboard => "clipboard",
             Self::Help => "help",
         }
     }
@@ -76,6 +88,8 @@ pub struct Invocation {
     pub range: HistoryRange,
     /// 只给 `token` 用：强制使用内嵌定价快照（跳过缓存与网络，契约见 docs/m16/sys-price.md）。
     pub offline: bool,
+    /// 只给 `clipboard` 用：子命令 / query / 模式 / 条数（契约见 docs/m16/m164-clip-extra.md §4）。
+    pub clip: Option<clipboard::ClipInvocation>,
 }
 
 /// 输出形态：JSON（默认）与 CSV（`token` 会话级 CSV、`metrics` 历史表 CSV）。
@@ -93,6 +107,12 @@ pub enum CliError {
     ExtraArgument(String),
     MissingValue(String),
     InvalidRange(String),
+    MissingClipboardSubcommand,
+    InvalidClipboardSubcommand(String),
+    InvalidClipboardMode(String),
+    InvalidClipboardLimit(String),
+    MissingClipboardQuery,
+    InvalidRegex(String),
 }
 
 impl CliError {
@@ -108,6 +128,20 @@ impl CliError {
             Self::ExtraArgument(arg) => format!("多余的参数 `{arg}`"),
             Self::MissingValue(flag) => format!("参数 `{flag}` 缺少取值"),
             Self::InvalidRange(raw) => format!("非法 range `{raw}`（只接受 1h / 6h / 24h / 7d）"),
+            Self::MissingClipboardSubcommand => {
+                "clipboard 缺少子命令（list 或 search）".to_string()
+            }
+            Self::InvalidClipboardSubcommand(raw) => {
+                format!("未知 clipboard 子命令 `{raw}`（只接受 list / search）")
+            }
+            Self::InvalidClipboardMode(raw) => {
+                format!("非法 --mode `{raw}`（只接受 fuzzy / exact / regex）")
+            }
+            Self::InvalidClipboardLimit(raw) => {
+                format!("非法 --limit `{raw}`（只接受 1..=500 的整数）")
+            }
+            Self::MissingClipboardQuery => "clipboard search 缺少 query".to_string(),
+            Self::InvalidRegex(message) => message.clone(),
         };
         format!("{head}\n{USAGE}")
     }
@@ -144,6 +178,9 @@ where
     while let Some(arg) = rest.next() {
         match arg.as_str() {
             "--json" => format = OutputFormat::Json,
+            "--csv" if command == Command::Clipboard => {
+                return Err(CliError::ExtraArgument(arg));
+            }
             "--csv" => format = OutputFormat::Csv,
             "--offline" if command == Command::Token => offline = true,
             "--range" if command == Command::Metrics => {
@@ -152,16 +189,21 @@ where
                     .ok_or_else(|| CliError::MissingValue("--range".to_string()))?;
                 range = HistoryRange::parse(&raw).ok_or(CliError::InvalidRange(raw))?;
             }
-            _ if command == Command::Ocr => args.push(arg),
+            _ if command == Command::Ocr || command == Command::Clipboard => args.push(arg),
             _ => return Err(CliError::ExtraArgument(arg)),
         }
     }
+    let clip = match command {
+        Command::Clipboard => Some(clipboard::parse(&args)?),
+        _ => None,
+    };
     Ok(Some(Invocation {
         command,
         format,
         args,
         range,
         offline,
+        clip,
     }))
 }
 
@@ -176,9 +218,15 @@ pub fn execute(invocation: Invocation) -> i32 {
     if invocation.command == Command::Ocr {
         return ocr::execute(&invocation.args);
     }
-    let now = now_ms();
     let dir = config_dir();
     let db = dir.as_deref().map(|dir| dir.join(paths::CLIPBOARD_DB));
+    if invocation.command == Command::Clipboard {
+        let Some(clip) = invocation.clip.as_ref() else {
+            return 2;
+        };
+        return clipboard::execute(db.as_deref(), clip);
+    }
+    let now = now_ms();
     let rendered = match invocation.command {
         Command::Version => to_json(&VersionReport {
             app: APP_NAME,
@@ -201,6 +249,7 @@ pub fn execute(invocation: Invocation) -> i32 {
             }
         }
         Command::Ocr => unreachable!("ocr 已在上方返回"),
+        Command::Clipboard => unreachable!("clipboard 已在上方返回"),
         Command::Help => unreachable!("help 已在上方返回"),
     };
     match rendered {

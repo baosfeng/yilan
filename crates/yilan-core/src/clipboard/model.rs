@@ -169,6 +169,8 @@ pub struct ClipSettings {
     pub max_bytes: i64,
     pub ignored_bundle_ids: Vec<String>,
     pub sort_mode: String,
+    /// M16.4 · G13：置顶项位置（top / bottom，默认 top）。
+    pub pin_to: String,
     pub ignored_patterns: Vec<String>,
     pub quick_mode_enabled: bool,
     pub show_special_symbols: bool,
@@ -192,6 +194,9 @@ impl Default for ClipSettings {
             max_bytes: limits::DEFAULT_MAX_BYTES,
             ignored_bundle_ids: Vec::new(),
             sort_mode: crate::clipboard::sort::ClipSortMode::default()
+                .as_str()
+                .to_string(),
+            pin_to: crate::clipboard::sort::ClipPinTo::default()
                 .as_str()
                 .to_string(),
             ignored_patterns: Vec::new(),
@@ -223,6 +228,9 @@ impl ClipSettings {
         }
         next.ignored_bundle_ids.retain(|id| !id.trim().is_empty());
         next.sort_mode = crate::clipboard::sort::ClipSortMode::parse(Some(&next.sort_mode))
+            .as_str()
+            .to_string();
+        next.pin_to = crate::clipboard::sort::ClipPinTo::parse(Some(&next.pin_to))
             .as_str()
             .to_string();
         next.ignored_patterns

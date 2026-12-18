@@ -17,7 +17,8 @@ const LABEL_STYLES: &[&str] = &["full", "compact", "hidden"];
 const LAYOUTS: &[&str] = &["singleLine", "twoLine"];
 const THEMES: &[&str] = &["apple", "graphite", "cream", "system", "light", "dark"];
 const RENDER_TIERS: &[&str] = &["low", "standard", "high"];
-const PANEL_POSITIONS: &[&str] = &["cursorScreen", "mainScreen", "activeWindow"];
+const PANEL_POSITIONS: &[&str] = &["cursorScreen", "mainScreen", "activeWindow", "lastPosition"];
+const PIN_TOS: &[&str] = &["top", "bottom"];
 const PANEL_LAYOUTS: &[&str] = &["standard", "compact", "tall"];
 const CAPTURE_MODES: &[&str] = &["polling", "on_demand"];
 const SAVE_FORMATS: &[&str] = &["png", "jpeg"];
@@ -164,6 +165,9 @@ pub const KEYS: &[KeyDef] = &[
     ibytes("clipboard.maxBytes", 104_857_600, 0, i64::MAX, CLIP, 36),
     // 79 剪贴板体验包（M16.2）
     e("clipboard.sortMode", SORT_MODES, "lastCopiedAt", CLIP, 79),
+    // 85 剪贴板置顶项位置 / 面板最后位置（M16.4）
+    e("clipboard.pinTo", PIN_TOS, "top", CLIP, 85),
+    t("panel.lastPosition", "0.5,0.5", CLIP, 85),
     l("clipboard.ignoredPatterns", EMPTY, CLIP, 79),
     b("clipboard.quickModeEnabled", true, CLIP, 79),
     b("clipboard.showSpecialSymbols", true, CLIP, 79),
