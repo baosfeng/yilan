@@ -21,6 +21,7 @@ const PANEL_POSITIONS: &[&str] = &["cursorScreen", "mainScreen", "activeWindow"]
 const PANEL_LAYOUTS: &[&str] = &["standard", "compact", "tall"];
 const CAPTURE_MODES: &[&str] = &["polling", "on_demand"];
 const SAVE_FORMATS: &[&str] = &["png", "jpeg"];
+const SCROLL_MODES: &[&str] = &["auto", "manual", "up"];
 const TOOLBAR_POSITIONS: &[&str] = &["top", "bottom", "left", "right"];
 const OUTPUT_PRESETS: &[&str] = &["none", "padding", "rounded", "shadow", "card"];
 const AFTER_CAPTURE_ACTIONS: &[&str] = &["saveAndCopy", "copyOnly", "saveOnly"];
@@ -194,6 +195,8 @@ pub const KEYS: &[KeyDef] = &[
     i("snip.annotation.mosaicBlock", 12, 2, 64, SNIP, 44),
     f("snip.annotation.blurRadius", 8.0, 0.0, 64.0, SNIP, 44),
     b("snip.scrollAdjustEnabled", true, SNIP, 45),
+    e("snip.scrollMode", SCROLL_MODES, "auto", SNIP, 45),
+    i("snip.scrollMaxHeight", 32_768, 32_768, 400_000, SNIP, 45),
     fratio("snip.pinDefaultAlpha", 1.0, 0.0, 1.0, SNIP, 46),
     i("snip.pinRecoverableCount", 1, 1, 10, SNIP, 47),
     b("snip.pinDisplayImageFiles", true, SNIP, 48),

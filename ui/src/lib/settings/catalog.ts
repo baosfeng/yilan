@@ -112,6 +112,7 @@ const RAW: Raw[] = [
   ["capture", "最近截图历史条数", "historyLimit"],
   ["capture", "标注默认（色 / 线宽 / 虚线 / 字号）", "annotation"],
   ["capture", "滚轮调数值"],
+  ["capture", "长截图模式与最大高度"],
   ["capture", "贴图默认透明度", "pinAlpha"],
   ["capture", "可恢复贴图数", "pinRecoverable"],
   ["capture", "图片文件优先显示图像"],

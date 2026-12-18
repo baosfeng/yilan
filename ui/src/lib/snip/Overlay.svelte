@@ -20,6 +20,7 @@
     revealSnipPath,
     scrollCapture,
     scrollStop,
+    scrollFinish,
     uploadSelection,
   } from "./api";
   import { flattenSelection, isDegenerate } from "./annotations";
@@ -133,17 +134,30 @@
   let undoStack = $state<Snapshot[]>([]);
   let redoStack = $state<Snapshot[]>([]);
   /** 滚动截图卡片与状态（running 期间覆盖层内容必须清空）。 */
+  type ScrollStatus = "success" | "partial" | "failed";
   interface ScrollCard {
     phase: "running" | "done";
+    /** 三态（完成态显示三色状态条）。 */
+    status: ScrollStatus | "";
+    /** 本次滚动模式 auto / manual / up。 */
+    mode: "auto" | "manual" | "up";
     segments: number;
     heightPt: number;
     pixelW: number;
     pixelH: number;
+    /** 拼接后的像素高度（三态状态条「已拼 N px」）。 */
+    stitchedHeight: number | null;
     path: string;
     reason: string;
     message: string;
   }
   let scroll = $state<ScrollCard | null>(null);
+  function scrollStatusLabel(status: ScrollStatus | ""): string {
+    return status === "success" ? "长截图完成" : status === "partial" ? "长截图部分完成" : "长截图失败";
+  }
+  function scrollModeLabel(mode: ScrollCard["mode"]): string {
+    return mode === "manual" ? "手动滚动" : mode === "up" ? "向上滚动" : "自动滚动";
+  }
   let tool = $state<ToolKind | null>(null);
   let color = $state(DEFAULT_SNIP_UI_PREFS.annotation.color);
   let lineWidth = $state(DEFAULT_SNIP_UI_PREFS.annotation.lineWidth);
@@ -1149,11 +1163,14 @@
     if (event.key === "Shift") shiftHeld = true;
     // 滚动截图期间只响应停止 / 关闭，避免误触改选区或提交。
     if (scroll) {
-      const closing = event.key === "Escape" || (scroll.phase === "done" && event.key === "Enter");
-      if (closing) {
+      if (event.key === "Escape") {
         event.preventDefault();
         if (scroll.phase === "running") void stopScroll();
         else void cancel();
+      } else if (event.key === "Enter") {
+        event.preventDefault();
+        if (scroll.phase === "done") void cancel();
+        else if (scroll.mode === "manual") void finishScroll();
       }
       return;
     }
@@ -1251,10 +1268,13 @@
     busy = true;
     scroll = {
       phase: "running",
+      status: "",
+      mode: snipPrefs.scrollMode,
       segments: 0,
       heightPt: 0,
       pixelW: 0,
       pixelH: 0,
+      stitchedHeight: null,
       path: "",
       reason: "",
       message: "正在逐段抓取并拼接…",
@@ -1266,10 +1286,13 @@
       const result = await scrollCapture({ sessionId, displayId, rect: selected });
       scroll = {
         phase: "done",
+        status: result.status ?? "success",
+        mode: result.mode ?? snipPrefs.scrollMode,
         segments: result.segments,
         heightPt: result.heightPt,
         pixelW: result.pixelW,
         pixelH: result.pixelH,
+        stitchedHeight: result.stitchedHeight ?? result.pixelH,
         path: result.path,
         reason: result.reason,
         message: result.message,
@@ -1278,10 +1301,13 @@
       console.error("滚动截图失败", error);
       scroll = {
         phase: "done",
+        status: "failed",
+        mode: snipPrefs.scrollMode,
         segments: 0,
         heightPt: 0,
         pixelW: 0,
         pixelH: 0,
+        stitchedHeight: null,
         path: "",
         reason: "failed",
         message: `滚动截图失败：${String(error)}`,
@@ -1298,6 +1324,14 @@
     }
   }
 
+  async function finishScroll() {
+    try {
+      await scrollFinish();
+    } catch (error) {
+      console.error("完成滚动截图失败", error);
+    }
+  }
+
   function dismissScroll() {
     scroll = null;
   }
@@ -1305,8 +1339,8 @@
   /** 抓取期间的进度卡片：落在选区里就会被截进去，所以与选区相交时直接不显示。 */
   const scrollCardStyle = $derived.by(() => {
     const cardWidth = 330;
-    // 完成态卡片有 5 行文案 + 操作行，实测约 140–150pt；按 154 估高避免底边被裁。
-    const cardHeight = 154;
+    // 完成态卡片有状态条 + 3 行文案 + 操作行，按 176 估高避免底边被裁。
+    const cardHeight = 176;
     const left = Math.min(Math.max(16, viewport.w / 2 - cardWidth / 2), Math.max(16, viewport.w - cardWidth - 16));
     const top = Math.max(16, viewport.h - cardHeight - 26);
     const selected = selection;
@@ -1633,12 +1667,27 @@
     {#if scroll}
       <div class="scroll-card" style={scrollCardStyle} role="status">
         {#if scroll.phase === "running"}
-          <div class="scroll-title">滚动截图进行中…</div>
-          <div class="scroll-line">正在逐段抓取并拼接 · Esc 停止并保留已抓段</div>
+          <div class="scroll-status running">
+            <span class="scroll-dot"></span>
+            <span class="scroll-title">滚动截图进行中…</span>
+            <span class="scroll-meta">{scrollModeLabel(scroll.mode)}</span>
+            <span class="scroll-meta">已拼 — px</span>
+          </div>
+          {#if scroll.mode === "manual"}
+            <div class="scroll-line">请滚动页面，定时抓帧并拼接</div>
+            <div class="scroll-line dim">Enter 完成 · Esc 停止（保留已拼段）</div>
+          {:else}
+            <div class="scroll-line">正在逐段抓取并拼接 · Esc 停止并保留已抓段</div>
+          {/if}
         {:else}
-          <div class="scroll-title">长截图完成</div>
-          <div class="scroll-line strong">已拼接 {scroll.segments} 段 · 高度 {Math.round(scroll.heightPt)} px</div>
-          <div class="scroll-line dim">{scroll.pixelW} × {scroll.pixelH} 像素 · 已落盘并复制</div>
+          <div class="scroll-status {scroll.status}">
+            <span class="scroll-dot"></span>
+            <span class="scroll-title">{scrollStatusLabel(scroll.status)}</span>
+            <span class="scroll-meta">{scrollModeLabel(scroll.mode)}</span>
+            <span class="scroll-meta">已拼 {scroll.stitchedHeight === null ? "—" : scroll.stitchedHeight + " px"}</span>
+          </div>
+          <div class="scroll-line strong">已拼接 {scroll.segments} 段 · {scroll.pixelW} × {scroll.pixelH} 像素</div>
+          <div class="scroll-line dim">高度 {Math.round(scroll.heightPt)} pt · 已落盘并复制</div>
           <div class="scroll-line">{scroll.message}</div>
           {#if scroll.path}<div class="scroll-path">{scroll.path}</div>{/if}
           <div class="scroll-actions">

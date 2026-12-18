@@ -45,6 +45,8 @@ test("prefsFromSnip: 标注初始样式默认值与钳制/回落", () => {
       blurRadius: 999,
     },
     scrollAdjustEnabled: false,
+    scrollMode: "manual",
+    scrollMaxHeight: 100_000,
     ocrPinResult: true,
     toolbar: { showHints: false, position: "left", pinned: true, actions: ["rectangle", "rectangle", " "], order: ["text"], hidden: ["mosaic"] },
   });
@@ -57,6 +59,12 @@ test("prefsFromSnip: 标注初始样式默认值与钳制/回落", () => {
   assert.equal(prefs.annotation.mosaicBlock, 64);
   assert.equal(prefs.annotation.blurRadius, 64);
   assert.equal(prefs.scrollAdjustEnabled, false);
+  assert.equal(prefs.scrollMode, "manual");
+  assert.equal(prefs.scrollMaxHeight, 100_000);
+  assert.equal(prefsFromSnip({ scrollMode: "sideways" }).scrollMode, "auto");
+  assert.equal(prefsFromSnip({ scrollMode: "up" }).scrollMode, "up");
+  assert.equal(prefsFromSnip({ scrollMaxHeight: 1 }).scrollMaxHeight, 32_768);
+  assert.equal(prefsFromSnip({ scrollMaxHeight: 999_999 }).scrollMaxHeight, 400_000);
   assert.equal(prefs.ocrPinResult, true);
   assert.deepEqual(prefs.toolbar, { showHints: false, position: "left", pinned: true, actions: ["rectangle"], order: ["text"], hidden: ["mosaic"] });
   assert.equal(prefsFromSnip({ toolbar: { position: "diagonal" } }).toolbar.position, "top");

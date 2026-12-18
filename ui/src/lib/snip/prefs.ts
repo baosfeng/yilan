@@ -1,6 +1,6 @@
 /** 截图设置 → 覆盖层 / 工具条 / 标注的纯逻辑：标注初始样式、字族、马赛克块、滚轮调值、OCR 后贴图、工具栏配置。 */
 
-import type { ToolKind } from "./types";
+import type { ScrollMode, ToolKind } from "./types";
 
 export type ToolbarPosition = "top" | "bottom" | "left" | "right";
 
@@ -27,6 +27,8 @@ export interface SnipAnnotationPrefs {
 export interface SnipUiPrefs {
   annotation: SnipAnnotationPrefs;
   scrollAdjustEnabled: boolean;
+  scrollMode: ScrollMode;
+  scrollMaxHeight: number;
   ocrPinResult: boolean;
   toolbar: SnipToolbarPrefs;
 }
@@ -48,6 +50,8 @@ export const DEFAULT_SNIP_UI_PREFS: SnipUiPrefs = {
     blurRadius: 8,
   },
   scrollAdjustEnabled: true,
+  scrollMode: "auto",
+  scrollMaxHeight: 32768,
   ocrPinResult: false,
   toolbar: { showHints: true, position: "top", pinned: false, actions: [], order: [], hidden: [] },
 };
@@ -93,6 +97,8 @@ function cleanList(list: unknown): string[] {
 export function prefsFromSnip(snip: {
   annotation?: Partial<{ color: string; lineWidth: number; dashed: boolean; fontSize: number; bold: boolean; fontFamily: string; mosaicBlock: number; blurRadius: number }>;
   scrollAdjustEnabled?: boolean;
+  scrollMode?: string;
+  scrollMaxHeight?: number;
   ocrPinResult?: boolean;
   toolbar?: Partial<{ showHints: boolean; position: string; pinned: boolean; actions: string[]; order: string[]; hidden: string[] }>;
 }): SnipUiPrefs {
@@ -112,6 +118,8 @@ export function prefsFromSnip(snip: {
       blurRadius: clampNumber(annotation.blurRadius, 0, 64, 8),
     },
     scrollAdjustEnabled: snip.scrollAdjustEnabled !== false,
+    scrollMode: snip.scrollMode === "manual" || snip.scrollMode === "up" ? snip.scrollMode : "auto",
+    scrollMaxHeight: Math.round(clampNumber(snip.scrollMaxHeight, 32768, 400000, 32768)),
     ocrPinResult: snip.ocrPinResult === true,
     toolbar: {
       showHints: snip.toolbar?.showHints !== false,

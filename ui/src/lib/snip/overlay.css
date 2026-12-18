@@ -176,6 +176,32 @@
     color: #0a84ff;
   }
 
+  /* M16.4：三态状态条（成功绿 / 部分黄 / 失败红 / 进行中蓝）+ 已拼高度 + 模式。 */
+  .snip-overlay .scroll-status {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+  .snip-overlay .scroll-status .scroll-title { color: inherit; }
+  .snip-overlay .scroll-status.success { color: #30d158; }
+  .snip-overlay .scroll-status.partial { color: #ffd60a; }
+  .snip-overlay .scroll-status.failed { color: #ff453a; }
+  .snip-overlay .scroll-status.running { color: #0a84ff; }
+  .snip-overlay .scroll-dot {
+    flex: 0 0 auto;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: currentColor;
+  }
+  .snip-overlay .scroll-status .scroll-meta {
+    flex: 0 0 auto;
+    color: rgba(245, 245, 247, 0.72);
+    font-size: 10px;
+    font-weight: 500;
+  }
+
   .snip-overlay .scroll-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .snip-overlay .scroll-line.strong { font-size: 12px; font-weight: 600; }
   .snip-overlay .scroll-line.dim { color: rgba(245, 245, 247, 0.6); }

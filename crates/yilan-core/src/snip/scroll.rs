@@ -20,8 +20,125 @@ pub const MATCH_RATIO_TIE: f64 = 0.02;
 pub const MAX_SEGMENTS: usize = 40;
 /// 拼接结果最大高度（像素，护栏）。
 pub const MAX_HEIGHT: u32 = 32_768;
+/// 可配置最大高度的下限 / 上限（像素）。默认仍为 [`MAX_HEIGHT`]。
+pub const MIN_MAX_HEIGHT: u32 = 32_768;
+pub const MAX_MAX_HEIGHT: u32 = 400_000;
 /// 拼接结果最大宽度（像素，护栏）。
 pub const MAX_WIDTH: u32 = 16_384;
+/// 拼接缓冲区的字节预算（护栏）：高度上限放宽到 400000 后防大面积选区把内存吃光。
+pub const MAX_STITCH_BYTES: usize = 512 * 1024 * 1024;
+/// 滚动模式（设置键 `snip.scrollMode`）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ScrollMode {
+    /// 自动向下滚动（原有行为，首段无变化可翻转方向重试）。
+    Auto,
+    /// 手动：不发滚轮，driver 定时抓帧匹配合并，用户按 Enter 完成。
+    Manual,
+    /// 自动向上滚动（到顶即停，不翻转方向）。
+    Up,
+}
+
+impl ScrollMode {
+    pub const ALL: [ScrollMode; 3] = [ScrollMode::Auto, ScrollMode::Manual, ScrollMode::Up];
+
+    pub fn parse(value: &str) -> Option<Self> {
+        match value.trim() {
+            "auto" => Some(Self::Auto),
+            "manual" => Some(Self::Manual),
+            "up" => Some(Self::Up),
+            _ => None,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Auto => "auto",
+            Self::Manual => "manual",
+            Self::Up => "up",
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Auto => "自动滚动",
+            Self::Manual => "手动滚动",
+            Self::Up => "向上滚动",
+        }
+    }
+}
+
+/// 一次滚动截图的执行计划（纯逻辑）：模式决定的滚动方向与自动推进策略。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ScrollPlan {
+    pub mode: ScrollMode,
+    pub max_height: u32,
+    /// +1 向下 / -1 向上（manual 不消费方向，见 `auto_scroll`）。
+    pub direction: i32,
+    pub auto_scroll: bool,
+    /// 首段无变化时是否允许翻转方向重试（仅 auto）。
+    pub flip_on_first_no_change: bool,
+}
+
+/// `maxHeight` 归一：超界夹到 32768..=400000。
+pub fn clamp_max_height(value: i64) -> u32 {
+    value.clamp(MIN_MAX_HEIGHT as i64, MAX_MAX_HEIGHT as i64) as u32
+}
+
+/// 由模式与最大高度得出执行计划（未知模式按 auto 处理）。
+pub fn plan(mode: ScrollMode, max_height: i64) -> ScrollPlan {
+    ScrollPlan {
+        mode,
+        max_height: clamp_max_height(max_height),
+        direction: if mode == ScrollMode::Up { -1 } else { 1 },
+        auto_scroll: mode != ScrollMode::Manual,
+        flip_on_first_no_change: mode == ScrollMode::Auto,
+    }
+}
+
+/// 滚动截图的最终状态（三态，覆盖层状态条按此上色）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ScrollStop {
+    /// 自动滚到内容尽头 / 手动按 Enter 完成。
+    Success,
+    /// 中途停下（跳变 / 重叠不足 / 上限 / 用户停止），但已有可保存前段。
+    Partial,
+    /// 首段失败 / 没有有效内容 / 首段无法滚动。
+    Failed,
+}
+
+impl ScrollStop {
+    /// 稳定状态码（DTO `status`）。
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Success => "success",
+            Self::Partial => "partial",
+            Self::Failed => "failed",
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Success => "长截图完成",
+            Self::Partial => "长截图部分完成",
+            Self::Failed => "长截图失败",
+        }
+    }
+}
+
+/// 退出原因 + 已拼段数 → 三态（纯函数，reason 取 `StitchOutcome::code` 或 desktop 的 reason 码）。
+pub fn classify_stop(reason: &str, segments: usize) -> ScrollStop {
+    if segments == 0 {
+        return ScrollStop::Failed;
+    }
+    match reason {
+        "complete" => ScrollStop::Success,
+        "no_change" if segments >= 2 => ScrollStop::Success,
+        "no_scroll" if segments >= 2 => ScrollStop::Partial,
+        "no_scroll" => ScrollStop::Failed,
+        "cancelled" | "jump" | "too_small" | "full" => ScrollStop::Partial,
+        _ => ScrollStop::Failed,
+    }
+}
 
 /// 一帧抓图（RGBA8，行优先）。
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -37,7 +154,9 @@ impl Frame {
         if width == 0 || height == 0 {
             return None;
         }
-        let expected = width as usize * height as usize * 4;
+        let expected = (width as usize)
+            .checked_mul(height as usize)?
+            .checked_mul(4)?;
         if rgba.len() != expected {
             return None;
         }
@@ -210,11 +329,23 @@ pub struct Stitcher {
     rgba: Vec<u8>,
     rows: Vec<u64>,
     segments: usize,
+    max_height: u32,
+    max_bytes: usize,
 }
 
 impl Stitcher {
     /// 首段：直接作为底图。
     pub fn new(first: Frame) -> Self {
+        Self::with_limit(first, MAX_HEIGHT)
+    }
+
+    /// 自定义最大高度（设置键 `snip.scrollMaxHeight`，已由 [`clamp_max_height`] 夹紧）。
+    pub fn with_limit(first: Frame, max_height: u32) -> Self {
+        Self::with_budget(first, max_height, MAX_STITCH_BYTES)
+    }
+
+    /// 同 [`Stitcher::with_limit`]，但可指定字节预算（单测用）。
+    pub fn with_budget(first: Frame, max_height: u32, max_bytes: usize) -> Self {
         let rows = first.row_hashes();
         Self {
             width: first.width,
@@ -222,6 +353,8 @@ impl Stitcher {
             rgba: first.rgba,
             rows,
             segments: 1,
+            max_height: max_height.clamp(MIN_MAX_HEIGHT, MAX_MAX_HEIGHT),
+            max_bytes: max_bytes.max(1),
         }
     }
 
@@ -237,6 +370,10 @@ impl Stitcher {
         self.segments
     }
 
+    pub fn max_height(&self) -> u32 {
+        self.max_height
+    }
+
     pub fn rows(&self) -> &[u64] {
         &self.rows
     }
@@ -245,6 +382,9 @@ impl Stitcher {
     pub fn push(&mut self, next: &Frame, expected_delta: usize) -> StitchOutcome {
         if next.width != self.width {
             return StitchOutcome::Jump;
+        }
+        if self.width > MAX_WIDTH {
+            return StitchOutcome::Full;
         }
         let next_rows = next.row_hashes();
         if next_rows.is_empty() {
@@ -256,7 +396,7 @@ impl Stitcher {
         {
             return StitchOutcome::NoChange;
         }
-        if self.segments >= MAX_SEGMENTS || self.height >= MAX_HEIGHT {
+        if self.segments >= MAX_SEGMENTS || self.height >= self.max_height {
             return StitchOutcome::Full;
         }
         let Some(Overlap { delta, overlap }) = find_overlap(&self.rows, &next_rows, expected_delta)
@@ -278,10 +418,16 @@ impl Stitcher {
             return StitchOutcome::NoChange;
         }
         let height = self.height as usize + new_rows;
-        if height > MAX_HEIGHT as usize || height > usize::MAX / 4 {
+        if height > self.max_height as usize {
             return StitchOutcome::Full;
         }
         let stride = self.width as usize * 4;
+        if height
+            .checked_mul(stride)
+            .is_none_or(|bytes| bytes > self.max_bytes)
+        {
+            return StitchOutcome::Full;
+        }
         self.rgba
             .extend_from_slice(&next.rgba[overlap * stride..next.rgba.len()]);
         self.rows.extend_from_slice(&next_rows[overlap..]);

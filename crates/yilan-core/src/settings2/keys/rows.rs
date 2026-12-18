@@ -402,4 +402,10 @@ pub const CONTRACT_ROWS: &[ContractRow] = &[
             "snip.afterCapture.showQuickActions",
         ],
     ),
+    row(
+        82,
+        Section::Snip,
+        "长截图模式与最大高度（M16.4）",
+        &["snip.scrollMode", "snip.scrollMaxHeight"],
+    ),
 ];

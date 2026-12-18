@@ -248,6 +248,13 @@ pub struct ScrollCaptureDto {
     /// no_scroll / no_change / jump / too_small / full / cancelled。
     pub reason: String,
     pub message: String,
+    /// 三态：success / partial / failed（覆盖层状态条上色用）。
+    pub status: String,
+    /// 拼接后的像素高度。
+    pub stitched_height: u32,
+    /// 本次运行的滚动模式：auto / manual / up。
+    pub mode: String,
+    pub max_height: u32,
     pub log: Vec<String>,
 }
 
@@ -273,7 +280,19 @@ pub async fn snip_scroll_capture(
             rect.w,
             rect.h,
         );
-        let outcome = scroll::capture(Some(state.app()), &display, global, state.port.as_ref())?;
+        let snip = crate::settings::SettingsStore::new().current().snip;
+        let options = scroll::ScrollOptions {
+            mode: yilan_core::snip::scroll::ScrollMode::parse(&snip.scroll_mode)
+                .unwrap_or(yilan_core::snip::scroll::ScrollMode::Auto),
+            max_height: yilan_core::snip::scroll::clamp_max_height(snip.scroll_max_height),
+        };
+        let outcome = scroll::capture(
+            Some(state.app()),
+            &display,
+            global,
+            state.port.as_ref(),
+            &options,
+        )?;
         notify_snip_captured(state.app(), &outcome.path);
         Ok::<ScrollCaptureDto, String>(ScrollCaptureDto {
             segments: outcome.segments,
@@ -284,6 +303,10 @@ pub async fn snip_scroll_capture(
             bytes: outcome.bytes,
             reason: outcome.reason.to_string(),
             message: outcome.message,
+            status: outcome.status.as_str().to_string(),
+            stitched_height: outcome.pixel_h,
+            mode: options.mode.as_str().to_string(),
+            max_height: options.max_height,
             log: outcome.log,
         })
     })
@@ -295,6 +318,13 @@ pub async fn snip_scroll_capture(
 #[tauri::command]
 pub fn snip_scroll_stop() -> bool {
     scroll::request_stop();
+    true
+}
+
+/// Enter：手动模式完成滚动截图（保留并保存已拼段，status=success）。
+#[tauri::command]
+pub fn snip_scroll_finish() -> bool {
+    scroll::request_finish();
     true
 }
 

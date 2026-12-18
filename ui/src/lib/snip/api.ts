@@ -213,6 +213,13 @@ export interface ScrollCaptureResult {
   /** no_scroll / no_change / jump / too_small / full / cancelled。 */
   reason: string;
   message: string;
+  /** 三态退出：success / partial / failed（覆盖层状态条上色）。 */
+  status?: "success" | "partial" | "failed";
+  /** 拼接后的像素高度。 */
+  stitchedHeight?: number;
+  /** 本次滚动模式：auto / manual / up。 */
+  mode?: "auto" | "manual" | "up";
+  maxHeight?: number;
   log: string[];
 }
 
@@ -231,6 +238,11 @@ export function scrollCapture(payload: {
 /** Esc：请求停止滚动截图（保留已抓到的段）。 */
 export function scrollStop(): Promise<boolean> {
   return invoke<boolean>("snip_scroll_stop");
+}
+
+/** 手动模式 Enter：完成并保存已拼段（status=success）。 */
+export function scrollFinish(): Promise<boolean> {
+  return invoke<boolean>("snip_scroll_finish");
 }
 
 /** 取消：Rust 侧会关掉全部屏的覆盖层。 */

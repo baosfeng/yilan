@@ -24,7 +24,7 @@
   import { isMockMode } from "../../mock";
   import { TOOLS } from "../../snip/tools";
   import { resolveToolbarTools, toolbarFromOrdered } from "../../snip/prefs";
-  import type { AfterCaptureAction, DeepPartial, Hotkey, NotifyEventConfig, OutputPreset, SaveFormat, Settings, ToolbarPosition } from "../types";
+  import type { AfterCaptureAction, DeepPartial, Hotkey, NotifyEventConfig, OutputPreset, SaveFormat, ScrollMode, Settings, ToolbarPosition } from "../types";
 
   const OUTPUT_PRESETS: { id: OutputPreset; title: string }[] = [
     { id: "none", title: "无（保持原图）" },
@@ -32,6 +32,11 @@
     { id: "rounded", title: "圆角留白" },
     { id: "shadow", title: "阴影留白" },
     { id: "card", title: "圆角阴影卡片" },
+  ];
+  const SCROLL_MODES: { id: ScrollMode; title: string }[] = [
+    { id: "auto", title: "自动滚动" },
+    { id: "manual", title: "手动滚动" },
+    { id: "up", title: "向上滚动" },
   ];
 
   let { settings, patch }: { settings: Settings; patch: (value: DeepPartial<Settings>) => void } = $props();
@@ -421,6 +426,27 @@
         checked={settings.snip.scrollAdjustEnabled}
         label="滚轮调数值"
         onchange={(value) => patch({ snip: { scrollAdjustEnabled: value } })}
+      />
+    </Row>
+    <Row title="长截图模式" hint="自动：逐段发滚轮并拼接；手动：自己滚动页面，Enter 完成 / Esc 停止；向上：自动向上滚到顶。">
+      <Select
+        label="长截图模式"
+        width={96}
+        options={SCROLL_MODES}
+        value={settings.snip.scrollMode}
+        onchange={(value) => patch({ snip: { scrollMode: value as ScrollMode } })}
+      />
+    </Row>
+    <Row title="长截图最大高度" hint="像素，32768–400000；超界自动夹紧。分段拼接总字节上限 512 MiB。">
+      <Stepper
+        label="长截图最大高度"
+        value={settings.snip.scrollMaxHeight}
+        min={32768}
+        max={400000}
+        step={4096}
+        suffix="px"
+        width={62}
+        onchange={(value) => patch({ snip: { scrollMaxHeight: value } })}
       />
     </Row>
   </Card>
