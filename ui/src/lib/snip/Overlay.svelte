@@ -68,7 +68,16 @@
   import Magnifier from "./Magnifier.svelte";
   import OcrPanel from "./OcrPanel.svelte";
   import Toolbar from "./Toolbar.svelte";
-  import { blockRect, categoryLabel, privacyMosaicAnnotations, type OcrState } from "./ocr";
+  import {
+    blockRect,
+    categoryLabel,
+    ocrFlowInitial,
+    ocrFlowReduce,
+    privacyMosaicAnnotations,
+    requestOptions,
+    type OcrFlowState,
+    type OcrUiOptions,
+  } from "./ocr";
   import {
     quickActionButtons,
     quickActionTarget,
@@ -165,7 +174,7 @@
   let copyPath = $state("");
   let clickCandidate: Rect | null = null;
   /** OCR 结果面板状态（非 null 时面板打开，画布选区锁定）。 */
-  let ocr = $state<OcrState | null>(null);
+  let ocr = $state<OcrFlowState>(ocrFlowInitial());
   let ocrApplied = $state(false);
   let uploading = $state(false);
   /** 输出增强预设（M11.5）：空串 = 跟随设置默认。 */
@@ -204,7 +213,7 @@
   const canRedo = $derived(redoStack.length > 0);
   const selectedAnnotation = $derived(annotations.find((item) => item.id === selectedId) ?? null);
   const showMagnifier = $derived(
-    !isCountdown && !!backdrop && !!cursor && !busy && !textEdit && !ocr && !quickActions && (tool === "pick" || !selection),
+    !isCountdown && !!backdrop && !!cursor && !busy && !textEdit && !ocr.open && !quickActions && (tool === "pick" || !selection),
   );
   const hoverLabel = $derived(
     hoverWindow ? hoverWindow.owner || hoverWindow.title || (hoverWindow.dock ? "Dock" : "窗口") : "",
@@ -212,7 +221,7 @@
   /** 隐私候选框：识别完成、未应用马赛克前按候选块框标出（琥珀虚线）。 */
   const candidateMarks = $derived.by(() => {
     const state = ocr;
-    if (!state || state.phase !== "done" || !state.result || !state.selection || ocrApplied) {
+    if (!state.open || state.reselect || state.phase !== "done" || !state.result || !state.selection || ocrApplied) {
       return [];
     }
     return state.result.candidates.map((candidate) => ({
@@ -296,7 +305,7 @@
   /** `snip.scrollAdjustEnabled`：当前工具下滚轮调线宽（形状类）/ 字号（文字、序号）。 */
   function onWheel(event: WheelEvent) {
     if (!snipPrefs.scrollAdjustEnabled) return;
-    if (busy || scroll || ocr || textEdit || isCountdown || quickActions) return;
+    if (busy || scroll || ocr.open || textEdit || isCountdown || quickActions) return;
     if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
     const next = wheelAdjustedStyle(tool, { lineWidth, fontSize }, event.deltaY);
     if (!next) return;
@@ -496,8 +505,18 @@
   }
 
   function onPointerDown(event: PointerEvent) {
-    if (event.button !== 0 || busy || isCountdown || ocr || quickActions) return;
+    if (event.button !== 0 || busy || isCountdown || (ocr.open && !ocr.reselect) || quickActions) return;
     const point = pointOf(event);
+    if (ocr.open && ocr.reselect) {
+      // 连续识别 / 重新选择：画布解锁，忽略当前工具；拖拽或单击窗口选新区域。
+      const candidate = hitWindow(windows, point, viewport);
+      clickCandidate = selectionForWindow(candidate, point, viewport);
+      hoverWindow = candidate;
+      hoverRect = clickCandidate;
+      selection = null;
+      drag = { mode: "create", anchor: point };
+      return;
+    }
     if (tool === "pick") {
       void pickColor(point);
       return;
@@ -575,7 +594,7 @@
   }
 
   function onPointerMove(event: PointerEvent) {
-    if (isCountdown || ocr) return;
+    if (isCountdown || (ocr.open && !ocr.reselect)) return;
     const point = pointOf(event);
     cursor = point;
     shiftHeld = event.shiftKey;
@@ -642,7 +661,7 @@
       if (!pinEdit && selection) {
         if (entryMode === "scroll") {
           void startScrollCapture();
-        } else if (entryMode === "ocr") {
+        } else if (entryMode === "ocr" || (ocr.open && ocr.reselect)) {
           void runOcr();
         }
       }
@@ -891,10 +910,10 @@
    * 对当前选区跑本地 OCR；无选区时自动全屏（⌘O 语义）。
    * 选区发请求前锁定并记在 ocr.selection 里（面板打开期间画布不可改选区，像素框才对得上）。
    */
-  async function runOcr() {
+  async function runOcr(targetOverride?: Rect) {
     if (busy || scroll || pinEdit) return;
-    if (ocr?.phase === "running") return;
-    const target = selection ?? fullScreenRect();
+    if (ocr.open && ocr.phase === "running") return;
+    const target = targetOverride ?? selection ?? fullScreenRect();
     if (!selection) {
       selection = target;
       hoverWindow = null;
@@ -902,7 +921,9 @@
     }
     busy = true;
     ocrApplied = false;
-    ocr = { phase: "running", result: null, message: "", selection: { ...target } };
+    ocr = ocrFlowReduce(ocr, { type: "start", selection: { ...target } });
+    const runId = ocr.runId;
+    const options = requestOptions(ocr);
     await tick();
     await nextPaint();
     try {
@@ -913,27 +934,27 @@
         rect: target,
         annotations,
         cropPngBase64: payload,
+        options,
       });
-      ocr = {
-        phase: "done",
+      ocr = ocrFlowReduce(ocr, {
+        type: "finish",
+        runId,
         result,
-        message: result.blocks.length === 0 ? "没有识别到文字" : "",
-        selection: { ...target },
-      };
+        message:
+          result.blocks.length === 0 && (result.barcodes?.length ?? 0) === 0
+            ? "没有识别到文字或二维码"
+            : "",
+      });
     } catch (error) {
       console.error("OCR 失败", error);
-      ocr = {
-        phase: "error",
-        result: null,
-        message: String(error),
-        selection: { ...target },
-      };
+      ocr = ocrFlowReduce(ocr, { type: "fail", runId, message: String(error) });
     }
     busy = false;
     // `snip.ocrPinResult`：识别到文字后自动走面板「贴图」同一路径（按选区原位贴图，source_text = OCR 全文）。
     if (
       snipPrefs.ocrPinResult &&
-      ocr?.phase === "done" &&
+      ocr.open &&
+      ocr.phase === "done" &&
       (ocr.result?.text.trim().length ?? 0) > 0
     ) {
       void pinOcrResult();
@@ -941,7 +962,7 @@
   }
 
   async function copyOcrAll() {
-    const result = ocr?.result;
+    const result = ocr.result;
     if (!result || result.text.trim().length === 0) {
       notify("没有可复制的文字", 3000);
       return;
@@ -959,8 +980,8 @@
   /** 贴图结果：按选区原位贴到屏幕（贴图 source_text = OCR 全文，供 ⌘⇧C 复制来源）。 */
   async function pinOcrResult() {
     const state = ocr;
-    const result = state?.result;
-    if (!state?.selection || !result || busy) return;
+    const result = state.result;
+    if (!state.open || !state.selection || !result || busy) return;
     busy = true;
     try {
       const payload = flattenSelection(backdrop, state.selection, annotations, scale);
@@ -981,21 +1002,39 @@
   }
 
   function returnToAnnotation() {
-    ocr = null;
+    ocr = ocrFlowReduce(ocr, { type: "close" });
     ocrApplied = false;
     notify("已返回标注 · 选工具或拖拽继续编辑", 3500);
   }
 
   function closeOcrPanel() {
-    ocr = null;
+    ocr = ocrFlowReduce(ocr, { type: "close" });
     ocrApplied = false;
+  }
+
+  /** 改单行 / 倍率：更新会话选项；已有结果且不在重选中 → 同选区自动重跑。 */
+  function setOcrOptions(patch: Partial<OcrUiOptions>) {
+    const before = ocr;
+    ocr = ocrFlowReduce(ocr, { type: "setOptions", patch });
+    if (ocr === before) return;
+    if (ocr.open && ocr.phase === "done" && !ocr.reselect && ocr.selection) {
+      void runOcr(ocr.selection);
+    }
+  }
+
+  function toggleOcrContinuous() {
+    ocr = ocrFlowReduce(ocr, { type: "toggleContinuous" });
+  }
+
+  function reselectOcr() {
+    ocr = ocrFlowReduce(ocr, { type: "reselect" });
   }
 
   /** 一键全部马赛克：按候选块级框生成马赛克标注（可撤销）；调用方已二次确认。 */
   function applyPrivacyMosaic() {
     const state = ocr;
-    const result = state?.result;
-    if (!state?.selection || !result || ocrApplied) return;
+    const result = state.result;
+    if (!state.open || !state.selection || !result || ocrApplied) return;
     const startZ = annotations.reduce((max, item) => Math.max(max, item.z), 0) + 1;
     const additions = privacyMosaicAnnotations(
       result.candidates,
@@ -1119,10 +1158,11 @@
       return;
     }
     // OCR 结果面板打开期间：Esc 只关面板（不取消截图），其余键不穿透到画布。
-    if (ocr) {
+    if (ocr.open) {
       if (event.key === "Escape") {
         event.preventDefault();
-        closeOcrPanel();
+        if (ocr.reselect) ocr = ocrFlowReduce(ocr, { type: "cancelReselect" });
+        else closeOcrPanel();
       }
       return;
     }
@@ -1207,7 +1247,7 @@
    */
   async function startScrollCapture() {
     const selected = selection;
-    if (!selected || busy || scroll || ocr || pinEdit) return;
+    if (!selected || busy || scroll || ocr.open || pinEdit) return;
     busy = true;
     scroll = {
       phase: "running",
@@ -1434,7 +1474,7 @@
       }}
     ></canvas>
 
-    {#if !selection && !scroll && !ocr}
+    {#if !selection && !scroll && !ocr.open}
       <div class="hint">
         {#if loadError}
           <span class="error">背景图加载失败：{loadError}</span>
@@ -1453,7 +1493,7 @@
       <div class="pin-edit-chip">历史重新标注 · 保存为新条目</div>
     {/if}
 
-    {#if selection && !scroll && !ocr && !pinEdit && !historyEdit && !quickActions && outputPresets.length > 0}
+    {#if selection && !scroll && !ocr.open && !pinEdit && !historyEdit && !quickActions && outputPresets.length > 0}
       <label class="preset-pill">
         <span>输出</span>
         <select
@@ -1468,7 +1508,7 @@
       </label>
     {/if}
 
-    {#if !scroll && !ocr && !quickActions && (selection || (snipPrefs.toolbar.pinned && !pinEdit && !historyEdit))}
+    {#if !scroll && !ocr.open && !quickActions && (selection || (snipPrefs.toolbar.pinned && !pinEdit && !historyEdit))}
       <div class="toolbar-anchor" style={toolbarStyle}>
         <Toolbar
           {tool}
@@ -1561,7 +1601,7 @@
       />
     {/if}
 
-    {#if selection && tool && tool !== "pick" && !scroll && !ocr && !quickActions}
+    {#if selection && tool && tool !== "pick" && !scroll && !ocr.open && !quickActions}
       <div class="tool-chip">{toolLabel(tool)}</div>
     {/if}
 
@@ -1573,16 +1613,20 @@
       <div class="pick-toast">{pickToast}</div>
     {/if}
 
-    {#if ocr}
+    {#if ocr.open}
       <OcrPanel
         ocr={ocr}
         applied={ocrApplied}
         onCopyAll={() => void copyOcrAll()}
         onCopyBlock={(text) => void copyOcrBlock(text)}
+        onCopyText={(text) => void copyOcrBlock(text)}
         onPin={() => void pinOcrResult()}
         onEdit={returnToAnnotation}
         onApplyMosaic={applyPrivacyMosaic}
         onClose={closeOcrPanel}
+        onSetOptions={setOcrOptions}
+        onToggleContinuous={toggleOcrContinuous}
+        onReselect={reselectOcr}
       />
     {/if}
 

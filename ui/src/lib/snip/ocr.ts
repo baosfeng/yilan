@@ -1,4 +1,5 @@
-/** OCR 结果面板的纯逻辑：像素 → 屏幕本地点换算、隐私候选块级马赛克标注、脱敏文案。 */
+/** OCR 结果面板的纯逻辑：像素 → 屏幕本地点换算、隐私候选块级马赛克标注、脱敏文案、
+ * 单次选项与连续识别状态机（M16.4）。 */
 
 import type { Annotation, AnnotationStyle, Rect } from "./types";
 
@@ -24,12 +25,20 @@ export interface OcrCandidate {
   pixel: OcrPixelRect;
 }
 
+/** 条码 / 二维码结果：payload 原样复制（可能是 URL，也可能是任意文本）。 */
+export interface OcrBarcode {
+  payload: string;
+  symbology: string;
+}
+
 export interface OcrResult {
   width: number;
   height: number;
   text: string;
   blocks: OcrBlock[];
   candidates: OcrCandidate[];
+  /** 旧 mock / 桩没有该字段时按空列表处理。 */
+  barcodes?: OcrBarcode[];
 }
 
 export type OcrPhase = "running" | "done" | "error";
@@ -139,4 +148,162 @@ export function privacyMosaicAnnotations(
     });
   }
   return annotations;
+}
+
+// ---------------------------------------------------------------------------
+// M16.4：单次选项（单行 / 倍率）与连续识别状态机（会话级，不落设置键）
+// ---------------------------------------------------------------------------
+
+export interface OcrOptions {
+  languages?: string[];
+  scale?: 1 | 2;
+  singleLine?: boolean;
+}
+
+/** 面板里的会话选项：默认 1x、非单行（与旧行为一致）。 */
+export interface OcrUiOptions {
+  scale: 1 | 2;
+  singleLine: boolean;
+}
+
+export interface OcrHistoryItem {
+  id: number;
+  result: OcrResult;
+  selection: Rect;
+  message: string;
+}
+
+export type OcrFlowPhase = "idle" | "running" | "done" | "error";
+
+/** 面板 + 连续识别的完整状态（open=false 时其余字段无意义）。 */
+export interface OcrFlowState {
+  open: boolean;
+  /** 每次 start 递增；异步结果按它认领，过期/关闭后的响应被丢弃。 */
+  runId: number;
+  phase: OcrFlowPhase;
+  result: OcrResult | null;
+  message: string;
+  selection: Rect | null;
+  /** 最近 N 次成功结果（含当前），按时间正序，末尾最新。 */
+  history: OcrHistoryItem[];
+  /** 连续识别：完成后自动进入待重选态（画布解锁）。 */
+  continuous: boolean;
+  /** 画布解锁、等待拖选新区域。 */
+  reselect: boolean;
+  options: OcrUiOptions;
+}
+
+export const OCR_HISTORY_LIMIT = 8;
+
+export function ocrFlowInitial(): OcrFlowState {
+  return {
+    open: false,
+    runId: 0,
+    phase: "idle",
+    result: null,
+    message: "",
+    selection: null,
+    history: [],
+    continuous: false,
+    reselect: false,
+    options: { scale: 1, singleLine: false },
+  };
+}
+
+export type OcrFlowEvent =
+  | { type: "start"; selection: Rect }
+  | { type: "finish"; runId: number; result: OcrResult; message: string }
+  | { type: "fail"; runId: number; message: string }
+  | { type: "setOptions"; patch: Partial<OcrUiOptions> }
+  | { type: "toggleContinuous" }
+  | { type: "reselect" }
+  | { type: "cancelReselect" }
+  | { type: "close" };
+
+/** 状态机：纯函数，不触碰网络/画布；Overlay 只负责派发事件。 */
+export function ocrFlowReduce(state: OcrFlowState, event: OcrFlowEvent): OcrFlowState {
+  switch (event.type) {
+    case "start": {
+      if (state.open && state.phase === "running") return state;
+      return {
+        ...state,
+        open: true,
+        runId: state.runId + 1,
+        phase: "running",
+        result: null,
+        message: "",
+        selection: event.selection,
+        reselect: false,
+      };
+    }
+    case "finish": {
+      if (!state.open || state.phase !== "running" || event.runId !== state.runId) return state;
+      if (!state.selection) return state;
+      const item: OcrHistoryItem = {
+        id: state.runId,
+        result: event.result,
+        selection: state.selection,
+        message: event.message,
+      };
+      const history = [...state.history, item].slice(-OCR_HISTORY_LIMIT);
+      return {
+        ...state,
+        phase: "done",
+        result: event.result,
+        message: event.message,
+        history,
+        reselect: state.continuous,
+      };
+    }
+    case "fail": {
+      if (!state.open || state.phase !== "running" || event.runId !== state.runId) return state;
+      return { ...state, phase: "error", result: null, message: event.message, reselect: false };
+    }
+    case "setOptions": {
+      const scale =
+        event.patch.scale === 1 || event.patch.scale === 2 ? event.patch.scale : state.options.scale;
+      const singleLine = event.patch.singleLine ?? state.options.singleLine;
+      if (scale === state.options.scale && singleLine === state.options.singleLine) return state;
+      return { ...state, options: { scale, singleLine } };
+    }
+    case "toggleContinuous": {
+      const continuous = !state.continuous;
+      const next = { ...state, continuous };
+      if (!state.open || state.phase !== "done") return next;
+      return { ...next, reselect: continuous };
+    }
+    case "reselect": {
+      if (!state.open || state.phase === "running") return state;
+      return { ...state, reselect: true };
+    }
+    case "cancelReselect": {
+      if (!state.open || !state.reselect) return state;
+      return { ...state, reselect: false };
+    }
+    case "close": {
+      // 选项 / 连续开关是 overlay 会话级偏好：关面板保留，结果与历史清空。
+      return {
+        ...ocrFlowInitial(),
+        runId: state.runId,
+        continuous: state.continuous,
+        options: state.options,
+      };
+    }
+  }
+}
+
+/** 发请求时带的选项：scale 1|2 + singleLine（languages 本轮 UI 不传）。 */
+export function requestOptions(state: OcrFlowState): OcrOptions {
+  return { scale: state.options.scale, singleLine: state.options.singleLine };
+}
+
+/** 条码结果读取：旧结果缺字段按空列表。 */
+export function resultBarcodes(result: OcrResult | null): OcrBarcode[] {
+  return result?.barcodes ?? [];
+}
+
+/** Vision symbology 常量 → 短标签（VNBarcodeSymbologyQR → QR）；未知原样返回。 */
+export function symbologyLabel(symbology: string): string {
+  const short = symbology.replace(/^VNBarcodeSymbology/, "").trim();
+  return short || "条码";
 }

@@ -5,7 +5,7 @@
 
 use std::path::{Path, PathBuf};
 
-use yilan_core::ocr::OcrError;
+use yilan_core::ocr::{EffectiveOcrOptions, OcrError, OcrOptions};
 
 use super::*;
 
@@ -19,9 +19,23 @@ fn temp_path(tag: &str) -> PathBuf {
 
 #[test]
 fn unsupported_stub_reports_error_instead_of_panicking() {
-    let error = unsupported::recognize_data(&[0u8; 8], 1, 2).unwrap_err();
+    let error =
+        unsupported::recognize_data(&[0u8; 8], 1, 2, &EffectiveOcrOptions::default()).unwrap_err();
     assert_eq!(error, OcrError::Unsupported);
     assert!(error.to_string().contains("不支持"), "{}", error);
+}
+
+#[test]
+fn invalid_scale_is_rejected_before_platform_dispatch() {
+    let options = OcrOptions {
+        scale: Some(3),
+        ..Default::default()
+    };
+    let error = recognize_rgba_with(&[0u8; 16], 2, 2, &options).unwrap_err();
+    assert!(matches!(error, OcrError::InvalidOption(_)), "{error:?}");
+    // 路径入口也先校验选项，不读文件。
+    let error = recognize_png_with(temp_path("never-created"), &options).unwrap_err();
+    assert!(matches!(error, OcrError::InvalidOption(_)), "{error:?}");
 }
 
 #[test]
@@ -104,6 +118,15 @@ mod real_machine {
             (from_png.width, from_png.height),
             (from_rgba.width, from_rgba.height)
         );
+        // 2x 放大 + 单行：宽高仍是原图，纯色图仍无文字块。
+        let options = OcrOptions {
+            scale: Some(2),
+            single_line: Some(true),
+            ..Default::default()
+        };
+        let scaled = recognize_png_with(&path, &options).unwrap();
+        assert_eq!((scaled.width, scaled.height), (80, 40));
+        assert!(scaled.blocks.is_empty(), "{:?}", scaled.blocks);
         let _ = std::fs::remove_file(&path);
     }
 }
@@ -127,4 +150,41 @@ fn ocr_selftest_probe() {
         "{}",
         serde_json::to_string_pretty(&yilan_core::ocr::privacy::counts(&candidates)).unwrap()
     );
+}
+
+/// 真机选项探针：同一张图跑默认 / 2x / 单行，打印块数、换行与条码。
+#[test]
+#[ignore = "需要真实截图，手动带 YILAN_OCR_PNG 跑"]
+fn ocr_options_selftest_probe() {
+    let Ok(raw_path) = std::env::var("YILAN_OCR_PNG") else {
+        eprintln!("未设置 YILAN_OCR_PNG，跳过");
+        return;
+    };
+    let path = Path::new(&raw_path);
+    let base = recognize_png(path).expect("识别失败");
+    let scaled = recognize_png_with(
+        path,
+        &OcrOptions {
+            scale: Some(2),
+            ..Default::default()
+        },
+    )
+    .expect("2x 识别失败");
+    let single = recognize_png_with(
+        path,
+        &OcrOptions {
+            single_line: Some(true),
+            ..Default::default()
+        },
+    )
+    .expect("单行识别失败");
+    println!(
+        "base_blocks={} scaled_blocks={} base_has_newline={} single_has_newline={} barcodes={}",
+        base.blocks.len(),
+        scaled.blocks.len(),
+        base.text.contains('\n'),
+        single.text.contains('\n'),
+        serde_json::to_string(&base.barcodes).unwrap()
+    );
+    println!("single_text={}", single.text);
 }

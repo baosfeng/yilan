@@ -18,6 +18,76 @@ pub use privacy::{Candidate, Category, CategoryCounts};
 /// 置信度下限：低于此值的块视为噪声丢弃（Vision 噪声块普遍 < 0.1）。
 pub const MIN_CONFIDENCE: f32 = 0.1;
 
+/// 默认识别语言：中文（简体）在前，英文兜底。
+pub const DEFAULT_LANGUAGES: [&str; 2] = ["zh-Hans", "en-US"];
+
+/// 单次识别的可选项；字段全部可选，缺省 = 旧行为（默认语言 / 1x / 非单行）。
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OcrOptions {
+    #[serde(default)]
+    pub languages: Option<Vec<String>>,
+    #[serde(default)]
+    pub scale: Option<u32>,
+    #[serde(default)]
+    pub single_line: Option<bool>,
+}
+
+/// 校验并补默认后的选项，平台层直接用。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EffectiveOcrOptions {
+    pub languages: Vec<String>,
+    pub scale: u32,
+    pub single_line: bool,
+}
+
+impl Default for EffectiveOcrOptions {
+    fn default() -> Self {
+        Self {
+            languages: DEFAULT_LANGUAGES
+                .iter()
+                .map(|item| item.to_string())
+                .collect(),
+            scale: 1,
+            single_line: false,
+        }
+    }
+}
+
+impl OcrOptions {
+    /// 补默认并校验：scale 只接受 1 / 2；语言去空白后为空则回落默认。
+    pub fn effective(&self) -> Result<EffectiveOcrOptions, OcrError> {
+        let scale = self.scale.unwrap_or(1);
+        if scale != 1 && scale != 2 {
+            return Err(OcrError::InvalidOption(format!(
+                "倍率只支持 1 或 2，收到 {scale}"
+            )));
+        }
+        let languages: Vec<String> = self
+            .languages
+            .as_ref()
+            .map(|list| {
+                list.iter()
+                    .map(|item| item.trim())
+                    .filter(|item| !item.is_empty())
+                    .map(str::to_string)
+                    .collect()
+            })
+            .filter(|list: &Vec<String>| !list.is_empty())
+            .unwrap_or_else(|| {
+                DEFAULT_LANGUAGES
+                    .iter()
+                    .map(|item| item.to_string())
+                    .collect()
+            });
+        Ok(EffectiveOcrOptions {
+            languages,
+            scale,
+            single_line: self.single_line.unwrap_or(false),
+        })
+    }
+}
+
 /// 归一化矩形，原点左下、单位与图无关，取值 0..=1。
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct NormRect {
@@ -92,6 +162,17 @@ pub struct RawBlock {
     pub bbox: NormRect,
 }
 
+/// 识别到的条码 / 二维码（Vision VNBarcodeObservation）。
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Barcode {
+    /// 条码原始载荷；没有字符串载荷的条码不产出（不留空串占位）。
+    pub payload: String,
+    /// Vision 原始 symbology 常量，如 VNBarcodeSymbologyQR。
+    pub symbology: String,
+    /// 归一化框（原点左下，Vision 原样）。
+    pub bbox: NormRect,
+}
+
 /// 一个可渲染 / 可打码的文本块。
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct TextBlock {
@@ -113,6 +194,9 @@ pub struct OcrOutput {
     pub blocks: Vec<TextBlock>,
     /// `blocks` 按阅读顺序用换行连起来的纯文本（复制用）。
     pub text: String,
+    /// 条码 / 二维码；旧 JSON 无此字段时按空列表反序列化。
+    #[serde(default)]
+    pub barcodes: Vec<Barcode>,
 }
 
 /// 识别失败原因；全部可 `Display`，调用方不需要 panic 分支。
@@ -126,6 +210,8 @@ pub enum OcrError {
     Decode(String),
     /// 平台识别框架报错。
     Failed(String),
+    /// 选项非法（如倍率不是 1 / 2）。
+    InvalidOption(String),
 }
 
 impl fmt::Display for OcrError {
@@ -135,6 +221,7 @@ impl fmt::Display for OcrError {
             Self::Io(msg) => write!(f, "读取图片失败：{msg}"),
             Self::Decode(msg) => write!(f, "图片解码失败：{msg}"),
             Self::Failed(msg) => write!(f, "OCR 识别失败：{msg}"),
+            Self::InvalidOption(msg) => write!(f, "OCR 选项无效：{msg}"),
         }
     }
 }
@@ -174,6 +261,7 @@ impl OcrOutput {
             height,
             blocks: ordered,
             text,
+            barcodes: Vec::new(),
         }
     }
 
@@ -184,7 +272,30 @@ impl OcrOutput {
             height,
             blocks: Vec::new(),
             text: String::new(),
+            barcodes: Vec::new(),
         }
+    }
+
+    /// 挂上条码结果：空 payload 丢弃（不产出无法复制的空条目）。
+    pub fn with_barcodes(mut self, barcodes: Vec<Barcode>) -> Self {
+        self.barcodes = barcodes
+            .into_iter()
+            .filter(|barcode| !barcode.payload.trim().is_empty())
+            .collect();
+        self
+    }
+
+    /// 单行模式：把 text 合并成一行，规则同阅读顺序拼行（两侧都是全角时不补空格）。
+    /// 只改 text；blocks 的行号保留，供展示与隐私打码框定位。
+    pub fn apply_single_line(&mut self) {
+        let mut out = String::new();
+        for block in &self.blocks {
+            if needs_space(out.chars().last(), block.text.chars().next()) {
+                out.push(' ');
+            }
+            out.push_str(&block.text);
+        }
+        self.text = out;
     }
 
     /// 空结果判定（纯色图 / 无文字图）。

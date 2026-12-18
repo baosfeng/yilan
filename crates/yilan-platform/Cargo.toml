@@ -52,6 +52,7 @@ objc2-app-kit = { version = "0.3", default-features = false, features = [
 # OCR：Vision 框架直调（本地识别，不上传）。
 objc2-vision = { version = "0.3", default-features = false, features = [
   "std",
+  "VNDetectBarcodesRequest",
   "VNRequestHandler",
   "VNRequest",
   "VNObservation",

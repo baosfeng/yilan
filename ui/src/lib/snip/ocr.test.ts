@@ -4,13 +4,20 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  OCR_HISTORY_LIMIT,
   blockRect,
   categoryLabel,
   formatConfidence,
   maskSecret,
+  ocrFlowInitial,
+  ocrFlowReduce,
   pixelRectToLocal,
   privacyMosaicAnnotations,
+  requestOptions,
+  resultBarcodes,
+  symbologyLabel,
   type OcrCandidate,
+  type OcrResult,
 } from "./ocr.ts";
 
 function candidate(
@@ -93,4 +100,136 @@ test("隐私候选展示脱敏、类别中文名与置信度百分比", () => {
   assert.equal(formatConfidence(0.955), "96%");
   assert.equal(formatConfidence(2), "100%");
   assert.equal(formatConfidence(Number.NaN), "0%");
+});
+
+function sampleResult(text: string): OcrResult {
+  return { width: 100, height: 50, text, blocks: [], candidates: [] };
+}
+
+const selection = { x: 10, y: 20, w: 300, h: 200 };
+
+test("OCR 会话选项默认旧行为，setOptions 只接受 1x/2x", () => {
+  let flow = ocrFlowInitial();
+  assert.deepEqual(flow.options, { scale: 1, singleLine: false });
+  assert.equal(flow.open, false);
+  assert.equal(flow.continuous, false);
+  assert.deepEqual(requestOptions(flow), { scale: 1, singleLine: false });
+  flow = ocrFlowReduce(flow, { type: "setOptions", patch: { scale: 2, singleLine: true } });
+  assert.deepEqual(requestOptions(flow), { scale: 2, singleLine: true });
+  // 非法倍率不改 options。
+  flow = ocrFlowReduce(flow, { type: "setOptions", patch: { scale: 3 as 1 | 2 } });
+  assert.deepEqual(flow.options, { scale: 2, singleLine: true });
+});
+
+test("识别 start → finish 追加历史；连续识别决定是否自动解锁重选", () => {
+  let flow = ocrFlowReduce(ocrFlowInitial(), { type: "start", selection });
+  assert.equal(flow.open, true);
+  assert.equal(flow.phase, "running");
+  assert.equal(flow.runId, 1);
+  assert.equal(flow.reselect, false);
+  // running 中再次 start 被忽略。
+  assert.equal(ocrFlowReduce(flow, { type: "start", selection }).runId, 1);
+  const first = sampleResult("first line");
+  flow = ocrFlowReduce(flow, { type: "finish", runId: 1, result: first, message: "" });
+  assert.equal(flow.phase, "done");
+  assert.equal(flow.result, first);
+  assert.equal(flow.history.length, 1);
+  assert.equal(flow.history[0].id, 1);
+  assert.deepEqual(flow.history[0].selection, selection);
+  assert.equal(flow.reselect, false); // 连续识别默认关闭 → 画布锁定
+
+  flow = ocrFlowReduce(flow, { type: "toggleContinuous" });
+  assert.equal(flow.continuous, true);
+  assert.equal(flow.reselect, true);
+  flow = ocrFlowReduce(flow, { type: "cancelReselect" });
+  assert.equal(flow.reselect, false);
+  flow = ocrFlowReduce(flow, { type: "reselect" });
+  assert.equal(flow.reselect, true);
+  // 重选中开始新识别：保留历史，runId 递增，reselect 归零。
+  flow = ocrFlowReduce(flow, { type: "start", selection: { x: 1, y: 2, w: 3, h: 4 } });
+  assert.equal(flow.runId, 2);
+  assert.equal(flow.reselect, false);
+  assert.equal(flow.history.length, 1);
+  const second = sampleResult("second");
+  flow = ocrFlowReduce(flow, { type: "finish", runId: 2, result: second, message: "" });
+  assert.equal(flow.history.length, 2);
+  assert.equal(flow.history[1].result, second);
+  assert.equal(flow.reselect, true); // 连续识别开 → 完成后自动解锁
+  // 关闭连续识别 → 回到锁定。
+  flow = ocrFlowReduce(flow, { type: "toggleContinuous" });
+  assert.equal(flow.continuous, false);
+  assert.equal(flow.reselect, false);
+});
+
+test("历史最多保留最近 8 条", () => {
+  let flow = ocrFlowInitial();
+  for (let index = 0; index < 12; index += 1) {
+    flow = ocrFlowReduce(flow, { type: "start", selection });
+    flow = ocrFlowReduce(flow, {
+      type: "finish",
+      runId: flow.runId,
+      result: sampleResult(`run-${index}`),
+      message: "",
+    });
+  }
+  assert.equal(OCR_HISTORY_LIMIT, 8);
+  assert.equal(flow.history.length, 8);
+  assert.equal(flow.history[0].id, 5);
+  assert.equal(flow.history[7].id, 12);
+  assert.equal(flow.history[7].result.text, "run-11");
+});
+
+test("过期响应 / 关闭后的响应被忽略，失败不写历史", () => {
+  let flow = ocrFlowReduce(ocrFlowInitial(), { type: "start", selection });
+  assert.equal(ocrFlowReduce(flow, { type: "finish", runId: 99, result: sampleResult("x"), message: "" }), flow);
+  assert.equal(ocrFlowReduce(flow, { type: "fail", runId: 99, message: "x" }), flow);
+  flow = ocrFlowReduce(flow, { type: "fail", runId: 1, message: "boom" });
+  assert.equal(flow.phase, "error");
+  assert.equal(flow.message, "boom");
+  assert.equal(flow.history.length, 0);
+  assert.equal(flow.reselect, false);
+  // error 状态可重新选择 / 重新开始。
+  flow = ocrFlowReduce(flow, { type: "reselect" });
+  assert.equal(flow.reselect, true);
+  flow = ocrFlowReduce(flow, { type: "start", selection });
+  assert.equal(flow.runId, 2);
+  // 关闭后迟到的 finish 被忽略，且不会重新打开面板。
+  const closed = ocrFlowReduce(flow, { type: "close" });
+  assert.equal(closed.open, false);
+  assert.equal(closed.phase, "idle");
+  const late = ocrFlowReduce(closed, { type: "finish", runId: 2, result: sampleResult("late"), message: "" });
+  assert.equal(late.open, false);
+  assert.equal(late.history.length, 0);
+  assert.equal(ocrFlowReduce(closed, { type: "reselect" }), closed);
+});
+
+test("关闭保留会话选项与连续开关，清空结果与历史", () => {
+  let flow = ocrFlowInitial();
+  flow = ocrFlowReduce(flow, { type: "setOptions", patch: { scale: 2, singleLine: true } });
+  flow = ocrFlowReduce(flow, { type: "toggleContinuous" });
+  flow = ocrFlowReduce(flow, { type: "start", selection });
+  flow = ocrFlowReduce(flow, { type: "finish", runId: 1, result: sampleResult("t"), message: "" });
+  const closed = ocrFlowReduce(flow, { type: "close" });
+  assert.deepEqual(closed.options, { scale: 2, singleLine: true });
+  assert.equal(closed.continuous, true);
+  assert.equal(closed.result, null);
+  assert.equal(closed.history.length, 0);
+  assert.equal(closed.reselect, false);
+  // 重新打开沿用保留的选项。
+  const again = ocrFlowReduce(closed, { type: "start", selection });
+  assert.deepEqual(requestOptions(again), { scale: 2, singleLine: true });
+});
+
+test("条码读取与 symbology 短标签：旧结果缺字段按空列表", () => {
+  const legacy: OcrResult = { width: 10, height: 10, text: "hi", blocks: [], candidates: [] };
+  assert.deepEqual(resultBarcodes(legacy), []);
+  assert.deepEqual(resultBarcodes(null), []);
+  const withQr: OcrResult = {
+    ...legacy,
+    barcodes: [{ payload: "https://example.com/a", symbology: "VNBarcodeSymbologyQR" }],
+  };
+  assert.equal(resultBarcodes(withQr)[0].payload, "https://example.com/a");
+  assert.equal(symbologyLabel("VNBarcodeSymbologyQR"), "QR");
+  assert.equal(symbologyLabel("VNBarcodeSymbologyCode128"), "Code128");
+  assert.equal(symbologyLabel(""), "条码");
 });

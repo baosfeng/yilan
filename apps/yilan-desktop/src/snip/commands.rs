@@ -4,7 +4,7 @@
 
 use std::sync::Arc;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, State};
 use yilan_platform::snip::{permission, DisplayInfo, SnipRect};
 
@@ -679,6 +679,38 @@ pub struct OcrResultDto {
     pub text: String,
     pub blocks: Vec<OcrBlockDto>,
     pub candidates: Vec<OcrCandidateDto>,
+    /// 条码 / 二维码载荷（不识别时为空列表；旧调用方忽略新字段即可）。
+    pub barcodes: Vec<OcrBarcodeDto>,
+}
+
+/// 条码 / 二维码结果（前端「可复制 URL」）。
+#[derive(Clone, Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct OcrBarcodeDto {
+    pub payload: String,
+    pub symbology: String,
+}
+
+/// `snip_ocr` 的可选入参：缺省 = 旧行为（默认语言 / 1x / 非单行）。
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OcrOptionsDto {
+    #[serde(default)]
+    pub languages: Option<Vec<String>>,
+    #[serde(default)]
+    pub scale: Option<u32>,
+    #[serde(default)]
+    pub single_line: Option<bool>,
+}
+
+impl From<OcrOptionsDto> for yilan_core::ocr::OcrOptions {
+    fn from(dto: OcrOptionsDto) -> Self {
+        Self {
+            languages: dto.languages,
+            scale: dto.scale,
+            single_line: dto.single_line,
+        }
+    }
 }
 
 /// 上传 / 复制链接结果。
@@ -743,8 +775,10 @@ pub async fn snip_ocr(
     rect: RectDto,
     annotations: Option<Vec<AnnotationDto>>,
     crop_png_base64: Option<String>,
+    options: Option<OcrOptionsDto>,
 ) -> Result<OcrResultDto, String> {
     let state = state.inner().clone();
+    let options = yilan_core::ocr::OcrOptions::from(options.unwrap_or_default());
     tauri::async_runtime::spawn_blocking(move || {
         let flattened = flatten_region(
             &state,
@@ -756,9 +790,13 @@ pub async fn snip_ocr(
         )?;
         let bitmap = yilan_platform::snip::compose::Bitmap::from_png(&flattened.png)
             .map_err(|error| error.message())?;
-        let output =
-            yilan_platform::ocr::recognize_rgba(bitmap.rgba(), bitmap.width(), bitmap.height())
-                .map_err(|error| error.to_string())?;
+        let output = yilan_platform::ocr::recognize_rgba_with(
+            bitmap.rgba(),
+            bitmap.width(),
+            bitmap.height(),
+            &options,
+        )
+        .map_err(|error| error.to_string())?;
         let candidates = output.privacy_candidates();
         Ok::<OcrResultDto, String>(OcrResultDto {
             width: output.width,
@@ -781,6 +819,14 @@ pub async fn snip_ocr(
                     text: candidate.text.clone(),
                     block_index: candidate.block_index,
                     pixel: OcrPixelDto::from(candidate.pixel),
+                })
+                .collect(),
+            barcodes: output
+                .barcodes
+                .iter()
+                .map(|barcode| OcrBarcodeDto {
+                    payload: barcode.payload.clone(),
+                    symbology: barcode.symbology.clone(),
                 })
                 .collect(),
         })
@@ -899,7 +945,10 @@ pub async fn snip_upload(
 
 #[cfg(test)]
 mod tests {
-    use super::{snip_captured_notice, to_core_annotations, AnnotationDto};
+    use super::{
+        snip_captured_notice, to_core_annotations, AnnotationDto, OcrBarcodeDto, OcrOptionsDto,
+        OcrResultDto,
+    };
 
     #[test]
     fn snip_captured_notice_uses_file_name_and_falls_back() {
@@ -936,5 +985,58 @@ mod tests {
         );
         assert!(!mapped[0].style.smooth);
         assert!(!mapped[0].is_degenerate());
+    }
+
+    #[test]
+    fn ocr_options_dto_defaults_match_legacy_and_map_to_core() {
+        let missing: OcrOptionsDto = serde_json::from_str("{}").unwrap();
+        let core = yilan_core::ocr::OcrOptions::from(missing);
+        assert_eq!(
+            core.effective().unwrap(),
+            yilan_core::ocr::EffectiveOcrOptions::default()
+        );
+
+        let dto: OcrOptionsDto =
+            serde_json::from_str(r#"{"languages":["ja-JP"],"scale":2,"singleLine":true}"#).unwrap();
+        let effective = yilan_core::ocr::OcrOptions::from(dto).effective().unwrap();
+        assert_eq!(effective.languages, ["ja-JP"]);
+        assert_eq!(effective.scale, 2);
+        assert!(effective.single_line);
+
+        // 非法倍率由 core 校验，命令层把它映射为 Err 字符串。
+        let bad: OcrOptionsDto = serde_json::from_str(r#"{"scale":4}"#).unwrap();
+        let error = yilan_core::ocr::OcrOptions::from(bad)
+            .effective()
+            .unwrap_err();
+        assert!(matches!(error, yilan_core::ocr::OcrError::InvalidOption(_)));
+    }
+
+    #[test]
+    fn ocr_result_dto_keeps_old_fields_and_adds_barcodes() {
+        let dto = OcrResultDto {
+            width: 10,
+            height: 20,
+            text: "hi".to_string(),
+            blocks: Vec::new(),
+            candidates: Vec::new(),
+            barcodes: vec![OcrBarcodeDto {
+                payload: "https://example.com".to_string(),
+                symbology: "VNBarcodeSymbologyQR".to_string(),
+            }],
+        };
+        let value = serde_json::to_value(dto).unwrap();
+        for key in [
+            "width",
+            "height",
+            "text",
+            "blocks",
+            "candidates",
+            "barcodes",
+        ] {
+            assert!(value.get(key).is_some(), "缺字段 {key}: {value}");
+        }
+        assert_eq!(value["barcodes"][0]["payload"], "https://example.com");
+        assert_eq!(value["barcodes"][0]["symbology"], "VNBarcodeSymbologyQR");
+        assert!(value["barcodes"][0].get("payloadStringValue").is_none());
     }
 }
