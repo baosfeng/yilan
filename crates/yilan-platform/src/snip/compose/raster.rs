@@ -9,13 +9,13 @@ use yilan_core::snip::render::{self, DrawCmd};
 use super::text;
 use super::{Bitmap, MAX_BLUR_RADIUS};
 
-pub(super) fn apply(bitmap: &mut Bitmap, commands: &[DrawCmd]) {
+pub(super) fn apply(bitmap: &mut Bitmap, commands: &[DrawCmd], source: &Bitmap) {
     for command in commands {
-        apply_one(bitmap, command);
+        apply_one(bitmap, command, source);
     }
 }
 
-fn apply_one(bitmap: &mut Bitmap, command: &DrawCmd) {
+fn apply_one(bitmap: &mut Bitmap, command: &DrawCmd, source: &Bitmap) {
     match command {
         DrawCmd::FillRect { rect, color } => bitmap.fill_rect(*rect, *color),
         DrawCmd::StrokeRect {
@@ -102,6 +102,12 @@ fn apply_one(bitmap: &mut Bitmap, command: &DrawCmd) {
             rotation: *rotation,
             margin: *margin,
         }),
+        DrawCmd::Magnify {
+            rect,
+            source: source_rect,
+            border,
+            width,
+        } => bitmap.magnify(*rect, source, *source_rect, *border, *width),
     }
 }
 
@@ -365,6 +371,51 @@ impl Bitmap {
             spec.bold,
             spec.rotation,
         );
+    }
+
+    /// 放大镜：内切椭圆内把 `origin` 的 `source_rect` 放大填满（最近邻采样，越界夹边），
+    /// 再沿椭圆描边。源图是未加标注的底图，故先画标注后画放大镜也取自原始像素。
+    fn magnify(
+        &mut self,
+        rect: Rect,
+        origin: &Bitmap,
+        source_rect: Rect,
+        border: Rgba,
+        width: f64,
+    ) {
+        if rect.w <= 0.0 || rect.h <= 0.0 {
+            return;
+        }
+        let rx = rect.w / 2.0;
+        let ry = rect.h / 2.0;
+        let center = Point::new(rect.x + rx, rect.y + ry);
+        let Some((x0, y0, x1, y1)) = self.bounds(rect) else {
+            return;
+        };
+        let max_x = origin.width.saturating_sub(1) as f64;
+        let max_y = origin.height.saturating_sub(1) as f64;
+        for y in y0..y1 {
+            let dy = (y as f64 + 0.5 - center.y) / ry;
+            for x in x0..x1 {
+                let dx = (x as f64 + 0.5 - center.x) / rx;
+                if dx * dx + dy * dy > 1.0 {
+                    continue;
+                }
+                let u = (x as f64 + 0.5 - rect.x) / rect.w;
+                let v = (y as f64 + 0.5 - rect.y) / rect.h;
+                let sx = (source_rect.x + u * source_rect.w)
+                    .floor()
+                    .clamp(0.0, max_x) as u32;
+                let sy = (source_rect.y + v * source_rect.h)
+                    .floor()
+                    .clamp(0.0, max_y) as u32;
+                if let Some(color) = origin.pixel(sx, sy) {
+                    self.blend(x, y, color);
+                }
+            }
+        }
+        let outline = ellipse_outline(rect);
+        self.stroke_path(&outline, border, width, false, true);
     }
 
     /// 模糊：区域内两轮盒式模糊（横 + 纵），窗口在区域内夹边。

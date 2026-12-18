@@ -1,11 +1,11 @@
-//! 标注数据模型：10 种图元、样式与字号解耦、退化判定与序号分配。
+//! 标注数据模型：图元、样式与字号解耦、退化判定与序号分配。
 //!
 //! 标注只存**本地点**（相对选区左上角），样式与字号互不派生：
 //! 线宽变化不影响字号，字号变化不影响线宽。
 
 use crate::snip::geometry::{Point, Rect, DEGENERATE_SIDE};
 
-/// 契约 §1.6 的十种可绘制图元 + M11.4 补的聚光灯 / 水印。
+/// 契约 §1.6 的十种可绘制图元 + M11.4 的聚光灯 / 水印 + M16.3 的放大镜。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AnnotationKind {
     Rectangle,
@@ -22,10 +22,12 @@ pub enum AnnotationKind {
     Spotlight,
     /// 水印：九宫格定位的文字，透明度取自 `Style::opacity`。
     Watermark,
+    /// 放大镜：`start`/`end` 为气泡矩形，气泡内重绘同中心 2x 源区域的底图。
+    Magnify,
 }
 
 impl AnnotationKind {
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 13] = [
         Self::Rectangle,
         Self::Ellipse,
         Self::Line,
@@ -38,6 +40,7 @@ impl AnnotationKind {
         Self::Number,
         Self::Spotlight,
         Self::Watermark,
+        Self::Magnify,
     ];
 
     pub fn label(self) -> &'static str {
@@ -54,6 +57,7 @@ impl AnnotationKind {
             Self::Number => "序号",
             Self::Spotlight => "聚光",
             Self::Watermark => "水印",
+            Self::Magnify => "放大",
         }
     }
 
@@ -72,6 +76,7 @@ impl AnnotationKind {
             Self::Number => "number",
             Self::Spotlight => "spotlight",
             Self::Watermark => "watermark",
+            Self::Magnify => "magnify",
         }
     }
 
@@ -88,7 +93,12 @@ impl AnnotationKind {
     pub fn is_region(self) -> bool {
         matches!(
             self,
-            Self::Rectangle | Self::Ellipse | Self::Mosaic | Self::Blur | Self::Spotlight
+            Self::Rectangle
+                | Self::Ellipse
+                | Self::Mosaic
+                | Self::Blur
+                | Self::Spotlight
+                | Self::Magnify
         )
     }
 }
@@ -356,7 +366,8 @@ impl Annotation {
             | AnnotationKind::Ellipse
             | AnnotationKind::Mosaic
             | AnnotationKind::Blur
-            | AnnotationKind::Spotlight => {
+            | AnnotationKind::Spotlight
+            | AnnotationKind::Magnify => {
                 let rect = self.rect();
                 rect.w < DEGENERATE_SIDE || rect.h < DEGENERATE_SIDE
             }
@@ -394,8 +405,8 @@ mod tests {
 
     #[test]
     fn all_kinds_have_stable_slugs_and_labels() {
-        // M6 的十种 + M11.4 的聚光灯 / 水印。
-        assert_eq!(AnnotationKind::ALL.len(), 12);
+        // M6 的十种 + M11.4 的聚光灯 / 水印 + M16.3 的放大镜。
+        assert_eq!(AnnotationKind::ALL.len(), 13);
         for kind in AnnotationKind::ALL {
             assert_eq!(AnnotationKind::from_slug(kind.slug()), Some(kind));
             assert!(!kind.label().is_empty());
@@ -405,7 +416,13 @@ mod tests {
         assert!(!AnnotationKind::Rectangle.uses_points());
         assert!(AnnotationKind::Mosaic.is_region());
         assert!(AnnotationKind::Spotlight.is_region());
+        assert!(AnnotationKind::Magnify.is_region());
         assert!(!AnnotationKind::Watermark.is_region());
+        assert_eq!(
+            AnnotationKind::from_slug("magnify"),
+            Some(AnnotationKind::Magnify)
+        );
+        assert_eq!(AnnotationKind::Magnify.label(), "放大");
         // 九宫格锚点 slug 稳定且全覆盖。
         assert_eq!(WatermarkAnchor::ALL.len(), 9);
         for anchor in WatermarkAnchor::ALL {

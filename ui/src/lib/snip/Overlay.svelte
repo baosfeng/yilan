@@ -19,6 +19,14 @@
     uploadSelection,
   } from "./api";
   import { flattenSelection, isDegenerate } from "./annotations";
+  import {
+    annotationBounds,
+    clampMoveDelta,
+    deleteAnnotation,
+    hitAnnotation,
+    translateAnnotation,
+    updateAnnotationStyle,
+  } from "./editing";
   import { runAutotest as runAutotestDrive } from "./autotest";
   import { record, redo as redoHistory, takeSnapshot, undo as undoHistory, type Snapshot } from "./history";
   import { resolveKey } from "./keys";
@@ -100,6 +108,8 @@
   let windows = $state<WindowView[]>([]);
   let selection = $state<Rect | null>(null);
   let annotations = $state<Annotation[]>([]);
+  /** M16.3：选择工具选中的标注 id（仅覆盖层 UI 状态，不进 sidecar / 撤销快照）。 */
+  let selectedId = $state<number | null>(null);
   /** 撤销快照：标注 + 选区（裁剪改的是选区，必须一起回滚）；纯逻辑在 history.ts。 */
   let undoStack = $state<Snapshot[]>([]);
   let redoStack = $state<Snapshot[]>([]);
@@ -151,13 +161,16 @@
   let defaultOutputPreset = $state("none");
   let toastTimer: number | undefined;
 
-  type DragMode = "create" | "move" | "resize" | "draw";
+  type DragMode = "create" | "move" | "resize" | "draw" | "moveAnnotation";
   interface DragState {
     mode: DragMode;
     anchor: Point;
     handle?: Handle;
     origin?: Rect;
     annotation?: Annotation;
+    /** 拖动前的选中标注副本（移动时按位移整体平移）。 */
+    originAnnotation?: Annotation;
+    historyPushed?: boolean;
   }
   let drag: DragState | null = null;
   let serial = 1;
@@ -165,6 +178,7 @@
 
   const canUndo = $derived(undoStack.length > 0);
   const canRedo = $derived(redoStack.length > 0);
+  const selectedAnnotation = $derived(annotations.find((item) => item.id === selectedId) ?? null);
   const showMagnifier = $derived(
     !isCountdown && !!backdrop && !!cursor && !busy && !textEdit && !ocr && (tool === "pick" || !selection),
   );
@@ -338,6 +352,7 @@
       scale = payload.scale;
       selection = { x: 0, y: 0, w: window.innerWidth, h: window.innerHeight };
       tool = null;
+      selectedId = null;
     } catch (error) {
       loadError = String(error);
       console.error("贴图底图加载失败", error);
@@ -357,6 +372,7 @@
       }));
       serial = annotations.reduce((max, item) => Math.max(max, item.id ?? 0), 0) + 1;
       tool = null;
+      selectedId = null;
     } catch (error) {
       loadError = String(error);
       console.error("历史底图加载失败", error);
@@ -422,6 +438,7 @@
       hover: hoverRect,
       hoverLabel,
       marks: candidateMarks,
+      selected: selectedAnnotation,
     });
   }
 
@@ -449,6 +466,19 @@
     const point = pointOf(event);
     if (tool === "pick") {
       void pickColor(point);
+      return;
+    }
+    if (tool === "select") {
+      const area = selection;
+      if (!area) return;
+      const hit = hitAnnotation(annotations, point, area);
+      if (hit) {
+        selectedId = hit.id;
+        drag = { mode: "moveAnnotation", anchor: point, originAnnotation: hit };
+      } else {
+        selectedId = null;
+      }
+      scheduleDraw();
       return;
     }
     const selected = selection;
@@ -535,6 +565,24 @@
         annotation.points = [...annotation.points, point];
       }
       annotation.end = point;
+      drag = { ...drag };
+      scheduleDraw();
+    } else if (drag.mode === "moveAnnotation" && drag.originAnnotation) {
+      const area = selection;
+      if (!area) return;
+      const dx = point.x - drag.anchor.x;
+      const dy = point.y - drag.anchor.y;
+      if (dx === 0 && dy === 0) return;
+      const origin = drag.originAnnotation;
+      const moved = clampMoveDelta(annotationBounds(origin, area), area, dx, dy);
+      if (moved.x === 0 && moved.y === 0) return;
+      if (!drag.historyPushed) {
+        pushHistory();
+        drag.historyPushed = true;
+      }
+      annotations = annotations.map((item) =>
+        item.id === origin.id ? translateAnnotation(origin, moved.x, moved.y) : item,
+      );
       drag = { ...drag };
       scheduleDraw();
     }
@@ -652,6 +700,7 @@
     redoStack = step.redoStack;
     annotations = step.current.annotations;
     selection = step.current.selection;
+    selectedId = annotations.some((item) => item.id === selectedId) ? selectedId : null;
   }
 
   function redo() {
@@ -661,18 +710,53 @@
     redoStack = step.redoStack;
     annotations = step.current.annotations;
     selection = step.current.selection;
+    selectedId = annotations.some((item) => item.id === selectedId) ? selectedId : null;
   }
 
   function clearAll() {
     if (annotations.length === 0) return;
     pushHistory();
     annotations = [];
+    selectedId = null;
   }
 
   function removeLast() {
     if (annotations.length === 0) return;
     pushHistory();
+    const removed = annotations[annotations.length - 1];
     annotations = annotations.slice(0, -1);
+    if (removed.id === selectedId) selectedId = null;
+  }
+
+  /** 删除选中标注（先记撤销快照）。 */
+  function deleteSelected() {
+    const id = selectedId;
+    if (id === null || !annotations.some((item) => item.id === id)) return;
+    pushHistory();
+    annotations = deleteAnnotation(annotations, id);
+    selectedId = null;
+  }
+
+  /** 工具栏颜色：有选中对象时改它的颜色（可撤销），否则改新标注默认色。 */
+  function applyColor(next: string) {
+    const target = selectedAnnotation;
+    if (!target) {
+      color = next;
+      return;
+    }
+    pushHistory();
+    annotations = updateAnnotationStyle(annotations, target.id, { color: next });
+  }
+
+  /** 工具栏线宽：有选中对象时改它的线宽（可撤销），否则改新标注默认值。 */
+  function applyLineWidth(next: number) {
+    const target = selectedAnnotation;
+    if (!target) {
+      lineWidth = next;
+      return;
+    }
+    pushHistory();
+    annotations = updateAnnotationStyle(annotations, target.id, { lineWidth: next });
   }
 
   function bumpHint() {
@@ -998,6 +1082,13 @@
       }
       return;
     }
+    // 有选中对象时 Esc 先取消选中，不退出截图。
+    if (event.key === "Escape" && selectedId !== null) {
+      event.preventDefault();
+      selectedId = null;
+      scheduleDraw();
+      return;
+    }
     const action = resolveKey({
       key: event.key,
       meta: event.metaKey || event.ctrlKey,
@@ -1016,7 +1107,11 @@
         clearAll();
         break;
       case "delete":
-        removeLast();
+        if (selectedId !== null && annotations.some((item) => item.id === selectedId)) {
+          deleteSelected();
+        } else {
+          removeLast();
+        }
         break;
       case "cancel":
         void cancel();
@@ -1029,6 +1124,7 @@
         break;
       case "move":
         tool = null;
+        selectedId = null;
         break;
       case "selectAll":
         selection = fullScreenRect();
@@ -1049,6 +1145,7 @@
         break;
       case "tool":
         tool = action.tool;
+        if (action.tool !== "select") selectedId = null;
         break;
     }
   }
@@ -1285,8 +1382,8 @@
         <Toolbar
           {tool}
           tools={resolveToolbarTools(snipPrefs.toolbar, TOOLS)}
-          {color}
-          {lineWidth}
+          color={selectedAnnotation ? selectedAnnotation.style.color : color}
+          lineWidth={selectedAnnotation ? selectedAnnotation.style.lineWidth : lineWidth}
           {fontSize}
           {hintTier}
           {canUndo}
@@ -1297,9 +1394,12 @@
           {anchor}
           {pinEdit}
           {uploading}
-          onTool={(kind) => (tool = kind)}
-          onColor={(next) => (color = next)}
-          onLineWidth={(next) => (lineWidth = next)}
+          onTool={(kind) => {
+            tool = kind;
+            if (kind !== "select") selectedId = null;
+          }}
+          onColor={applyColor}
+          onLineWidth={applyLineWidth}
           onFontSize={(next) => (fontSize = next)}
           onUndo={undo}
           onRedo={redo}

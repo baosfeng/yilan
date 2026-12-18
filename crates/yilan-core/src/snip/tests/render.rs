@@ -401,3 +401,51 @@ fn watermark_origin_follows_nine_grid() {
         Point::new(0.0, 0.0)
     );
 }
+
+#[test]
+fn magnify_plan_uses_bubble_rect_and_half_size_source() {
+    let mut annotation = region(AnnotationKind::Magnify, 30.0, 40.0, 130.0, 140.0);
+    annotation.style.line_width = 3.0;
+    annotation.style.color = Rgba::new(10, 132, 255, 255);
+    let commands = plan_one(&annotation, view(2.0));
+    assert_eq!(commands.len(), 1);
+    match &commands[0] {
+        DrawCmd::Magnify {
+            rect,
+            source,
+            border,
+            width,
+        } => {
+            // 气泡 (30,40)-(130,140)pt × scale 2 → 像素 (60,80) 200×200。
+            assert_eq!(*rect, Rect::new(60.0, 80.0, 200.0, 200.0));
+            // 同中心 2x：源 100×100 像素，中心 (160,180)。
+            assert_eq!(*source, Rect::new(110.0, 130.0, 100.0, 100.0));
+            assert_eq!(*border, Rgba::new(10, 132, 255, 255));
+            assert_eq!(*width, 6.0);
+        }
+        other => panic!("应为 Magnify：{other:?}"),
+    }
+    // 退化（宽 < 2pt）与完全越界不画。
+    assert!(plan_one(
+        &region(AnnotationKind::Magnify, 0.0, 0.0, 1.0, 100.0),
+        view(2.0)
+    )
+    .is_empty());
+    assert!(plan_one(
+        &region(AnnotationKind::Magnify, 900.0, 600.0, 1000.0, 700.0),
+        view(2.0)
+    )
+    .is_empty());
+    // 部分越界：保留未裁剪气泡（越界由光栅化裁剪），源按完整气泡中心算。
+    let partial = plan_one(
+        &region(AnnotationKind::Magnify, -20.0, 0.0, 80.0, 100.0),
+        view(2.0),
+    );
+    match &partial[0] {
+        DrawCmd::Magnify { rect, source, .. } => {
+            assert_eq!(*rect, Rect::new(-40.0, 0.0, 200.0, 200.0));
+            assert_eq!(*source, Rect::new(10.0, 50.0, 100.0, 100.0));
+        }
+        other => panic!("应为 Magnify：{other:?}"),
+    }
+}

@@ -29,6 +29,42 @@ fn fill_rect_blends_alpha_over_background() {
 }
 
 #[test]
+fn magnify_blows_up_original_background_inside_ellipse() {
+    // 底图左半红、右半蓝（x=60 分界）；放大镜气泡 40..80 x 20..60 → 源 50..70 x 30..50。
+    let mut background = Bitmap::new(100, 80, Rgba::new(255, 255, 255, 255));
+    background.apply(&[DrawCmd::FillRect {
+        rect: Rect::new(0.0, 0.0, 60.0, 80.0),
+        color: Rgba::new(255, 0, 0, 255),
+    }]);
+    background.apply(&[DrawCmd::FillRect {
+        rect: Rect::new(60.0, 0.0, 40.0, 80.0),
+        color: Rgba::new(0, 0, 255, 255),
+    }]);
+    // 先画一块盖住源区域的绿矩形：放大镜必须取原始底图，而不是已叠加的标注。
+    let mut cover = region(AnnotationKind::Rectangle, 50.0, 30.0, 70.0, 50.0);
+    cover.z = 0;
+    cover.style.filled = true;
+    cover.style.color = Rgba::new(0, 255, 0, 255);
+    let mut lens = region(AnnotationKind::Magnify, 40.0, 20.0, 80.0, 60.0);
+    lens.z = 1;
+    lens.style.color = Rgba::new(0, 255, 0, 255);
+    lens.style.line_width = 2.0;
+    let out = compose(&background, Point::new(0.0, 0.0), 1.0, &[cover, lens]);
+    // 气泡左半映射到源左侧（红），右半映射到源右侧（蓝）——不是绿。
+    assert_eq!(pixel(&out, 50, 40), Rgba::new(255, 0, 0, 255));
+    assert_eq!(pixel(&out, 70, 40), Rgba::new(0, 0, 255, 255));
+    // 椭圆外底图不受影响。
+    assert_eq!(pixel(&out, 30, 40), Rgba::new(255, 0, 0, 255));
+    assert_eq!(pixel(&out, 85, 40), Rgba::new(0, 0, 255, 255));
+    // 气泡左缘描边为样式色（绿）。
+    assert!(
+        pixel(&out, 40, 40).g > 128,
+        "应描边：{:?}",
+        pixel(&out, 40, 40)
+    );
+}
+
+#[test]
 fn stroke_path_draws_thick_line() {
     let mut bitmap = white(100, 100);
     bitmap.apply(&[DrawCmd::StrokePath {

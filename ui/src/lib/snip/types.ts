@@ -1,6 +1,7 @@
 /** 覆盖层数据类型：与 Rust 侧 `snip::commands::{AnnotationDto, StyleDto}` 对齐。 */
 
 export type ToolKind =
+  | "select"
   | "rectangle"
   | "ellipse"
   | "arrow"
@@ -13,6 +14,7 @@ export type ToolKind =
   | "highlight"
   | "spotlight"
   | "watermark"
+  | "magnify"
   | "pick"
   | "crop";
 

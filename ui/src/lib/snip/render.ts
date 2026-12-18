@@ -1,6 +1,7 @@
 /** 覆盖层绘制：底图透出 + 选区外暗化 + 边框/手柄/尺寸标签 + 标注。 */
 
 import { drawAnnotations } from "./annotations";
+import { annotationBounds } from "./editing";
 import { formatSize } from "./geometry";
 import type { Annotation, Point, Rect } from "./types";
 
@@ -21,6 +22,8 @@ export interface SceneOptions {
   hoverLabel: string;
   /** OCR 隐私候选框（本地点）：识别后先标出，确认后由马赛克标注接替。 */
   marks?: SceneMark[];
+  /** 选择工具选中的标注：绘制虚线包围盒 + 四角方块（仅覆盖层，不进压平）。 */
+  selected?: Annotation | null;
 }
 
 export interface SceneMark {
@@ -60,9 +63,43 @@ export function renderScene(ctx: CanvasRenderingContext2D, options: SceneOptions
   const area = selection;
   drawAnnotations(ctx, annotations, { backdrop, imageScale: scale, area });
   if (draft) drawAnnotations(ctx, [draft], { backdrop, imageScale: scale, area });
+  if (options.selected) drawAnnotationChrome(ctx, options.selected, area);
   ctx.restore();
   drawSelectionChrome(ctx, selection, width, height, scale);
   if (options.marks?.length) drawMarks(ctx, options.marks);
+}
+
+/** 选中标注的轮廓：包围盒外扩 2pt 的蓝色虚线框 + 四角 5pt 方块。 */
+function drawAnnotationChrome(
+  ctx: CanvasRenderingContext2D,
+  annotation: Annotation,
+  area: Rect,
+): void {
+  const bounds = annotationBounds(annotation, area);
+  if (bounds.w <= 0 && bounds.h <= 0) return;
+  const x = bounds.x - 2;
+  const y = bounds.y - 2;
+  const w = Math.max(1, bounds.w + 4);
+  const h = Math.max(1, bounds.h + 4);
+  ctx.save();
+  ctx.setLineDash([5, 4]);
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = "#0A84FF";
+  ctx.strokeRect(x, y, w, h);
+  ctx.setLineDash([]);
+  ctx.fillStyle = "#0A84FF";
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.95)";
+  ctx.lineWidth = 1;
+  for (const point of [
+    { x, y },
+    { x: x + w, y },
+    { x, y: y + h },
+    { x: x + w, y: y + h },
+  ]) {
+    ctx.fillRect(point.x - 2.5, point.y - 2.5, 5, 5);
+    ctx.strokeRect(point.x - 2.5, point.y - 2.5, 5, 5);
+  }
+  ctx.restore();
 }
 
 /** 隐私候选框：琥珀色虚线框 + 类别小标签（不写入标注，确认后才变马赛克）。 */

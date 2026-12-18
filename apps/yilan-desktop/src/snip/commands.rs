@@ -878,7 +878,7 @@ pub async fn snip_upload(
 
 #[cfg(test)]
 mod tests {
-    use super::snip_captured_notice;
+    use super::{snip_captured_notice, to_core_annotations, AnnotationDto};
 
     #[test]
     fn snip_captured_notice_uses_file_name_and_falls_back() {
@@ -887,5 +887,26 @@ mod tests {
         assert_eq!(body, "已保存 Yilan_20261217.png");
         let (_, fallback) = snip_captured_notice(std::path::Path::new("/"));
         assert_eq!(fallback, "已保存 截图");
+    }
+
+    #[test]
+    fn annotation_dto_maps_magnify_and_old_json_uses_defaults() {
+        // 旧 JSON（无新字段）仍按默认样式解析。
+        let old: AnnotationDto = serde_json::from_str(
+            r##"{"kind":"rectangle","start":{"x":1,"y":2},"end":{"x":3,"y":4}}"##,
+        )
+        .unwrap();
+        assert_eq!(old.style.line_width, 3.0);
+        assert_eq!(old.style.color, "#FF3B30");
+        let dto: AnnotationDto = serde_json::from_str(
+            r##"{"kind":"magnify","start":{"x":10,"y":20},"end":{"x":110,"y":120},"style":{"color":"#0A84FF","lineWidth":4},"z":2}"##,
+        )
+        .unwrap();
+        let mapped = to_core_annotations(&[dto]);
+        assert_eq!(mapped.len(), 1);
+        assert_eq!(mapped[0].kind, yilan_core::snip::AnnotationKind::Magnify);
+        assert_eq!(mapped[0].style.color.hex(), "#0A84FF");
+        assert_eq!(mapped[0].style.line_width, 4.0);
+        assert!(!mapped[0].is_degenerate());
     }
 }

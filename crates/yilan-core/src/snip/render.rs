@@ -27,6 +27,8 @@ pub const DASH_MIN: f64 = 2.0;
 pub const SPOTLIGHT_DIM_ALPHA: u8 = 140;
 /// 水印到输出图边缘的最小留白（pt）。
 pub const WATERMARK_MARGIN: f64 = 24.0;
+/// 放大镜倍率：气泡内显示同中心、宽高各 1/2 的源区域。
+pub const MAGNIFY_FACTOR: f64 = 2.0;
 
 /// 一次合成的视图：选区原点、缩放比、输出位图像素尺寸。
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -174,6 +176,13 @@ pub enum DrawCmd {
         bold: bool,
         rotation: f64,
         margin: f64,
+    },
+    /// 放大镜：`source` 是原始底图里同中心的源区域（像素），画进内切椭圆裁剪的 `rect`，再描边。
+    Magnify {
+        rect: Rect,
+        source: Rect,
+        border: Rgba,
+        width: f64,
     },
 }
 
@@ -367,7 +376,31 @@ pub fn plan_one(annotation: &Annotation, view: ComposeView) -> Vec<DrawCmd> {
                 margin: view.effect(WATERMARK_MARGIN),
             }]
         }
+        AnnotationKind::Magnify => {
+            let rect = view.rect_to_pixel(annotation.rect());
+            if view.clip(rect).is_none() {
+                return Vec::new();
+            }
+            vec![DrawCmd::Magnify {
+                source: magnify_source(rect),
+                rect,
+                border: color,
+                width,
+            }]
+        }
     }
+}
+
+/// 放大镜源区域（像素）：与气泡同中心，宽高各缩为 1/`MAGNIFY_FACTOR`。
+pub fn magnify_source(rect: Rect) -> Rect {
+    let w = rect.w / MAGNIFY_FACTOR;
+    let h = rect.h / MAGNIFY_FACTOR;
+    Rect::new(
+        rect.x + (rect.w - w) / 2.0,
+        rect.y + (rect.h - h) / 2.0,
+        w,
+        h,
+    )
 }
 
 /// 聚光灯的压暗覆盖率：区域内 0，区域外随 `feather` 线性升到 1（硬边时一步到 1）。

@@ -167,7 +167,7 @@ export function toolbarFromOrdered(next: string[]): Pick<SnipToolbarPrefs, "acti
 export function wheelAdjustField(tool: ToolKind | null): "fontSize" | "lineWidth" | null {
   if (!tool) return null;
   if (tool === "text" || tool === "number") return "fontSize";
-  if (tool === "pick" || tool === "crop" || tool === "watermark" || tool === "spotlight") return null;
+  if (tool === "pick" || tool === "crop" || tool === "watermark" || tool === "spotlight" || tool === "select") return null;
   return "lineWidth";
 }
 

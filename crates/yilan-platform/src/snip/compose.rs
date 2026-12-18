@@ -201,8 +201,16 @@ impl Bitmap {
     }
 
     /// 依次执行绘制指令（就地修改）。
+    ///
+    /// 放大镜需要未加标注的底图：单独调用时克隆自身作为源（与先加标注的结果无关）。
     pub fn apply(&mut self, commands: &[render::DrawCmd]) {
-        raster::apply(self, commands);
+        let source = self.clone();
+        self.apply_with_source(commands, &source);
+    }
+
+    /// 依次执行绘制指令；`source` 是未加任何标注的底图（放大镜从这里采样）。
+    pub fn apply_with_source(&mut self, commands: &[render::DrawCmd], source: &Bitmap) {
+        raster::apply(self, commands, source);
     }
 
     /// 裁一块（像素矩形）：越界夹到图内；完全在外返回 1×1 透明图。
@@ -239,7 +247,8 @@ pub fn compose(
         Size::new(background.width() as f64, background.height() as f64),
     );
     let mut output = background.clone();
-    output.apply(&render::plan(annotations, view));
+    let commands = render::plan(annotations, view);
+    output.apply_with_source(&commands, background);
     output
 }
 

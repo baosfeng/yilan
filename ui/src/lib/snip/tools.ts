@@ -12,6 +12,7 @@ export interface ToolMeta {
 }
 
 export const TOOLS: ToolMeta[] = [
+  { kind: "select", label: "选择", key: "v", icon: "M6 4l9 16 2.2-6.2L23 11z" },
   { kind: "rectangle", label: "矩形", key: "r", icon: "M4 6h16v12H4z" },
   { kind: "ellipse", label: "椭圆", key: "o", icon: "M12 6a6 6 0 1 0 0 12 6 6 0 0 0 0-12z" },
   { kind: "arrow", label: "箭头", key: "a", icon: "M5 19 19 5M13 5h6v6" },
@@ -24,6 +25,7 @@ export const TOOLS: ToolMeta[] = [
   { kind: "highlight", label: "高亮", key: "h", icon: "M4 18h16M7 14l6-6 4 4-6 6H7z" },
   { kind: "spotlight", label: "聚光", key: "s", icon: "M4 5h16v14H4zM9 9h6v6H9z" },
   { kind: "watermark", label: "水印", key: "w", icon: "M5 6h14M12 6v13M8 19h8" },
+  { kind: "magnify", label: "放大", key: "g", icon: "M10 5a5 5 0 1 0 0 10 5 5 0 0 0 0-10zM14 14l5 5M10 8v4M8 10h4" },
   { kind: "crop", label: "裁剪", key: "x", icon: "M7 3v14h14M3 7h14v14" },
   { kind: "pick", label: "取色", key: "c", icon: "M5 19l3-1 9-9-2-2-9 9zM15 5l4 4M14 4l2-2 4 4-2 2z" },
 ];

@@ -1,6 +1,7 @@
 /** 10 种标注的 Canvas 绘制 + 选区压平导出。屏幕与导出共用同一套绘制，保证所见即所得。 */
 
 import { watermarkOrigin } from "./geometry";
+import { magnifySourceRect } from "./magnify.ts";
 import { fontStack } from "./prefs";
 import type { Annotation, Point, Rect } from "./types";
 
@@ -123,6 +124,9 @@ export function drawAnnotation(
       break;
     case "watermark":
       drawWatermark(ctx, annotation, options);
+      break;
+    case "magnify":
+      drawMagnify(ctx, annotation, options);
       break;
     case "crop":
       // 裁剪是选区操作，不是图元。
@@ -320,6 +324,50 @@ function drawSpotlight(
   effect.filter = "none";
   effect.globalCompositeOperation = "source-over";
   ctx.drawImage(surface, area.x, area.y);
+}
+
+/** 放大镜：椭圆内从原始底图裁同中心 2x 源区域放大填入，再按当前样式描边。 */
+function drawMagnify(
+  ctx: CanvasRenderingContext2D,
+  annotation: Annotation,
+  options: RenderOptions,
+): void {
+  const rect = normRect(annotation.start, annotation.end);
+  if (rect.w < 2 || rect.h < 2) return;
+  const cx = rect.x + rect.w / 2;
+  const cy = rect.y + rect.h / 2;
+  ctx.save();
+  ctx.beginPath();
+  ctx.ellipse(cx, cy, rect.w / 2, rect.h / 2, 0, 0, Math.PI * 2);
+  ctx.clip();
+  const image = options.backdrop;
+  if (image && image.naturalWidth > 0) {
+    const source = magnifySourceRect(rect);
+    const scale = options.imageScale;
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(
+      image,
+      source.x * scale,
+      source.y * scale,
+      source.w * scale,
+      source.h * scale,
+      rect.x,
+      rect.y,
+      rect.w,
+      rect.h,
+    );
+  } else {
+    ctx.globalAlpha = 0.35;
+    ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
+  }
+  ctx.restore();
+  // 椭圆描边：颜色 / 线宽取 style；忽略虚线（与 Rust 口径一致）。
+  ctx.save();
+  ctx.setLineDash([]);
+  ctx.beginPath();
+  ctx.ellipse(cx, cy, rect.w / 2, rect.h / 2, 0, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
 }
 
 /** 水印：九宫格定位 + 透明度；位置算法与 core `watermark_origin` 一致。 */
