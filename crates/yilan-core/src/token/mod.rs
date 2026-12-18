@@ -7,6 +7,7 @@ pub mod aggregate;
 pub mod blocks;
 pub mod cost;
 pub mod detail;
+pub mod litellm;
 pub mod model;
 pub mod parse;
 pub mod source;

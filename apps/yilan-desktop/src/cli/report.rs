@@ -5,7 +5,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use yilan_core::network::TrafficBaseline;
 use yilan_core::settings::Settings;
 use yilan_core::token::blocks::{self, TokenBlockReport};
@@ -92,7 +92,7 @@ pub struct TotalsReport {
 }
 
 /// 三个窗口的成本 + 币种 + 定价覆盖情况。
-#[derive(Serialize, Default)]
+#[derive(Serialize, Deserialize, Default)]
 pub struct CostReport {
     pub currency: String,
     pub captured_at: Option<String>,
@@ -103,6 +103,15 @@ pub struct CostReport {
     pub unpriced_models: Vec<String>,
     /// 覆盖表读取 / 解析失败时的原话。
     pub override_error: Option<String>,
+    /// 生效快照来源：`embedded`（内嵌 / 离线）或 `cache`（远端缓存）。
+    #[serde(default)]
+    pub pricing_source: Option<String>,
+    /// 生效快照抓取时间（UTC epoch ms）：内嵌 = 抓取常量，缓存 = 文件 mtime。
+    #[serde(default)]
+    pub pricing_updated_ms: Option<i64>,
+    /// 生效快照可定价的模型数（不含本机钉值与覆盖）。
+    #[serde(default)]
+    pub snapshot_models: Option<usize>,
 }
 
 /// 会话行（`--cli token --csv` 的列与它同源）。
@@ -200,14 +209,37 @@ fn file_summary(path: &Path) -> FileSummary {
 /// 成本 / 5 小时块 / 会话 / 逐日的导出条数（逐日固定近 30 天）。
 pub const DAILY_ROWS: i64 = 30;
 
-/// 读 `<config_dir>/yilan/token-pricing.json` 覆盖表后的 Token 报告。
-pub fn token_report(now_ms: i64, db: Option<&Path>) -> TokenReport {
-    // 首次（DB 已存在但 0 事件 0 扫描标记）做一次有上限的本地播种索引；之后只读缓存。
+/// 首次（DB 已存在但 0 事件 0 扫描标记）做一次有上限的本地播种索引；之后只读缓存。
+fn seed_if_needed(now_ms: i64, db: Option<&Path>) {
     if let Some(path) = db.filter(|path| path.is_file()) {
         if let Err(err) = crate::token::index::ensure_seeded(path, now_ms) {
             eprintln!("yilan: token 首次索引跳过：{err}");
         }
     }
+}
+
+/// CLI `--cli token`：按 `offline` 决定是否走缓存 / 在线刷新；失败回落内嵌，不报错。
+pub fn token_report_cli(now_ms: i64, db: Option<&Path>, offline: bool) -> TokenReport {
+    seed_if_needed(now_ms, db);
+    let override_path = crate::token::pricing::override_path();
+    let table = if offline {
+        PriceTable::load(override_path.as_deref())
+    } else {
+        let cache_path = crate::token::pricing::cache_path();
+        crate::token::pricing::load_pricing(
+            now_ms,
+            override_path.as_deref(),
+            cache_path.as_deref(),
+            false,
+            crate::token::pricing::fetch_snapshot,
+        )
+    };
+    token_report_with_table(now_ms, db, table)
+}
+
+/// 读 `<config_dir>/yilan/token-pricing.json` 覆盖表后的 Token 报告（内嵌快照，不走缓存 / 网络）。
+pub fn token_report(now_ms: i64, db: Option<&Path>) -> TokenReport {
+    seed_if_needed(now_ms, db);
     let override_path = config_dir().map(|dir| dir.join(cost::OVERRIDE_FILE));
     token_report_with(now_ms, db, override_path.as_deref())
 }
@@ -219,6 +251,11 @@ pub fn token_report_with(
     override_path: Option<&Path>,
 ) -> TokenReport {
     let table = PriceTable::load(override_path);
+    token_report_with_table(now_ms, db, table)
+}
+
+/// 指定定价表的版本（缓存刷新 / 内嵌回落都汇到这里）。
+pub fn token_report_with_table(now_ms: i64, db: Option<&Path>, table: PriceTable) -> TokenReport {
     let mut report = TokenReport {
         app: APP_NAME,
         version: VERSION,
@@ -271,6 +308,9 @@ fn cost_report(table: &PriceTable, events: &[TokenEvent], now_ms: i64) -> CostRe
         days30: cost::totals_in(table, events, days30),
         unpriced_models: cost::unpriced_models(table, events, days30),
         override_error: table.override_error().map(str::to_string),
+        pricing_source: Some(table.source().to_string()),
+        pricing_updated_ms: table.last_updated_ms(),
+        snapshot_models: Some(table.snapshot_model_count()),
     }
 }
 
@@ -639,12 +679,16 @@ mod tests {
             .find(|row| row.source == "claude-code")
             .unwrap();
         assert_eq!(claude.label, "Claude Code");
-        assert_eq!(claude.cost.today.priced_events, 0);
-        assert_eq!(claude.cost.today.unpriced_events, 1);
-        assert!(claude
-            .cost
-            .unpriced_models
-            .contains(&"claude-sonnet-4-5".to_string()));
+        // 全量 LiteLLM 快照生效后，claude-sonnet-4-5 由未定价变为可定价：
+        // 10 × 3/M + 5 × 15/M = 0.000105 USD。
+        assert_eq!(claude.cost.today.priced_events, 1);
+        assert_eq!(claude.cost.today.unpriced_events, 0);
+        assert!(claude.cost.unpriced_models.is_empty());
+        assert!(
+            (claude.cost.today.total - 0.000105).abs() < 1e-12,
+            "claude total {}",
+            claude.cost.today.total
+        );
         let codex = report
             .sources
             .iter()
@@ -668,8 +712,8 @@ mod tests {
             .unwrap();
         assert_eq!(cc.source, "claude-code");
         assert_eq!(cc.providers, vec!["anthropic".to_string()]);
-        assert_eq!(cc.cost, None);
-        assert_eq!(cc.unpriced_requests, 1);
+        assert_eq!(cc.unpriced_requests, 0);
+        assert!((cc.cost.expect("claude 快照可定价") - 0.000105).abs() < 1e-12);
         let dsh_session = report
             .sessions
             .iter()

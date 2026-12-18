@@ -12,13 +12,39 @@ use std::sync::OnceLock;
 
 use serde::{Deserialize, Serialize};
 
+use crate::token::litellm::{self, Snapshot};
 use crate::token::model::{TokenEvent, TokenUsage};
 use crate::token::windows::Window;
 
-/// 内嵌定价表：只保留本机出现过的模型（来源与口径见 `docs/m13-token/pricing.md`）。
+/// 本机钉值表（6 个有价 + 3 个显式无价；来源与口径见 `docs/m13-token/pricing.md`）。
 pub const EMBEDDED: &str = include_str!("pricing.json");
+/// 内嵌 LiteLLM 全量快照（gzip 精简）；来源 / 许可见 `LITELLM_LICENSE.txt`。
+pub const EMBEDDED_SNAPSHOT_GZ: &[u8] = include_bytes!("pricing.litellm.min.json.gz");
+/// 运行时快照缓存文件名：`<config_dir>/yilan/pricing.litellm.json`。
+pub const SNAPSHOT_FILE: &str = "pricing.litellm.json";
+/// 快照缓存有效期：24 小时。
+pub const SNAPSHOT_TTL_MS: i64 = litellm::SNAPSHOT_TTL_MS;
+/// 内嵌快照抓取时间（UTC epoch ms）。
+pub const EMBEDDED_SNAPSHOT_UPDATED_MS: i64 = litellm::EMBEDDED_CAPTURED_MS;
 /// 本地覆盖文件名：`<config_dir>/yilan/token-pricing.json`。
 pub const OVERRIDE_FILE: &str = "token-pricing.json";
+
+/// 当前生效的快照来自哪里。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum PriceSource {
+    #[default]
+    Embedded,
+    Cache,
+}
+
+impl PriceSource {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Embedded => "embedded",
+            Self::Cache => "cache",
+        }
+    }
+}
 
 const MILLION: f64 = 1_000_000.0;
 
@@ -126,72 +152,153 @@ impl TokenCostTotals {
     }
 }
 
-/// 定价表：内嵌子集 + 覆盖表合并后的结果。
+/// 定价表：本机钉值 + LiteLLM 快照（内嵌或远端缓存）+ 用户覆盖合并后的结果。
+///
+/// 查表优先级：用户覆盖 > 本机钉值（旧 9 个 id 的旧口径）> 显式 unpriced > 快照。
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct PriceTable {
     currency: String,
     captured_at: Option<String>,
-    models: BTreeMap<String, ModelPrice>,
+    /// 本机钉值（键已归一）。
+    pins: BTreeMap<String, ModelPrice>,
     /// 显式登记但表里无价的模型（文档 / UI 提示用）。
     unpriced: Vec<String>,
-    /// 覆盖表真正改写过的模型键（优先级可验证）。
+    /// 用户覆盖（键已归一）；优先于钉值与快照。
+    overrides: BTreeMap<String, ModelPrice>,
+    /// 覆盖表真正改写过的模型键（保留用户写法，供优先级验证）。
     overridden: BTreeSet<String>,
     /// 覆盖文件读取 / 解析失败的原话；`None` = 没有覆盖文件或一切正常。
     override_error: Option<String>,
+    /// 生效的 LiteLLM 快照（内嵌或远端缓存）。
+    snapshot: Snapshot,
+    snapshot_source: PriceSource,
+    /// 快照抓取时间（UTC epoch ms）：内嵌 = 抓取常量，缓存 = 文件 mtime。
+    snapshot_updated_ms: Option<i64>,
+    /// 缓存快照无效时的原因（已回落内嵌）。
+    snapshot_error: Option<String>,
 }
 
 impl PriceTable {
-    /// 只读内嵌表。
+    /// 只读内嵌表：本机钉值 + 内嵌 LiteLLM 全量快照。
     pub fn embedded() -> Self {
-        Self::from_json(EMBEDDED, None).unwrap_or_default()
+        let snapshot = Snapshot::from_gz(EMBEDDED_SNAPSHOT_GZ).unwrap_or_default();
+        let snapshot_error = snapshot
+            .is_empty()
+            .then(|| "内嵌定价快照解压 / 解析失败".to_string());
+        Self::build(
+            snapshot,
+            PriceSource::Embedded,
+            Some(EMBEDDED_SNAPSHOT_UPDATED_MS),
+            snapshot_error,
+        )
+        .unwrap_or_default()
     }
 
-    /// 内嵌表 + 覆盖文件（文件不存在 / 损坏时回落内嵌表并记下原因）。
+    fn build(
+        snapshot: Snapshot,
+        source: PriceSource,
+        updated_ms: Option<i64>,
+        snapshot_error: Option<String>,
+    ) -> Result<Self, String> {
+        let base: PricingFile =
+            serde_json::from_str(EMBEDDED).map_err(|err| format!("内嵌定价表解析失败：{err}"))?;
+        Ok(Self {
+            currency: base.currency.unwrap_or_else(|| "USD".to_string()),
+            captured_at: base.captured_at,
+            pins: base
+                .models
+                .into_iter()
+                .map(|(model, price)| (litellm::normalize_model(&model), price))
+                .collect(),
+            unpriced: base.unpriced,
+            overrides: BTreeMap::new(),
+            overridden: BTreeSet::new(),
+            override_error: None,
+            snapshot,
+            snapshot_source: source,
+            snapshot_updated_ms: updated_ms,
+            snapshot_error,
+        })
+    }
+
+    /// 内嵌表 + 覆盖文件（不读远端缓存；离线 / 旧行为）。
     pub fn load(override_path: Option<&Path>) -> Self {
+        Self::load_layers(override_path, None)
+    }
+
+    /// 钉值 + 可选远端缓存快照（LiteLLM JSON + 抓取时间 ms）+ 覆盖文件。
+    /// 缓存无效时回落内嵌快照并记 `snapshot_error`；覆盖文件损坏时记 `override_error`。
+    pub fn load_layers(override_path: Option<&Path>, cached_snapshot: Option<(&str, i64)>) -> Self {
+        let mut table = Self::embedded();
+        if let Some((raw, updated_ms)) = cached_snapshot {
+            match Snapshot::parse(raw) {
+                Ok(snapshot) if !snapshot.is_empty() => {
+                    table.snapshot = snapshot;
+                    table.snapshot_source = PriceSource::Cache;
+                    table.snapshot_updated_ms = Some(updated_ms);
+                    table.snapshot_error = None;
+                }
+                Ok(_) => table.snapshot_error = Some("定价缓存快照为空".to_string()),
+                Err(err) => table.snapshot_error = Some(err),
+            }
+        }
         let Some(path) = override_path.filter(|path| path.is_file()) else {
-            return Self::embedded();
+            return table;
         };
         match std::fs::read_to_string(path) {
-            Ok(raw) => match Self::from_json(EMBEDDED, Some(&raw)) {
-                Ok(table) => table,
-                Err(err) => Self {
-                    override_error: Some(format!("{}: {err}", path.display())),
-                    ..Self::embedded()
-                },
-            },
-            Err(err) => Self {
-                override_error: Some(format!("{}: {err}", path.display())),
-                ..Self::embedded()
-            },
+            Ok(raw) => {
+                if let Err(err) = table.apply_overrides(&raw) {
+                    table.override_error = Some(format!("{}: {err}", path.display()));
+                }
+            }
+            Err(err) => table.override_error = Some(format!("{}: {err}", path.display())),
         }
+        table
     }
 
-    /// 纯函数入口：内嵌 JSON + 可选覆盖 JSON。覆盖表逐模型覆盖（不整表替换）。
+    /// 纯函数入口：钉值 JSON + 可选覆盖 JSON。覆盖表逐模型覆盖（不整表替换）；同样带内嵌快照。
     pub fn from_json(embedded: &str, override_json: Option<&str>) -> Result<Self, String> {
         let base: PricingFile =
             serde_json::from_str(embedded).map_err(|err| format!("内嵌定价表解析失败：{err}"))?;
+        let snapshot = Snapshot::from_gz(EMBEDDED_SNAPSHOT_GZ).unwrap_or_default();
         let mut table = Self {
             currency: base.currency.unwrap_or_else(|| "USD".to_string()),
             captured_at: base.captured_at,
-            models: base.models,
+            pins: base
+                .models
+                .into_iter()
+                .map(|(model, price)| (litellm::normalize_model(&model), price))
+                .collect(),
             unpriced: base.unpriced,
+            overrides: BTreeMap::new(),
             overridden: BTreeSet::new(),
             override_error: None,
+            snapshot,
+            snapshot_source: PriceSource::Embedded,
+            snapshot_updated_ms: Some(EMBEDDED_SNAPSHOT_UPDATED_MS),
+            snapshot_error: None,
         };
-        let Some(raw) = override_json else {
-            return Ok(table);
-        };
-        let overrides: PricingFile =
-            serde_json::from_str(raw).map_err(|err| format!("覆盖表解析失败：{err}"))?;
-        if let Some(currency) = overrides.currency.filter(|value| !value.trim().is_empty()) {
-            table.currency = currency;
-        }
-        for (model, price) in overrides.models {
-            table.unpriced.retain(|item| item != &model);
-            table.overridden.insert(model.clone());
-            table.models.insert(model, price);
+        if let Some(raw) = override_json {
+            table
+                .apply_overrides(raw)
+                .map_err(|err| format!("覆盖表解析失败：{err}"))?;
         }
         Ok(table)
+    }
+
+    fn apply_overrides(&mut self, raw: &str) -> Result<(), String> {
+        let overrides: PricingFile = serde_json::from_str(raw).map_err(|err| err.to_string())?;
+        if let Some(currency) = overrides.currency.filter(|value| !value.trim().is_empty()) {
+            self.currency = currency;
+        }
+        for (model, price) in overrides.models {
+            let key = litellm::normalize_model(&model);
+            self.unpriced
+                .retain(|item| litellm::normalize_model(item) != key);
+            self.overridden.insert(model);
+            self.overrides.insert(key, price);
+        }
+        Ok(())
     }
 
     /// 有覆盖文件但没读成功时的原话（UI / CLI 展示，不静默）。
@@ -207,16 +314,59 @@ impl PriceTable {
         self.captured_at.as_deref()
     }
 
+    /// 生效快照来源：`embedded` 或 `cache`。
+    pub fn source(&self) -> &'static str {
+        self.snapshot_source.as_str()
+    }
+
+    /// 生效快照的抓取时间（UTC epoch ms）。
+    pub fn last_updated_ms(&self) -> Option<i64> {
+        self.snapshot_updated_ms
+    }
+
+    pub fn snapshot_model_count(&self) -> usize {
+        self.snapshot.len()
+    }
+
+    pub fn pinned_count(&self) -> usize {
+        self.pins.len()
+    }
+
+    /// 缓存快照无效时的原因（已回落内嵌）；`None` = 正常。
+    pub fn snapshot_error(&self) -> Option<&str> {
+        self.snapshot_error.as_deref()
+    }
+
+    /// 按模型 id 查价：用户覆盖 > unpriced > 钉值 > 快照（精确 / 去前缀 / 后缀索引）。
     pub fn price(&self, model: &str) -> Option<&ModelPrice> {
-        self.models.get(model)
+        let key = litellm::normalize_model(model);
+        if let Some(price) = self.overrides.get(&key) {
+            return Some(price);
+        }
+        if self
+            .unpriced
+            .iter()
+            .any(|item| litellm::normalize_model(item) == key)
+        {
+            return None;
+        }
+        if let Some(price) = self.pins.get(&key) {
+            return Some(price);
+        }
+        self.snapshot.get(&key)
     }
 
     pub fn contains(&self, model: &str) -> bool {
-        self.models.contains_key(model)
+        self.price(model).is_some()
     }
 
+    /// 可定价的模型数（快照 + 钉值 + 覆盖去重后）。
     pub fn model_count(&self) -> usize {
-        self.models.len()
+        let mut keys: BTreeSet<&str> = self.snapshot.keys().map(String::as_str).collect();
+        for key in self.pins.keys().chain(self.overrides.keys()) {
+            keys.insert(key.as_str());
+        }
+        keys.len()
     }
 
     /// 显式登记的未定价模型（命中覆盖表后仍留档，只作提示）。
@@ -230,7 +380,7 @@ impl PriceTable {
 
     /// 单条用量的金额；模型不在表里 → `None`（调用方记 `unpriced`）。
     pub fn cost(&self, model: &str, usage: &TokenUsage) -> Option<CostAmounts> {
-        let price = self.models.get(model)?;
+        let price = self.price(model)?;
         let input = usage.uncached_in as f64 * price.input / MILLION;
         let output = usage.output as f64 * price.output / MILLION;
         let read_price = price.cache_read_price();
@@ -346,7 +496,12 @@ mod tests {
         let table = PriceTable::embedded();
         assert_eq!(table.currency(), "USD");
         assert_eq!(table.captured_at(), Some("2026-12-16"));
-        assert_eq!(table.model_count(), 6);
+        assert_eq!(table.pinned_count(), 6);
+        assert!(table.snapshot_model_count() >= 5000);
+        assert!(table.model_count() >= 5000);
+        assert_eq!(table.source(), "embedded");
+        assert_eq!(table.last_updated_ms(), Some(EMBEDDED_SNAPSHOT_UPDATED_MS));
+        assert_eq!(table.snapshot_error(), None);
         let flash = table
             .price("deepseek-v4.1-flash")
             .expect("应该有 flash 价目");
@@ -465,7 +620,8 @@ mod tests {
     fn load_reads_override_file_and_records_corruption() {
         let missing = PriceTable::load(Some(&temp_path("missing")));
         assert_eq!(missing.override_error(), None);
-        assert_eq!(missing.model_count(), 6);
+        assert_eq!(missing.pinned_count(), 6);
+        assert_eq!(missing.source(), "embedded");
 
         let path = temp_path("override");
         std::fs::write(
@@ -518,5 +674,119 @@ mod tests {
             unpriced_models(&table, &events, window(0, 1_000)),
             vec!["alpha-unknown".to_string(), "zeta-unknown".to_string()]
         );
+    }
+
+    #[test]
+    fn legacy_local_model_prices_are_unchanged() {
+        let table = PriceTable::embedded();
+        let expected = [
+            ("deepseek-v4.1-flash", 0.3, 1.2, 0.006),
+            ("deepseek-flash", 0.15, 0.6, 0.003),
+            ("deepseek-v4-flash", 0.15, 0.6, 0.003),
+            ("deepseek-v4-flash-vision-exp", 0.15, 0.6, 0.003),
+            ("mimo-v2.5-pro", 0.8571, 1.7143, 0.0071),
+            ("beam", 0.25, 1.0, 0.05),
+        ];
+        for (model, input, output, cache_read) in expected {
+            let price = table
+                .price(model)
+                .unwrap_or_else(|| panic!("缺少钉值 {model}"));
+            close(price.input, input);
+            close(price.output, output);
+            close(price.cache_read_price(), cache_read);
+            close(price.cache_write_price(), input);
+        }
+        for model in [
+            "deepseek-v4.1-flash-eco",
+            "deepseek-v4.1-flash:cloud",
+            "deepseek-v4.1-flash-expires-on-0910",
+        ] {
+            assert_eq!(table.cost(model, &usage(1, 1, 1, 0)), None, "{model}");
+            assert!(!table.contains(model), "{model}");
+        }
+    }
+
+    #[test]
+    fn embedded_snapshot_prices_three_non_local_models() {
+        let table = PriceTable::embedded();
+        let gpt = table
+            .cost("gpt-5", &usage(1_000_000, 1_000_000, 1_000_000, 0))
+            .expect("gpt-5 应能定价");
+        close(gpt.input, 1.25);
+        close(gpt.output, 10.0);
+        close(gpt.cache_read, 0.125);
+        close(gpt.total, 11.375);
+        close(gpt.cache_saved, 1.125);
+
+        let gemini = table
+            .cost("gemini-2.5-pro", &usage(1_000_000, 1_000_000, 1_000_000, 0))
+            .expect("gemini-2.5-pro 应能定价");
+        close(gemini.total, 11.375);
+
+        let claude = table
+            .cost(
+                "claude-sonnet-4-5",
+                &usage(1_000_000, 1_000_000, 1_000_000, 1_000_000),
+            )
+            .expect("claude-sonnet-4-5 应能定价");
+        close(claude.input, 3.0);
+        close(claude.output, 15.0);
+        close(claude.cache_read, 0.3);
+        close(claude.cache_write, 3.75);
+        close(claude.total, 22.05);
+
+        // 模型 id 归一 / 前缀 / 后缀
+        close(table.price("GPT-5").unwrap().input, 1.25);
+        close(table.price("models/gemini-2.5-pro").unwrap().input, 1.25);
+        close(
+            table
+                .price("openrouter/anthropic/claude-sonnet-4-5")
+                .unwrap()
+                .input,
+            3.0,
+        );
+        // 钉值优先于快照：裸 id 取旧口径；带前缀的未知 id 仍可后缀命中快照
+        close(table.price("mimo-v2.5-pro").unwrap().input, 0.8571);
+        assert!(table.price("xiaomimimo/mimo-v2.5-pro").is_some());
+        assert_eq!(
+            table.price("gpt-5").unwrap().provider.as_deref(),
+            Some("openai")
+        );
+    }
+
+    #[test]
+    fn override_beats_cache_and_cache_beats_embedded_but_pins_win() {
+        let cache = r#"{
+            "gpt-5":{"input_cost_per_token":2e-6,"output_cost_per_token":1e-5,"litellm_provider":"openai"},
+            "deepseek-flash":{"input_cost_per_token":9e-6,"output_cost_per_token":1e-5,"litellm_provider":"deepseek"},
+            "brand-new-model":{"input_cost_per_token":1e-6,"output_cost_per_token":2e-6}
+        }"#;
+        let table = PriceTable::load_layers(None, Some((cache, 1234)));
+        assert_eq!(table.source(), "cache");
+        assert_eq!(table.last_updated_ms(), Some(1234));
+        close(table.price("gpt-5").unwrap().input, 2.0);
+        close(table.price("brand-new-model").unwrap().input, 1.0);
+        // 本机钉值不受远端快照改写（旧成本不变）
+        close(table.price("deepseek-flash").unwrap().input, 0.15);
+
+        let override_path = temp_path("priority");
+        std::fs::write(
+            &override_path,
+            r#"{"models":{"gpt-5":{"input":7.0,"output":8.0}}}"#,
+        )
+        .unwrap();
+        let overridden = PriceTable::load_layers(Some(&override_path), Some((cache, 1234)));
+        close(overridden.price("gpt-5").unwrap().input, 7.0);
+        assert!(overridden.overridden().contains("gpt-5"));
+        let _ = std::fs::remove_file(&override_path);
+    }
+
+    #[test]
+    fn invalid_cached_snapshot_falls_back_to_embedded() {
+        let table = PriceTable::load_layers(None, Some(("{broken", 99)));
+        assert_eq!(table.source(), "embedded");
+        assert!(table.snapshot_error().is_some());
+        assert_eq!(table.last_updated_ms(), Some(EMBEDDED_SNAPSHOT_UPDATED_MS));
+        close(table.price("gpt-5").unwrap().input, 1.25);
     }
 }

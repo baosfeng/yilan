@@ -12,3 +12,5 @@ memchr = "2"
 # OCR 隐私候选的白名单匹配（手机号 / 邮箱 / 身份证 / 银行卡）；已在锁文件里，不引入新 crate。
 regex = "1"
 time = { version = "0.3", default-features = false }
+# 内嵌 LiteLLM 定价快照（gzip 精简 JSON）解压
+flate2 = "1"

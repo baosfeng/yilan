@@ -5296,6 +5296,7 @@ dependencies = [
 name = "yilan-core"
 version = "0.1.0"
 dependencies = [
+ "flate2",
  "memchr",
  "regex",
  "serde",

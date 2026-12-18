@@ -213,6 +213,22 @@ fn token_db(tag: &str, now: i64, events: &[(&str, &str, &str, u64)]) -> (PathBuf
 }
 
 #[test]
+fn token_offline_flag_is_token_only_and_defaults_false() {
+    let online = parse_args(args(&["--cli", "token"])).unwrap().unwrap();
+    assert!(!online.offline);
+    let offline = parse_args(args(&["--cli", "token", "--offline", "--json"]))
+        .unwrap()
+        .unwrap();
+    assert!(offline.offline);
+    assert_eq!(offline.command, Command::Token);
+    assert_eq!(offline.format, OutputFormat::Json);
+    assert!(matches!(
+        parse_args(args(&["--cli", "status", "--offline"])),
+        Err(CliError::ExtraArgument(_))
+    ));
+}
+
+#[test]
 fn token_report_carries_cost_blocks_and_sessions() {
     let now = 1_700_000_000_000i64;
     let (dir, db) = token_db(
@@ -228,6 +244,12 @@ fn token_report_carries_cost_blocks_and_sessions() {
     // 定价表口径
     assert_eq!(value["cost"]["currency"], "USD");
     assert_eq!(value["cost"]["captured_at"], "2026-12-16");
+    assert_eq!(value["cost"]["pricing_source"], "embedded");
+    assert_eq!(
+        value["cost"]["pricing_updated_ms"].as_i64(),
+        Some(1_797_425_593_016)
+    );
+    assert!(value["cost"]["snapshot_models"].as_u64().unwrap() >= 5000);
     assert_eq!(value["cost"]["today"]["priced_events"], 1);
     assert_eq!(value["cost"]["today"]["unpriced_events"], 1);
     let total = value["cost"]["today"]["total"].as_f64().unwrap();

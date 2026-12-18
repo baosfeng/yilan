@@ -25,7 +25,7 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// 子命令白名单：只在这里登记，未知命令直接报错。
 pub const COMMANDS: [&str; 6] = ["status", "token", "billing", "version", "ocr", "metrics"];
 
-pub const USAGE: &str = "用法：yilan-desktop --cli <status|token|billing|version|ocr|metrics> [--json|--csv]\n      yilan-desktop --cli ocr [--privacy] <png>\n      yilan-desktop --cli metrics [--range <1h|6h|24h|7d>] [--json|--csv]";
+pub const USAGE: &str = "用法：yilan-desktop --cli <status|token|billing|version|ocr|metrics> [--json|--csv]\n      yilan-desktop --cli token [--offline] [--json|--csv]\n      yilan-desktop --cli ocr [--privacy] <png>\n      yilan-desktop --cli metrics [--range <1h|6h|24h|7d>] [--json|--csv]";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Command {
@@ -74,6 +74,8 @@ pub struct Invocation {
     pub args: Vec<String>,
     /// 只给 `metrics` 用：历史查询范围（缺省 24h，契约见 docs/m16/sys-metrics.md）。
     pub range: HistoryRange,
+    /// 只给 `token` 用：强制使用内嵌定价快照（跳过缓存与网络，契约见 docs/m16/sys-price.md）。
+    pub offline: bool,
 }
 
 /// 输出形态：JSON（默认）与 CSV（`token` 会话级 CSV、`metrics` 历史表 CSV）。
@@ -137,11 +139,13 @@ where
     let command = Command::parse(raw).ok_or_else(|| CliError::UnknownCommand(raw.to_string()))?;
     let mut format = OutputFormat::Json;
     let mut range = HistoryRange::Day;
+    let mut offline = false;
     let mut args: Vec<String> = Vec::new();
     while let Some(arg) = rest.next() {
         match arg.as_str() {
             "--json" => format = OutputFormat::Json,
             "--csv" => format = OutputFormat::Csv,
+            "--offline" if command == Command::Token => offline = true,
             "--range" if command == Command::Metrics => {
                 let raw = rest
                     .next()
@@ -157,6 +161,7 @@ where
         format,
         args,
         range,
+        offline,
     }))
 }
 
@@ -181,7 +186,7 @@ pub fn execute(invocation: Invocation) -> i32 {
         }),
         Command::Status => to_json(&status_report(now, dir.as_deref())),
         Command::Token => {
-            let report = token_report(now, db.as_deref());
+            let report = token_report_cli(now, db.as_deref(), invocation.offline);
             match invocation.format {
                 OutputFormat::Csv => Ok(token_csv(&report)),
                 OutputFormat::Json => to_json(&report),

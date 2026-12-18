@@ -628,19 +628,18 @@ mod tests {
         assert!(snap.sources[0].cost.is_some());
         assert_eq!(snap.sources[1].source, "claude-code");
         assert_eq!(snap.sources[1].label, "Claude Code");
-        assert_eq!(snap.sources[1].unpriced_requests, 1);
-        assert_eq!(snap.sources[1].cost, None);
-        // 分布 key 用去标签后的 provider；未定价模型显式列出。
+        // 全量 LiteLLM 快照生效后 claude-sonnet-4-5 可定价。
+        assert_eq!(snap.sources[1].unpriced_requests, 0);
+        assert!(snap.sources[1].cost.is_some());
+        // 分布 key 用去标签后的 provider。
         assert_eq!(snap.distro.len(), 1);
         assert_eq!(snap.distro[0].key, "anthropic:claude-sonnet-4-5");
         assert_eq!(snap.distro[0].label, "claude-sonnet-4-5");
-        assert!(snap
-            .unpriced_models
-            .contains(&"claude-sonnet-4-5".to_string()));
+        assert!(snap.unpriced_models.is_empty());
         let cost = snap.cost.expect("有事件就不是 idle");
-        assert_eq!(cost.priced_events, 0);
-        assert_eq!(cost.unpriced_events, 1);
-        assert_eq!(cost.total, 0.0);
+        assert_eq!(cost.priced_events, 1);
+        assert_eq!(cost.unpriced_events, 0);
+        assert!((cost.total - 0.000105).abs() < 1e-12, "{}", cost.total);
 
         // 不过滤时 totals 为两家之和，来源汇总不变。
         let all = snapshot_with_source(

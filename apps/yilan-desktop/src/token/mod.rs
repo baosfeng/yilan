@@ -5,8 +5,8 @@
 
 pub mod commands;
 pub mod index;
+pub mod pricing;
 
-use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, RwLock};
@@ -14,7 +14,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use tauri::{AppHandle, Emitter, Listener, Manager};
 use yilan_core::settings2::SettingsV2;
-use yilan_core::token::cost::{self, PriceTable};
+use yilan_core::token::cost::PriceTable;
 use yilan_core::token::{
     source_of, TokenDetail, TokenDimension, TokenEvent, TokenRange, TokenSnapshot, TokenSource,
     TokenStatus,
@@ -51,8 +51,8 @@ pub struct TokenState {
     settings: Option<Arc<SettingsStore>>,
     status: Mutex<TokenStatus>,
     events: RwLock<Arc<Vec<TokenEvent>>>,
-    /// 定价表：内嵌子集 + 本地覆盖（`<config_dir>/yilan/token-pricing.json`），启动时读一次。
-    pricing: PriceTable,
+    /// 定价表：内嵌 / 远端缓存快照 + 本地覆盖；后台刷新成功后替换并发事件。
+    pricing: RwLock<PriceTable>,
     request: Sender<IndexRequest>,
     rebuild: AtomicBool,
 }
@@ -112,13 +112,18 @@ impl TokenState {
         source: Option<&str>,
     ) -> TokenSnapshot {
         let events = self.events_snapshot();
-        // 显式传定价表：让「覆盖表」在面板里真的生效（不依赖进程内全局表）。
+        let pricing = self
+            .pricing
+            .read()
+            .map(|slot| slot.clone())
+            .unwrap_or_default();
+        // 显式传定价表：让「覆盖表 / 快照缓存」在面板里真的生效（不依赖进程内全局表）。
         yilan_core::token::aggregate::snapshot_with_source(
             TokenRange::parse(range.unwrap_or("today")),
             TokenDimension::parse(dimension),
             now_ms(),
             &events,
-            &self.pricing,
+            &pricing,
             TokenSource::parse_filter(source),
         )
     }
@@ -185,11 +190,16 @@ pub fn init(app: &AppHandle, store: Option<Arc<Store>>) -> Arc<TokenState> {
         settings,
         status: Mutex::new(initial),
         events: RwLock::new(Arc::new(Vec::new())),
-        pricing: load_pricing(),
+        pricing: RwLock::new(pricing::load_cached(
+            pricing::now_ms(),
+            pricing::override_path().as_deref(),
+            pricing::cache_path().as_deref(),
+        )),
         request: sender,
         rebuild: AtomicBool::new(false),
     });
     app.manage(Arc::clone(&state));
+    spawn_pricing_refresh(Arc::clone(&state));
     // 任何设置写入都会 emit settings:changed；索引线程只被唤醒重读，不立即盲扫。
     let wake = state.request.clone();
     app.listen(SETTINGS_CHANGED_EVENT, move |_event| {
@@ -388,18 +398,37 @@ fn initial_status(roots: &SourceRoots, db_ready: bool) -> TokenStatus {
     }
 }
 
-/// 覆盖表路径：与 settings.json 同目录（`<config_dir>/yilan/token-pricing.json`）。
-fn pricing_path() -> Option<PathBuf> {
-    yilan_platform::paths::settings_path()?
-        .parent()
-        .map(|dir| dir.join(cost::OVERRIDE_FILE))
+/// 后台按 24h TTL 刷新定价快照（新鲜缓存 / 离线时不发请求）；变化后发事件让面板重取。
+fn spawn_pricing_refresh(state: Arc<TokenState>) {
+    tauri::async_runtime::spawn_blocking(move || {
+        let override_path = pricing::override_path();
+        let cache_path = pricing::cache_path();
+        let table = pricing::load_pricing(
+            pricing::now_ms(),
+            override_path.as_deref(),
+            cache_path.as_deref(),
+            false,
+            pricing::fetch_snapshot,
+        );
+        let changed = match state.pricing.write() {
+            Ok(mut slot) => {
+                if *slot == table {
+                    false
+                } else {
+                    *slot = table;
+                    true
+                }
+            }
+            Err(_) => false,
+        };
+        if changed {
+            state.emit();
+        }
+    });
 }
 
-/// 启动时读一次定价表：覆盖文件存在则逐模型覆盖内嵌值，缺失 / 损坏都回落内嵌表。
-fn load_pricing() -> PriceTable {
-    load_pricing_from(pricing_path().as_deref())
-}
-
+/// 读覆盖表后的内嵌定价表（面板单测用；在线刷新路径见 `pricing` 模块）。
+#[cfg(test)]
 fn load_pricing_from(path: Option<&std::path::Path>) -> PriceTable {
     let table = PriceTable::load(path);
     if let Some(error) = table.override_error() {

@@ -276,8 +276,14 @@ fn four_sources_scan_into_store_and_snapshot_filters_by_source() {
     );
     assert_eq!(claude.totals.requests, 2);
     assert_eq!(claude.sessions, 2);
-    assert_eq!(claude.cost, None, "Claude 模型不在定价表 → 显式未定价");
-    assert_eq!(claude.unpriced_requests, 2);
+    // 全量快照生效后 claude-sonnet-4-5 可定价；claude-opus-4-1 仍不在表内，
+    // 所以 cc-sess-2 仍未定价、cc-sess-1 已定价。
+    assert!(
+        claude.cost.is_some(),
+        "claude-sonnet-4-5 在全量快照内应可定价"
+    );
+    assert_eq!(claude.unpriced_requests, 1);
+    assert!((claude.cost.unwrap() - 0.0014625).abs() < 1e-12);
     let codex = find_source(&snap.sources, "codex");
     assert_eq!(
         codex.totals.usage,
@@ -304,7 +310,10 @@ fn four_sources_scan_into_store_and_snapshot_filters_by_source() {
         }
     );
     assert_eq!(opencode.totals.requests, 1);
-    assert_eq!(opencode.cost, None);
+    assert!(
+        opencode.cost.is_some(),
+        "opencode 的 claude-sonnet-4-5 已在快照内"
+    );
 
     // 全量合计 = 各来源之和
     let sum: u64 = snap
@@ -337,13 +346,11 @@ fn four_sources_scan_into_store_and_snapshot_filters_by_source() {
         "模型 key 不应带 @source 前缀: {:?}",
         filtered.distro
     );
-    // 未定价模型显式列出；已定价的 codex 模型不算未定价。
-    assert!(filtered
-        .unpriced_models
-        .contains(&"claude-sonnet-4-5".to_string()));
-    assert!(filtered
-        .unpriced_models
-        .contains(&"claude-opus-4-1".to_string()));
+    // 全量快照覆盖 claude-sonnet-4-5；claude-opus-4-1 仍显式未定价。
+    assert_eq!(
+        filtered.unpriced_models,
+        vec!["claude-opus-4-1".to_string()]
+    );
     let codex_only = snapshot_with_source(
         TokenRange::Today,
         TokenDimension::Model,
@@ -469,6 +476,6 @@ fn legacy_dsh_row_stays_dsh_and_store_migration_is_idempotent() {
         "旧 DSH 模型 deepseek-flash 仍按模型定价"
     );
     let claude = find_source(&snap.sources, "claude-code");
-    assert_eq!(claude.cost, None);
-    assert_eq!(claude.unpriced_requests, 1);
+    assert!(claude.cost.is_some());
+    assert_eq!(claude.unpriced_requests, 0);
 }
