@@ -9,7 +9,8 @@ Rust + Tauri 2 重写；每个平台、每个架构产出独立安装包。
 里程碑 M0–M14 的对标补齐已完成：M10–M13 全部闭环；M14 除「CI / Release 远端真跑」（仓库无 git remote）外全部完成。
 M15（第四批「未实现项对齐」）已把审计出的假设置 / 假成功 / 缺失命令逐项接上：音效库与目录选择真命令、菜单栏模板/标签/前缀、Token 来源与自动索引、截图标注与工具栏默认值、平滑滚动、面板页签顺序与几何、通知四列与三类事件源；未接项与需拍板项见 [docs/27-M15未实现项对齐验收.md](docs/27-M15未实现项对齐验收.md) §4。
 M16（第二轮竞品深挖与补齐）已完成两批：M16.1 剪贴板图片 OCR 入库（store v8）、内存 swap/压力真值 + `--cli metrics` 导出、截图「仅复制」动作；M16.2 剪贴板体验包（排序三档 schema v9、忽略正则、图片另存、搜索高亮、Quick Mode、特殊符号）、系统告警扩到 8 指标 + 开关/回差/恢复通知、贴图内容类型（文本/文件/颜色）+ 剪贴板→贴图。全量门禁通过（cargo t 1116 passed / 4 ignored，pnpm test 120 passed）；未验证项与未完成项见 [docs/28-M16竞品深挖与补齐验收.md](docs/28-M16竞品深挖与补齐验收.md) §5–§6。
-进度与验收见 `docs/03-迭代路线.md`、`docs/20-对标差距与新里程碑.md`、`docs/21-M10-M13验收.md`、`docs/22-M11-M14第二批验收.md`、`docs/25-M11-M14第三批验收.md`、`docs/26-未实现项对齐.md`、`docs/27-M15未实现项对齐验收.md`、`docs/28-M16竞品深挖与补齐验收.md`。
+M16.3（第三批补齐）已合入：历史序列扩容（schema v10）+ 历史导出 + 保留期设置、内嵌 LiteLLM 全量定价快照 + 24h 刷新 + `token --offline`、截图标注选择编辑 + 放大镜标注 + 箭头三式 / 画笔平滑。全量门禁通过（cargo t 1145 passed / 4 ignored，pnpm test 125 passed）；未验证项、未做项与风险见 [docs/29-M16.3竞品补齐验收.md](docs/29-M16.3竞品补齐验收.md) §5–§7。
+进度与验收见 `docs/03-迭代路线.md`、`docs/20-对标差距与新里程碑.md`、`docs/21-M10-M13验收.md`、`docs/22-M11-M14第二批验收.md`、`docs/25-M11-M14第三批验收.md`、`docs/26-未实现项对齐.md`、`docs/27-M15未实现项对齐验收.md`、`docs/28-M16竞品深挖与补齐验收.md`、`docs/29-M16.3竞品补齐验收.md`。
 
 截图与原始日志可能含本机屏幕内容，**不进仓库**（`.gitignore` 已忽略 `docs/` 下非 Markdown 文件）；本地留档在仓库同级 `../look-evidence/`。
 
@@ -31,7 +32,7 @@ pnpm package                 # 本机打包（当前架构）
 ```bash
 yilan-desktop --cli version   # 版本号（与 version.env 同源）
 yilan-desktop --cli status    # 设置 / 当日流量基线 / 数据库路径快照
-yilan-desktop --cli token     # 今日 / 近 7 天 / 近 30 天用量、成本、5 小时窗口、来源汇总（--json | --csv）
+yilan-desktop --cli token     # 今日 / 近 7 天 / 近 30 天用量、成本、5 小时窗口、来源汇总（--json | --csv；--offline 强制内嵌 LiteLLM 快照）
 yilan-desktop --cli billing   # 各 provider 缓存态与余额摘要
 yilan-desktop --cli ocr <png> # 本地 Vision OCR 文字识别（--json，--privacy 输出隐私候选框）
 yilan-desktop --cli metrics --range 24h --json   # 历史指标导出（1h/6h/24h/7d；--csv 带表头）
