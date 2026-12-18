@@ -162,6 +162,12 @@ fn toggle_panel(app: &AppHandle, state: &ClipboardState) {
         return;
     };
     if window.is_visible().unwrap_or(false) {
+        // Quick Mode（M16.2 · G2）：面板已可见且启用时，重复按主键交给面板内状态机
+        // （按住修饰键重复按主键选下一项），不再用全局热键 toggle 关闭面板。
+        let settings = state.clip_settings();
+        if settings.quick_mode_enabled && !settings.hotkey.key.trim().is_empty() {
+            return;
+        }
         crate::panel::hide(app);
         return;
     }

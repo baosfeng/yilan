@@ -21,6 +21,7 @@
   import { canReorder, moveItem } from "./organize";
   import { pruneSelection, selectAll, toggleSelected } from "./selection";
   import { hotkeyHint } from "./hotkey";
+  import { QuickModeState, quickConfigFromHotkey } from "./quick";
   import BackupBar from "./BackupBar.svelte";
   import BatchBar from "./BatchBar.svelte";
   import ClipCard from "./ClipCard.svelte";
@@ -44,6 +45,15 @@
   let filter = $state<ClipFilter>("all");
   /// 排序模式（M16.2 · G3）：存 settings2 的 clipboard.sortMode，重启保持。
   let sortMode = $state<ClipSortMode>("lastCopiedAt");
+  /// Quick Mode 状态机（M16.2 · G2）：纯 TS 模块，按键事件只在这里驱动。
+  const quickState = new QuickModeState();
+  const quickConfig = $derived(
+    quickConfigFromHotkey(
+      settings?.quick_mode_enabled ?? true,
+      settings?.hotkey?.modifiers ?? [],
+      settings?.hotkey?.key ?? "",
+    ),
+  );
   /// 来源筛选（M12.3）：null = 不过滤，`__none__` = 只看空来源；与类型/搜索/收藏可叠加。
   let source = $state<string | null>(null);
   let sources = $state<ClipSource[]>([]);
@@ -642,6 +652,30 @@
     const mod = event.metaKey || event.ctrlKey;
     const typing = isTyping(event.target);
 
+    // Quick Mode（M16.2 · G2）：active 时 Esc 只取消 Quick Mode，不关面板。
+    if (event.key === "Escape" && quickState.active) {
+      event.preventDefault();
+      quickState.escape();
+      return;
+    }
+    if (!typing) {
+      const quickAction = quickState.keydown(
+        quickConfig,
+        event.key,
+        [
+          event.altKey ? "alt" : "",
+          event.metaKey ? "meta" : "",
+          event.ctrlKey ? "ctrl" : "",
+          event.shiftKey ? "shift" : "",
+        ].filter(Boolean),
+      );
+      if (quickAction === "activate" || quickAction === "next") {
+        event.preventDefault();
+        moveSelection(1);
+        return;
+      }
+    }
+
     if (event.key === "Escape") {
       event.preventDefault();
       // 先收浮层/菜单，再收搜索，最后才收面板：避免一次 Esc 全关掉。
@@ -740,6 +774,24 @@
     }
   }
 
+  /// Quick Mode：松开配置的修饰键 → 粘贴当前选中项并关面板；confirm 一次后锁存防双粘贴。
+  function onKeyup(event: KeyboardEvent): void {
+    const action = quickState.keyupModifier(quickConfig, event.key);
+    if (action !== "confirm") return;
+    event.preventDefault();
+    const item = selected;
+    const finish = (): void => {
+      void api.closePanel();
+      // 面板关闭后解锁；300ms 内的重复 keyup 已因 active=false 被忽略。
+      setTimeout(() => quickState.reset(), 300);
+    };
+    if (!item) {
+      finish();
+      return;
+    }
+    void pasteItem(item).finally(finish);
+  }
+
   /// 选中项变化后把它滚进可视区；外层容器都不滚动，列表自己滚。
   $effect(() => {
     const id = selectedId;
@@ -749,7 +801,7 @@
   });
 </script>
 
-<svelte:window onkeydown={onKeydown} />
+<svelte:window onkeydown={onKeydown} onkeyup={onKeyup} onfocus={() => quickState.reset()} />
 
 <div class="page" data-testid="clipboard-page">
   <header class="pagehead">

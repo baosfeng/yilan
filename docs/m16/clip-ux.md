@@ -70,9 +70,11 @@
 
 ## 6. P5 · G2 Quick Mode
 
-- core `clipboard::quick`：纯状态机。输入事件 `KeyDown{key, mods}` / `KeyUp{modifier}` / `Escape` / `Reset`；
-  配置 `{enabled, mainKey, modifiers}`（从 `clipboard.hotkey.*` 归一；修饰键集合匹配要求配置的修饰键全按下，
-  额外修饰键不影响主键判定但任一配置修饰键松开即确认）。
+- 纯状态机在 `ui/src/lib/clipboard/quick.ts`（`QuickModeState` / `quickConfigFromHotkey`）：键盘事件名
+  （Meta/Alt/Control/Shift、repeat）属 UI 层，core 不感知 DOM；状态机不碰 DOM、可单测。
+  输入 `keydown(config, key, pressedMods)` / `keyupModifier(config, modifier)` / `escape()` / `reset()`；
+  配置 `{enabled, mainKey, modifiers}`（从 `clipboard.hotkey.*` 归一 cmd→meta、option→alt；
+  修饰键集合匹配要求配置的修饰键全按下，额外修饰键不影响主键判定但任一配置修饰键松开即确认）。
 - 行为：启用且面板聚焦时，主键按下且配置修饰键全按下：第 1 次进入 active 并把选中下移 1 位（到末项停住），
   active 期间每次主键按住重复/再按继续下移 1 位，不粘贴；松开任一配置修饰键 → 输出 `Confirm(下一选中索引)`，
   只确认一次（之后重复 KeyUp 无效果）；Esc → `Cancel` 回 inactive 且不粘贴；禁用 → `Ignored`。
