@@ -35,6 +35,9 @@ impl SettingsStore {
         next.clipboard.ignored_patterns = clipboard.ignored_patterns.clone();
         next.clipboard.quick_mode_enabled = clipboard.quick_mode_enabled;
         next.clipboard.show_special_symbols = clipboard.show_special_symbols;
+        next.clipboard.link_preview_enabled = clipboard.link_preview_enabled;
+        next.clipboard.lock_enabled = clipboard.lock_enabled;
+        next.clipboard.lock_timeout_secs = clipboard.lock_timeout_secs;
         match self.replace(next) {
             Ok(_) => clipboard,
             Err(err) => {
@@ -91,5 +94,8 @@ fn clip_from_v2(value: &ClipboardSettings) -> ClipSettings {
         ignored_patterns: value.ignored_patterns.clone(),
         quick_mode_enabled: value.quick_mode_enabled,
         show_special_symbols: value.show_special_symbols,
+        link_preview_enabled: value.link_preview_enabled,
+        lock_enabled: value.lock_enabled,
+        lock_timeout_secs: value.lock_timeout_secs,
     }
 }

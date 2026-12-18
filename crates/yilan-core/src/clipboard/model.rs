@@ -172,6 +172,12 @@ pub struct ClipSettings {
     pub ignored_patterns: Vec<String>,
     pub quick_mode_enabled: bool,
     pub show_special_symbols: bool,
+    /// M16.4 · G6：链接预览开关（默认 true）。
+    pub link_preview_enabled: bool,
+    /// M16.4 · G9 阶段 A：口令锁屏开关（默认 false）。
+    pub lock_enabled: bool,
+    /// M16.4 · G9 阶段 A：空闲自动锁定秒数（默认 300，clamp 30..=3600）。
+    pub lock_timeout_secs: i64,
 }
 
 impl Default for ClipSettings {
@@ -191,6 +197,9 @@ impl Default for ClipSettings {
             ignored_patterns: Vec::new(),
             quick_mode_enabled: true,
             show_special_symbols: true,
+            link_preview_enabled: true,
+            lock_enabled: false,
+            lock_timeout_secs: crate::clipboard::lock::LOCK_TIMEOUT_DEFAULT_SECS,
         }
     }
 }
@@ -221,6 +230,7 @@ impl ClipSettings {
         if next.hotkey.key.trim().is_empty() || next.hotkey.modifiers.is_empty() {
             next.hotkey = Hotkey::default();
         }
+        next.lock_timeout_secs = crate::clipboard::lock::clamp_timeout(next.lock_timeout_secs);
         next
     }
 
@@ -280,6 +290,8 @@ pub struct ClipRow {
     pub edited_at: Option<f64>,
     pub tags: Vec<String>,
     pub collection_ids: Vec<i64>,
+    /// 敏感条目标记（M16.4 · G8）：库内仍明文，展示/下发按此掩码。
+    pub is_secret: bool,
 }
 
 /// 命令返回给前端的条目：图片路径为绝对路径。
@@ -333,6 +345,70 @@ pub struct ClipItem {
     /// 搜索命中范围（M16.2 · G5）：preview 的 Unicode 标量下标（左闭右开）；无搜索时为空。
     #[serde(default)]
     pub ranges: Vec<[u32; 2]>,
+    /// 敏感条目标记（M16.4 · G8）：为 true 时 text / preview / ocr_text / link 已由后端掩码。
+    #[serde(default)]
+    pub secret: bool,
+    /// 链接视觉预览（M16.4 · G6）：仅 status=ok 的文本 URL 条目有值。
+    #[serde(default)]
+    pub link: Option<ClipLinkMeta>,
+}
+
+/// 链接预览缓存项（M16.4 · G6）：对应 store 的 clip_url_meta 表。
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+pub struct ClipLinkMeta {
+    #[serde(default)]
+    pub content_hash: String,
+    pub url: String,
+    #[serde(default)]
+    pub title: Option<String>,
+    #[serde(default)]
+    pub site: Option<String>,
+    #[serde(default)]
+    pub icon: Option<String>,
+    #[serde(default)]
+    pub image: Option<String>,
+    #[serde(default)]
+    pub fetched_at: f64,
+    #[serde(default)]
+    pub status: String,
+}
+
+/// 口令锁屏状态（M16.4 · G9 阶段 A）。
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct ClipLockStatus {
+    pub locked: bool,
+    pub enabled: bool,
+    pub has_passcode: bool,
+    pub timeout_secs: i64,
+    #[serde(default)]
+    pub retry_after_secs: u64,
+}
+
+/// 口令操作结果（设置 / 清除 / 解锁共用）：不抛字符串错误，给 UI 可展示中文。
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct ClipLockResult {
+    pub ok: bool,
+    pub message: String,
+    #[serde(default)]
+    pub retry_after_secs: u64,
+}
+
+impl ClipLockResult {
+    pub fn ok(message: impl Into<String>) -> Self {
+        Self {
+            ok: true,
+            message: message.into(),
+            retry_after_secs: 0,
+        }
+    }
+
+    pub fn failed(message: impl Into<String>, retry_after_secs: u64) -> Self {
+        Self {
+            ok: false,
+            message: message.into(),
+            retry_after_secs,
+        }
+    }
 }
 
 /// Paste Stack 快照。
@@ -534,6 +610,10 @@ pub mod reason {
     pub const SNIPPETS: &str = "snippets";
     /// 后台图片 OCR 回写完成 / 失败（M16.1）。
     pub const OCR: &str = "ocr";
+    /// 链接预览元数据抓取完成（M16.4）。
+    pub const LINK: &str = "link";
+    /// 敏感标记变更（M16.4）。
+    pub const SECRET: &str = "secret";
 }
 
 /// 标签聚合项（M12.5）：count 只算未删除条目。

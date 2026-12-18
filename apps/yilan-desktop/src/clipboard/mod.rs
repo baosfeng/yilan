@@ -5,9 +5,12 @@ pub mod capture;
 pub mod commands;
 pub mod hotkey;
 pub mod images;
+pub mod linkpreview;
+pub mod lock;
 pub mod ocr;
 pub mod paste;
 
+use std::collections::HashSet;
 use std::fs;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -17,11 +20,12 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use tauri::{AppHandle, Emitter, Manager};
 use yilan_core::clipboard::{
-    is_rich, text_kind, ClipChangedEvent, ClipItem, ClipKind, ClipRow, ClipSettings, ClipStatus,
-    ClipboardAccess,
+    is_rich, masked_preview, text_kind, ClipChangedEvent, ClipItem, ClipKind, ClipLinkMeta,
+    ClipLockStatus, ClipRow, ClipSettings, ClipStatus, ClipboardAccess, TextKind,
 };
 use yilan_platform::clipboard::{backend, ClipboardPort, SourceApp};
 use yilan_platform::paths;
+use yilan_store::lock::PasscodeStore;
 use yilan_store::Store;
 
 use crate::state::SettingsState;
@@ -42,6 +46,12 @@ pub struct ClipboardState {
     pub hotkey: Mutex<hotkey::HotkeyRuntime>,
     /// 图片 OCR 有界队列发送端（M16.1）；由 `init()` 里 `ocr::start` 注册。
     pub ocr_tx: OnceLock<SyncSender<ocr::OcrJob>>,
+    /// 链接预览有界队列发送端（M16.4 · G6）；由 `init()` 里 `linkpreview::start` 注册。
+    pub link_tx: OnceLock<SyncSender<linkpreview::LinkJob>>,
+    /// 正在抓取 / 已入队的 content_hash（去重，队列满时移除）。
+    pub link_inflight: Mutex<HashSet<String>>,
+    /// 口令锁屏运行态（M16.4 · G9 阶段 A）。
+    pub lock: lock::LockRuntime,
 }
 
 impl ClipboardState {
@@ -59,6 +69,10 @@ impl ClipboardState {
                 eprintln!("yilan: 创建图片目录失败 {dir:?} {err}");
             }
         }
+        let passcode_store = paths::clipboard_lock_path().map(PasscodeStore::new);
+        let lock_enabled = settings.current().clipboard.lock_enabled;
+        let has_passcode = passcode_store.as_ref().is_some_and(|store| store.exists());
+        let lock = lock::LockRuntime::new(passcode_store, lock_enabled && has_passcode, now_secs());
         Arc::new(Self {
             db_ready: AtomicBool::new(store.is_some()),
             store,
@@ -70,6 +84,9 @@ impl ClipboardState {
             target: Mutex::new(None),
             hotkey: Mutex::new(hotkey::HotkeyRuntime::default()),
             ocr_tx: OnceLock::new(),
+            link_tx: OnceLock::new(),
+            link_inflight: Mutex::new(HashSet::new()),
+            lock,
         })
     }
 
@@ -91,31 +108,58 @@ impl ClipboardState {
             .and_then(|slot| slot.as_ref().and_then(|app| app.bundle_id.clone()))
     }
 
-    /// 持久化行 → 前端条目（图片拼绝对路径）。
+    /// 持久化行 → 前端条目（图片拼绝对路径）；敏感条目默认掩码下发（M16.4 · G8）。
     pub fn item(&self, row: &ClipRow) -> ClipItem {
-        let image_path = self.absolute_image(row.image_file.as_deref());
-        let thumb_path = image_path.as_ref().and_then(|_| {
-            let thumb = self
-                .images_dir
-                .as_deref()
-                .map(|dir| dir.join(format!("{}_thumb.png", row.content_hash)))?;
-            thumb.exists().then(|| thumb.to_string_lossy().into_owned())
-        });
+        self.item_with_mask(row, true)
+    }
+
+    /// 显式「显示」：返回未掩码条目（只由 `clipboard_reveal_secret` 调用，不参与列表 / 搜索）。
+    pub fn item_unmasked(&self, row: &ClipRow) -> ClipItem {
+        self.item_with_mask(row, false)
+    }
+
+    fn item_with_mask(&self, row: &ClipRow, mask: bool) -> ClipItem {
+        let hide = row.is_secret && mask;
+        let image_path = if hide {
+            None
+        } else {
+            self.absolute_image(row.image_file.as_deref())
+        };
+        let thumb_path = if hide {
+            None
+        } else {
+            image_path.as_ref().and_then(|_| {
+                let thumb = self
+                    .images_dir
+                    .as_deref()
+                    .map(|dir| dir.join(format!("{}_thumb.png", row.content_hash)))?;
+                thumb.exists().then(|| thumb.to_string_lossy().into_owned())
+            })
+        };
+        let kind = if row.kind == ClipKind::Text {
+            row.text.as_deref().map(text_kind)
+        } else {
+            None
+        };
         ClipItem {
             id: row.id.clone(),
             kind: row.kind,
-            text: row.text.clone(),
-            preview: row.preview.clone(),
+            text: if hide { None } else { row.text.clone() },
+            preview: if hide {
+                masked_preview()
+            } else {
+                row.preview.clone()
+            },
             image_path,
             thumb_path,
             image_width: row.image_width,
             image_height: row.image_height,
-            size_bytes: self.image_size(row.image_file.as_deref()),
-            text_kind: if row.kind == ClipKind::Text {
-                row.text.as_deref().map(text_kind)
-            } else {
+            size_bytes: if hide {
                 None
+            } else {
+                self.image_size(row.image_file.as_deref())
             },
+            text_kind: kind,
             content_hash: row.content_hash.clone(),
             source_bundle_id: row.source_bundle_id.clone(),
             source_app_name: row.source_app_name.clone(),
@@ -131,10 +175,39 @@ impl ClipboardState {
             collection_ids: row.collection_ids.clone(),
             sort_order: row.sort_order,
             edited_at: row.edited_at,
-            ocr_text: row.ocr_text.clone(),
+            ocr_text: if hide { None } else { row.ocr_text.clone() },
             ocr_state: row.ocr_state,
             ranges: Vec::new(),
+            secret: row.is_secret,
+            link: if row.is_secret {
+                None
+            } else {
+                self.link_meta(row, kind)
+            },
         }
+    }
+
+    fn link_meta(&self, row: &ClipRow, kind: Option<TextKind>) -> Option<ClipLinkMeta> {
+        if kind != Some(TextKind::Url) {
+            return None;
+        }
+        let store = self.store.as_ref()?;
+        let meta = store.get_url_meta(&row.content_hash).ok().flatten()?;
+        (meta.status == "ok").then_some(meta)
+    }
+
+    /// 当前锁状态（含自动锁结算）；命令层守护用它判断是否锁定。
+    pub fn lock_status(&self) -> ClipLockStatus {
+        let clipboard = self.settings.current().clipboard;
+        self.lock.status(
+            clipboard.lock_enabled,
+            clipboard.lock_timeout_secs,
+            now_secs(),
+        )
+    }
+
+    pub fn is_locked(&self) -> bool {
+        self.lock_status().locked
     }
 
     pub fn absolute_image(&self, file: Option<&str>) -> Option<String> {
@@ -202,6 +275,7 @@ pub fn init(app: &AppHandle, settings: Arc<SettingsState>) -> Arc<ClipboardState
     app.manage(Arc::clone(&state));
     let _ = hotkey::install(app, Arc::clone(&state));
     ocr::start(app.clone(), Arc::clone(&state));
+    linkpreview::start(app.clone(), Arc::clone(&state));
     capture::start(app.clone(), Arc::clone(&state));
     capture::start_sweep(app.clone(), Arc::clone(&state));
     state

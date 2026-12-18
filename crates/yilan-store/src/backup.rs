@@ -93,9 +93,9 @@ impl Store {
                 "INSERT INTO clipboard_items
                    (id, kind, text, preview, image_path, image_width, image_height, content_hash,
                     source_bundle_id, source_app_name, copy_count, is_pinned, created_at, pinned_at,
-                    stack_position, truncated, rtf, html, rtf_dropped, ocr_text, ocr_state)
+                    stack_position, truncated, rtf, html, rtf_dropped, ocr_text, ocr_state, is_secret)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, NULL, ?15,
-                         ?16, ?17, ?18, ?19, ?20)",
+                         ?16, ?17, ?18, ?19, ?20, ?21)",
                 params![
                     id,
                     row.kind.as_str(),
@@ -117,6 +117,7 @@ impl Store {
                     row.rtf_dropped as i64,
                     row.ocr_text,
                     row.ocr_state.as_str(),
+                    row.is_secret as i64,
                 ],
             )?;
             stats.imported += 1;
@@ -166,6 +167,7 @@ mod tests {
             rtf_dropped: false,
             ocr_text: None,
             ocr_state: yilan_core::clipboard::OcrState::None,
+            is_secret: false,
             sort_order: None,
             edited_at: None,
             tags: Vec::new(),

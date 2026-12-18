@@ -71,6 +71,9 @@ pub struct ExportItem {
     pub ocr_text: Option<String>,
     #[serde(default)]
     pub ocr_state: OcrState,
+    /// 敏感条目标记（M16.4 · G8）：旧包缺省 false；默认导出会跳过 true 的条目。
+    #[serde(default)]
+    pub is_secret: bool,
 }
 
 fn one() -> i64 {
@@ -101,6 +104,7 @@ impl ExportItem {
             rtf_dropped: row.rtf_dropped,
             ocr_text: row.ocr_text.clone(),
             ocr_state: row.ocr_state,
+            is_secret: row.is_secret,
         }
     }
 
@@ -128,6 +132,7 @@ impl ExportItem {
             rtf_dropped: self.rtf_dropped,
             ocr_text: self.ocr_text.clone(),
             ocr_state: self.ocr_state,
+            is_secret: self.is_secret,
             sort_order: None,
             edited_at: None,
             tags: Vec::new(),
@@ -306,6 +311,7 @@ mod tests {
             rtf_dropped: false,
             ocr_text: Some("发票 INV-2026".to_string()),
             ocr_state: OcrState::Done,
+            is_secret: false,
             sort_order: None,
             edited_at: None,
             tags: Vec::new(),

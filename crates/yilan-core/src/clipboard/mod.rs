@@ -9,15 +9,18 @@ pub mod filter;
 pub mod hash;
 pub mod images;
 pub mod limits;
+pub mod lock;
 pub mod model;
 pub mod ocr;
 pub mod organize;
 pub mod poll;
 pub mod rich;
 pub mod search;
+pub mod secret;
 pub mod sort;
 pub mod source;
 pub mod template;
+pub mod urlmeta;
 
 pub use capacity::{capacity_prune_ids, count_prune_ids, CapacityEntry};
 pub use classify::{
@@ -31,12 +34,16 @@ pub use filter::{matches_ignored, pattern_is_valid};
 pub use hash::{normalize_newlines, normalize_text, preview_text, sha256_hex, truncate_utf8};
 pub use images::save_image_copy;
 pub use limits::*;
+pub use lock::{
+    backoff_secs, clamp_timeout, passcode_problem, should_auto_lock, LockGate,
+    LOCK_TIMEOUT_DEFAULT_SECS, LOCK_TIMEOUT_MAX_SECS, LOCK_TIMEOUT_MIN_SECS,
+};
 pub use model::{
     CaptureMode, ClipChangedEvent, ClipCollection, ClipDraft, ClipEditResult, ClipExportResult,
     ClipFilter, ClipHighlight, ClipImportPreview, ClipImportResult, ClipItem, ClipKind,
-    ClipPasteResult, ClipRow, ClipSearchResult, ClipSettings, ClipSnippet, ClipSnippetInput,
-    ClipSource, ClipStack, ClipStatus, ClipTag, ClipboardAccess, Hotkey, OcrState, PasteOutcome,
-    TextKind,
+    ClipLinkMeta, ClipLockResult, ClipLockStatus, ClipPasteResult, ClipRow, ClipSearchResult,
+    ClipSettings, ClipSnippet, ClipSnippetInput, ClipSource, ClipStack, ClipStatus, ClipTag,
+    ClipboardAccess, Hotkey, OcrState, PasteOutcome, TextKind,
 };
 pub use ocr::{normalize_ocr_text, retry_allowed, should_enqueue, MAX_OCR_ATTEMPTS, OCR_MAX_CHARS};
 pub use organize::{
@@ -49,6 +56,12 @@ pub use search::{
     best_score, escape_like, highlight_ranges, like_pattern, rank_rows, score,
     search as search_rows, SearchError, SearchMode,
 };
+pub use secret::{include_in_export, masked_preview, reveal_expired, REVEAL_MS, SECRET_MASK};
 pub use sort::ClipSortMode;
 pub use source::{SourceFilter, UNKNOWN_SOURCE};
 pub use template::{render_now, render_template, TemplateContext};
+pub use urlmeta::{
+    decode_entities, domain_of, is_fresh, is_public_host, is_public_ip, parse_page,
+    previewable_url, ParsedPage, FAILURE_TTL_SECS, FETCH_TIMEOUT_MS, MAX_BODY_BYTES, MAX_REDIRECTS,
+    TITLE_MAX_CHARS, TTL_SECS,
+};

@@ -408,4 +408,14 @@ pub const CONTRACT_ROWS: &[ContractRow] = &[
         "长截图模式与最大高度（M16.4）",
         &["snip.scrollMode", "snip.scrollMaxHeight"],
     ),
+    row(
+        83,
+        Section::Clipboard,
+        "剪贴板链接预览与口令锁（M16.4）",
+        &[
+            "clipboard.linkPreviewEnabled",
+            "clipboard.lockEnabled",
+            "clipboard.lockTimeoutSecs",
+        ],
+    ),
 ];

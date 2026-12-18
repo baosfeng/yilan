@@ -8,9 +8,9 @@ use tauri::{AppHandle, State};
 use yilan_core::clipboard::{
     clamp_list_limit, clamp_offset, clamp_search_limit, model::reason, render_now, ClipCollection,
     ClipEditResult, ClipExportResult, ClipFilter, ClipImportPreview, ClipImportResult, ClipItem,
-    ClipKind, ClipPasteResult, ClipSearchResult, ClipSettings, ClipSnippet, ClipSnippetInput,
-    ClipSource, ClipStack, ClipStatus, ClipTag, PasteOutcome, SearchMode, SourceFilter,
-    SEARCH_CANDIDATES,
+    ClipKind, ClipLockResult, ClipLockStatus, ClipPasteResult, ClipSearchResult, ClipSettings,
+    ClipSnippet, ClipSnippetInput, ClipSource, ClipStack, ClipStatus, ClipTag, PasteOutcome,
+    SearchMode, SourceFilter, SEARCH_CANDIDATES,
 };
 use yilan_store::EditOutcome;
 
@@ -74,7 +74,7 @@ pub fn clipboard_list(
     state: State<'_, Arc<ClipboardState>>,
 ) -> Vec<ClipItem> {
     let limit = clamp_list_limit(limit);
-    if limit <= 0 {
+    if limit <= 0 || state.is_locked() {
         return Vec::new();
     }
     let query = ClipQuery::new(
@@ -100,7 +100,11 @@ pub fn clipboard_list(
         limit,
         clamp_offset(offset),
     ) {
-        Ok(rows) => rows.iter().map(|row| state.item(row)).collect(),
+        Ok(rows) => {
+            // 历史 / 过期链接在列表返回后补抓（不阻塞命令；队列满即丢）。
+            super::linkpreview::warm(state.inner(), &rows);
+            rows.iter().map(|row| state.item(row)).collect()
+        }
         Err(err) => {
             eprintln!("yilan: 列表查询失败 {err}");
             Vec::new()
@@ -110,6 +114,9 @@ pub fn clipboard_list(
 
 #[tauri::command]
 pub fn clipboard_get(id: String, state: State<'_, Arc<ClipboardState>>) -> Option<ClipItem> {
+    if state.is_locked() {
+        return None;
+    }
     let store = state.store.as_ref()?;
     match store.get(&id) {
         Ok(row) => row.as_ref().map(|row| state.item(row)),
@@ -196,7 +203,7 @@ fn search_with(
     mode: SearchMode,
 ) -> ClipSearchResult {
     let limit = clamp_search_limit(limit);
-    if limit <= 0 {
+    if limit <= 0 || state.is_locked() {
         return ClipSearchResult::ok(Vec::new(), mode.as_str());
     }
     let Some(store) = state.store.as_ref() else {
@@ -257,8 +264,14 @@ fn search_with(
             let mut items = Vec::with_capacity(rows.len());
             let mut highlights = Vec::new();
             for row in &rows {
-                let ranges = yilan_core::clipboard::highlight_ranges(query, mode, &row.preview);
                 let mut item = state.item(row);
+                // 敏感条目不产正文片段 / 高亮范围（preview 已由 state.item 掩码）。
+                if row.is_secret {
+                    item.ranges = Vec::new();
+                    items.push(item);
+                    continue;
+                }
+                let ranges = yilan_core::clipboard::highlight_ranges(query, mode, &row.preview);
                 if !ranges.is_empty() {
                     highlights.push(yilan_core::clipboard::ClipHighlight {
                         id: item.id.clone(),
@@ -375,6 +388,9 @@ pub fn clipboard_paste(
     app: AppHandle,
     state: State<'_, Arc<ClipboardState>>,
 ) -> ClipPasteResult {
+    if state.is_locked() {
+        return ClipPasteResult::new(PasteOutcome::Failed, "已锁定，请先解锁", None);
+    }
     let result = paste::paste(&app, &state, &id, &mode, plain_text.unwrap_or(false));
     deliver_clipboard_action(&app, &result);
     result
@@ -445,8 +461,108 @@ pub fn clipboard_settings_set(
     saved
 }
 
+/// 敏感标记（M16.4 · G8）：返回掩码后的条目；重复标记幂等。
+#[tauri::command]
+pub fn clipboard_set_secret(
+    id: String,
+    secret: bool,
+    app: AppHandle,
+    state: State<'_, Arc<ClipboardState>>,
+) -> Option<ClipItem> {
+    if state.is_locked() {
+        return None;
+    }
+    let store = state.store.as_ref()?;
+    let row = match store.set_secret(&id, secret) {
+        Ok(row) => row,
+        Err(err) => {
+            eprintln!("yilan: 敏感标记失败 {err}");
+            None
+        }
+    }?;
+    emit_changed(&app, reason::SECRET, store.count().unwrap_or(0));
+    Some(state.item(&row))
+}
+
+/// 显式「显示」敏感条目：只在用户点击后返回原文（UI 30s 后回掩码）。
+#[tauri::command]
+pub fn clipboard_reveal_secret(
+    id: String,
+    state: State<'_, Arc<ClipboardState>>,
+) -> Option<ClipItem> {
+    if state.is_locked() {
+        return None;
+    }
+    let store = state.store.as_ref()?;
+    let row = store.get(&id).ok().flatten()?;
+    Some(state.item_unmasked(&row))
+}
+
+// ---- M16.4 · G9 阶段 A：口令锁屏 ----
+
+/// 锁状态（顺带结算自动锁）；面板挂载 / 轮询调用。
+#[tauri::command]
+pub fn clipboard_lock_status(state: State<'_, Arc<ClipboardState>>) -> ClipLockStatus {
+    state.lock_status()
+}
+
+/// 设置 / 修改口令：已有口令必须先给 current（走同一退避闸门）。
+#[tauri::command]
+pub fn clipboard_lock_set_passcode(
+    current: String,
+    passcode: String,
+    state: State<'_, Arc<ClipboardState>>,
+) -> ClipLockResult {
+    state.lock.set_passcode(&current, &passcode, now_secs())
+}
+
+/// 清除口令：验当前口令成功后删 verifier、解锁，并把 lockEnabled 关掉。
+#[tauri::command]
+pub fn clipboard_lock_clear_passcode(
+    current: String,
+    state: State<'_, Arc<ClipboardState>>,
+) -> ClipLockResult {
+    let result = state.lock.clear_passcode(&current, now_secs());
+    if result.ok {
+        let mut clipboard = state.clip_settings();
+        clipboard.lock_enabled = false;
+        state.settings.update_clipboard(clipboard);
+    }
+    result
+}
+
+/// 立即锁定（仅 lockEnabled && 已设口令时生效）。
+#[tauri::command]
+pub fn clipboard_lock(state: State<'_, Arc<ClipboardState>>) -> ClipLockStatus {
+    let clipboard = state.settings.current().clipboard;
+    state.lock.lock_now(
+        clipboard.lock_enabled,
+        clipboard.lock_timeout_secs,
+        now_secs(),
+    )
+}
+
+/// 解锁：错误口令走退避（LockGate），正确才置锁为 false。
+#[tauri::command]
+pub fn clipboard_lock_unlock(
+    passcode: String,
+    state: State<'_, Arc<ClipboardState>>,
+) -> ClipLockResult {
+    state.lock.unlock(&passcode, now_secs())
+}
+
+/// 用户活动：未锁时刷新 last_activity（前端事件节流后调用）。
+#[tauri::command]
+pub fn clipboard_lock_touch(state: State<'_, Arc<ClipboardState>>) -> ClipLockStatus {
+    state.lock.touch(now_secs());
+    state.lock_status()
+}
+
 #[tauri::command]
 pub fn clipboard_thumbnail(id: String, state: State<'_, Arc<ClipboardState>>) -> Option<String> {
+    if state.is_locked() {
+        return None;
+    }
     let store = state.store.as_ref()?;
     let row = store.get(&id).ok().flatten()?;
     let file = row.image_file.as_deref()?;
@@ -489,8 +605,12 @@ pub fn clipboard_image_save(
 #[tauri::command]
 pub fn clipboard_export(
     target_dir: Option<String>,
+    include_secret: Option<bool>,
     state: State<'_, Arc<ClipboardState>>,
 ) -> ClipExportResult {
+    if state.is_locked() {
+        return ClipExportResult::failed("已锁定，请先解锁");
+    }
     let Some(store) = state.store.as_ref() else {
         return ClipExportResult::failed("历史暂不可用");
     };
@@ -507,7 +627,7 @@ pub fn clipboard_export(
         images_dir: state.images_dir.as_deref(),
         db_path: db_path.as_deref(),
     };
-    backup::export(&env, &parent, now_secs())
+    backup::export(&env, &parent, now_secs(), include_secret.unwrap_or(false))
 }
 
 /// 导入预检：只读清单，给用户确认「哪个包 / 多少条 / 备份落哪」。
@@ -516,6 +636,9 @@ pub fn clipboard_import_preview(
     dir: Option<String>,
     state: State<'_, Arc<ClipboardState>>,
 ) -> ClipImportPreview {
+    if state.is_locked() {
+        return ClipImportPreview::failed("已锁定，请先解锁");
+    }
     let Some(store) = state.store.as_ref() else {
         return ClipImportPreview::failed("历史暂不可用");
     };
@@ -535,6 +658,9 @@ pub fn clipboard_import(
     app: AppHandle,
     state: State<'_, Arc<ClipboardState>>,
 ) -> ClipImportResult {
+    if state.is_locked() {
+        return ClipImportResult::failed("已锁定，请先解锁", "", None);
+    }
     let Some(store) = state.store.as_ref() else {
         return ClipImportResult::failed("历史暂不可用", "", None);
     };

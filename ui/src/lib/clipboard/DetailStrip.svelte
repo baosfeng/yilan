@@ -4,6 +4,7 @@
   import { formatBytesShort, formatRelativeTime } from "../format";
   import { clipboardEditText, clipboardThumbnail, thumbnailSrc } from "./api";
   import { clipPinTargets } from "./pin";
+  import { SECRET_MASK } from "./secret";
 
   let {
     item,
@@ -17,6 +18,11 @@
     onorganize,
     onchanged,
     onsave,
+    /// M16.4 · G8：当前条目是否处于显式「显示」态（30s 后由父组件收回）。
+    revealed = false,
+    onreveal,
+    onhide,
+    onsecret,
   }: {
     item: ClipItem | null;
     canPaste: boolean;
@@ -34,7 +40,16 @@
     onsave: (item: ClipItem) => void;
     /// 编辑保存成功后让页面重载列表（M12.7）。
     onchanged: () => void;
+    /// 当前条目是否处于显式「显示」态（30s 后由父组件收回）。
+    revealed?: boolean;
+    /// 敏感条目：显式显示 / 立即隐藏 / 切换敏感标记（M16.4）。
+    onreveal?: (item: ClipItem) => void;
+    onhide?: (item: ClipItem) => void;
+    onsecret?: (item: ClipItem) => void;
   } = $props();
+
+  /// 掩码态：secret 且未显式显示；此时 text / preview / link 都已被后端掩码。
+  const masked = $derived(!!item && !!item.secret && !revealed);
 
   const KIND_LABEL: Record<ClipKind, string> = { text: "文本", image: "图片", file: "文件" };
 
@@ -148,7 +163,7 @@
   /// 屏幕阅读器只念一个 group：正文 + 元信息；空态只念空态文案。
   const groupLabel = $derived.by(() => {
     if (!item) return "选中一条查看详情";
-    const body = (item.text ?? item.preview).replace(/\s+/g, " ").slice(0, 120);
+    const body = masked ? "敏感内容，已隐藏" : (item.text ?? item.preview).replace(/\s+/g, " ").slice(0, 120);
     const meta = [
       `复制 ${item.copy_count} 次`,
       KIND_LABEL[item.kind],
@@ -190,6 +205,9 @@
       {#if item.edited_at}
         <span class="tag edited" title="正文经过用户编辑">已编辑</span>
       {/if}
+      {#if item.secret}
+        <span class="tag secret" title="敏感内容：列表与搜索只下发掩码，复制 / 粘贴仍是原文">敏感</span>
+      {/if}
     </div>
 
     <div class="body" bind:this={bodyEl} data-testid="clip-detail-body">
@@ -203,6 +221,39 @@
           spellcheck="false"
           onkeydown={onEditorKey}
         ></textarea>
+      {:else if masked}
+        <div class="secret-mask" data-testid="clip-secret-mask">
+          <span class="secret-mask-text">{SECRET_MASK}</span>
+          <span class="muted">敏感内容 · 点「显示」查看 30 秒</span>
+        </div>
+      {:else if item.kind === "text" && item.link}
+        <div class="link-card" data-testid="clip-link-card" title={item.link.url}>
+          {#if item.link.image}
+            <img
+              class="link-image"
+              src={item.link.image}
+              alt=""
+              loading="lazy"
+              onerror={(event) => ((event.currentTarget as HTMLImageElement).style.display = "none")}
+            />
+          {/if}
+          <div class="link-info">
+            <div class="link-site">
+              {#if item.link.icon}
+                <img
+                  class="link-favicon"
+                  src={item.link.icon}
+                  alt=""
+                  loading="lazy"
+                  onerror={(event) => ((event.currentTarget as HTMLImageElement).style.display = "none")}
+                />
+              {/if}
+              <span class="link-site-name">{item.link.site?.trim() || "—"}</span>
+            </div>
+            <div class="link-title">{item.link.title?.trim() || item.preview}</div>
+            <div class="link-url">{item.text ?? item.link.url}</div>
+          </div>
+        </div>
       {:else if item.kind === "text"}
         <pre class="text">{item.text ?? item.preview}</pre>
       {:else if item.kind === "image"}
@@ -267,12 +318,20 @@
         >贴到屏幕</button>
         <button type="button" onclick={() => onpush(item)}>入栈</button>
         <button type="button" onclick={() => onorganize(item)} title="标签 / 集合">整理</button>
-        {#if item.kind === "text"}
+        {#if item.secret}
+          {#if revealed}
+            <button type="button" data-testid="clip-secret-hide" onclick={() => onhide?.(item)} title="立即回掩码">隐藏</button>
+          {:else}
+            <button type="button" data-testid="clip-secret-reveal" onclick={() => onreveal?.(item)} title="显式显示 30 秒，到期自动回掩码">显示</button>
+          {/if}
+        {/if}
+        {#if item.kind === "text" && !masked}
           <button type="button" data-testid="clip-edit" onclick={startEdit} title="编辑正文">编辑</button>
         {/if}
-        {#if item.kind === "image"}
+        {#if item.kind === "image" && !masked}
           <button type="button" data-testid="clip-image-save" onclick={() => onsave(item)} title="把原图另存到目录">另存</button>
         {/if}
+        <button type="button" data-testid="clip-secret-toggle" onclick={() => onsecret?.(item)} title="敏感内容默认掩码；复制 / 粘贴仍输出原文">{item.secret ? "取消敏感" : "标为敏感"}</button>
         <button type="button" class="danger" onclick={() => ondelete(item)}>删除</button>
       {/if}
     </div>
@@ -570,5 +629,96 @@
   .tag.edited {
     background: rgba(15, 23, 42, 0.06);
     color: var(--ink-3);
+  }
+
+  .tag.secret {
+    background: color-mix(in srgb, var(--red) 12%, transparent);
+    color: color-mix(in srgb, var(--red) 76%, var(--ink));
+  }
+
+  .secret-mask {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 32px;
+    padding: 0 2px;
+  }
+
+  .secret-mask-text {
+    font-size: 12px;
+    letter-spacing: 0.08em;
+    color: var(--ink-2);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .link-card {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    padding: 3px 7px;
+    border: 1px solid var(--line);
+    border-radius: 7px;
+    background: color-mix(in srgb, var(--card) 88%, transparent);
+  }
+
+  .link-image {
+    flex: 0 0 auto;
+    width: 44px;
+    height: 38px;
+    object-fit: cover;
+    border-radius: 5px;
+    border: 1px solid var(--line);
+    background: rgba(15, 23, 42, 0.04);
+  }
+
+  .link-info {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+  }
+
+  .link-site {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+    font-size: 9.5px;
+    color: var(--ink-3);
+  }
+
+  .link-favicon {
+    flex: 0 0 auto;
+    width: 11px;
+    height: 11px;
+    border-radius: 3px;
+    object-fit: contain;
+  }
+
+  .link-site-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .link-title {
+    font-size: 11.5px;
+    line-height: 1.25;
+    font-weight: 600;
+    color: var(--ink);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .link-url {
+    font-size: 10px;
+    line-height: 1.25;
+    color: var(--ink-3);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 </style>

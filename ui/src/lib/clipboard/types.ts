@@ -31,6 +31,18 @@ export interface ClipQuery {
   offset?: number;
 }
 
+/// 链接预览缓存（M16.4 · G6）：仅 status=ok 时下发。
+export interface ClipLinkMeta {
+  content_hash?: string;
+  url: string;
+  title?: string | null;
+  site?: string | null;
+  icon?: string | null;
+  image?: string | null;
+  fetched_at?: number;
+  status?: string;
+}
+
 export interface ClipItem {
   id: string;
   kind: ClipKind;
@@ -69,6 +81,10 @@ export interface ClipItem {
   ocr_state?: "none" | "pending" | "done" | "failed";
   /// 搜索命中范围（M16.2 · G5）：preview 的 Unicode 标量下标，左闭右开。
   ranges?: [number, number][];
+  /// 敏感条目标记（M16.4 · G8）：为 true 时 text / preview / link 已由后端掩码。
+  secret?: boolean;
+  /// 链接视觉预览（M16.4 · G6）：仅文本 URL 且缓存 status=ok 时有值。
+  link?: ClipLinkMeta | null;
 }
 
 /// 标签聚合（M12.5）。
@@ -176,6 +192,22 @@ export interface ClipStatus {
   hotkey_reason: string | null;
 }
 
+/// 口令锁屏状态（M16.4 · G9 阶段 A）。
+export interface ClipLockStatus {
+  locked: boolean;
+  enabled: boolean;
+  has_passcode: boolean;
+  timeout_secs: number;
+  retry_after_secs: number;
+}
+
+/// 口令操作结果（设置 / 清除 / 解锁共用）。
+export interface ClipLockResult {
+  ok: boolean;
+  message: string;
+  retry_after_secs: number;
+}
+
 export interface ClipPasteResult {
   outcome: ClipPasteOutcome;
   message: string;
@@ -193,6 +225,10 @@ export interface ClipSettings {
   ignored_patterns?: string[];
   quick_mode_enabled?: boolean;
   show_special_symbols?: boolean;
+  image_ocr_enabled?: boolean;
+  link_preview_enabled?: boolean;
+  lock_enabled?: boolean;
+  lock_timeout_secs?: number;
 }
 
 /// 命令入口的统一形状：真实 invoke 与 DEV mock 都实现它，页面只认这一层。
@@ -209,8 +245,17 @@ export interface ClipboardPort {
   status(): Promise<ClipStatus>;
   settings(): Promise<ClipSettings>;
   thumbnail(id: string): Promise<string | null>;
+  // ---- M16.4 链接预览 / 敏感 / 口令锁 ----
+  setSecret(id: string, secret: boolean): Promise<ClipItem | null>;
+  revealSecret(id: string): Promise<ClipItem | null>;
+  lockStatus(): Promise<ClipLockStatus>;
+  lockSetPasscode(current: string, passcode: string): Promise<ClipLockResult>;
+  lockClearPasscode(current: string): Promise<ClipLockResult>;
+  lock(): Promise<ClipLockStatus>;
+  unlock(passcode: string): Promise<ClipLockResult>;
+  lockTouch(): Promise<ClipLockStatus>;
   /// 不传目录 → 默认 ~/Downloads/yilan-clipboard/；传目录（系统选择器）→ 导出到该目录。
-  exportBackup(targetDir?: string): Promise<ClipExportResult>;
+  exportBackup(targetDir?: string, includeSecret?: boolean): Promise<ClipExportResult>;
   importPreview(): Promise<ClipImportPreview>;
   importBackup(dir: string): Promise<ClipImportResult>;
   reveal(path: string): Promise<boolean>;

@@ -98,6 +98,12 @@ export interface ClipboardSettings {
   quickModeEnabled: boolean;
   /// M16.2 · G14：特殊符号显示（默认 true）。
   showSpecialSymbols: boolean;
+  /// M16.4 · G6：链接视觉预览（默认 true）。
+  linkPreviewEnabled: boolean;
+  /// M16.4 · G9 阶段 A：口令锁屏开关（默认 false）。
+  lockEnabled: boolean;
+  /// M16.4 · G9 阶段 A：空闲自动锁定秒数（默认 300，30–3600）。
+  lockTimeoutSecs: number;
 }
 
 /// 截图热键在 core 里是 accelerator 字符串（如 `ctrl+shift+s`），不是 Hotkey 结构。
