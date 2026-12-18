@@ -368,11 +368,10 @@
         onchange={(value) => patch({ snip: { pinRecoverableCount: value } })}
       />
     </Row>
-    <Row title="图片文件优先显示图像" hint="暂未接入（保留设置键）：暂无剪贴板项 → 贴图窗入口，开关不会影响行为">
+    <Row title="图片文件优先显示图像" hint="开启：剪贴板里的图片文件贴到屏幕时显示原图；关闭：显示文件图标（非图片文件始终显示文件图标）">
       <Switch
         checked={settings.snip.pinDisplayImageFiles}
         label="图片文件优先显示图像"
-        disabled={true}
         onchange={(value) => patch({ snip: { pinDisplayImageFiles: value } })}
       />
     </Row>

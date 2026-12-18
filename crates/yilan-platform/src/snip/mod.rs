@@ -9,6 +9,7 @@ pub mod compose;
 pub mod display;
 pub mod geometry;
 pub mod permission;
+pub mod pin_render;
 pub mod scroll;
 pub mod window_filter;
 pub mod window_list;

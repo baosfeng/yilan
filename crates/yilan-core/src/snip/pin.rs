@@ -5,6 +5,7 @@
 use std::collections::{HashSet, VecDeque};
 
 use crate::snip::geometry::Rect;
+use crate::snip::pin_content::PinContent;
 
 /// 贴图缩放下限（契约未取证，与标注上限对齐取 20×，下限 0.1）。
 pub const PIN_SCALE_MIN: f64 = 0.1;
@@ -70,6 +71,8 @@ pub fn alpha_locked(dragging: bool, last_drag_ms: i64, now_ms: i64) -> bool {
 pub struct PinState {
     pub id: u64,
     pub image_key: String,
+    /// 内容来源类型（贴图位图统一渲染后存位图；类型只作元信息）。
+    pub content: PinContent,
     pub frame: Rect,
     pub scale: f64,
     pub alpha: f64,
@@ -88,6 +91,7 @@ impl PinState {
         Self {
             id,
             image_key: image_key.into(),
+            content: PinContent::Image,
             frame,
             scale: 1.0,
             alpha: 1.0,
@@ -104,6 +108,7 @@ impl PinState {
 pub struct ClosedPin {
     pub id: u64,
     pub image_key: String,
+    pub content: PinContent,
     pub frame: Rect,
     pub scale: f64,
     pub alpha: f64,
@@ -179,6 +184,7 @@ impl PinRegistry {
         self.recently_closed.push_back(ClosedPin {
             id: pin.id,
             image_key: pin.image_key,
+            content: pin.content,
             frame: pin.frame,
             scale: pin.scale,
             alpha: pin.alpha,
@@ -200,6 +206,7 @@ impl PinRegistry {
         let pin = PinState {
             id: closed.id,
             image_key: closed.image_key,
+            content: closed.content,
             frame: closed.frame,
             scale: closed.scale,
             alpha: closed.alpha,
@@ -407,6 +414,46 @@ mod tests {
         assert_eq!(registry.len(), 1);
         assert_eq!(registry.restore().map(|p| p.id), Some(1));
         assert_eq!(registry.restore(), None);
+    }
+
+    #[test]
+    fn close_and_restore_keep_content_kind() {
+        let mut registry = PinRegistry::new(10);
+        let mut text = pin(1);
+        text.content = PinContent::Text {
+            text: "你好".into(),
+        };
+        let mut file = pin(2);
+        file.content = PinContent::File {
+            path: "/tmp/a.png".into(),
+        };
+        registry.add(text);
+        registry.add(file);
+        assert!(registry.close(1));
+        assert!(registry.close(2));
+        assert_eq!(
+            registry
+                .recently_closed()
+                .front()
+                .map(|pin| pin.content.clone()),
+            Some(PinContent::Text {
+                text: "你好".into()
+            })
+        );
+        let restored = registry.restore().unwrap();
+        assert_eq!(
+            restored.content,
+            PinContent::File {
+                path: "/tmp/a.png".into()
+            }
+        );
+        let restored = registry.restore().unwrap();
+        assert_eq!(
+            restored.content,
+            PinContent::Text {
+                text: "你好".into()
+            }
+        );
     }
 
     #[test]

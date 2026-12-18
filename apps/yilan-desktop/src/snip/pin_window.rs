@@ -23,6 +23,7 @@ use objc2_foundation::{NSPoint, NSRect, NSSize};
 use tauri::AppHandle;
 
 use yilan_core::snip::pin::{clamp_alpha, clamp_pin_scale, PinRegistry, PinState};
+use yilan_core::snip::pin_content::PinContent;
 use yilan_core::snip::pin_image::RgbaBuffer;
 use yilan_core::snip::pin_keys::{self, PinCommand};
 use yilan_core::snip::pin_store::{PinManifest, PinRecord, PIN_MANIFEST_VERSION};
@@ -66,6 +67,8 @@ pub(crate) struct PinEntry {
     pub(crate) click_through: bool,
     /// 正在覆盖层风格的再标注窗里编辑：编辑期间隐藏本贴图，结束后按显隐态恢复。
     pub(crate) editing: bool,
+    /// 内容来源类型（图片 / 文本 / 文件 / 颜色）；随清单持久化。
+    pub(crate) content: PinContent,
 }
 
 struct DragState {
@@ -297,6 +300,8 @@ pub struct PinRequest {
     pub click_through: Option<bool>,
     /// 恢复时该贴图所属分组处于隐藏态（建窗但不 orderFront）。
     pub hidden: Option<bool>,
+    /// 内容来源类型；旧调用方 / 旧清单缺省为 Image。
+    pub content: PinContent,
 }
 
 /// 注入剪贴板（⌘⇧C 复制来源用）。
@@ -380,6 +385,7 @@ pub fn create(
             group: group.clone(),
             click_through,
             source_text: request.source_text.clone(),
+            content: request.content.clone(),
             ..PinState::new(id, image_key.clone(), frame_cg)
         });
     }
@@ -403,6 +409,7 @@ pub fn create(
         group,
         click_through,
         editing: false,
+        content: request.content,
     };
     save_entry_image(&entry);
     PINS.with(|pins| pins.borrow_mut().push(entry));
@@ -501,6 +508,7 @@ pub fn restore(
             rotated: Some(closed.rotated),
             click_through: None,
             hidden: None,
+            content: closed.content,
         },
     )?;
     Ok(Some(id))
@@ -544,6 +552,7 @@ pub fn restore_manifest(
                 rotated: Some(record.rotated),
                 click_through: Some(record.click_through),
                 hidden: Some(hidden),
+                content: record.content.clone(),
             };
             if let Err(error) = create(mtm, Arc::clone(&registry), request) {
                 eprintln!("yilan: 恢复贴图 {} 失败：{error}", record.id);
@@ -863,6 +872,7 @@ pub(crate) fn persist() {
                     group: entry.group.clone(),
                     click_through: entry.click_through,
                     source_text: entry.source_text.clone(),
+                    content: entry.content.clone(),
                 }
             })
             .collect()

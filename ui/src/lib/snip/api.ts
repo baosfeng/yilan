@@ -155,6 +155,13 @@ export function fetchOutputOptions(): Promise<OutputOptions> {
 
 // ---- 贴图管理（M14.3 复用现有 snip_pin_list / snip_pin_action） ----
 
+/// M16.2 贴图内容来源（与后端 `PinContent` 同构；旧后端缺省按 image 读）。
+export type PinContent =
+  | { kind: "image" }
+  | { kind: "text"; text: string }
+  | { kind: "file"; path: string }
+  | { kind: "color"; hex: string };
+
 export interface PinView {
   id: number;
   x: number;
@@ -167,6 +174,8 @@ export interface PinView {
   clickThrough: boolean;
   rotated: number;
   hidden: boolean;
+  /// M16.2：内容类型；旧后端无此字段时按 image。
+  content?: PinContent;
 }
 
 export function listPins(): Promise<PinView[]> {

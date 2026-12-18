@@ -17,6 +17,7 @@ pub mod pin_actions;
 pub mod pin_commands;
 #[cfg(target_os = "macos")]
 pub mod pin_geometry;
+pub mod pin_input;
 #[cfg(target_os = "macos")]
 pub mod pin_store;
 #[cfg(target_os = "macos")]
@@ -645,6 +646,41 @@ impl SnipState {
         result
     }
 
+    /// 跨平台贴图创建入口：内容命令（文本 / 文件 / 颜色）已渲染成 PNG 字节后走这里。
+    /// 平台差异收敛在 yilan-platform 的 pin_render；非 macOS 返回清晰错误。
+    pub fn pin_create_content(
+        &self,
+        bytes: Vec<u8>,
+        x: Option<f64>,
+        y: Option<f64>,
+        source_text: Option<String>,
+        content: yilan_core::snip::PinContent,
+    ) -> Result<u64, String> {
+        #[cfg(target_os = "macos")]
+        {
+            self.pin_create(pin_window::PinRequest {
+                bytes,
+                x,
+                y,
+                source_text,
+                group: None,
+                id: None,
+                frame: None,
+                scale: None,
+                alpha: None,
+                rotated: None,
+                click_through: None,
+                hidden: None,
+                content,
+            })
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            let _ = (bytes, x, y, source_text, content);
+            Err("贴图窗仅支持 macOS".to_string())
+        }
+    }
+
     /// 关闭（进恢复池）/ 销毁 / 重置 / 隐藏全部。
     #[cfg(target_os = "macos")]
     pub fn pin_close(&self, id: u64, destroy: bool) -> Result<(), String> {
@@ -1133,6 +1169,7 @@ fn pin_selftest(state: Arc<SnipState>, spec: &str) {
             rotated: None,
             click_through: None,
             hidden: None,
+            content: yilan_core::snip::PinContent::Image,
         }) {
             Ok(id) => {
                 eprintln!("yilan: 贴图自检创建 id={id} 图 {path}");

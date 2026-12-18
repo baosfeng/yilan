@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { baseName, formatSnipTime, modeLabel, previewTemplate, presetLabel, relativeSnipTime } from "./page.ts";
+import { baseName, formatSnipTime, modeLabel, pinTypeLabel, previewTemplate, presetLabel, relativeSnipTime } from "./page.ts";
 
 test("时间格式化与相对时间", () => {
   const ms = new Date(2026, 11, 17, 2, 14, 33).getTime();
@@ -21,6 +21,14 @@ test("模式 / 预设标签与文件名", () => {
   assert.equal(presetLabel("bogus"), "无");
   assert.equal(baseName("/Users/a/Pictures/Snipaste_x.png"), "Snipaste_x.png");
   assert.equal(baseName(""), "未命名");
+});
+
+test("贴图内容类型标签：旧后端缺省按图片", () => {
+  assert.equal(pinTypeLabel({ kind: "text" }), "文本");
+  assert.equal(pinTypeLabel({ kind: "file" }), "文件");
+  assert.equal(pinTypeLabel({ kind: "color" }), "颜色");
+  assert.equal(pinTypeLabel({ kind: "image" }), "图片");
+  assert.equal(pinTypeLabel(undefined), "图片");
 });
 
 test("命名模板预览：默认等同旧命名、{seq} 首次为空、非法字符清洗", () => {

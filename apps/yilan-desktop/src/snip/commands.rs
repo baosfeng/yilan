@@ -806,6 +806,7 @@ pub async fn snip_pin_from_selection(
                     rotated: None,
                     click_through: None,
                     hidden: None,
+                    content: yilan_core::snip::PinContent::Image,
                 })
                 .map_err(|error| format!("贴图失败：{error}"))
         }

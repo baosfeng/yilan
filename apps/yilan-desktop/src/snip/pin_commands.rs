@@ -7,8 +7,9 @@ use std::sync::Arc;
 
 use serde::Serialize;
 use tauri::State;
+use yilan_core::snip::pin_content::{color_swatch, PinContent, PIN_COLOR_SWATCH_PX};
 
-use super::{base64, SnipState};
+use super::{base64, pin_input, SnipState};
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -24,6 +25,8 @@ pub struct PinDto {
     pub click_through: bool,
     pub rotated: u8,
     pub hidden: bool,
+    /// M16.2：内容来源类型（图片 / 文本 / 文件 / 颜色）。
+    pub content: PinContent,
 }
 
 /// 贴图内再标注（`snip_pin_edit`）的返回：backdrop 给底图，commit/cancel 只回 applied。
@@ -76,6 +79,7 @@ pub fn snip_pin_create(
             rotated: None,
             click_through: None,
             hidden: None,
+            content: PinContent::Image,
         })
     }
     #[cfg(not(target_os = "macos"))]
@@ -83,6 +87,95 @@ pub fn snip_pin_create(
         let _ = (bytes, x, y, source_text, group);
         Err("贴图窗仅支持 macOS".to_string())
     }
+}
+
+/// M16.2：剪贴板文本 → 文字贴图（系统字体渲染为位图，支持中文换行 / 深浅色 / Retina）。
+#[tauri::command]
+pub async fn snip_pin_create_text(
+    state: State<'_, Arc<SnipState>>,
+    text: String,
+    x: Option<f64>,
+    y: Option<f64>,
+) -> Result<u64, String> {
+    let state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let (text, content) = pin_input::plan_text(&text)?;
+        let dark = yilan_platform::snip::pin_render::prefers_dark();
+        let buffer = yilan_platform::snip::pin_render::render_text(&text, dark)?;
+        let bytes = pin_input::encode_png(&buffer)?;
+        // source_text 写原文：贴图窗 ⌘⇧C「复制来源」仍可用。
+        state.pin_create_content(bytes, x, y, Some(text), content)
+    })
+    .await
+    .map_err(|error| format!("贴图任务失败：{error}"))?
+}
+
+/// M16.2：文件 → 贴图。`snip.pinDisplayImageFiles=true` 且是可解码图片 → 原图；
+/// 否则（开关关闭 / 非图片 / 当前解码器不支持的图片格式）→ NSWorkspace 文件图标。
+#[tauri::command]
+pub async fn snip_pin_create_file(
+    state: State<'_, Arc<SnipState>>,
+    path: String,
+    x: Option<f64>,
+    y: Option<f64>,
+) -> Result<u64, String> {
+    let state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let display_image_files = crate::settings::SettingsStore::new()
+            .current()
+            .snip
+            .pin_display_image_files;
+        let plan =
+            pin_input::plan_file(&path, display_image_files, |candidate| candidate.is_file())?;
+        let content = PinContent::File {
+            path: plan.path.clone(),
+        };
+        let bytes = match plan.mode {
+            pin_input::FilePinMode::Original => {
+                let raw =
+                    std::fs::read(&plan.path).map_err(|error| format!("读取图片失败：{error}"))?;
+                // 只验图片格式头是否可解码；完整解码在建窗时做，失败回落文件图标。
+                let decodable = image::ImageReader::new(std::io::Cursor::new(&raw))
+                    .with_guessed_format()
+                    .ok()
+                    .and_then(|reader| reader.into_dimensions().ok())
+                    .is_some();
+                if decodable {
+                    raw
+                } else {
+                    let icon = yilan_platform::snip::pin_render::render_file_icon(&plan.path)?;
+                    pin_input::encode_png(&icon)?
+                }
+            }
+            pin_input::FilePinMode::Icon => {
+                let icon = yilan_platform::snip::pin_render::render_file_icon(&plan.path)?;
+                pin_input::encode_png(&icon)?
+            }
+        };
+        state.pin_create_content(bytes, x, y, None, content)
+    })
+    .await
+    .map_err(|error| format!("贴图任务失败：{error}"))?
+}
+
+/// M16.2：颜色值（#RGB / #RRGGBB）→ 色块贴图。
+#[tauri::command]
+pub async fn snip_pin_create_color(
+    state: State<'_, Arc<SnipState>>,
+    hex: String,
+    x: Option<f64>,
+    y: Option<f64>,
+) -> Result<u64, String> {
+    let state = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let (hex, content) = pin_input::plan_color(&hex)?;
+        let swatch = color_swatch(&hex, PIN_COLOR_SWATCH_PX)
+            .ok_or_else(|| format!("无效的颜色值：{hex}"))?;
+        let bytes = pin_input::encode_png(&swatch)?;
+        state.pin_create_content(bytes, x, y, Some(hex), content)
+    })
+    .await
+    .map_err(|error| format!("贴图任务失败：{error}"))?
 }
 
 /// 契约 §4：`snip_pin_close`（默认进恢复池，`destroy=true` 彻底销毁）。
@@ -122,6 +215,7 @@ pub fn snip_pin_list(state: State<'_, Arc<SnipState>>) -> Vec<PinDto> {
             click_through: pin.click_through,
             rotated: pin.rotated,
             hidden: pins.pin_hidden(pin),
+            content: pin.content.clone(),
         })
         .collect()
 }

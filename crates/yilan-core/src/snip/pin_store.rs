@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::snip::geometry::Rect;
 use crate::snip::pin::{clamp_alpha, clamp_pin_scale, PinRegistry, PinState};
+use crate::snip::pin_content::PinContent;
 
 /// 清单文件名（与 `settings.json` 同目录：`<config_dir>/yilan/`）。
 pub const PIN_MANIFEST_FILE: &str = "pins.json";
@@ -27,6 +28,9 @@ pub struct PinRecord {
     pub id: u64,
     /// 相对 yilan 配置目录的图片路径（`pins/pin-<id>.png`）。
     pub image: String,
+    /// 内容来源类型；旧清单缺省为 Image，Image 写回时省略字段。
+    #[serde(default, skip_serializing_if = "PinContent::is_image")]
+    pub content: PinContent,
     pub x: f64,
     pub y: f64,
     pub w: f64,
@@ -85,6 +89,7 @@ impl PinRecord {
         state.group = record.group;
         state.click_through = record.click_through;
         state.source_text = record.source_text;
+        state.content = record.content;
         Some(state)
     }
 }
@@ -212,6 +217,7 @@ impl PinManifest {
                     group: pin.group.clone(),
                     click_through: pin.click_through,
                     source_text: pin.source_text.clone(),
+                    content: pin.content.clone(),
                 })
                 .collect(),
             hidden_groups: registry.hidden_groups(),
@@ -241,6 +247,7 @@ mod tests {
         PinRecord {
             id,
             image: format!("pins/pin-{id}.png"),
+            content: PinContent::Image,
             x: 100.0 + id as f64,
             y: 200.0,
             w: 320.0,
@@ -323,6 +330,57 @@ mod tests {
         assert_eq!(manifest.pins[1].alpha, 1.0);
         assert_eq!(manifest.pins[1].scale, 20.0);
         assert_eq!(manifest.hidden_groups, vec!["g".to_string()]);
+    }
+
+    #[test]
+    fn legacy_manifest_without_content_reads_as_image_and_new_kinds_round_trip() {
+        // 旧版 pins.json（无 content 字段）必须仍能读、按 Image 恢复。
+        let legacy = r#"{ "version": 1, "pins": [{ "id": 5, "image": "pins/pin-5.png", "x": 1, "y": 2, "w": 30, "h": 40 }] }"#;
+        let parsed = PinManifest::parse_json(legacy).expect("旧清单可解析");
+        assert_eq!(parsed.pins[0].content, PinContent::Image);
+        let state = parsed.pins[0].to_state().expect("转内存状态");
+        assert_eq!(state.content, PinContent::Image);
+
+        // 新类型：写 → 读 → 内存状态保留 content，且 Image 不写 content 字段。
+        let mut manifest = PinManifest::new();
+        let mut text = record(8);
+        text.content = PinContent::Text {
+            text: "贴一段中文".into(),
+        };
+        let mut file = record(9);
+        file.content = PinContent::File {
+            path: "/tmp/a.png".into(),
+        };
+        let mut color = record(10);
+        color.content = PinContent::Color {
+            hex: "#12ab34".into(),
+        };
+        let image = record(11);
+        manifest.pins.extend([text, file, color, image]);
+        let json = manifest.to_json_pretty().expect("序列化");
+        assert!(json.contains("\"content\""));
+        let reparsed = PinManifest::parse_json(&json).expect("解析");
+        assert_eq!(reparsed, manifest);
+        let registry = reparsed.to_registry();
+        let kinds: Vec<&str> = registry
+            .pins()
+            .iter()
+            .map(|pin| pin.content.kind())
+            .collect();
+        assert_eq!(kinds, vec!["text", "file", "color", "image"]);
+        assert_eq!(
+            registry.pins()[0].content,
+            PinContent::Text {
+                text: "贴一段中文".into()
+            }
+        );
+        // Image 记录序列化后不带 content 字段（保持旧形状）。
+        let image_record = PinRecord {
+            content: PinContent::Image,
+            ..record(12)
+        };
+        let image_json = serde_json::to_string(&image_record).unwrap();
+        assert!(!image_json.contains("content"));
     }
 
     #[test]

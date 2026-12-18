@@ -52,6 +52,20 @@ export function modeLabel(mode: string): string {
   }
 }
 
+/// M16.2：贴图内容类型标签；旧后端缺 content 时按图片。
+export function pinTypeLabel(content?: { kind?: string } | null): string {
+  switch (content?.kind) {
+    case "text":
+      return "文本";
+    case "file":
+      return "文件";
+    case "color":
+      return "颜色";
+    default:
+      return "图片";
+  }
+}
+
 export function presetLabel(preset: string): string {
   return PRESET_OPTIONS.find((item) => item.slug === preset)?.label ?? "无";
 }

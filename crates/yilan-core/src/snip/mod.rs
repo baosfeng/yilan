@@ -14,6 +14,7 @@ pub mod key_command;
 pub mod magnifier;
 pub mod naming;
 pub mod pin;
+pub mod pin_content;
 pub mod pin_image;
 pub mod pin_keys;
 pub mod pin_store;
@@ -48,6 +49,10 @@ pub use magnifier::{
 };
 pub use naming::{file_name, timestamp, unique_file_name, unique_file_name_with};
 pub use pin::{ClosedPin, PinRegistry, PinState};
+pub use pin_content::{
+    color_swatch, file_pin_shows_original, is_image_file_path, normalize_hex_color,
+    normalize_pin_text, parse_hex_color, PinContent, PIN_COLOR_SWATCH_PX, PIN_TEXT_MAX_CHARS,
+};
 pub use pin_image::{zoom_around, PinTransform, RgbaBuffer, PIN_KEY_ZOOM_STEP};
 pub use pin_keys::PinCommand;
 pub use pin_store::{PinManifest, PinRecord, PIN_MANIFEST_FILE, PIN_MANIFEST_VERSION};

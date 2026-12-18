@@ -237,6 +237,7 @@ mod tests {
         PinRecord {
             id,
             image: image.to_string(),
+            content: yilan_core::snip::pin_content::PinContent::Image,
             x: 10.0,
             y: 20.0,
             w: 120.0,

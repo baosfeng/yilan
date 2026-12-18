@@ -1,6 +1,7 @@
 /// 剪贴板命令边界：页面只调这一层；DEV 下转发给内存 mock，Tauri 里走 invoke。
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { isMockMode } from "../mock";
+import type { PinTarget } from "./pin";
 import type {
   ClipCollection,
   ClipEditResult,
@@ -108,6 +109,19 @@ export async function clipboardPaste(
 ) {
   if (isMockMode) return (await mock()).paste(id, mode, plainText);
   return invoke<ClipPasteResult>("clipboard_paste", { id, mode, plainText });
+}
+
+/// M16.2：把剪贴板条目贴到屏幕（文本 / 颜色 → 对应命令；图片 / 文件走 snip_pin_create_file）。
+export async function clipboardPin(target: PinTarget): Promise<number> {
+  if (isMockMode) return 0;
+  switch (target.kind) {
+    case "text":
+      return invoke<number>("snip_pin_create_text", { text: target.text, x: null, y: null });
+    case "color":
+      return invoke<number>("snip_pin_create_color", { hex: target.hex, x: null, y: null });
+    case "file":
+      return invoke<number>("snip_pin_create_file", { path: target.path, x: null, y: null });
+  }
 }
 
 /// 立即采集一次（面板页头「立即采集」）：按需模式 / 手动触发；空或被忽略返回 null。

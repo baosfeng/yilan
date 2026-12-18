@@ -22,6 +22,7 @@
   import { pruneSelection, selectAll, toggleSelected } from "./selection";
   import { hotkeyHint } from "./hotkey";
   import { QuickModeState, quickConfigFromHotkey } from "./quick";
+  import { clipPinTargets } from "./pin";
   import BackupBar from "./BackupBar.svelte";
   import BatchBar from "./BatchBar.svelte";
   import ClipCard from "./ClipCard.svelte";
@@ -569,6 +570,29 @@
     }
   }
 
+  /// M16.2：把详情条目的内容贴到屏幕；多文件逐张创建，部分失败保留已成功贴图并报告。
+  async function pinItem(item: ClipItem): Promise<void> {
+    const targets = clipPinTargets(item);
+    if (targets.length === 0) {
+      showToast("这一条没有可贴到屏幕的内容");
+      return;
+    }
+    if (isMockMode) {
+      showToast(`预览模式：将贴到屏幕 ${targets.length} 张`);
+      return;
+    }
+    let pinned = 0;
+    try {
+      for (const target of targets) {
+        await api.clipboardPin(target);
+        pinned += 1;
+      }
+      showToast(`已贴到屏幕（${pinned} 张）`);
+    } catch (reason) {
+      showToast(pinned > 0 ? `已贴 ${pinned} 张，其余失败：${String(reason)}` : `贴图失败：${String(reason)}`);
+    }
+  }
+
   /// ⌘1–9 开关的短缓存：连按时不每条都走 IPC；500ms 内必失效（设置里关掉 1s 内不响应）。
   let quickPasteGate = { value: false, at: 0 };
 
@@ -1015,6 +1039,7 @@
       onpaste={pasteItem}
       onplainpaste={(item) => pasteItem(item, true)}
       onpush={pushItem}
+      onpin={pinItem}
       ondelete={deleteItem}
       onorganize={(item) => (organizeItem = item)}
       onsave={saveImage}

@@ -3,6 +3,7 @@
   import type { ClipItem, ClipKind } from "./types";
   import { formatBytesShort, formatRelativeTime } from "../format";
   import { clipboardEditText, clipboardThumbnail, thumbnailSrc } from "./api";
+  import { clipPinTargets } from "./pin";
 
   let {
     item,
@@ -11,6 +12,7 @@
     onpaste,
     onplainpaste,
     onpush,
+    onpin,
     ondelete,
     onorganize,
     onchanged,
@@ -23,6 +25,8 @@
     /// 粘贴为纯文本（⇧↵ 的按钮版，M12.4）。
     onplainpaste: (item: ClipItem) => void;
     onpush: (item: ClipItem) => void;
+    /// M16.2：把这一条贴到屏幕（文本 / 图片 / 文件）。
+    onpin: (item: ClipItem) => void;
     ondelete: (item: ClipItem) => void;
     /// 打开标签 / 集合整理弹层（M12.5）。
     onorganize: (item: ClipItem) => void;
@@ -254,6 +258,12 @@
           disabled={item.kind !== "text"}
           class:disabled={item.kind !== "text"}
         >纯文本</button>
+        <button
+          type="button"
+          onclick={() => onpin(item)}
+          disabled={clipPinTargets(item).length === 0}
+          title={item.kind === "text" && item.text_kind === "color" ? "把颜色值贴成色块" : "把这一条贴到屏幕上"}
+        >贴到屏幕</button>
         <button type="button" onclick={() => onpush(item)}>入栈</button>
         <button type="button" onclick={() => onorganize(item)} title="标签 / 集合">整理</button>
         {#if item.kind === "text"}

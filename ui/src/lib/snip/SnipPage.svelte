@@ -12,6 +12,7 @@
     baseName,
     formatSnipTime,
     modeLabel,
+    pinTypeLabel,
     PRESET_OPTIONS,
     presetLabel,
     previewTemplate,
@@ -326,13 +327,14 @@
     {#if pins.length === 0}
       <div class="empty compact">
         <div class="empty-title">没有贴图</div>
-        <div class="empty-copy">截图后点工具条的「贴图」，贴图会悬浮在屏幕上，这里可统一显隐与关闭。</div>
+        <div class="empty-copy">截图后点工具条的「贴图」，或在剪贴板详情条点「贴到屏幕」（文本 / 图片 / 文件 / 颜色），贴图会悬浮在屏幕上，这里可统一显隐与关闭。</div>
       </div>
     {:else}
       <ul class="pin-list">
         {#each pins as pin (pin.id)}
           <li class="pin-row" class:is-hidden={pin.hidden}>
             <span class="pin-id">#{pin.id}</span>
+            <span class="tag">{pinTypeLabel(pin.content)}</span>
             <span class="pin-geo mono">{Math.round(pin.w)} × {Math.round(pin.h)} pt</span>
             <span class="pin-pos mono">x {Math.round(pin.x)} · y {Math.round(pin.y)}</span>
             <span class="pin-alpha">透明度 {Math.round(pin.alpha * 100)}%</span>

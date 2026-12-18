@@ -24,19 +24,30 @@ objc2-foundation = { version = "0.3", default-features = false, features = [
   "NSRange",
   "NSString",
   "NSURL",
+  "NSUserDefaults",
 ] }
 objc2-app-kit = { version = "0.3", default-features = false, features = [
   "NSApplication",
   "NSAttributedString",
+  "NSBitmapImageRep",
+  "NSColor",
+  "NSFont",
+  "NSGraphics",
+  "NSGraphicsContext",
+  "NSImage",
+  "NSImageRep",
   "NSOpenPanel",
   "NSPanel",
+  "NSParagraphStyle",
   "NSPasteboard",
   "NSPasteboardItem",
   "NSResponder",
   "NSRunningApplication",
   "NSSavePanel",
+  "NSStringDrawing",
   "NSWindow",
   "NSWorkspace",
+  "objc2-core-foundation",
 ] }
 # OCR：Vision 框架直调（本地识别，不上传）。
 objc2-vision = { version = "0.3", default-features = false, features = [
