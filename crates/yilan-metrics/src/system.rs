@@ -45,6 +45,9 @@ pub struct SystemParts {
 /// 系统页采样器：持有差分基线与节流状态。
 pub struct SystemSampler {
     gpu_gate: GpuGate,
+    gpu_probe: gpu::GpuProbe,
+    /// 最近一次扩展读数（频率 / 温度 / 功耗），`sample_gpu` 更新、`sample_thermal` 取功耗。
+    gpu_ext: gpu::GpuExtended,
     prev_disk: Option<Vec<DiskCounters>>,
     prev_disk_ms: u64,
     thermal: ThermalCache,
@@ -62,6 +65,8 @@ impl SystemSampler {
     pub fn new(thermal: ThermalCache) -> Self {
         Self {
             gpu_gate: GpuGate::default(),
+            gpu_probe: gpu::GpuProbe::open(),
+            gpu_ext: gpu::GpuExtended::default(),
             prev_disk: None,
             prev_disk_ms: 0,
             thermal,
@@ -78,21 +83,33 @@ impl SystemSampler {
 
     /// 采样一帧；`mem_used` / `mem_total` 用于平台四段不可得时的近似。
     pub fn sample(&mut self, now_ms: u64, mem_used: u64, mem_total: u64) -> SystemParts {
+        // 顺序有意义：`sample_gpu` 先刷新 gpu_ext，`sample_thermal` 再取其中的功耗。
+        let gpu = self.sample_gpu();
+        let disk = self.sample_disk(now_ms);
+        let thermal = self.sample_thermal();
+        let battery = self.sample_battery(now_ms);
+        let battery_health = self.sample_battery_health(now_ms);
+        let sensors = self.sample_sensors();
+        let volumes = self.sample_volumes(now_ms);
+        let memory = self.sample_memory(mem_used, mem_total);
+        let load = memory::load_average().map(|raw| load_from_raw(Some(raw)));
         SystemParts {
-            gpu: self.sample_gpu(),
-            disk: self.sample_disk(now_ms),
-            thermal: self.sample_thermal(),
-            battery: self.sample_battery(now_ms),
-            battery_health: self.sample_battery_health(now_ms),
-            sensors: self.sample_sensors(),
-            volumes: self.sample_volumes(now_ms),
-            memory: self.sample_memory(mem_used, mem_total),
-            load: memory::load_average().map(|raw| load_from_raw(Some(raw))),
+            gpu,
+            disk,
+            thermal,
+            battery,
+            battery_health,
+            sensors,
+            volumes,
+            memory,
+            load,
         }
     }
 
     /// 首帧（冷读恒 0）整块丢弃；之后原样透传。
+    /// 扩展探针每帧都读（首帧只建立 IOReport 基线），频率 / 温度并入 GpuStats，功耗留给 thermal。
     fn sample_gpu(&mut self) -> Option<GpuStats> {
+        self.gpu_ext = self.gpu_probe.read_extended();
         let raw = gpu::read();
         let usage = self.gpu_gate.observe(raw.as_ref().map(|raw| raw.usage))?;
         let raw = raw?;
@@ -100,6 +117,8 @@ impl SystemSampler {
             usage,
             mem_used: raw.mem_used,
             mem_total: raw.mem_total,
+            freq_mhz: self.gpu_ext.freq_mhz,
+            temp_c: self.gpu_ext.temp_c,
         })
     }
 
@@ -129,7 +148,7 @@ impl SystemSampler {
 
     fn sample_thermal(&mut self) -> Option<ThermalStats> {
         let temp = self.thermal.lock().ok().and_then(|slot| *slot);
-        thermal_stats(temp, None)
+        thermal_stats(temp, self.gpu_ext.power_w)
     }
 
     /// 逐路传感器只读缓存（5s 一更），1s 节拍不重读 IOHID。
@@ -261,6 +280,63 @@ mod tests {
                         sensor.name
                     );
                 }
+            }
+        }
+    }
+
+    /// 验收取证：`YILAN_DUMP_GPU_DISK=1 cargo test -p yilan-metrics --lib dump_gpu_disk_readings -- --nocapture`
+    /// 打印第二帧 GPU（频率 / 温度）/ thermal 功耗 / 磁盘忙时 / 本进程磁盘累计，供与
+    /// `ioreg` / `Activity Monitor` 对照。
+    #[test]
+    fn dump_gpu_disk_readings() {
+        if std::env::var("YILAN_DUMP_GPU_DISK").is_err() {
+            return;
+        }
+        let mut sampler = SystemSampler::new(spawn_thermal_probe());
+        let _ = sampler.sample(now_ms(), 0, 0);
+        std::thread::sleep(Duration::from_millis(1_100));
+        let parts = sampler.sample(now_ms(), 0, 0);
+        println!(
+            "GPU {}",
+            serde_json::to_string(&parts.gpu).unwrap_or_default()
+        );
+        println!(
+            "DISK {}",
+            serde_json::to_string(&parts.disk).unwrap_or_default()
+        );
+        println!(
+            "THERMAL {}",
+            serde_json::to_string(&parts.thermal).unwrap_or_default()
+        );
+        println!(
+            "PROC_DISK {:?}",
+            yilan_platform::proc::disk_io(std::process::id())
+        );
+    }
+
+    /// 真机自检：第二帧的扩展字段若存在必须在合理量程内（允许 None）。
+    #[test]
+    fn gpu_extended_fields_are_plausible_or_absent() {
+        let mut sampler = SystemSampler::new(spawn_thermal_probe());
+        let _ = sampler.sample(now_ms(), 0, 0);
+        std::thread::sleep(Duration::from_millis(1_100));
+        let parts = sampler.sample(now_ms(), 0, 0);
+        if let Some(gpu) = parts.gpu {
+            if let Some(freq) = gpu.freq_mhz {
+                assert!((100..=5_000).contains(&freq), "GPU 频率越界: {freq}");
+            }
+            if let Some(temp) = gpu.temp_c {
+                assert!((1.0..=150.0).contains(&temp), "GPU 温度越界: {temp}");
+            }
+        }
+        if let Some(thermal) = parts.thermal {
+            if let Some(power) = thermal.gpu_power_w {
+                assert!((0.0..=1000.0).contains(&power), "GPU 功耗越界: {power}");
+            }
+        }
+        if let Some(disk) = parts.disk {
+            if let Some(busy) = disk.busy_percent {
+                assert!((0.0..=100.0).contains(&busy), "磁盘忙时越界: {busy}");
             }
         }
     }

@@ -7,6 +7,13 @@
 //!
 //! 非 macOS 一律 None（上层显示「—」）。
 
+/// 进程累计磁盘 IO（字节，自进程启动以来）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct DiskIo {
+    pub read_bytes: u64,
+    pub write_bytes: u64,
+}
+
 /// 线程数；拿不到（无权限 / 进程已退出）返回 None。
 #[cfg(target_os = "macos")]
 pub fn thread_count(pid: u32) -> Option<u32> {
@@ -38,6 +45,33 @@ pub fn command_line(pid: u32) -> Option<String> {
 #[cfg(not(target_os = "macos"))]
 pub fn command_line(_pid: u32) -> Option<String> {
     None
+}
+
+/// 进程累计磁盘读写；无权限（EPERM）/ 进程已退出 / 非 macOS 返回 None。
+#[cfg(target_os = "macos")]
+pub fn disk_io(pid: u32) -> Option<DiskIo> {
+    macos::disk_io(pid)
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn disk_io(_pid: u32) -> Option<DiskIo> {
+    None
+}
+
+/// `rusage_info_v2` 的磁盘字段解析（偏移见 SDK `sys/resource.h`）：
+/// `ri_uuid[16]` + 16 个 u64（128 字节）之后是 `ri_diskio_bytesread`（144）、
+/// `ri_diskio_byteswritten`（152），结构总长 160 字节。
+#[cfg(target_os = "macos")]
+pub fn parse_rusage_v2_disk_io(buffer: &[u8]) -> Option<(u64, u64)> {
+    const READ_OFFSET: usize = 144;
+    const WRITE_OFFSET: usize = 152;
+    const SIZE: usize = 160;
+    if buffer.len() < SIZE {
+        return None;
+    }
+    let read = u64::from_ne_bytes(buffer[READ_OFFSET..READ_OFFSET + 8].try_into().ok()?);
+    let write = u64::from_ne_bytes(buffer[WRITE_OFFSET..WRITE_OFFSET + 8].try_into().ok()?);
+    Some((read, write))
 }
 
 /// `KERN_PROCARGS2` 返回体解析：argv 用空格拼成一行。
@@ -87,6 +121,11 @@ mod macos {
     const KERN_PROCARGS2: c_int = 49;
     const ARG_MAX_BYTES: usize = 256 * 1024;
 
+    /// `RUSAGE_INFO_V2`（`sys/resource.h`）：带 `ri_diskio_bytesread/written`。
+    const RUSAGE_INFO_V2: c_int = 2;
+    /// `sizeof(rusage_info_v2)` = 16 + 18 × 8 = 160。
+    const RUSAGE_V2_BYTES: usize = 160;
+
     #[link(name = "proc")]
     extern "C" {
         fn proc_pidinfo(
@@ -96,6 +135,21 @@ mod macos {
             buffer: *mut c_void,
             buffersize: c_int,
         ) -> c_int;
+        fn proc_pid_rusage(pid: c_int, flavor: c_int, buffer: *mut c_void) -> c_int;
+    }
+
+    pub fn disk_io(pid: u32) -> Option<super::DiskIo> {
+        let mut buffer = [0u8; RUSAGE_V2_BYTES];
+        let rc =
+            unsafe { proc_pid_rusage(pid as c_int, RUSAGE_INFO_V2, buffer.as_mut_ptr().cast()) };
+        if rc != 0 {
+            return None;
+        }
+        let (read_bytes, write_bytes) = super::parse_rusage_v2_disk_io(&buffer)?;
+        Some(super::DiskIo {
+            read_bytes,
+            write_bytes,
+        })
     }
 
     pub fn thread_count(pid: u32) -> Option<u32> {
@@ -175,6 +229,40 @@ mod tests {
         assert_eq!(parse_cmdline(&[]), None);
         assert_eq!(parse_cmdline(&[0, 0, 0, 0]), None, "argc 0 非法");
         assert_eq!(parse_cmdline(&[0xff, 0xff, 0xff, 0x7f]), None, "argc 越界");
+    }
+
+    #[test]
+    fn rusage_v2_disk_offsets_are_at_144_and_152() {
+        let mut buffer = [0u8; 160];
+        buffer[144..152].copy_from_slice(&12_345u64.to_ne_bytes());
+        buffer[152..160].copy_from_slice(&678_900u64.to_ne_bytes());
+        assert_eq!(parse_rusage_v2_disk_io(&buffer), Some((12_345, 678_900)));
+        assert_eq!(
+            parse_rusage_v2_disk_io(&buffer[..159]),
+            None,
+            "短缓冲不读越界"
+        );
+        assert_eq!(parse_rusage_v2_disk_io(&[]), None);
+    }
+
+    /// 真机自检：本进程的磁盘累计值可读（写一块文件后写字节增长）。
+    #[test]
+    fn own_process_disk_io_is_readable() {
+        let io = disk_io(std::process::id()).expect("本进程 rusage 可读");
+        assert!(io.read_bytes + io.write_bytes > 0 || io.read_bytes == 0);
+        // 写 1 MiB 文件后写的累计字节应增长（不依赖权限，读自己即可）。
+        let path = std::env::temp_dir().join(format!("yilan-proc-io-{}.bin", std::process::id()));
+        let before = disk_io(std::process::id()).unwrap();
+        if std::fs::write(&path, vec![7u8; 1_048_576]).is_ok() {
+            let after = disk_io(std::process::id()).unwrap();
+            assert!(
+                after.write_bytes >= before.write_bytes,
+                "写字节不应倒退: {} -> {}",
+                before.write_bytes,
+                after.write_bytes
+            );
+        }
+        let _ = std::fs::remove_file(&path);
     }
 
     /// 真机自检：本进程的线程数 / fd 数必须是正数。

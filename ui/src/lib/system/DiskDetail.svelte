@@ -21,6 +21,7 @@
 
   const disk = $derived(snap?.disk ?? null);
   const usedRatio = $derived(disk && disk.total > 0 ? disk.used / disk.total : 0);
+  const busyText = $derived(disk?.busy_percent != null ? `${Math.round(disk.busy_percent)}%` : "—");
   /// 读写共用同一上限，两条线的相对高低才有意义。
   const peak = $derived(Math.max(1, ...readHistory, ...writeHistory));
 
@@ -53,6 +54,10 @@
       <div class="rate">
         <span class="rate-label"><i class="violet">↑</i>写</span>
         <strong class="rate-value violet">{disk ? formatRate(disk.write_bps) : "—"}</strong>
+      </div>
+      <div class="rate">
+        <span class="rate-label"><i class="amber">●</i>忙时</span>
+        <strong class="rate-value amber">{busyText}</strong>
       </div>
     </div>
     <svg class="spark" viewBox="0 0 420 48" preserveAspectRatio="none" aria-hidden="true">
@@ -120,8 +125,9 @@
   .muted { color: var(--ink-3); font-size: 11px; }
   .blue { color: var(--blue); }
   .violet { color: var(--violet); }
+  .amber { color: var(--amber); }
 
-  .rates { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 4px; }
+  .rates { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-bottom: 4px; }
   .rate { display: flex; flex-direction: column; gap: 0; min-width: 0; }
   .rate-label { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: var(--ink-2); }
   .rate-label i { font-style: normal; }

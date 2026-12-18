@@ -97,6 +97,7 @@ mod macos {
                     read_ops: number(stats, "Operations (Read)"),
                     write_ops: number(stats, "Operations (Write)")
                         .max(number(stats, "Operations (Written)")),
+                    busy_ns: busy_ns(stats),
                 });
                 cf::release(stats);
             }
@@ -259,10 +260,21 @@ mod macos {
     }
 
     fn number(stats: CFTypeRef, key: &str) -> u64 {
+        number_opt(stats, key).unwrap_or(0)
+    }
+
+    fn number_opt(stats: CFTypeRef, key: &str) -> Option<u64> {
         cf::dict_get(stats, key)
             .and_then(cf::number_i64)
             .filter(|value| *value >= 0)
-            .map_or(0, |value| value as u64)
+            .map(|value| value as u64)
+    }
+
+    /// 忙时累计纳秒：`Total Time (Read)` + `Total Time (Write)`；缺任一键返回 None。
+    fn busy_ns(stats: CFTypeRef) -> Option<u64> {
+        let read = number_opt(stats, "Total Time (Read)")?;
+        let write = number_opt(stats, "Total Time (Write)")?;
+        Some(read.saturating_add(write))
     }
 }
 

@@ -11,7 +11,7 @@ use yilan_core::{sort_sensors, unique_key, SensorReading, SensorSnapshot};
 #[cfg(target_os = "macos")]
 mod hid;
 #[cfg(target_os = "macos")]
-mod smc;
+pub(crate) mod smc;
 
 /// 传感器探针：打开一次（枚举 + 缓存名称），之后每次 `read` 只重取数值。
 pub struct SensorProbe {

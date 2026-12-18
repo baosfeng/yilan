@@ -412,8 +412,7 @@ mod history_tests {
             },
             gpu: Some(GpuStats {
                 usage: 0.5,
-                mem_used: None,
-                mem_total: None,
+                ..GpuStats::default()
             }),
             thermal: Some(ThermalStats {
                 cpu_temp_c: None,

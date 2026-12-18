@@ -6,15 +6,17 @@
 //! 键位：`FNum`（风扇数，ui8）、`F<i>Ac`（当前转速，fpe2）、`F<i>Mn` / `F<i>Mx`（量程）。
 //! 部分 Apple Silicon 机型不暴露风扇键，此时 `fans()` 返回空数组（UI 显示「—」）。
 
+use std::cell::RefCell;
 use std::ffi::{c_char, c_void, CString};
 
-use yilan_core::FanReading;
+use yilan_core::{gpu_temp_average, FanReading};
 
 /// SMC 选择子：`KERNEL_INDEX_SMC`。
 const KERNEL_INDEX_SMC: u32 = 2;
-/// `SMC_CMD_READ_KEYINFO` / `SMC_CMD_READ_BYTES`。
+/// `SMC_CMD_READ_KEYINFO` / `SMC_CMD_READ_BYTES` / `SMC_CMD_READ_INDEX`（按键下标取名）。
 const CMD_READ_KEYINFO: u8 = 9;
 const CMD_READ_BYTES: u8 = 5;
+const CMD_READ_INDEX: u8 = 8;
 /// 风扇数上限：只是防御异常键值（真实机型 ≤ 4）。
 const MAX_FANS: u8 = 8;
 
@@ -81,6 +83,8 @@ extern "C" {
 
 pub struct SmcProbe {
     connection: u32,
+    /// 首次读 GPU 温度时枚举一次 `Tg*` 键并缓存（`#KEY` 枚举约几百次 SMC 调用）。
+    gpu_keys: RefCell<Option<Vec<u32>>>,
 }
 
 impl SmcProbe {
@@ -97,8 +101,88 @@ impl SmcProbe {
             if result != 0 || connection == 0 {
                 return None;
             }
-            Some(Self { connection })
+            Some(Self {
+                connection,
+                gpu_keys: RefCell::new(None),
+            })
         }
+    }
+
+    /// GPU 温度（SMC 键名以 `Tg` 开头的 `flt ` 读数平均，℃）；读不到返回 None。
+    pub(crate) fn gpu_temp_c(&self) -> Option<f32> {
+        {
+            let mut cache = self.gpu_keys.borrow_mut();
+            if cache.is_none() {
+                *cache = Some(self.enumerate_gpu_keys());
+            }
+        }
+        let cache = self.gpu_keys.borrow();
+        let keys = cache.as_ref()?;
+        let values: Vec<f32> = keys
+            .iter()
+            .filter_map(|key| self.read_float(*key))
+            .collect();
+        gpu_temp_average(&values)
+    }
+
+    /// 枚举全部键名，留下以 `Tg` 开头的 4 字符可打印键（macmon 的 GPU 温度键口径）。
+    fn enumerate_gpu_keys(&self) -> Vec<u32> {
+        let mut keys = Vec::new();
+        let Some(count) = self.key_count() else {
+            return keys;
+        };
+        for index in 0..count {
+            let Some(name) = self.key_by_index(index) else {
+                continue;
+            };
+            if name.len() == 4
+                && name.starts_with("Tg")
+                && name.bytes().all(|byte| byte.is_ascii_graphic())
+            {
+                if let Some(key) = key_code(&name) {
+                    keys.push(key);
+                }
+            }
+        }
+        keys
+    }
+
+    /// `#KEY`：ui32 键数量（字节按大端） 。
+    fn key_count(&self) -> Option<u32> {
+        let (_, bytes, size) = self.read_raw("#KEY")?;
+        (size == 4).then(|| u32::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]))
+    }
+
+    /// 下标 → 4 字符键名（`SMC_CMD_READ_INDEX`）。
+    fn key_by_index(&self, index: u32) -> Option<String> {
+        let input = KeyData {
+            data8: CMD_READ_INDEX,
+            data32: index,
+            ..KeyData::default()
+        };
+        let output = self.call(&input)?;
+        Some(String::from_utf8_lossy(&output.key.to_be_bytes()).into_owned())
+    }
+
+    /// 读 `flt ` 类型（4 字节小端 f32）的 SMC 键。
+    fn read_float(&self, key: u32) -> Option<f32> {
+        let info = self.key_info(key)?;
+        if info.data_size != 4 || type_name(info.data_type) != "flt" {
+            return None;
+        }
+        let input = KeyData {
+            key,
+            key_info: info,
+            data8: CMD_READ_BYTES,
+            ..KeyData::default()
+        };
+        let output = self.call(&input)?;
+        Some(f32::from_le_bytes([
+            output.bytes[0],
+            output.bytes[1],
+            output.bytes[2],
+            output.bytes[3],
+        ]))
     }
 
     /// `FNum` 为 0 或读不到 → 空数组。
@@ -144,6 +228,23 @@ impl SmcProbe {
         Some(value.round() as u32)
     }
 
+    /// 一次 SMC 结构体调用；`result != 0` 视为该键不可得。
+    fn call(&self, input: &KeyData) -> Option<KeyData> {
+        let mut output = KeyData::default();
+        let mut size = std::mem::size_of::<KeyData>();
+        let result = unsafe {
+            IOConnectCallStructMethod(
+                self.connection,
+                KERNEL_INDEX_SMC,
+                (input as *const KeyData).cast(),
+                std::mem::size_of::<KeyData>(),
+                (&mut output as *mut KeyData).cast(),
+                &mut size,
+            )
+        };
+        (result == 0 && output.result == 0).then_some(output)
+    }
+
     /// 读取任意键：返回 (dataType, bytes, dataSize)。
     fn read_raw(&self, name: &str) -> Option<(u32, [u8; 32], u32)> {
         let key = key_code(name)?;
@@ -151,52 +252,24 @@ impl SmcProbe {
         if info.data_size == 0 || info.data_size > 32 {
             return None;
         }
-        let mut input = KeyData {
+        let input = KeyData {
             key,
             key_info: info,
             data8: CMD_READ_BYTES,
             ..KeyData::default()
         };
-        let mut output = KeyData::default();
-        let mut size = std::mem::size_of::<KeyData>();
-        let result = unsafe {
-            IOConnectCallStructMethod(
-                self.connection,
-                KERNEL_INDEX_SMC,
-                (&mut input as *mut KeyData).cast(),
-                std::mem::size_of::<KeyData>(),
-                (&mut output as *mut KeyData).cast(),
-                &mut size,
-            )
-        };
-        if result != 0 || output.result != 0 {
-            return None;
-        }
+        let output = self.call(&input)?;
         Some((info.data_type, output.bytes, info.data_size))
     }
 
     fn key_info(&self, key: u32) -> Option<KeyInfo> {
-        let mut input = KeyData {
+        let input = KeyData {
             key,
             data8: CMD_READ_KEYINFO,
             ..KeyData::default()
         };
-        let mut output = KeyData::default();
-        let mut size = std::mem::size_of::<KeyData>();
-        let result = unsafe {
-            IOConnectCallStructMethod(
-                self.connection,
-                KERNEL_INDEX_SMC,
-                (&mut input as *mut KeyData).cast(),
-                std::mem::size_of::<KeyData>(),
-                (&mut output as *mut KeyData).cast(),
-                &mut size,
-            )
-        };
-        if result != 0 || output.result != 0 || output.key_info.data_size == 0 {
-            return None;
-        }
-        Some(output.key_info)
+        let output = self.call(&input)?;
+        (output.key_info.data_size > 0).then_some(output.key_info)
     }
 }
 
@@ -235,6 +308,17 @@ mod tests {
         assert_eq!(type_name(u32::from_be_bytes(*b"fpe2")), "fpe2");
         assert_eq!(key_code("F0A"), None);
         assert_eq!(key_code("F0Acd"), None);
+    }
+
+    /// 真机自检：GPU 温度要么是合理摄氏度，要么 None（不 panic、不写假 0）。
+    #[test]
+    fn gpu_temp_is_plausible_or_absent() {
+        let Some(probe) = SmcProbe::open() else {
+            return;
+        };
+        if let Some(temp) = probe.gpu_temp_c() {
+            assert!((1.0..=150.0).contains(&temp), "GPU 温度越界: {temp}");
+        }
     }
 
     /// 真机自检：有风扇键的机型应给出合理 rpm；没有风扇键的机型返回空数组（两者都不 panic）。

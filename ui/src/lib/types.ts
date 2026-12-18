@@ -31,6 +31,10 @@ export interface GpuStats {
   usage: number;
   mem_used: number | null;
   mem_total: number | null;
+  /// M16.4：当前平均频率（MHz）；IOReport 不可得时 null / 缺省
+  freq_mhz?: number | null;
+  /// M16.4：GPU 温度（℃）；SMC 不可得时 null / 缺省
+  temp_c?: number | null;
 }
 
 export interface DiskStats {
@@ -41,6 +45,8 @@ export interface DiskStats {
   /// 字节
   used: number;
   total: number;
+  /// M16.4：忙时百分比 0..=100；IOKit 计时不可得时 null / 缺省
+  busy_percent?: number | null;
 }
 
 export interface ThermalStats {
@@ -178,6 +184,14 @@ export interface ProcessTreeNode {
   cpu: number | null;
   /// 字节
   mem: number | null;
+  /// M16.4：进程启动以来累计磁盘读字节；无权限 / 缺省为 null
+  disk_read_bytes?: number | null;
+  /// M16.4：进程启动以来累计磁盘写字节；无权限 / 缺省为 null
+  disk_write_bytes?: number | null;
+  /// M16.4：累计 GPU 执行时间（纳秒）；无 GPU 使用 / 缺省为 null
+  gpu_time_ns?: number | null;
+  /// M16.4：采样窗口内 GPU 时间占比 0..=1；无基线 / 缺省为 null
+  gpu_ratio?: number | null;
   children: ProcessTreeNode[];
 }
 
@@ -193,4 +207,10 @@ export interface ProcessDetail {
   start_ms: number | null;
   exe: string | null;
   cmd: string | null;
+  /// M16.4：累计磁盘读 / 写字节（proc_pid_rusage）；无权限 / 缺省为 null
+  disk_read_bytes?: number | null;
+  disk_write_bytes?: number | null;
+  /// M16.4：累计 GPU 执行时间（纳秒）与 250ms 窗口 GPU 时间占比；缺省为 null
+  gpu_time_ns?: number | null;
+  gpu_ratio?: number | null;
 }
