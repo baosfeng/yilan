@@ -2,7 +2,7 @@
   import Card from "../Card.svelte";
   import type { ClipCollection, ClipItem, ClipKind } from "./types";
   import { formatRelativeTime } from "../format";
-  import { thumbnailSrc } from "./api";
+  import { clipboardThumbnail, thumbnailSrc } from "./api";
   import { previewSegments } from "./preview";
 
   let {
@@ -43,8 +43,24 @@
 
   /// 来源缺失显示「—」：不隐藏整块，也不拿类型名冒充满来源（类型由左侧图形与详情区交代）。
   const source = $derived(item.source_app_name?.trim() || "—");
-  const thumb = $derived(thumbnailSrc(item.thumb_path));
+  // 加密库的列表不下发文件路径（磁盘上是密文）：缩略图条目出现时按 id 取 data URI。
+  let fetchedThumb = $state<string | null>(null);
+  const thumb = $derived(thumbnailSrc(item.thumb_path) ?? fetchedThumb);
   let thumbFailed = $state(false);
+
+  $effect(() => {
+    const id = item.id;
+    if (item.kind !== "image" || item.thumb_path || item.secret) return;
+    let cancelled = false;
+    void clipboardThumbnail(id)
+      .then((path) => {
+        if (!cancelled) fetchedThumb = thumbnailSrc(path);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  });
 
   const label = $derived(
     `${KIND_LABEL[item.kind]}，${item.preview}，${source}，${formatRelativeTime(item.created_at)}`,

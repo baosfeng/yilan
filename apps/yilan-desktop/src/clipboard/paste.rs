@@ -86,9 +86,11 @@ fn paste_message(plain_text: bool) -> &'static str {
 }
 
 fn write_row(state: &ClipboardState, row: &ClipRow, plain_text: bool) -> Result<(), String> {
+    let key = state.image_key();
     write_row_with(
         state.port.as_ref(),
         state.images_dir.as_deref(),
+        key.as_ref(),
         row,
         plain_text,
     )
@@ -103,6 +105,7 @@ fn write_row(state: &ClipboardState, row: &ClipRow, plain_text: bool) -> Result<
 pub(super) fn write_row_with(
     port: &dyn ClipboardPort,
     images_dir: Option<&Path>,
+    image_key: Option<&super::images::ImageKey>,
     row: &ClipRow,
     plain_text: bool,
 ) -> Result<(), String> {
@@ -126,7 +129,7 @@ pub(super) fn write_row_with(
         yilan_core::clipboard::ClipKind::Image => {
             let dir = images_dir.ok_or("图片目录不可用")?;
             let file = row.image_file.as_deref().ok_or("原图已丢失")?;
-            let bytes = std::fs::read(dir.join(file)).map_err(|err| format!("原图已丢失 {err}"))?;
+            let bytes = super::images::read_plain(&dir.join(file), image_key)?;
             let extension = Path::new(file)
                 .extension()
                 .and_then(|value| value.to_str())
@@ -263,7 +266,7 @@ mod tests {
     fn rich_row_writes_all_three_formats_by_default() {
         let port = FakePort::default();
         let row = text_row(Some(r"{\rtf1\b hello}"), Some("<b>hello</b>"));
-        write_row_with(&port, None, &row, false).unwrap();
+        write_row_with(&port, None, None, &row, false).unwrap();
         let expected = format!("rich:加粗的段落|{}|<b>hello</b>", r"{\rtf1\b hello}");
         assert_eq!(port.take(), [expected]);
     }
@@ -272,14 +275,14 @@ mod tests {
     fn plain_text_flag_ignores_stored_formats() {
         let port = FakePort::default();
         let row = text_row(Some(r"{\rtf1\b hello}"), Some("<b>hello</b>"));
-        write_row_with(&port, None, &row, true).unwrap();
+        write_row_with(&port, None, None, &row, true).unwrap();
         assert_eq!(port.take(), ["text:加粗的段落".to_string()]);
     }
 
     #[test]
     fn row_without_formats_pastes_as_plain_text() {
         let port = FakePort::default();
-        write_row_with(&port, None, &text_row(None, None), false).unwrap();
+        write_row_with(&port, None, None, &text_row(None, None), false).unwrap();
         assert_eq!(port.take(), ["text:加粗的段落".to_string()]);
     }
 
@@ -288,8 +291,8 @@ mod tests {
         let port = FakePort::default();
         let mut row = text_row(None, None);
         row.text = None;
-        assert!(write_row_with(&port, None, &row, false).is_err());
-        assert!(write_row_with(&port, None, &row, true).is_err());
+        assert!(write_row_with(&port, None, None, &row, false).is_err());
+        assert!(write_row_with(&port, None, None, &row, true).is_err());
         assert!(port.take().is_empty());
     }
 }

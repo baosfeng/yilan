@@ -37,6 +37,8 @@ dirs = "7"
 # 链接预览后台抓取（M16.4 · G6）：rustls，已有 lockfile 依赖，无 native-tls。
 reqwest = { version = "0.13", default-features = false, features = ["rustls", "webpki-roots"] }
 url = "2"
+# 加密缩略图 data URI（M16.4 · G9-B）；已在 lockfile 里（yilan-store 同版本）。
+base64 = "0.22"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"

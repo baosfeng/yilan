@@ -448,6 +448,12 @@ pub fn clipboard_settings_set(
 ) -> ClipSettings {
     let mut incoming = settings.normalized();
     let current = state.clip_settings();
+    // 加密与口令绑定：有口令时关掉 lockEnabled 会留下「已加密却按未锁启动」的矛盾状态，
+    // 必须走 clipboard_lock_clear_passcode（验口令后解密）。
+    let has_passcode = state.lock.has_passcode();
+    if has_passcode && !incoming.lock_enabled {
+        incoming.lock_enabled = true;
+    }
     // 暂停状态只由 clipboard_set_paused 管理，设置写入不误清。
     incoming.paused = current.paused;
     incoming.paused_until = current.paused_until;
@@ -513,7 +519,7 @@ pub fn clipboard_lock_set_passcode(
     passcode: String,
     state: State<'_, Arc<ClipboardState>>,
 ) -> ClipLockResult {
-    state.lock.set_passcode(&current, &passcode, now_secs())
+    super::cipher::set_passcode(&state, &current, &passcode, now_secs())
 }
 
 /// 清除口令：验当前口令成功后删 verifier、解锁，并把 lockEnabled 关掉。
@@ -522,24 +528,24 @@ pub fn clipboard_lock_clear_passcode(
     current: String,
     state: State<'_, Arc<ClipboardState>>,
 ) -> ClipLockResult {
-    let result = state.lock.clear_passcode(&current, now_secs());
-    if result.ok {
-        let mut clipboard = state.clip_settings();
-        clipboard.lock_enabled = false;
-        state.settings.update_clipboard(clipboard);
-    }
-    result
+    super::cipher::clear_passcode(&state, &current, now_secs())
 }
 
 /// 立即锁定（仅 lockEnabled && 已设口令时生效）。
 #[tauri::command]
 pub fn clipboard_lock(state: State<'_, Arc<ClipboardState>>) -> ClipLockStatus {
     let clipboard = state.settings.current().clipboard;
+    let encrypted = state
+        .store
+        .as_ref()
+        .is_some_and(|store| store.is_encrypted());
     state.lock.lock_now(
-        clipboard.lock_enabled,
+        clipboard.lock_enabled || encrypted,
         clipboard.lock_timeout_secs,
         now_secs(),
-    )
+    );
+    // lock_status 负责锁定后丢弃连接与 key（checkpoint 后关闭）。
+    state.lock_status()
 }
 
 /// 解锁：错误口令走退避（LockGate），正确才置锁为 false。
@@ -548,7 +554,7 @@ pub fn clipboard_lock_unlock(
     passcode: String,
     state: State<'_, Arc<ClipboardState>>,
 ) -> ClipLockResult {
-    state.lock.unlock(&passcode, now_secs())
+    super::cipher::unlock(&state, &passcode, now_secs())
 }
 
 /// 用户活动：未锁时刷新 last_activity（前端事件节流后调用）。
@@ -569,13 +575,20 @@ pub fn clipboard_thumbnail(id: String, state: State<'_, Arc<ClipboardState>>) ->
     let dir = state.images_dir.as_deref()?;
     let original = dir.join(file);
     let thumb = dir.join(format!("{}_thumb.png", row.content_hash));
-    if !images::ensure_thumbnail(&original, &thumb) {
-        return None;
+    match state.image_key() {
+        // 加密库：解密后以 data URI 下发缩略图，磁盘上不出现明文。
+        Some(key) => images::thumbnail_data_uri(&original, &thumb, &key),
+        None => {
+            if !images::ensure_thumbnail(&original, &thumb, None) {
+                return None;
+            }
+            Some(thumb.to_string_lossy().into_owned())
+        }
     }
-    Some(thumb.to_string_lossy().into_owned())
 }
 
 /// 图片另存（M16.2 · G7）：把条目原图复制到用户选定目录，重名追加 -2…，不覆盖。
+/// 加密库：先解密到 0600 临时文件再交给 core 的命名 / 去重逻辑，落盘后立即删临时文件。
 #[tauri::command]
 pub fn clipboard_image_save(
     id: String,
@@ -590,6 +603,36 @@ pub fn clipboard_image_save(
         .get(&id)
         .map_err(|err| format!("读取条目失败：{err}"))?
         .ok_or_else(|| "找不到该条目".to_string())?;
+    if let (Some(key), Some(file)) = (state.image_key(), row.image_file.as_deref()) {
+        if row.kind == yilan_core::clipboard::ClipKind::Image {
+            let original = state
+                .absolute_image(Some(file))
+                .map(std::path::PathBuf::from)
+                .ok_or_else(|| "原图文件不存在".to_string())?;
+            let bytes = images::read_plain(&original, Some(&key))?;
+            let extension = std::path::Path::new(file)
+                .extension()
+                .and_then(|value| value.to_str())
+                .unwrap_or("png");
+            let nanos = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|value| value.as_nanos())
+                .unwrap_or(0);
+            let temp = std::env::temp_dir().join(format!(
+                "yilan-clip-{}-{nanos}.{extension}",
+                row.content_hash
+            ));
+            write_private_temp(&temp, &bytes)?;
+            let saved = yilan_core::clipboard::save_image_copy(
+                row.kind,
+                Some(&temp),
+                std::path::Path::new(&dir),
+                &row.content_hash,
+            );
+            let _ = std::fs::remove_file(&temp);
+            return saved;
+        }
+    }
     let source = state
         .absolute_image(row.image_file.as_deref())
         .map(std::path::PathBuf::from);
@@ -599,6 +642,24 @@ pub fn clipboard_image_save(
         std::path::Path::new(&dir),
         &row.content_hash,
     )
+}
+
+/// 0600 临时明文文件（仅另存 / OCR 这类必须给路径的既有接口用，调用后立刻删除）。
+fn write_private_temp(path: &std::path::Path, bytes: &[u8]) -> Result<(), String> {
+    use std::io::Write;
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let mut file = options
+        .open(path)
+        .map_err(|err| format!("写入临时文件失败：{err}"))?;
+    file.write_all(bytes)
+        .and_then(|_| file.sync_all())
+        .map_err(|err| format!("写入临时文件失败：{err}"))
 }
 
 /// 导出整库：默认 `~/Downloads/yilan-clipboard/yilan-clipboard-<stamp>/`，返回包目录路径。
@@ -622,10 +683,12 @@ pub fn clipboard_export(
         },
     };
     let db_path = yilan_platform::paths::clipboard_db_path();
+    let image_key = state.image_key();
     let env = BackupEnv {
         store,
         images_dir: state.images_dir.as_deref(),
         db_path: db_path.as_deref(),
+        image_key: image_key.as_ref(),
     };
     backup::export(&env, &parent, now_secs(), include_secret.unwrap_or(false))
 }
@@ -643,10 +706,12 @@ pub fn clipboard_import_preview(
         return ClipImportPreview::failed("历史暂不可用");
     };
     let db_path = yilan_platform::paths::clipboard_db_path();
+    let image_key = state.image_key();
     let env = BackupEnv {
         store,
         images_dir: state.images_dir.as_deref(),
         db_path: db_path.as_deref(),
+        image_key: image_key.as_ref(),
     };
     backup::preview(&env, explicit_dir(dir), now_secs())
 }
@@ -669,10 +734,12 @@ pub fn clipboard_import(
         Err(message) => return ClipImportResult::failed(message, "", None),
     };
     let db_path = yilan_platform::paths::clipboard_db_path();
+    let image_key = state.image_key();
     let env = BackupEnv {
         store,
         images_dir: state.images_dir.as_deref(),
         db_path: db_path.as_deref(),
+        image_key: image_key.as_ref(),
     };
     let result = backup::import(&env, &target, now_secs());
     if result.ok {

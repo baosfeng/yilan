@@ -3,7 +3,8 @@
 //! core 保持零 IO；本 crate 只依赖 rusqlite 与 core 模型。
 //! 所有方法都返回 Result，命令层负责降级为 null / 空数组。
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 
 use rusqlite::{params, Connection, OptionalExtension, Row};
@@ -15,6 +16,7 @@ use yilan_core::clipboard::{
 
 pub mod backup;
 pub mod billing;
+pub mod cipher;
 pub mod history;
 pub mod lock;
 pub mod secret;
@@ -125,7 +127,29 @@ CREATE INDEX IF NOT EXISTS idx_clipboard_deleted ON clipboard_items(deleted_at);
 "#;
 
 pub struct Store {
-    conn: Mutex<Connection>,
+    conn: Mutex<Option<Connection>>,
+    path: Option<PathBuf>,
+    key: Mutex<Option<[u8; 32]>>,
+    encrypted: AtomicBool,
+}
+
+/// 连接守卫：锁定 / `close()` 后返回「已锁定」错误（Deref 只在 lock() 确认 Some 后构造）。
+pub struct ConnGuard<'a> {
+    guard: std::sync::MutexGuard<'a, Option<Connection>>,
+}
+
+impl std::ops::Deref for ConnGuard<'_> {
+    type Target = Connection;
+
+    fn deref(&self) -> &Connection {
+        self.guard.as_ref().expect("lock() 已确认连接存在")
+    }
+}
+
+impl std::ops::DerefMut for ConnGuard<'_> {
+    fn deref_mut(&mut self) -> &mut Connection {
+        self.guard.as_mut().expect("lock() 已确认连接存在")
+    }
 }
 
 /// 编辑文本条目的结果（M12.7）：命令层映射为 ClipEditResult，库层不拼 UI 错误。
@@ -138,18 +162,84 @@ pub enum EditOutcome {
     Duplicate,
 }
 
+fn sqlite_error(code: i32, message: &str) -> rusqlite::Error {
+    rusqlite::Error::SqliteFailure(rusqlite::ffi::Error::new(code), Some(message.to_string()))
+}
+
+fn locked_error() -> rusqlite::Error {
+    sqlite_error(rusqlite::ffi::SQLITE_LOCKED, "剪贴板数据库已锁定")
+}
+
+fn encrypted_error() -> rusqlite::Error {
+    sqlite_error(
+        rusqlite::ffi::SQLITE_NOTADB,
+        "剪贴板数据库已加密，需要口令解锁",
+    )
+}
+
+fn wal_path(path: &Path) -> PathBuf {
+    PathBuf::from(format!("{}-wal", path.display()))
+}
+
+fn shm_path(path: &Path) -> PathBuf {
+    PathBuf::from(format!("{}-shm", path.display()))
+}
+
+fn ensure_parent(path: &Path) -> rusqlite::Result<()> {
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(|err| {
+            sqlite_error(rusqlite::ffi::SQLITE_CANTOPEN, &format!("建目录失败 {err}"))
+        })?;
+    }
+    Ok(())
+}
+
+/// 以原始 key（`x'hex'`）打开 SQLCipher 连接；错 key 在第一次查询时失败。
+fn open_keyed(path: &Path, key: &[u8; 32]) -> rusqlite::Result<Connection> {
+    let conn = Connection::open(path)?;
+    conn.execute_batch(&format!("PRAGMA key = \"{}\";", cipher::db_key_expr(key)))?;
+    let _: i64 = conn.query_row("SELECT count(*) FROM sqlite_master", [], |row| row.get(0))?;
+    Ok(conn)
+}
+
+fn open_conn(path: &Path, key: Option<&[u8; 32]>) -> rusqlite::Result<Connection> {
+    match key {
+        Some(key) => open_keyed(path, key),
+        None => {
+            if cipher::is_encrypted_db(path) {
+                return Err(encrypted_error());
+            }
+            Connection::open(path)
+        }
+    }
+}
+
 impl Store {
+    /// 打开明文库；文件是加密库时返回「已加密」错误（桌面层改用 `open_locked`）。
     pub fn open(path: &Path) -> rusqlite::Result<Self> {
-        if let Some(dir) = path.parent() {
-            std::fs::create_dir_all(dir).map_err(|err| {
-                rusqlite::Error::SqliteFailure(
-                    rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_CANTOPEN),
-                    Some(format!("建目录失败 {err}")),
-                )
-            })?;
+        ensure_parent(path)?;
+        if cipher::is_encrypted_db(path) {
+            return Err(encrypted_error());
         }
         let conn = Connection::open(path)?;
-        Self::from_connection(conn)
+        Self::from_parts(conn, Some(path.to_path_buf()), None, false)
+    }
+
+    /// 直接用 32 字节原始 key 打开加密库（CLI / 测试）；错 key 返回 SQLite NOTADB。
+    pub fn open_encrypted(path: &Path, key: &[u8; 32]) -> rusqlite::Result<Self> {
+        ensure_parent(path)?;
+        let conn = open_conn(path, Some(key))?;
+        Self::from_parts(conn, Some(path.to_path_buf()), Some(*key), true)
+    }
+
+    /// 加密库的锁定态：不建连接、不持 key；解锁后 `unlock_with_key` 重建连接。
+    pub fn open_locked(path: &Path) -> Self {
+        Self {
+            conn: Mutex::new(None),
+            path: Some(path.to_path_buf()),
+            key: Mutex::new(None),
+            encrypted: AtomicBool::new(true),
+        }
     }
 
     pub fn open_in_memory() -> rusqlite::Result<Self> {
@@ -157,16 +247,214 @@ impl Store {
     }
 
     pub fn from_connection(conn: Connection) -> rusqlite::Result<Self> {
+        Self::from_parts(conn, None, None, false)
+    }
+
+    fn from_parts(
+        conn: Connection,
+        path: Option<PathBuf>,
+        key: Option<[u8; 32]>,
+        encrypted: bool,
+    ) -> rusqlite::Result<Self> {
         let mut conn = conn;
         configure(&conn)?;
         migrate(&mut conn)?;
         Ok(Self {
-            conn: Mutex::new(conn),
+            conn: Mutex::new(Some(conn)),
+            path,
+            key: Mutex::new(key),
+            encrypted: AtomicBool::new(encrypted),
         })
     }
 
-    fn lock(&self) -> rusqlite::Result<std::sync::MutexGuard<'_, Connection>> {
-        self.conn.lock().map_err(|_| rusqlite::Error::InvalidQuery)
+    /// 库文件是否处于加密模式（锁定态也为 true）。
+    pub fn is_encrypted(&self) -> bool {
+        self.encrypted.load(Ordering::Relaxed)
+    }
+
+    /// 库文件路径（内存库为 None）。
+    pub fn path(&self) -> Option<&Path> {
+        self.path.as_deref()
+    }
+
+    /// 连接是否已就绪（加密库锁定后为 false）。
+    pub fn is_open(&self) -> bool {
+        self.conn
+            .lock()
+            .map(|guard| guard.is_some())
+            .unwrap_or(false)
+    }
+
+    /// 解锁加密库：用 key 建连接、校验、跑迁移阶梯。错 key / 非加密库返回错误。
+    pub fn unlock_with_key(&self, key: &[u8; 32]) -> rusqlite::Result<()> {
+        let Some(path) = self.path.as_deref() else {
+            return Err(rusqlite::Error::InvalidQuery);
+        };
+        let mut conn = open_conn(path, Some(key))?;
+        configure(&conn)?;
+        migrate(&mut conn)?;
+        *self
+            .conn
+            .lock()
+            .map_err(|_| rusqlite::Error::InvalidQuery)? = Some(conn);
+        *self.key.lock().map_err(|_| rusqlite::Error::InvalidQuery)? = Some(*key);
+        self.encrypted.store(true, Ordering::Relaxed);
+        Ok(())
+    }
+
+    /// 锁定：checkpoint 后丢弃连接与 key（锁定时内存里不留密钥）。
+    pub fn close(&self) {
+        let taken = match self.conn.lock() {
+            Ok(mut guard) => guard.take(),
+            Err(_) => None,
+        };
+        if let Some(conn) = taken {
+            let _: rusqlite::Result<i64> =
+                conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |row| row.get(0));
+            drop(conn);
+        }
+        if let Ok(mut key) = self.key.lock() {
+            *key = None;
+        }
+    }
+
+    /// 整库重封装：导出到临时库（`new_key`：Some=加密 / None=明文）→ 校验 → 旧库改名备份 → 原子换入。
+    /// 返回旧库备份路径（`clipboard-pre-encrypt-*.db` / `pre-rekey` / `pre-decrypt`）。
+    /// 迁移前不修改旧库；任一步失败恢复旧库与原连接。
+    pub fn rewrap(&self, new_key: Option<&[u8; 32]>) -> rusqlite::Result<PathBuf> {
+        let Some(path) = self.path.clone() else {
+            return Err(rusqlite::Error::InvalidQuery);
+        };
+        let old_key = self.key.lock().ok().and_then(|slot| *slot);
+        let old_encrypted = self.is_encrypted();
+        let expected_version = self.schema_version()?;
+        let file_name = path
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "clipboard.db".to_string());
+        let temp = path.with_file_name(format!(".{file_name}.rewrap-{}.tmp", uuid::Uuid::new_v4()));
+        let target_expr = match new_key {
+            Some(key) => cipher::db_key_expr(key),
+            None => String::new(),
+        };
+        {
+            let conn = self.lock()?;
+            let exported = (|| -> rusqlite::Result<()> {
+                conn.execute(
+                    "ATTACH DATABASE ?1 AS rewrap_target KEY ?2",
+                    params![temp.to_string_lossy(), target_expr],
+                )?;
+                conn.query_row("SELECT sqlcipher_export('rewrap_target')", [], |_| Ok(()))?;
+                // sqlcipher_export 只搬 schema + 数据，user_version 要自己带过去。
+                conn.execute_batch(&format!(
+                    "PRAGMA rewrap_target.user_version = {expected_version};"
+                ))?;
+                conn.execute_batch("DETACH DATABASE rewrap_target")?;
+                Ok(())
+            })();
+            if let Err(err) = exported {
+                let _ = conn.execute_batch("DETACH DATABASE rewrap_target");
+                let _ = std::fs::remove_file(&temp);
+                return Err(err);
+            }
+        }
+        let exported_version = (|| -> rusqlite::Result<i64> {
+            let conn = open_conn(&temp, new_key)?;
+            conn.query_row("PRAGMA user_version", [], |row| row.get(0))
+        })();
+        let verified = match exported_version {
+            Ok(version) if version == expected_version => {
+                cipher::is_encrypted_db(&temp) == new_key.is_some()
+            }
+            _ => false,
+        };
+        if !verified {
+            let _ = std::fs::remove_file(&temp);
+            return Err(sqlite_error(
+                rusqlite::ffi::SQLITE_NOTADB,
+                "加密导出校验失败，旧库保持原样",
+            ));
+        }
+        let label = match (old_encrypted, new_key.is_some()) {
+            (false, true) => "pre-encrypt",
+            (true, false) => "pre-decrypt",
+            _ => "pre-rekey",
+        };
+        let backup = cipher::backup_path(&path, label);
+        // 旧连接先 checkpoint 再丢弃；旧 WAL/SHM 随旧库一起作废。
+        self.close();
+        let _ = std::fs::remove_file(wal_path(&path));
+        let _ = std::fs::remove_file(shm_path(&path));
+        if std::fs::rename(&path, &backup).is_err() {
+            let _ = std::fs::remove_file(&temp);
+            let _ = self.restore_connection(old_key, old_encrypted);
+            return Err(sqlite_error(
+                rusqlite::ffi::SQLITE_CANTOPEN,
+                "备份旧库失败，已回退",
+            ));
+        }
+        if std::fs::rename(&temp, &path).is_err() {
+            let _ = std::fs::rename(&backup, &path);
+            let _ = self.restore_connection(old_key, old_encrypted);
+            return Err(sqlite_error(
+                rusqlite::ffi::SQLITE_CANTOPEN,
+                "换入新库失败，已回退",
+            ));
+        }
+        let opened = open_conn(&path, new_key).and_then(|mut conn| {
+            configure(&conn)?;
+            migrate(&mut conn)?;
+            Ok(conn)
+        });
+        match opened {
+            Ok(conn) => {
+                if let Ok(mut guard) = self.conn.lock() {
+                    *guard = Some(conn);
+                }
+                if let Ok(mut slot) = self.key.lock() {
+                    *slot = new_key.copied();
+                }
+                self.encrypted.store(new_key.is_some(), Ordering::Relaxed);
+                Ok(backup)
+            }
+            Err(err) => {
+                let _ = std::fs::remove_file(&path);
+                let _ = std::fs::rename(&backup, &path);
+                let _ = self.restore_connection(old_key, old_encrypted);
+                Err(err)
+            }
+        }
+    }
+
+    fn restore_connection(
+        &self,
+        old_key: Option<[u8; 32]>,
+        old_encrypted: bool,
+    ) -> rusqlite::Result<()> {
+        let Some(path) = self.path.as_deref() else {
+            return Ok(());
+        };
+        let mut conn = open_conn(path, old_key.as_ref())?;
+        configure(&conn)?;
+        migrate(&mut conn)?;
+        *self
+            .conn
+            .lock()
+            .map_err(|_| rusqlite::Error::InvalidQuery)? = Some(conn);
+        *self.key.lock().map_err(|_| rusqlite::Error::InvalidQuery)? = old_key;
+        self.encrypted.store(old_encrypted, Ordering::Relaxed);
+        Ok(())
+    }
+
+    fn lock(&self) -> rusqlite::Result<ConnGuard<'_>> {
+        let guard = self
+            .conn
+            .lock()
+            .map_err(|_| rusqlite::Error::InvalidQuery)?;
+        if guard.is_none() {
+            return Err(locked_error());
+        }
+        Ok(ConnGuard { guard })
     }
 
     pub fn schema_version(&self) -> rusqlite::Result<i64> {

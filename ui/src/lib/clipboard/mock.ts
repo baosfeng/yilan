@@ -252,12 +252,15 @@ function mockLockStatus() {
   } catch {
     enabled = false;
   }
+  const encrypted = mockPasscode !== null;
   return {
     locked: mockLocked && mockPasscode !== null,
-    enabled: enabled && mockPasscode !== null,
+    enabled: enabled || encrypted,
     has_passcode: mockPasscode !== null,
     timeout_secs: 300,
     retry_after_secs: mockFailures >= 4 ? 1 : 0,
+    encrypted,
+    backup_path: null,
   };
 }
 

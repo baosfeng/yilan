@@ -23,6 +23,8 @@ pub struct BackupEnv<'a> {
     pub images_dir: Option<&'a Path>,
     /// 数据库文件路径；导入前备份落在它的同目录。
     pub db_path: Option<&'a Path>,
+    /// 加密态图片密钥（G9-B）：导出解成明文包 / 导入落密文；None = 明文态。
+    pub image_key: Option<&'a [u8; 32]>,
 }
 
 /// 默认根目录：`~/Downloads/yilan-clipboard`（拿不到 Downloads 退到 home）。
@@ -75,8 +77,14 @@ pub fn export(
             // 原图已被外部删除：条目照导，图片文件缺席，导入时按元信息还原。
             continue;
         }
-        if copy_atomic(&from, &images_out.join(file)).is_ok() {
-            images += 1;
+        // 导出包始终是明文（仅解锁态可导出）：加密图片先解密再写包。
+        match images::read_plain(&from, env.image_key) {
+            Ok(bytes) => {
+                if fs::write(images_out.join(file), &bytes).is_ok() {
+                    images += 1;
+                }
+            }
+            Err(err) => eprintln!("yilan: 导出图片失败 {file}：{err}"),
         }
     }
 
@@ -182,16 +190,21 @@ pub fn import(env: &BackupEnv<'_>, dir: &Path, now: f64) -> ClipImportResult {
             let source = bundle_images.join(file);
             let target = target_dir.join(file);
             if source.is_file() {
-                if !target.exists()
-                    && fs::create_dir_all(target_dir).is_ok()
-                    && copy_atomic(&source, &target).is_ok()
-                {
-                    created.push(target.clone());
+                if !target.exists() && fs::create_dir_all(target_dir).is_ok() {
+                    // 包内是明文；目标在加密态时直接落密文。
+                    match fs::read(&source).and_then(|bytes| {
+                        images::write_sealed_atomic(&target, &bytes, env.image_key)
+                    }) {
+                        Ok(()) => created.push(target.clone()),
+                        Err(err) => {
+                            eprintln!("yilan: 导入图片落盘失败 {}：{err}", target.display())
+                        }
+                    }
                 }
                 // 缩略图不随包走：导入时就地补，列表卡片能立刻预览，不用等详情区懒生成。
                 if target.exists() {
                     let thumb = target_dir.join(format!("{}_thumb.png", item.content_hash));
-                    images::ensure_thumbnail(&target, &thumb);
+                    images::ensure_thumbnail(&target, &thumb, env.image_key);
                 }
             } else {
                 // 包内缺图：只还原元信息，不假装图片还在。
@@ -297,26 +310,6 @@ fn read_manifest(dir: &Path) -> Result<ExportManifest, String> {
     Ok(manifest)
 }
 
-/// 拷贝到临时文件再 rename，避免中断留下半张图。
-fn copy_atomic(from: &Path, to: &Path) -> std::io::Result<()> {
-    let nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|value| value.as_nanos())
-        .unwrap_or(0);
-    let name = to
-        .file_name()
-        .map(|name| name.to_string_lossy().into_owned())
-        .unwrap_or_else(|| "image".to_string());
-    let temp = to.with_file_name(format!(".{name}.{nanos}.tmp"));
-    fs::copy(from, &temp)?;
-    match fs::rename(&temp, to) {
-        Ok(()) => Ok(()),
-        Err(err) => {
-            let _ = fs::remove_file(&temp);
-            Err(err)
-        }
-    }
-}
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -392,6 +385,7 @@ mod tests {
                 store: &self.store,
                 images_dir: Some(&self.images_dir),
                 db_path: Some(&self.db_path),
+                image_key: None,
             }
         }
 
@@ -403,7 +397,8 @@ mod tests {
             self.store
                 .upsert(&text_draft("h-text-2", "第二条"), 90.0)
                 .unwrap();
-            let prepared = images::prepare(&png_bytes(), &self.images_dir).expect("可识别图片");
+            let prepared =
+                images::prepare(&png_bytes(), &self.images_dir, None).expect("可识别图片");
             let draft = ClipDraft {
                 kind: ClipKind::Image,
                 text: None,

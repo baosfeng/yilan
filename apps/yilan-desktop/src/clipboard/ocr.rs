@@ -91,27 +91,79 @@ fn run_job(app: &AppHandle, state: &ClipboardState, job: &OcrJob) {
         return;
     };
     let path = dir.join(&job.file);
-    let mut attempts: u32 = 0;
-    loop {
-        let result = yilan_platform::ocr::recognize_png(&path);
-        attempts += 1;
-        match result {
-            Ok(output) => {
-                let text = yilan_core::clipboard::normalize_ocr_text(&output.text);
-                record_success(app, state, &job.id, text.as_deref());
+    // 加密图片：recognize_png 只收路径，先解到 0600 临时文件，识别完立即删。
+    let mut temp: Option<std::path::PathBuf> = None;
+    let recognize_path = if super::images::is_sealed_file(&path) {
+        match super::images::read_plain(&path, state.image_key().as_ref()) {
+            Ok(bytes) => match write_private_temp(&job.id, &bytes) {
+                Ok(tmp) => {
+                    temp = Some(tmp.clone());
+                    tmp
+                }
+                Err(err) => {
+                    eprintln!("yilan: OCR 临时图片写入失败 {err}");
+                    record_failure(app, state, &job.id);
+                    return;
+                }
+            },
+            Err(err) => {
+                eprintln!("yilan: OCR 图片解密失败（{err}）");
+                record_failure(app, state, &job.id);
                 return;
             }
+        }
+    } else {
+        path.clone()
+    };
+    let mut attempts: u32 = 0;
+    let output = loop {
+        let result = yilan_platform::ocr::recognize_png(&recognize_path);
+        attempts += 1;
+        match result {
+            Ok(output) => break Some(output),
             Err(err) => {
                 if retry_allowed(attempts) {
                     thread::sleep(Duration::from_millis(OCR_RETRY_DELAY_MS));
                     continue;
                 }
                 eprintln!("yilan: 图片 OCR 失败（尝试 {attempts} 次）{err}");
-                record_failure(app, state, &job.id);
-                return;
+                break None;
             }
         }
+    };
+    if let Some(tmp) = temp {
+        let _ = std::fs::remove_file(tmp);
     }
+    match output {
+        Some(output) => {
+            let text = yilan_core::clipboard::normalize_ocr_text(&output.text);
+            record_success(app, state, &job.id, text.as_deref());
+        }
+        None => record_failure(app, state, &job.id),
+    }
+}
+
+fn write_private_temp(id: &str, bytes: &[u8]) -> Result<std::path::PathBuf, String> {
+    use std::io::Write;
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|value| value.as_nanos())
+        .unwrap_or(0);
+    let path = std::env::temp_dir().join(format!("yilan-ocr-{id}-{nanos}.png"));
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let mut file = options
+        .open(&path)
+        .map_err(|err| format!("写入 OCR 临时图片失败：{err}"))?;
+    file.write_all(bytes)
+        .and_then(|_| file.sync_all())
+        .map_err(|err| format!("写入 OCR 临时图片失败：{err}"))?;
+    Ok(path)
 }
 
 fn record_success(app: &AppHandle, state: &ClipboardState, id: &str, text: Option<&str>) {

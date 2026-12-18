@@ -34,6 +34,18 @@ pub fn metrics_report(now_ms: u64, db: Option<&Path>, range: HistoryRange) -> Me
             return empty_history(range, now_ms);
         }
     };
+    metrics_report_with_store(now_ms, Some(&store), range)
+}
+
+/// 已打开的库（明文 / 已解锁加密库）→ 历史曲线；None = 空曲线。
+pub fn metrics_report_with_store(
+    now_ms: u64,
+    store: Option<&Store>,
+    range: HistoryRange,
+) -> MetricHistory {
+    let Some(store) = store else {
+        return empty_history(range, now_ms);
+    };
     match store.history_query(range, now_ms) {
         Ok(history) => history,
         Err(err) => {
