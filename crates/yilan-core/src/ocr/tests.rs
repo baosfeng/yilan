@@ -176,6 +176,7 @@ fn error_variants_all_render_and_are_not_silent() {
         OcrError::Io("no such file".to_string()),
         OcrError::Decode("unsupported format".to_string()),
         OcrError::Failed("vision error".to_string()),
+        OcrError::InvalidOption("scale".to_string()),
     ] {
         let text = error.to_string();
         assert!(!text.is_empty(), "错误文案不能为空");
@@ -223,4 +224,98 @@ fn reading_order_is_stable_for_shared_baseline() {
         ],
     );
     assert_eq!(second.text, "a b");
+}
+
+#[test]
+fn options_default_to_legacy_behavior() {
+    let effective = OcrOptions::default().effective().unwrap();
+    assert_eq!(effective, EffectiveOcrOptions::default());
+    assert_eq!(effective.languages, ["zh-Hans", "en-US"]);
+    assert_eq!(effective.scale, 1);
+    assert!(!effective.single_line);
+}
+
+#[test]
+fn options_parse_camel_case_validate_scale_and_trim_languages() {
+    let parsed: OcrOptions =
+        serde_json::from_str(r#"{"languages":["  ja-JP ",""],"scale":2,"singleLine":true}"#)
+            .unwrap();
+    let effective = parsed.effective().unwrap();
+    assert_eq!(effective.languages, ["ja-JP"]);
+    assert_eq!(effective.scale, 2);
+    assert!(effective.single_line);
+
+    // 空列表 / 全空白 → 回落默认语言。
+    let empty = OcrOptions {
+        languages: Some(vec!["   ".to_string()]),
+        ..Default::default()
+    }
+    .effective()
+    .unwrap();
+    assert_eq!(empty.languages, ["zh-Hans", "en-US"]);
+
+    // 倍率只接受 1 / 2。
+    let error = OcrOptions {
+        scale: Some(3),
+        ..Default::default()
+    }
+    .effective()
+    .unwrap_err();
+    assert!(matches!(error, OcrError::InvalidOption(_)), "{error:?}");
+    assert!(error.to_string().contains("倍率"), "{error}");
+}
+
+#[test]
+fn single_line_merges_text_and_keeps_block_lines() {
+    let mut output = OcrOutput::assemble(
+        400,
+        400,
+        vec![
+            raw("第一行", 0.9, 0.1, 0.8, 0.4, 0.1),
+            raw("second", 0.9, 0.1, 0.5, 0.4, 0.1),
+            raw("第三行", 0.9, 0.1, 0.2, 0.4, 0.1),
+        ],
+    );
+    assert_eq!(output.text, "第一行\nsecond\n第三行");
+    let lines: Vec<u32> = output.blocks.iter().map(|block| block.line).collect();
+    output.apply_single_line();
+    assert_eq!(output.text, "第一行second第三行");
+    assert!(!output.text.contains('\n'));
+    assert_eq!(
+        output
+            .blocks
+            .iter()
+            .map(|block| block.line)
+            .collect::<Vec<u32>>(),
+        lines
+    );
+}
+
+#[test]
+fn old_json_without_barcodes_deserializes_and_empty_payload_is_dropped() {
+    let legacy = r#"{"width":10,"height":20,"blocks":[],"text":"hi"}"#;
+    let output: OcrOutput = serde_json::from_str(legacy).unwrap();
+    assert!(output.barcodes.is_empty());
+    assert_eq!(output.text, "hi");
+
+    let qr_bbox = NormRect::new(0.1, 0.2, 0.3, 0.3);
+    let with = output.with_barcodes(vec![
+        Barcode {
+            payload: "https://example.com/a".to_string(),
+            symbology: "VNBarcodeSymbologyQR".to_string(),
+            bbox: qr_bbox,
+        },
+        Barcode {
+            payload: "   ".to_string(),
+            symbology: "VNBarcodeSymbologyQR".to_string(),
+            bbox: qr_bbox,
+        },
+    ]);
+    assert_eq!(with.barcodes.len(), 1);
+    assert_eq!(with.barcodes[0].payload, "https://example.com/a");
+    assert_eq!(with.barcodes[0].bbox, qr_bbox);
+    let json = serde_json::to_string(&with).unwrap();
+    assert!(json.contains("\"barcodes\""), "{json}");
+    let back: OcrOutput = serde_json::from_str(&json).unwrap();
+    assert_eq!(back, with);
 }

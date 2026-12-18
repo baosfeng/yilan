@@ -2,7 +2,7 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import type { Annotation, Rect, WindowView } from "./types";
-import type { OcrResult } from "./ocr";
+import type { OcrOptions, OcrResult } from "./ocr";
 
 export interface CommitResult {
   path: string;
@@ -243,6 +243,8 @@ export function ocrRegion(payload: {
   rect: Rect;
   annotations: Annotation[];
   cropPngBase64: string | null;
+  /** M16.4：可选识别选项；缺省 = 旧行为（默认语言 / 1x / 非单行）。 */
+  options?: OcrOptions;
 }): Promise<OcrResult> {
   return invoke<OcrResult>("snip_ocr", payload);
 }
