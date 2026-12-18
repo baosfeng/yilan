@@ -15,6 +15,12 @@ pub struct GpuStats {
     pub mem_used: Option<u64>,
     /// 显存可用字节；驱动不提供时为 None
     pub mem_total: Option<u64>,
+    /// 当前平均频率（MHz）：IOReport 性能状态驻留 × DVFS 频率表；不可得为 None
+    #[serde(default)]
+    pub freq_mhz: Option<u32>,
+    /// GPU 温度（摄氏度）：SMC `Tg*` 传感器平均；不可得为 None
+    #[serde(default)]
+    pub temp_c: Option<f32>,
 }
 
 /// 磁盘读写速率与容量。
@@ -28,6 +34,9 @@ pub struct DiskStats {
     pub used: u64,
     /// 总容量字节
     pub total: u64,
+    /// 忙时百分比 0..=100；IOKit `Total Time` 计时不可得为 None
+    #[serde(default)]
+    pub busy_percent: Option<f32>,
 }
 
 /// 温度与功耗。
@@ -167,6 +176,8 @@ pub struct DiskCounters {
     pub write_bytes: u64,
     pub read_ops: u64,
     pub write_ops: u64,
+    /// `Total Time (Read) + Total Time (Write)` 累计纳秒；设备不提供为 None
+    pub busy_ns: Option<u64>,
 }
 
 /// 两次磁盘读数之间的速率。
@@ -175,6 +186,8 @@ pub struct DiskRates {
     pub read_bps: f64,
     pub write_bps: f64,
     pub iops: Option<f64>,
+    /// 忙时百分比 0..=100；所有设备都没有计时期为 None
+    pub busy_percent: Option<f32>,
 }
 
 /// 按 RegistryEntryID 配对两次读数，算总读写速率。
@@ -191,6 +204,8 @@ pub fn disk_rates(prev: &[DiskCounters], now: &[DiskCounters], dt_ms: u64) -> Di
     let mut write_bytes = 0u64;
     let mut ops = 0u64;
     let mut has_ops = false;
+    let mut busy_ns = 0u64;
+    let mut has_busy = false;
     for cur in now {
         let Some(before) = prev.iter().find(|p| p.entry_id == cur.entry_id) else {
             continue;
@@ -204,11 +219,19 @@ pub fn disk_rates(prev: &[DiskCounters], now: &[DiskCounters], dt_ms: u64) -> Di
                 .saturating_add(cur.read_ops.saturating_sub(before.read_ops))
                 .saturating_add(cur.write_ops.saturating_sub(before.write_ops));
         }
+        if let (Some(cur_busy), Some(prev_busy)) = (cur.busy_ns, before.busy_ns) {
+            has_busy = true;
+            busy_ns = busy_ns.saturating_add(cur_busy.saturating_sub(prev_busy));
+        }
     }
     DiskRates {
         read_bps: read_bytes as f64 / dt,
         write_bps: write_bytes as f64 / dt,
         iops: has_ops.then(|| ops as f64 / dt),
+        busy_percent: has_busy.then(|| {
+            let ratio = busy_ns as f64 / (dt_ms as f64 * 1_000_000.0) * 100.0;
+            ratio.clamp(0.0, 100.0) as f32
+        }),
     }
 }
 
@@ -220,6 +243,7 @@ pub fn disk_stats(rates: DiskRates, used: u64, total: u64) -> DiskStats {
         iops: rates.iops,
         used,
         total,
+        busy_percent: rates.busy_percent,
     }
 }
 
@@ -266,6 +290,68 @@ pub fn pressure_from_level(level: i32) -> PressureLevel {
 /// 越界 / 负值 / 读不到返回 None，不夹紧、不伪造。
 pub fn pressure_percent_from_level(level: i32) -> Option<f32> {
     (0..=100).contains(&level).then_some((100 - level) as f32)
+}
+
+/// GPU 性能状态驻留 → 平均频率（MHz）。
+///
+/// `states` 是 `(状态名, 驻留计数)`（IOReport `GPUPH` 的 OFF / P1..P15）；`freqs_mhz` 与活动状态
+/// 依次对应（不含 OFF）。`OFF / IDLE / DOWN` 不计入；只取前 `freqs_mhz.len()` 个活动状态。
+/// 无活动驻留、频率表为空或状态全丢失 → None（不伪造 0）。
+pub fn gpu_freq_mhz(states: &[(String, i64)], freqs_mhz: &[u32]) -> Option<u32> {
+    if freqs_mhz.is_empty() {
+        return None;
+    }
+    let start = states
+        .iter()
+        .position(|(name, _)| !matches!(name.as_str(), "OFF" | "IDLE" | "DOWN"))?;
+    let active = states.get(start..start + freqs_mhz.len())?;
+    let mut total = 0i64;
+    let mut weighted = 0f64;
+    for ((_, residency), freq) in active.iter().zip(freqs_mhz) {
+        let residency = (*residency).max(0);
+        total = total.saturating_add(residency);
+        weighted += residency as f64 * *freq as f64;
+    }
+    if total <= 0 {
+        return None;
+    }
+    Some((weighted / total as f64).round() as u32)
+}
+
+/// GPU 温度（SMC `Tg*` 键的读数）→ 平均值；只收 `1..=150` 的有限值，空 → None。
+pub fn gpu_temp_average(values: &[f32]) -> Option<f32> {
+    let mut sum = 0f64;
+    let mut count = 0u32;
+    for value in values {
+        if value.is_finite() && (1.0..=150.0).contains(value) {
+            sum += *value as f64;
+            count += 1;
+        }
+    }
+    (count > 0).then(|| (sum / count as f64) as f32)
+}
+
+/// IOReport 能量计数的原生单位 → 焦耳；只认 `mJ` / `uJ` / `nJ`。
+pub fn energy_to_joules(value: f64, unit: &str) -> Option<f64> {
+    if !value.is_finite() {
+        return None;
+    }
+    let scale = match unit {
+        "mJ" => 1e-3,
+        "uJ" => 1e-6,
+        "nJ" => 1e-9,
+        _ => return None,
+    };
+    Some(value * scale)
+}
+
+/// 能量增量（焦耳）与采样间隔（毫秒）→ 功率（W）；只接受 `0..=1000`。
+pub fn power_w_from_energy(joules: f64, dt_ms: u64) -> Option<f32> {
+    if dt_ms == 0 || !joules.is_finite() {
+        return None;
+    }
+    let watts = joules / (dt_ms as f64 / 1000.0);
+    (watts.is_finite() && (0.0..=1000.0).contains(&watts)).then_some(watts as f32)
 }
 
 /// GPU 首帧闸门：冷读恒为 0，第一帧直接丢弃。
@@ -344,6 +430,15 @@ mod tests {
             write_bytes: write,
             read_ops,
             write_ops,
+            busy_ns: None,
+        }
+    }
+
+    fn counters_busy(entry_id: u64, busy_ns: u64) -> DiskCounters {
+        DiskCounters {
+            entry_id,
+            busy_ns: Some(busy_ns),
+            ..DiskCounters::default()
         }
     }
 
@@ -534,9 +629,105 @@ mod tests {
             read_bps: 1.0,
             write_bps: 2.0,
             iops: Some(3.0),
+            busy_percent: Some(12.5),
         };
         let stats = disk_stats(rates, 100, 400);
         assert_eq!((stats.used, stats.total), (100, 400));
         assert_eq!(stats.iops, Some(3.0));
+        assert_eq!(stats.busy_percent, Some(12.5));
+    }
+
+    #[test]
+    fn disk_busy_percent_uses_total_time_delta_and_clamps() {
+        let prev = [counters_busy(1, 2_000_000_000)];
+        let now = [counters_busy(1, 2_250_000_000)];
+        let busy = disk_rates(&prev, &now, 1_000)
+            .busy_percent
+            .expect("有计时字段应给出忙时");
+        assert!((busy - 25.0).abs() < 0.01, "busy={busy}");
+        // 计时增量超过墙钟（多设备并发/时钟粒度）夹紧到 100。
+        let hot = disk_rates(&prev, &[counters_busy(1, 5_000_000_000)], 1_000);
+        assert_eq!(hot.busy_percent, Some(100.0));
+        // 没有计时字段 → None（不是假 0）。
+        assert_eq!(
+            disk_rates(
+                &[counters(1, 0, 0, 0, 0)],
+                &[counters(1, 1, 1, 1, 1)],
+                1_000
+            )
+            .busy_percent,
+            None
+        );
+        // 零间隔不出忙时。
+        assert_eq!(disk_rates(&prev, &now, 0).busy_percent, None);
+    }
+
+    #[test]
+    fn gpu_freq_weights_active_state_residencies() {
+        let states = |items: &[(&str, i64)]| -> Vec<(String, i64)> {
+            items
+                .iter()
+                .map(|(name, value)| (name.to_string(), *value))
+                .collect()
+        };
+        // OFF 不参与；P1=388.8 / P2=486 两档各占一半 → 437.4 → 437。
+        let two = states(&[("OFF", 9_000), ("P1", 500), ("P2", 500)]);
+        assert_eq!(gpu_freq_mhz(&two, &[388, 486]), Some(437));
+        // 只有 P1 有驻留：最低频（不是 0）。
+        let idle = states(&[("OFF", 9_000), ("P1", 100), ("P2", 0)]);
+        assert_eq!(gpu_freq_mhz(&idle, &[388, 486]), Some(388));
+        // 没有活动驻留 / 没有频率表 / 状态数量不够 → None。
+        assert_eq!(gpu_freq_mhz(&states(&[("OFF", 100)]), &[388]), None);
+        assert_eq!(gpu_freq_mhz(&states(&[("P1", 0)]), &[388]), None);
+        assert_eq!(gpu_freq_mhz(&two, &[]), None);
+        assert_eq!(gpu_freq_mhz(&states(&[("P1", 100)]), &[388, 486]), None);
+        // IDLE / DOWN 同样跳过。
+        let down = states(&[("DOWN", 10), ("IDLE", 10), ("P1", 100)]);
+        assert_eq!(gpu_freq_mhz(&down, &[600]), Some(600));
+    }
+
+    #[test]
+    fn gpu_temp_and_energy_helpers_reject_garbage() {
+        assert_eq!(gpu_temp_average(&[]), None);
+        assert_eq!(gpu_temp_average(&[0.0, 200.0, f32::NAN]), None);
+        assert_eq!(gpu_temp_average(&[50.0, 60.0, 0.0, 200.0]), Some(55.0));
+        assert_eq!(energy_to_joules(1_000.0, "mJ"), Some(1.0));
+        assert_eq!(energy_to_joules(1_000_000.0, "uJ"), Some(1.0));
+        assert_eq!(energy_to_joules(1_000_000_000.0, "nJ"), Some(1.0));
+        assert_eq!(energy_to_joules(1.0, "W"), None);
+        assert_eq!(energy_to_joules(f64::NAN, "nJ"), None);
+        assert_eq!(power_w_from_energy(1.0, 1_000), Some(1.0));
+        assert_eq!(power_w_from_energy(1.0, 0), None);
+        assert_eq!(power_w_from_energy(-1.0, 1_000), None);
+        assert_eq!(power_w_from_energy(2_000.0, 1_000), None);
+    }
+
+    #[test]
+    fn gpu_and_disk_new_fields_are_serde_default() {
+        let gpu: GpuStats =
+            serde_json::from_str(r#"{"usage":0.5,"mem_used":10,"mem_total":20}"#).unwrap();
+        assert_eq!((gpu.freq_mhz, gpu.temp_c), (None, None));
+        let filled = GpuStats {
+            freq_mhz: Some(777),
+            temp_c: Some(52.5),
+            ..gpu
+        };
+        let json = serde_json::to_value(filled).unwrap();
+        assert_eq!(json["freq_mhz"], 777);
+        assert_eq!(json["temp_c"], 52.5);
+        assert_eq!(serde_json::from_value::<GpuStats>(json).unwrap(), filled);
+
+        let disk: DiskStats = serde_json::from_str(
+            r#"{"read_bps":1.0,"write_bps":2.0,"iops":null,"used":1,"total":2}"#,
+        )
+        .unwrap();
+        assert_eq!(disk.busy_percent, None);
+        let busy = DiskStats {
+            busy_percent: Some(37.5),
+            ..disk
+        };
+        let json = serde_json::to_value(busy).unwrap();
+        assert_eq!(json["busy_percent"], 37.5);
+        assert_eq!(serde_json::from_value::<DiskStats>(json).unwrap(), busy);
     }
 }

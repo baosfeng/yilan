@@ -11,6 +11,7 @@ pub type CFStringRef = *const c_void;
 pub type CFDictionaryRef = *const c_void;
 pub type CFArrayRef = *const c_void;
 pub type CFAllocatorRef = *const c_void;
+pub type CFDataRef = *const c_void;
 pub type CFIndex = isize;
 
 /// kCFStringEncodingUTF8
@@ -57,6 +58,9 @@ extern "C" {
     fn CFNumberGetTypeID() -> usize;
     fn CFStringGetTypeID() -> usize;
     fn CFDictionaryGetTypeID() -> usize;
+    fn CFDataGetTypeID() -> usize;
+    fn CFDataGetLength(data: CFDataRef) -> CFIndex;
+    fn CFDataGetBytePtr(data: CFDataRef) -> *const u8;
     #[link_name = "kCFTypeDictionaryKeyCallBacks"]
     static KEY_CALLBACKS: DictionaryCallbacks;
     #[link_name = "kCFTypeDictionaryValueCallBacks"]
@@ -131,6 +135,29 @@ pub fn number_f64(value: CFTypeRef) -> Option<f64> {
             return None;
         }
         Some(out)
+    }
+}
+
+/// CFData → 字节拷贝；非 CFData / 空数据返回 None。
+///
+/// 例：IOKit 属性 `voltage-states9` 就是 CFData，每 8 字节一对 `(freq_hz, voltage_mv)`。
+pub fn data_bytes(value: CFTypeRef) -> Option<Vec<u8>> {
+    if value.is_null() {
+        return None;
+    }
+    unsafe {
+        if CFGetTypeID(value) != CFDataGetTypeID() {
+            return None;
+        }
+        let len = CFDataGetLength(value);
+        if len <= 0 {
+            return None;
+        }
+        let ptr = CFDataGetBytePtr(value);
+        if ptr.is_null() {
+            return None;
+        }
+        Some(std::slice::from_raw_parts(ptr, len as usize).to_vec())
     }
 }
 

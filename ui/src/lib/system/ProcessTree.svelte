@@ -95,6 +95,8 @@
           <span class="pid">{row.node.pid}</span>
           <span class="cpu">{row.node.cpu !== null ? formatPercent(row.node.cpu) : "—"}</span>
           <span class="mem">{row.node.mem !== null ? formatBytesShort(row.node.mem) : "—"}</span>
+          <span class="disk" title="累计磁盘读">{row.node.disk_read_bytes != null ? `↓${formatBytesShort(row.node.disk_read_bytes)}` : "—"}</span>
+          <span class="disk" title="累计磁盘写">{row.node.disk_write_bytes != null ? `↑${formatBytesShort(row.node.disk_write_bytes)}` : "—"}</span>
         </button>
       </div>
     {/each}
@@ -115,6 +117,8 @@
         <div class="cell"><span class="label">内存</span><strong>{detail.mem !== null ? formatBytesShort(detail.mem) : "—"}</strong></div>
         <div class="cell"><span class="label">线程</span><strong>{detail.threads ?? "—"}</strong></div>
         <div class="cell"><span class="label">打开文件</span><strong>{detail.open_files ?? "—"}</strong></div>
+        <div class="cell"><span class="label">磁盘读（累计）</span><strong>{detail.disk_read_bytes != null ? formatBytesShort(detail.disk_read_bytes) : "—"}</strong></div>
+        <div class="cell"><span class="label">磁盘写（累计）</span><strong>{detail.disk_write_bytes != null ? formatBytesShort(detail.disk_write_bytes) : "—"}</strong></div>
       </div>
       <div class="paths">
         <span class="label">启动</span>
@@ -209,7 +213,7 @@
     border: 0;
     background: transparent;
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 46px 46px 58px;
+    grid-template-columns: minmax(0, 1fr) 40px 42px 54px 58px 58px;
     align-items: center;
     gap: 6px;
     font: inherit;
@@ -227,6 +231,7 @@
   .pid { color: var(--ink-3); font-size: 10px; font-variant-numeric: tabular-nums; text-align: right; }
   .cpu { color: var(--blue); font-variant-numeric: tabular-nums; text-align: right; }
   .mem { color: var(--ink-2); font-variant-numeric: tabular-nums; text-align: right; }
+  .disk { color: var(--ink-3); font-variant-numeric: tabular-nums; text-align: right; font-size: 10px; white-space: nowrap; }
 
   .detail {
     margin-top: 8px;
@@ -242,7 +247,7 @@
 
   .grid {
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(3, 1fr);
     gap: 6px;
   }
 

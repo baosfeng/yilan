@@ -30,12 +30,19 @@ pub fn process_tree() -> Vec<ProcessTreeNode> {
     let nodes = system
         .processes()
         .values()
-        .map(|process| ProcessNode {
-            pid: process.pid().as_u32(),
-            ppid: process.parent().map(|pid| pid.as_u32()).unwrap_or(0),
-            name: process.name().to_string_lossy().into_owned(),
-            cpu: cpu_ratio(process.cpu_usage()),
-            mem: (process.memory() > 0).then_some(process.memory()),
+        .map(|process| {
+            let pid = process.pid().as_u32();
+            // 累计字节来自 proc_pid_rusage；无权限（root 进程）/ 刚退出 → None。
+            let disk = platform_proc::disk_io(pid);
+            ProcessNode {
+                pid,
+                ppid: process.parent().map(|pid| pid.as_u32()).unwrap_or(0),
+                name: process.name().to_string_lossy().into_owned(),
+                cpu: cpu_ratio(process.cpu_usage()),
+                mem: (process.memory() > 0).then_some(process.memory()),
+                disk_read_bytes: disk.map(|io| io.read_bytes),
+                disk_write_bytes: disk.map(|io| io.write_bytes),
+            }
         })
         .collect();
     build_tree(nodes)
@@ -49,6 +56,7 @@ pub fn process_detail(pid: u32) -> Option<ProcessDetail> {
     std::thread::sleep(CPU_SAMPLE_GAP);
     system.refresh_processes(ProcessesToUpdate::Some(&[target]), true);
     let process = system.process(target)?;
+    let disk = platform_proc::disk_io(pid);
     Some(ProcessDetail {
         pid,
         ppid: process.parent().map(|pid| pid.as_u32()).unwrap_or(0),
@@ -62,6 +70,8 @@ pub fn process_detail(pid: u32) -> Option<ProcessDetail> {
             .exe()
             .map(|path| path.to_string_lossy().into_owned()),
         cmd: platform_proc::command_line(pid),
+        disk_read_bytes: disk.map(|io| io.read_bytes),
+        disk_write_bytes: disk.map(|io| io.write_bytes),
     })
 }
 
@@ -97,6 +107,19 @@ mod tests {
         assert!(detail.threads.unwrap_or(0) >= 1);
         assert!(detail.mem.unwrap_or(0) > 0);
         assert!(detail.start_ms.is_some());
+    }
+
+    /// macOS：本进程的 rusage 磁盘累计可读；树里至少自己的节点要带值（root 进程可为 None）。
+    #[test]
+    fn own_process_disk_io_is_reported() {
+        let detail = process_detail(std::process::id()).expect("本进程应有详情");
+        #[cfg(target_os = "macos")]
+        assert!(
+            detail.disk_read_bytes.is_some() && detail.disk_write_bytes.is_some(),
+            "本进程 rusage 应可读"
+        );
+        #[cfg(not(target_os = "macos"))]
+        assert_eq!(detail.disk_read_bytes, None);
     }
 
     #[test]

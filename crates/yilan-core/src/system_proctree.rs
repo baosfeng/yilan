@@ -21,6 +21,12 @@ pub struct ProcessNode {
     pub cpu: Option<f32>,
     /// 常驻字节；0 视为不可得。
     pub mem: Option<u64>,
+    /// 进程启动以来累计磁盘读字节；无权限 / 读不到为 None
+    #[serde(default)]
+    pub disk_read_bytes: Option<u64>,
+    /// 进程启动以来累计磁盘写字节；无权限 / 读不到为 None
+    #[serde(default)]
+    pub disk_write_bytes: Option<u64>,
 }
 
 /// 树节点：字段内联（前端直接渲染，不用 node.node.pid）。
@@ -31,6 +37,10 @@ pub struct ProcessTreeNode {
     pub name: String,
     pub cpu: Option<f32>,
     pub mem: Option<u64>,
+    #[serde(default)]
+    pub disk_read_bytes: Option<u64>,
+    #[serde(default)]
+    pub disk_write_bytes: Option<u64>,
     pub children: Vec<ProcessTreeNode>,
 }
 
@@ -42,6 +52,8 @@ impl ProcessTreeNode {
             name: node.name.clone(),
             cpu: node.cpu,
             mem: node.mem,
+            disk_read_bytes: node.disk_read_bytes,
+            disk_write_bytes: node.disk_write_bytes,
             children: Vec::new(),
         }
     }
@@ -73,6 +85,12 @@ pub struct ProcessDetail {
     pub exe: Option<String>,
     /// 完整命令行；无权限读取时为 None。
     pub cmd: Option<String>,
+    /// 进程启动以来累计磁盘读字节（`proc_pid_rusage`）；无权限 / 已退出为 None
+    #[serde(default)]
+    pub disk_read_bytes: Option<u64>,
+    /// 进程启动以来累计磁盘写字节；无权限 / 已退出为 None
+    #[serde(default)]
+    pub disk_write_bytes: Option<u64>,
 }
 
 /// 平表 → 树。
@@ -204,6 +222,8 @@ mod tests {
             name: name.to_string(),
             cpu: Some(0.01),
             mem: Some(mem),
+            disk_read_bytes: None,
+            disk_write_bytes: None,
         }
     }
 
