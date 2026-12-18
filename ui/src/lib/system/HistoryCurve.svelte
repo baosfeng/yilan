@@ -1,16 +1,20 @@
 <script lang="ts">
   import Card from "../Card.svelte";
-  import { formatBytesShort, formatPercent, formatPower, formatRate } from "../format";
+  import { formatBytesShort, formatPercent, formatPower, formatRate, formatTemp } from "../format";
   import HistoryExport from "./HistoryExport.svelte";
-  import { historySegments, historyValue, latestValue } from "./history";
+  import { historySegments, historyValue, latestValue, sensorHistoryRows } from "./history";
   import {
     HISTORY_RANGES,
+    SENSOR_HISTORY_RANGES,
     systemHistory,
-    type HistoryMetricKey,
+    systemSensorHistory,
     type HistoryRange,
     type HistorySeriesSpec,
-    type MetricHistoryPoint,
+    type SensorHistoryRange,
   } from "./api";
+
+  /// 历史点统一成「时间戳 + 任意序列 key」：指标历史（扁平列）与传感器历史（per-series）都映射到这里。
+  type Row = { ts_ms: number } & Record<string, number | null>;
 
   let {
     title,
@@ -19,14 +23,17 @@
     accent = "blue",
     initialRange = "24h",
     exportable = false,
+    /// metrics = system_history（扁平列）；sensors = system_sensor_history（M16.4 白名单温度 / 风扇）。
+    mode = "metrics",
   }: {
     title: string;
     series: HistorySeriesSpec[];
-    /// percent = 0..=1 占比；percent100 = 0..=100；其余按各自单位格式化并取序列最大值作 yMax。
-    unit?: "percent" | "percent100" | "rate" | "bytes" | "watts" | "rpm";
+    /// percent = 0..=1 占比；percent100 = 0..=100；celsius = 温度；其余按各自单位格式化并取序列最大值作 yMax。
+    unit?: "percent" | "percent100" | "rate" | "bytes" | "watts" | "rpm" | "celsius";
     accent?: "blue" | "cyan" | "green" | "violet" | "amber" | "red";
     initialRange?: HistoryRange;
     exportable?: boolean;
+    mode?: "metrics" | "sensors";
   } = $props();
 
   const W = 300;
@@ -37,20 +44,26 @@
 
   // svelte-ignore state_referenced_locally -- 只读一次初始范围，后续由用户点击改变。
   let range = $state<HistoryRange>(initialRange);
-  let points = $state<MetricHistoryPoint[]>([]);
+  let points = $state<Row[]>([]);
   let loading = $state(true);
   let failed = $state(false);
   let requestSeq = 0;
+
+  const ranges = $derived(mode === "sensors" ? SENSOR_HISTORY_RANGES : HISTORY_RANGES);
 
   $effect(() => {
     const selected = range;
     const seq = ++requestSeq;
     loading = true;
     failed = false;
-    systemHistory(selected)
-      .then((history) => {
+    const request =
+      mode === "sensors"
+        ? systemSensorHistory(selected as SensorHistoryRange).then(sensorHistoryRows)
+        : systemHistory(selected).then((history) => history.points as unknown as Row[]);
+    request
+      .then((rows) => {
         if (seq !== requestSeq) return;
-        points = history.points;
+        points = rows;
         loading = false;
       })
       .catch(() => {
@@ -79,10 +92,12 @@
         return formatPower(value);
       case "rpm":
         return Math.round(value) + " RPM";
+      case "celsius":
+        return formatTemp(value);
     }
   }
 
-  function latest(key: HistoryMetricKey): string {
+  function latest(key: string): string {
     const value = latestValue(points, key);
     return value === null ? "—" : formatValue(value);
   }
@@ -110,7 +125,7 @@
       }
       if (yMax <= 0) yMax = 1;
     }
-    const paths: { key: HistoryMetricKey; color: string; d: string }[] = [];
+    const paths: { key: string; color: string; d: string }[] = [];
     for (const item of series) {
       const segments = historySegments(points, item.key, yMax, W, H, PAD, TOP);
       paths.push({ key: item.key, color: item.color, d: segments.join(" ") });
@@ -130,7 +145,7 @@
       {/each}
     </div>
     <div class="ranges" role="group" aria-label={title + " 时间范围"}>
-      {#each HISTORY_RANGES as option (option)}
+      {#each ranges as option (option)}
         <button
           type="button"
           class:on={option === range}

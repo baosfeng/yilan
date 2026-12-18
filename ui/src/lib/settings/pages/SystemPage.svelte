@@ -75,6 +75,17 @@
         onchange={setRetention}
       />
     </Row>
+    <Row
+      title="传感器历史"
+      hint="每 10 秒记录白名单温度 / 风扇（CPU×2、GPU、SSD、风扇×4），保留 24h；关闭后停止采样"
+      anchor="sensorHistoryEnabled"
+    >
+      <Switch
+        checked={settings.systemMonitor.sensorHistoryEnabled}
+        label="传感器历史"
+        onchange={(value) => patch({ systemMonitor: { sensorHistoryEnabled: value } })}
+      />
+    </Row>
   </Card>
 
   <Card title="菜单栏" meta={settings.systemMonitor.menuBar.showsCPU ? "CPU 已强制" : "未强制"}>
@@ -104,6 +115,7 @@
 
   <p class="set-note">
     采样周期写入 <code>systemMonitor.sampleInterval</code>，由桌面端采样线程消费；
+    传感器历史写入 <code>systemMonitor.sensorHistoryEnabled</code>，每 10 秒节流采样白名单温度 / 风扇；
     菜单栏 CPU 写入 <code>systemMonitor.menuBar.showsCPU</code>，已在勾选 CPU 时不重复；
     面板显示项写入 <code>systemMonitor.panel.*</code>，由面板系统页消费。
   </p>

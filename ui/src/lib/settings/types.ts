@@ -284,6 +284,8 @@ export interface SystemMonitorSettings {
   sampleInterval: number;
   /// 历史保留期（天，7/14/30，默认 7，读时 clamp 7..=30）。
   historyRetentionDays: number;
+  /// 传感器历史采样开关（M16.4）：默认开；只控制 10s 温度 / 风扇采样，不影响查询。
+  sensorHistoryEnabled: boolean;
 }
 
 export interface UpdateSettings {

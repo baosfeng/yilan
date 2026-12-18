@@ -290,6 +290,8 @@ pub const KEYS: &[KeyDef] = &[
     ims("systemMonitor.sampleInterval", 1_000, 500, 5_000, SYS, 73),
     // 80 历史保留期（M16.3）：7/14/30 天档位，默认 7，读时 clamp 7–30。
     i("systemMonitor.historyRetentionDays", 7, 7, 30, SYS, 80),
+    // 81 传感器历史（M16.4）：默认开启，10s 节流采样白名单温度 / 风扇，保留 24h。
+    b("systemMonitor.sensorHistoryEnabled", true, SYS, 81),
     // 75–76 关于
     file("version.env", "version.env", ABOUT, 75),
     b("update.autoInstall", false, ABOUT, 76),

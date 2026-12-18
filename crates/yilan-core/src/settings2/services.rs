@@ -263,6 +263,8 @@ pub struct SystemMonitorSettings {
     pub sample_interval: i64,
     /// M16.3 历史保留期（天）：默认 7，读时 clamp 7..=30（设置键 systemMonitor.historyRetentionDays）。
     pub history_retention_days: i64,
+    /// M16.4 传感器历史采样开关（键 systemMonitor.sensorHistoryEnabled）：默认开；只控制 10s 采样，不影响查询。
+    pub sensor_history_enabled: bool,
 }
 
 impl Default for SystemMonitorSettings {
@@ -272,6 +274,7 @@ impl Default for SystemMonitorSettings {
             menu_bar: SystemMenuBar::default(),
             sample_interval: 1_000,
             history_retention_days: i64::from(crate::metrics::HISTORY_RETENTION_DAYS),
+            sensor_history_enabled: true,
         }
     }
 }
@@ -485,6 +488,7 @@ mod tests {
     fn history_retention_days_defaults_to_seven_and_is_clamped_to_range() {
         let mut system = SystemMonitorSettings::default();
         assert_eq!(system.history_retention_days, 7);
+        assert!(system.sensor_history_enabled, "传感器历史默认开启");
         for (raw, expected) in [
             (i64::MIN, 7),
             (0, 7),

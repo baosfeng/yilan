@@ -1,7 +1,11 @@
 <script lang="ts">
   import Card from "../Card.svelte";
   import type { MetricsSnapshot, SensorCategory } from "../types";
+  import { formatTemp } from "../format";
   import DetailShell from "./DetailShell.svelte";
+  import HistoryCurve from "./HistoryCurve.svelte";
+  import { historySegments } from "./history";
+  import { systemSensorHistory, type SensorHistory, type SensorHistorySeries } from "./api";
   import { fanSummary, groupSensors, sensorValueText } from "./shared";
 
   let { snap, onBack }: { snap: MetricsSnapshot | null; onBack: () => void } = $props();
@@ -17,6 +21,69 @@
   /// 默认全部折叠（64 路温度 + 100 路电源轨一次铺开没法看），点分类展开。
   let expanded = $state<Set<SensorCategory>>(new Set());
   let copiedKey = $state<string | null>(null);
+
+  /// 白名单传感器 / 风扇的 24h 历史（M16.4 · S7）：进入页面且传感器快照可用后拉一次；
+  /// 当前值仍走 live snap 逐拍刷新。
+  let sensorHistory = $state<SensorHistory | null>(null);
+  let historyLoading = $state(true);
+  let historyFailed = $state(false);
+  let historyRequested = false;
+
+  $effect(() => {
+    if (historyRequested || !sensorSnap) return;
+    historyRequested = true;
+    systemSensorHistory("24h")
+      .then((history) => {
+        sensorHistory = history;
+        historyLoading = false;
+      })
+      .catch(() => {
+        historyLoading = false;
+        historyFailed = true;
+      });
+  });
+
+  const SERIES_COLORS = ["var(--blue)", "var(--cyan)", "var(--violet)", "var(--green)", "var(--amber)", "var(--red)"];
+  const historySeries = $derived(sensorHistory?.series ?? []);
+  const tempSeries = $derived(
+    historySeries
+      .filter((item) => item.kind === "temperature")
+      .map((item, index) => ({ key: item.key, label: item.label, color: SERIES_COLORS[index % SERIES_COLORS.length] })),
+  );
+  const fanSeries = $derived(
+    historySeries
+      .filter((item) => item.kind === "rpm")
+      .map((item, index) => ({ key: item.key, label: item.label, color: SERIES_COLORS[(index + 1) % SERIES_COLORS.length] })),
+  );
+
+  /// 当前值优先取 live snap（按 sensor_key / fan_index 对回）；快照里没有时才退回最近历史点；都缺 → null（「—」）。
+  function currentValue(item: SensorHistorySeries): number | null {
+    if (item.fan_index !== null && item.fan_index !== undefined) {
+      const fan = fans.find((candidate) => candidate.index === item.fan_index);
+      if (fan) return typeof fan.rpm === "number" && Number.isFinite(fan.rpm) ? fan.rpm : null;
+    } else if (item.sensor_key) {
+      const sensor = (sensorSnap?.sensors ?? []).find((candidate) => candidate.key === item.sensor_key);
+      if (sensor) return typeof sensor.value === "number" && Number.isFinite(sensor.value) ? sensor.value : null;
+    }
+    for (let i = item.points.length - 1; i >= 0; i--) {
+      if (Number.isFinite(item.points[i].value)) return item.points[i].value;
+    }
+    return null;
+  }
+
+  function seriesText(item: SensorHistorySeries): string {
+    const value = currentValue(item);
+    if (value === null) return "—";
+    return item.kind === "temperature" ? formatTemp(value) : `${Math.round(value)} RPM`;
+  }
+
+  /// 每路历史 sparkline（与 HistoryCurve 同一套断线 / 归一化逻辑；单点只画 M 不显示是预期）。
+  function sparkPath(item: SensorHistorySeries): string {
+    let yMax = 0;
+    for (const point of item.points) yMax = Math.max(yMax, point.value);
+    if (yMax <= 0) yMax = 1;
+    return historySegments(item.points, "value", yMax, 64, 24, 2, 2).join(" ");
+  }
 
   function toggle(category: SensorCategory) {
     const next = new Set(expanded);
@@ -61,6 +128,50 @@
     {/if}
     <span class="muted">{fanSummary(fans)}</span>
   </Card>
+
+  <Card title="重点传感器历史" accent="violet">
+    {#snippet right()}
+      <span class="muted">{historySeries.length > 0 ? `${historySeries.length} 路 · 10s 采样 · 24h` : "—"}</span>
+    {/snippet}
+    {#if historyLoading && historySeries.length === 0}
+      <p class="empty">载入历史…</p>
+    {:else if historyFailed && historySeries.length === 0}
+      <p class="empty">历史读取失败 —</p>
+    {:else if historySeries.length === 0}
+      <p class="empty">暂无历史采样 —</p>
+    {:else}
+      <div class="hrows">
+        {#each historySeries as item (item.key)}
+          {@const path = sparkPath(item)}
+          <div class="hrow">
+            <span class="hname" title={item.label}>{item.label}</span>
+            <strong class="hvalue">{seriesText(item)}</strong>
+            <svg class="spark" viewBox="0 0 64 24" preserveAspectRatio="none" aria-hidden="true">
+              {#if path}
+                <path
+                  d={path}
+                  fill="none"
+                  stroke={item.kind === "temperature" ? "var(--amber)" : "var(--cyan)"}
+                  stroke-width="1.4"
+                  stroke-linejoin="round"
+                  stroke-linecap="round"
+                  vector-effect="non-scaling-stroke"
+                />
+              {/if}
+            </svg>
+          </div>
+        {/each}
+      </div>
+      <p class="muted history-note">白名单：CPU 温度 ×2、GPU 温度、SSD 温度、风扇 RPM ×4；有读数才记，缺失显示「—」</p>
+    {/if}
+  </Card>
+
+  {#if tempSeries.length > 0}
+    <HistoryCurve title="温度历史" accent="amber" unit="celsius" series={tempSeries} mode="sensors" />
+  {/if}
+  {#if fanSeries.length > 0}
+    <HistoryCurve title="风扇历史" accent="cyan" unit="rpm" series={fanSeries} mode="sensors" />
+  {/if}
 
   <Card title="逐路读数" accent="blue">
     {#snippet right()}
@@ -211,4 +322,36 @@
   .copy { color: var(--ink-3); font-size: 10px; text-align: right; }
 
   .empty { margin: 6px 0; font-size: 12px; color: var(--ink-3); }
+
+  .hrows { display: flex; flex-direction: column; gap: 1px; margin-bottom: 3px; }
+
+  .hrow {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto 64px;
+    align-items: center;
+    gap: 8px;
+    padding: 2px 2px;
+  }
+
+  .hrow + .hrow { border-top: 1px solid rgba(15, 23, 42, 0.04); }
+
+  .hname {
+    color: var(--ink);
+    font-size: 11px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .hvalue {
+    font-size: 12px;
+    font-weight: 650;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+    white-space: nowrap;
+  }
+
+  .spark { width: 64px; height: 24px; display: block; }
+
+  .history-note { display: block; line-height: 1.4; margin-top: 2px; }
 </style>

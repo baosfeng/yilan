@@ -8,6 +8,9 @@ use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use yilan_core::metrics::{metrics_csv, HistoryRange, MetricHistory};
+use yilan_core::sensor_history::{
+    sensor_history_targets, SensorHistory, SensorHistoryRange, SensorHistorySeries,
+};
 use yilan_core::{DiskSmart, ProcessDetail, ProcessTreeNode};
 
 use crate::clipboard::ClipboardState;
@@ -53,6 +56,55 @@ pub fn system_history(
             empty()
         }
     }
+}
+
+/// 历史导出格式（M16.3）：只接受小写 `csv` / `json`。
+/// 传感器历史查询的纯逻辑（M16.4 · S7）：白名单来自当前快照，store 只补降采样点。
+/// store 缺失 / 查询失败降级为「保留白名单元数据 + 空 points」；快照缺失 → 空 series。
+pub fn sensor_history_report(
+    store: Option<&yilan_store::Store>,
+    snapshot: Option<&yilan_core::SensorSnapshot>,
+    range: SensorHistoryRange,
+    now_ms: u64,
+) -> SensorHistory {
+    let targets: Vec<SensorHistorySeries> =
+        snapshot.map(sensor_history_targets).unwrap_or_default();
+    let empty = |targets: Vec<SensorHistorySeries>| SensorHistory {
+        range: range.as_str().to_string(),
+        from_ms: now_ms.saturating_sub(range.span_ms()),
+        to_ms: now_ms,
+        bucket_ms: range.bucket_ms(),
+        series: targets,
+    };
+    let Some(store) = store else {
+        return empty(targets);
+    };
+    match store.sensor_history_query(range, now_ms, &targets) {
+        Ok(history) => history,
+        Err(err) => {
+            eprintln!("yilan: 传感器历史查询失败（返回空曲线）：{err}");
+            empty(targets)
+        }
+    }
+}
+
+/// 逐路传感器 / 风扇历史（M16.4 · S7，契约 docs/m16/m164-sensors-history.md §3）。
+/// range 只接受 1h / 6h / 24h，未知值按 24h；store 不可用或查询失败降级为空 points（不 panic）。
+#[tauri::command]
+pub fn system_sensor_history(
+    range: String,
+    state: tauri::State<'_, Arc<ClipboardState>>,
+) -> SensorHistory {
+    let range = SensorHistoryRange::parse(&range).unwrap_or(SensorHistoryRange::Day);
+    let now_ms = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|duration| duration.as_millis() as u64)
+        .unwrap_or(0);
+    let snapshot = yilan_metrics::sensor_cache()
+        .lock()
+        .ok()
+        .and_then(|slot| slot.clone());
+    sensor_history_report(state.store.as_deref(), snapshot.as_ref(), range, now_ms)
 }
 
 /// 历史导出格式（M16.3）：只接受小写 `csv` / `json`。
@@ -316,5 +368,95 @@ mod tests {
             Some(HistoryExportFormat::Json)
         );
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn sensor(
+        name: &str,
+        category: yilan_core::SensorCategory,
+        value: Option<f32>,
+    ) -> yilan_core::SensorReading {
+        yilan_core::SensorReading {
+            key: name.to_string(),
+            name: name.to_string(),
+            category,
+            kind: yilan_core::SensorKind::Temperature,
+            value,
+        }
+    }
+
+    fn sensor_snapshot() -> yilan_core::SensorSnapshot {
+        yilan_core::SensorSnapshot {
+            sampled_at_ms: 1_800_000_000_000,
+            sensors: vec![
+                sensor("PMU tdie0", yilan_core::SensorCategory::Cpu, Some(48.5)),
+                sensor("PMU tdie1", yilan_core::SensorCategory::Cpu, Some(47.2)),
+                sensor(
+                    "NAND CH0 temp",
+                    yilan_core::SensorCategory::Storage,
+                    Some(40.0),
+                ),
+            ],
+            fans: vec![yilan_core::FanReading {
+                index: 0,
+                rpm: Some(2_400),
+                min_rpm: Some(1_200),
+                max_rpm: Some(5_700),
+            }],
+        }
+    }
+
+    #[test]
+    fn sensor_history_report_joins_whitelist_with_store_points() {
+        let store = yilan_store::Store::open_in_memory().unwrap();
+        let snap = sensor_snapshot();
+        let now = 1_800_000_000_000u64;
+        let readings = yilan_core::sensor_history_readings(&snap);
+        assert_eq!(readings.len(), 4, "CPU×2 + SSD + 风扇 1");
+        store.sensor_history_insert(now, &readings).unwrap();
+        let report = sensor_history_report(Some(&store), Some(&snap), SensorHistoryRange::Day, now);
+        assert_eq!(report.range, "24h");
+        assert_eq!(report.bucket_ms, 300_000);
+        assert_eq!(report.series.len(), 4);
+        let keys: Vec<&str> = report.series.iter().map(|s| s.key.as_str()).collect();
+        assert_eq!(
+            keys,
+            vec!["PMU tdie0", "PMU tdie1", "NAND CH0 temp", "fan.0.rpm"]
+        );
+        assert!(report
+            .series
+            .iter()
+            .all(|s| s.points.len() == 1 && s.points[0].value.is_finite()));
+        assert_eq!(report.series[0].points[0].value, 48.5);
+        assert_eq!(report.series[3].fan_index, Some(0));
+        assert_eq!(report.series[3].label, "风扇 1");
+        // 1h / 6h 同源，桶宽不同；未知 range 由命令层降级成 24h。
+        let hour = sensor_history_report(Some(&store), Some(&snap), SensorHistoryRange::Hour, now);
+        assert_eq!(hour.range, "1h");
+        assert_eq!(hour.bucket_ms, 15_000);
+        assert_eq!(hour.from_ms, now - 3_600_000);
+        assert_eq!(SensorHistoryRange::parse("7d"), None);
+    }
+
+    #[test]
+    fn sensor_history_report_degrades_without_store_or_snapshot() {
+        let snap = sensor_snapshot();
+        let now = 1_800_000_000_000u64;
+        // store 不可用：保留白名单元数据，points 为空（不 panic / 不伪造数据）。
+        let no_store = sensor_history_report(None, Some(&snap), SensorHistoryRange::Day, now);
+        assert_eq!(no_store.series.len(), 4);
+        assert!(no_store.series.iter().all(|s| s.points.is_empty()));
+        assert_eq!(no_store.from_ms, now - 86_400_000);
+        // 快照不可用：空 series（即使库里有数据也不猜白名单）。
+        let store = yilan_store::Store::open_in_memory().unwrap();
+        let readings = yilan_core::sensor_history_readings(&snap);
+        store.sensor_history_insert(now, &readings).unwrap();
+        let no_snap = sensor_history_report(Some(&store), None, SensorHistoryRange::Day, now);
+        assert!(no_snap.series.is_empty());
+        // 白名单里的传感器本轮无值 → targets 仍占位；不写行。
+        let mut missing = snap.clone();
+        missing.sensors[0].value = None;
+        let readings = yilan_core::sensor_history_readings(&missing);
+        assert_eq!(readings.len(), 3);
+        assert!(!readings.iter().any(|r| r.key == "PMU tdie0"));
     }
 }

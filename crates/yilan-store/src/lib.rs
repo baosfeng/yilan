@@ -28,7 +28,7 @@ pub use token::ScanRecord;
 /// 用 COALESCE 把 NULL 与空串归一，避免历史行（NULL）与显式空串分裂成两组。
 const SOURCE_PREDICATE: &str = "(?2 IS NULL\n                 OR (?2 = '' AND COALESCE(source_bundle_id, '') = '')\n                 OR source_bundle_id = ?2)";
 
-pub const LATEST_SCHEMA_VERSION: i64 = 11;
+pub const LATEST_SCHEMA_VERSION: i64 = 12;
 
 /// 最近删除保留期：7 天（秒）。软删后 7 天内可恢复，之后由清扫线程物理删除。
 pub const TRASH_RETENTION_SECS: f64 = 7.0 * 24.0 * 3600.0;
@@ -1291,6 +1291,14 @@ fn migrate(conn: &mut Connection) -> rusqlite::Result<()> {
             "CREATE TABLE IF NOT EXISTS clip_url_meta (\n               content_hash TEXT PRIMARY KEY,\n               url TEXT NOT NULL,\n               title TEXT,\n               site TEXT,\n               icon TEXT,\n               image TEXT,\n               fetched_at REAL NOT NULL,\n               status TEXT NOT NULL DEFAULT 'ok'\n             );",
         )?;
         tx.pragma_update(None, "user_version", 11)?;
+        tx.commit()?;
+        version = 11;
+    }
+    if version < 12 {
+        let tx = conn.transaction()?;
+        // 逐路传感器历史（M16.4 · S7 / schema v12）：只新增 system_sensor_history 表 + 索引，不动旧表。
+        history::migrate_v11(&tx)?;
+        tx.pragma_update(None, "user_version", 12)?;
         tx.commit()?;
     }
     Ok(())
@@ -2820,5 +2828,68 @@ mod tests {
         };
         store.put_url_meta(&updated).unwrap();
         assert_eq!(store.get_url_meta("h-url").unwrap(), Some(updated));
+    }
+
+    #[test]
+    fn v10_upgrades_to_v12_with_sensor_history_table_and_is_idempotent() {
+        // 模拟 v10 用户库：已有 v7 历史表 + v10 列、user_version=10；升级应依次经过 v11（剪贴板）到 v12（传感器历史）。
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(V1).unwrap();
+        conn.execute_batch(history::V7).unwrap();
+        history::migrate_v10(&conn).unwrap();
+        conn.pragma_update(None, "user_version", 10).unwrap();
+        conn.execute(
+            "INSERT INTO system_metric_samples (ts_ms, cpu, mem_ratio, mem_used, mem_total, pressure_pct)
+             VALUES (1000, 0.25, 0.5, 8000, 16000, 42.0)",
+            [],
+        )
+        .unwrap();
+        let mut conn = conn;
+        migrate(&mut conn).unwrap();
+        let version: i64 = conn
+            .pragma_query_value(None, "user_version", |row| row.get(0))
+            .unwrap();
+        assert_eq!(version, LATEST_SCHEMA_VERSION);
+        assert_eq!(version, 12);
+        for column in ["ts_ms", "key", "value"] {
+            assert!(
+                has_column(&conn, "system_sensor_history", column).unwrap(),
+                "{column} 缺失"
+            );
+        }
+        let index: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND name = 'idx_system_sensor_history_key_ts'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(index, 1, "(key, ts_ms) 索引应存在");
+        // 旧指标历史行与 v10 列保持原样；新表为空。
+        let (cpu, pressure): (f64, Option<f64>) = conn
+            .query_row(
+                "SELECT cpu, pressure_pct FROM system_metric_samples WHERE ts_ms = 1000",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!((cpu, pressure), (0.25, Some(42.0)));
+        let sensors: i64 = conn
+            .query_row("SELECT COUNT(*) FROM system_sensor_history", [], |row| {
+                row.get(0)
+            })
+            .unwrap();
+        assert_eq!(sensors, 0);
+        // 剪贴板 v11 对象同样应存在（v10 一步升到 v12）。
+        assert!(has_column(&conn, "clipboard_items", "is_secret").unwrap());
+        // 幂等：重复迁移 schema 指纹不变。
+        let before = schema_fingerprint(&conn);
+        migrate(&mut conn).unwrap();
+        assert_eq!(schema_fingerprint(&conn), before);
+        assert_eq!(
+            conn.pragma_query_value(None, "user_version", |row| row.get::<_, i64>(0))
+                .unwrap(),
+            LATEST_SCHEMA_VERSION
+        );
     }
 }

@@ -418,4 +418,10 @@ pub const CONTRACT_ROWS: &[ContractRow] = &[
             "clipboard.lockTimeoutSecs",
         ],
     ),
+    row(
+        84,
+        Section::System,
+        "传感器历史（M16.4）",
+        &["systemMonitor.sensorHistoryEnabled"],
+    ),
 ];

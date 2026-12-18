@@ -296,5 +296,17 @@ mod tests {
             "SMART {}",
             serde_json::to_string(&yilan_platform::disk::smart_status()).unwrap_or_default()
         );
+        if let Some(snapshot) = parts.sensors.as_ref() {
+            println!(
+                "SENSOR_HISTORY_TARGETS {}",
+                serde_json::to_string(&yilan_core::sensor_history_targets(snapshot))
+                    .unwrap_or_default()
+            );
+            println!(
+                "SENSOR_HISTORY_READINGS {}",
+                serde_json::to_string(&yilan_core::sensor_history_readings(snapshot))
+                    .unwrap_or_default()
+            );
+        }
     }
 }
