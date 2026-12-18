@@ -99,6 +99,28 @@
 - `ProcessTree.svelte`：列表每行追加 `GPU%`（`gpu_ratio`，`formatPercent`）和 `↓读` / `↑写` 两列（`formatBytesShort`，缺失「—」，title 标注累计）；行 grid 7 列（name/pid/cpu/gpu/mem/disk-read/disk-write）。详情 grid 4 列 × 2 行 8 格：CPU、内存、线程、打开文件、GPU 占比、GPU 累计、磁盘读（累计）、磁盘写（累计）；缺失「—」。
 - `system/api.ts` 的 DEV mock 树/详情同步新字段（部分节点留 `null` 以验证「—」）。
 
+### 5.1 实现落点（file:line）
+
+| 层 | 文件 | 位置 |
+|---|---|---|
+| core 模型/纯函数 | `crates/yilan-core/src/system.rs` | `GpuStats` :11（`freq_mhz` / `temp_c` 在其末尾）· `DiskStats` :28（`busy_percent`）· `DiskCounters` :172 · `DiskRates` :185 · `disk_rates` :198 · `disk_stats` :239 · `gpu_freq_mhz` :300 · `gpu_temp_average` :322 · `energy_to_joules` :335 · `power_w_from_energy` :349 · `process_gpu_ratio` :360 |
+| core 进程模型 | `crates/yilan-core/src/system_proctree.rs` | `ProcessNode` :16（disk :26-31、gpu :32-36）· `ProcessTreeNode` :40（:47-53）· `from_node` :65-68 · `ProcessDetail` :85（:102-111） |
+| core 导出 | `crates/yilan-core/src/lib.rs` | `pub use system::{…}` 末尾追加 `process_gpu_ratio` |
+| 平台 GPU 探针 | `crates/yilan-platform/src/gpu.rs` | `GpuExtended` :18 · `GpuProbe` :53 · `read_extended` :76 · `gpu_frequency` :304 · `gpu_power` :327 · `IoReportProbe` :359 · `process_gpu_time` :407 · `parse_creator_pid` :433 · `parse_dvfs_mhz` :460 · `load_gpu_freqs` :471 |
+| 平台 CF/IOKit | `crates/yilan-platform/src/cf.rs` :144（`data_bytes`）· `crates/yilan-platform/src/iokit.rs` :86（`ChildIterator`） | — |
+| 平台磁盘忙时 | `crates/yilan-platform/src/disk.rs` | `counters()` 填 `busy_ns` :100 · `busy_ns()` :274 |
+| 平台进程磁盘 IO | `crates/yilan-platform/src/proc.rs` | `DiskIo` :12 · `disk_io` :52/:57/:141 · `parse_rusage_v2_disk_io` :65 |
+| 平台 GPU 温度 | `crates/yilan-platform/src/sensors/smc.rs` | `gpu_temp_c` :112 · `enumerate_gpu_keys` :129 · `key_count` :151 · `read_float` :168 |
+| metrics 系统采样 | `crates/yilan-metrics/src/system.rs` | `SystemSampler` 字段 :48-50 · `sample_gpu` :111（扩展读数 + GpuStats 填充）· `sample_thermal` :149（透传 `gpu_power_w`）· 验收 dump :291 / :319 |
+| metrics 进程采样 | `crates/yilan-metrics/src/proctree.rs` | `process_tree` :24（GPU 前后采样 :27-31、节点填充 :42-58）· `process_detail` :67（:71-102）· `dump_process_gpu` :187 |
+| UI 类型/mock | `ui/src/lib/types.ts` :35-49（`GpuStats` / `DiskStats` 新字段）· :188-215（进程字段）· `ui/src/lib/system/api.ts` :21-24 mock 节点 · :53-56 mock 详情 |
+| UI GPU 详情 | `ui/src/lib/system/GpuDetail.svelte` | `freqText/tempText/powerText` :15-17 · 「运行状态」卡 :42-58 |
+| UI 磁盘详情 | `ui/src/lib/system/DiskDetail.svelte` | `busyText` :24 · 第三列「忙时」:59-60 |
+| UI 进程树 | `ui/src/lib/system/ProcessTree.svelte` | 列表 GPU% :97 · 列表磁盘读/写 :99-100 · 详情 GPU/磁盘单元格 :121-124 |
+| 契约文档 | `docs/m16/m164-gpu-disk.md` | 本文件 |
+
+- 命令 / 设置键 / schema：**无新增**。未改 `LATEST_SCHEMA_VERSION`（仍为 10）、未改 `COMMANDS`、未加 `settings` 键、未改 `docs/28` / `docs/29` / `README` / `docs/03` / `docs/20`。
+
 ## 6 未做项 / 未验证项
 
 - 按进程 GPU 只覆盖 Apple Silicon AGX（`AGXDeviceUserClient.AppUsage`）；Intel / 旧独显 / 非 macOS → None（未实现其它加速器口径）。
