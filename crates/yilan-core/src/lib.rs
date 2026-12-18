@@ -30,9 +30,9 @@ pub use settings::Settings;
 pub use system::{
     battery_from_capacity, disk_rates, disk_stats, energy_to_joules, gpu_freq_mhz,
     gpu_temp_average, load_from_raw, pages_to_bytes, power_w_from_energy, pressure_from_level,
-    pressure_percent_from_level, swap_usage, thermal_stats, BatteryHealth, BatteryStats,
-    DiskCounters, DiskRates, DiskStats, GpuGate, GpuStats, LoadAverage, MemoryBreakdown,
-    MemoryPages, PressureLevel, SwapUsage, ThermalStats, VolumeStats,
+    pressure_percent_from_level, process_gpu_ratio, swap_usage, thermal_stats, BatteryHealth,
+    BatteryStats, DiskCounters, DiskRates, DiskStats, GpuGate, GpuStats, LoadAverage,
+    MemoryBreakdown, MemoryPages, PressureLevel, SwapUsage, ThermalStats, VolumeStats,
 };
 pub use system_proctree::{build_tree, matches_query, ProcessDetail, ProcessNode, ProcessTreeNode};
 pub use system_sensors::{

@@ -27,6 +27,12 @@ pub struct ProcessNode {
     /// 进程启动以来累计磁盘写字节；无权限 / 读不到为 None
     #[serde(default)]
     pub disk_write_bytes: Option<u64>,
+    /// 进程启动以来累计 GPU 执行时间（纳秒）；无 GPU 使用 / 拿不到为 None
+    #[serde(default)]
+    pub gpu_time_ns: Option<u64>,
+    /// 采样窗口内 GPU 时间占比 0..=1；无基线为 None
+    #[serde(default)]
+    pub gpu_ratio: Option<f32>,
 }
 
 /// 树节点：字段内联（前端直接渲染，不用 node.node.pid）。
@@ -41,6 +47,10 @@ pub struct ProcessTreeNode {
     pub disk_read_bytes: Option<u64>,
     #[serde(default)]
     pub disk_write_bytes: Option<u64>,
+    #[serde(default)]
+    pub gpu_time_ns: Option<u64>,
+    #[serde(default)]
+    pub gpu_ratio: Option<f32>,
     pub children: Vec<ProcessTreeNode>,
 }
 
@@ -54,6 +64,8 @@ impl ProcessTreeNode {
             mem: node.mem,
             disk_read_bytes: node.disk_read_bytes,
             disk_write_bytes: node.disk_write_bytes,
+            gpu_time_ns: node.gpu_time_ns,
+            gpu_ratio: node.gpu_ratio,
             children: Vec::new(),
         }
     }
@@ -91,6 +103,12 @@ pub struct ProcessDetail {
     /// 进程启动以来累计磁盘写字节；无权限 / 已退出为 None
     #[serde(default)]
     pub disk_write_bytes: Option<u64>,
+    /// 进程启动以来累计 GPU 执行时间（纳秒）；无 GPU 使用 / 拿不到为 None
+    #[serde(default)]
+    pub gpu_time_ns: Option<u64>,
+    /// 250ms 采样窗口内 GPU 时间占比 0..=1；无基线为 None
+    #[serde(default)]
+    pub gpu_ratio: Option<f32>,
 }
 
 /// 平表 → 树。
@@ -224,6 +242,8 @@ mod tests {
             mem: Some(mem),
             disk_read_bytes: None,
             disk_write_bytes: None,
+            gpu_time_ns: None,
+            gpu_ratio: None,
         }
     }
 

@@ -67,7 +67,19 @@
 - 单位：字节，累计；无权限 / 短命进程 → `None`，UI 显示「—」。
 - `ProcessNode → ProcessTreeNode` 透传（`from_node`）。
 - 采样点：`yilan-metrics::proctree::process_tree()`（每次刷新对全量 pid 调 `proc::disk_io`）与 `process_detail(pid)`。
-- 本次**不做**进程磁盘速率（只给累计总量）；不做按进程 GPU（见 §6 未做项）。
+- 本次**不做**进程磁盘速率（只给累计总量）。
+
+### 3.3 按进程 GPU（IOAccelerator `AppUsage`，macOS）
+
+- 平台：`gpu::process_gpu_time() -> Option<HashMap<u32, u64>>`：遍历 IOAccelerator 的子节点，经 `IORegistryEntryGetChildIterator(entry, "IOService", …)` 枚举 `AGXDeviceUserClient`；从 `IOUserClientCreator`（如 `"pid 490, WindowServer"`）取 pid，把 `AppUsage[]` 各命令队列的 `accumulatedGPUTime`（纳秒）按 pid 求和（同一进程的多个 user client / 命令队列合并）。空 `AppUsage` 不计。枚举不到 IOAccelerator → `None`；能枚举但无客户端 → `Some(空表)`。非 macOS → `None`。
+- 口径：进程自启动以来累计 GPU 执行时间（ns），与 Activity Monitor 的 GPU 时间同族。
+- 模型：`ProcessNode` / `ProcessTreeNode` / `ProcessDetail` 追加（均 `#[serde(default)]`）：
+  - `gpu_time_ns: Option<u64>` — 累计 GPU 执行时间（ns）；没有 GPU 使用记录 → `None`。
+  - `gpu_ratio: Option<f32>` — 采样窗口内 GPU 时间占比 `0..=1`：同一次 `process_tree()` / `process_detail()` 内两次 `process_gpu_time()`（间隔 250ms，与 CPU 采样同窗口）取同一 pid 的差值，`delta_ns / (dt_ms × 1_000_000)`，夹紧 `0..=1`；无基线（新进程 / 之前没有记录）→ `None`。
+- 纯函数：`yilan_core::process_gpu_ratio(prev_ns, now_ns, dt_ms)`；计数器回退按 0，`dt_ms == 0` → `None`。
+- 这是「GPU 时间占比」，不是 GPU 利用率；多队列并行可能超过墙钟，按 1 夹紧。
+- 覆盖范围：Apple Silicon（AGX）本机实测可用；Intel / 旧独显 / 非 macOS 没有该子节点或字段 → `None`，UI 显示「—」。
+- 本机实测（`YILAN_DUMP_PROC_GPU=1 cargo test -p yilan-platform --lib gpu::tests -- --nocapture`）：WindowServer、Activity Monitor、Google Chrome Helper 等 pid 均有累计值，`PROC_GPU <pid> <ns>` 输出见 §7。
 
 ## 4 纯函数（`crates/yilan-core/src/system.rs`）
 
@@ -77,18 +89,19 @@
 | `gpu_temp_average(&[f32]) -> Option<f32>` | 只收 `1..=150` 的有限值；空 → `None`；平均后保留 1 位小数以内原值（f32） |
 | `energy_to_joules(value: f64, unit: &str) -> Option<f64>` | 只认 `mJ`（/1e3）、`uJ`（/1e6）、`nJ`（/1e9），其余 → `None`；非有限 → `None` |
 | `power_w_from_energy(joules: f64, dt_ms: u64) -> Option<f32>` | `dt_ms == 0` → `None`；`joules / (dt_ms/1000)` 只接受 `0..=1000` 的有限值 |
+| `process_gpu_ratio(prev_ns: u64, now_ns: u64, dt_ms: u64) -> Option<f32>` | `dt_ms == 0` → `None`；`saturating_sub` 后的差值 / 墙钟，夹紧 `0..=1` |
 
 ## 5 UI（沿用现状样式，不加新风格/不加设置）
 
-- `ui/src/lib/types.ts`：`GpuStats.freq_mhz?`、`GpuStats.temp_c?`；`DiskStats.busy_percent?`；`ProcessTreeNode` / `ProcessDetail` 的 `disk_read_bytes?`、`disk_write_bytes?`（`number | null`，可选以兼容旧后端 payload）。
+- `ui/src/lib/types.ts`：`GpuStats.freq_mhz?`、`GpuStats.temp_c?`；`DiskStats.busy_percent?`；`ProcessTreeNode` / `ProcessDetail` 的 `disk_read_bytes?`、`disk_write_bytes?`、`gpu_time_ns?`、`gpu_ratio?`（`number | null`，可选以兼容旧后端 payload）。
 - `GpuDetail.svelte`：新增「运行状态」卡（`accent="amber"`）三格：频率 `NNN MHz`、温度 `NN°C`、功率 `N.N W`；任一缺失显示「—」。功率取 `snap.thermal.gpu_power_w`。
 - `DiskDetail.svelte`：「读写速率」卡第三列「忙时」`NN%`；缺失「—」；IOPS 保持原样。
-- `ProcessTree.svelte`：列表每行追加两列 `↓读` / `↑写`（`formatBytesShort`，缺失「—」，title 标注累计）；详情 grid 由 4 格扩为 3 列 × 2 行，追加「磁盘读」「磁盘写」两格（同样缺失「—」）。
+- `ProcessTree.svelte`：列表每行追加 `GPU%`（`gpu_ratio`，`formatPercent`）和 `↓读` / `↑写` 两列（`formatBytesShort`，缺失「—」，title 标注累计）；行 grid 7 列（name/pid/cpu/gpu/mem/disk-read/disk-write）。详情 grid 4 列 × 2 行 8 格：CPU、内存、线程、打开文件、GPU 占比、GPU 累计、磁盘读（累计）、磁盘写（累计）；缺失「—」。
 - `system/api.ts` 的 DEV mock 树/详情同步新字段（部分节点留 `null` 以验证「—」）。
 
 ## 6 未做项 / 未验证项
 
-- 按进程 GPU（IOAccelerator 子节点 `AGXDeviceUserClient.AppUsage.accumulatedGPUTime` 本机可见，但未实现/未验证）→ 列未做。
+- 按进程 GPU 只覆盖 Apple Silicon AGX（`AGXDeviceUserClient.AppUsage`）；Intel / 旧独显 / 非 macOS → None（未实现其它加速器口径）。
 - 进程磁盘速率（B/s）未做，只给累计字节。
 - GPU 历史曲线（`gpu_freq_mhz` 等新列）由并行 `sensors-history` 任务负责，本次不改 store。
 - GPU 温度与 powermetrics 对照（需 sudo 未提权）；功率对照 powermetrics 同样未做，只做量级/字段合理性验证。
@@ -100,20 +113,22 @@
 
 | 命令 | 真实退出码 | 结果 |
 |---|---|---|
-| `cargo check --workspace --all-targets` | 0 | `Finished dev profile in 9.01s` |
+| `cargo check --workspace --all-targets` | 0 | `Finished dev profile in 9.01s`（首轮） / `10.20s`（按进程 GPU 后） |
 | `cargo fmt --all -- --check` | 0 | 无 diff |
-| `cargo clippy --workspace --all-targets -- -D warnings` | 0 | `Finished dev profile in 56.50s` |
-| `cargo test -p yilan-core --lib system::tests` | 0 | 17 passed（含 `disk_busy_percent_uses_total_time_delta_and_clamps`、`gpu_freq_weights_active_state_residencies`、`gpu_temp_and_energy_helpers_reject_garbage`、`gpu_and_disk_new_fields_are_serde_default`） |
+| `cargo clippy --workspace --all-targets -- -D warnings` | 0 | `Finished dev profile in 56.50s`（首轮） / `7.87s`（按进程 GPU 后） |
+| `cargo test -p yilan-core --lib system::tests` | 0 | 18 passed（含 `disk_busy_percent_uses_total_time_delta_and_clamps`、`gpu_freq_weights_active_state_residencies`、`gpu_temp_and_energy_helpers_reject_garbage`、`process_gpu_ratio_diffs_cumulative_ns_over_wall_time`、`gpu_and_disk_new_fields_are_serde_default`） |
 | `cargo test -p yilan-core --lib system_proctree::tests` | 0 | 5 passed |
-| `cargo test -p yilan-platform --lib gpu::tests -- --nocapture` | 0 | 2 passed（`extended_probe_is_sane_or_absent`、`dvfs_table_parses_pairs_and_skips_zero`） |
+| `cargo test -p yilan-platform --lib gpu::tests -- --nocapture` | 0 | 4 passed（`extended_probe_is_sane_or_absent`、`dvfs_table_parses_pairs_and_skips_zero`、`creator_pid_parses_ioreg_strings`、`process_gpu_time_smoke`） |
 | `cargo test -p yilan-platform --lib sensors::smc::tests -- --nocapture` | 0 | 3 passed（含 `gpu_temp_is_plausible_or_absent`） |
 | `cargo test -p yilan-platform --lib proc::tests -- --nocapture` | 0 | 5 passed（含 `rusage_v2_disk_offsets_are_at_144_and_152`、`own_process_disk_io_is_readable`） |
+| `cargo test -p yilan-platform --lib disk::tests` | 0 | 1 passed（真机卷/SMART 自检） |
+| `cargo test -p yilan-metrics --lib` | 0 | 17 passed / 0 failed（包含 `gpu_extended_fields_are_plausible_or_absent`、`own_process_disk_io_is_reported`、`tree_contains_current_process`、`dump_process_gpu` 等在默认环境下跳过外部依赖的用例） |
 | `YILAN_DUMP_GPU_DISK=1 cargo test -p yilan-metrics --lib dump_gpu_disk_readings -- --nocapture` | 0 | 1 passed，真实输出见下 |
 | `cargo test -p yilan-metrics --lib gpu_extended_fields_are_plausible_or_absent` | 0 | 1 passed |
 | `cargo test -p yilan-metrics --lib own_process_disk_io_is_reported` | 0 | 1 passed |
-| `pnpm --dir ui check` | 0 | `svelte-check found 0 errors and 0 warnings` |
+| `pnpm --dir ui check` | 0 | `svelte-check found 0 errors and 0 warnings`（首次有 1 个未用 `.amber` warning，已删） |
 | `pnpm --dir ui test` | 0 | tests 125 / pass 125 / fail 0 |
-| `pnpm --dir ui build` | 0 | `✓ built in 3.91s`（仅既有 `INEFFECTIVE_DYNAMIC_IMPORT` 提示） |
+| `pnpm --dir ui build` | 0 | `✓ built in 3.91s`（首轮）/ `1.03s`（按进程 GPU 后；仅既有 `INEFFECTIVE_DYNAMIC_IMPORT` 提示） |
 
 ### 7.1 真机读数（`YILAN_DUMP_GPU_DISK=1`，本机 Apple M1 Pro / macOS 27.2.1）
 
@@ -136,7 +151,23 @@ PROC_DISK Some(DiskIo { read_bytes: 0, write_bytes: 0 })
 - `proc_pid_rusage(self, RUSAGE_INFO_V2)`（Python ctypes）：写 20 MB 文件后 `ri_diskio_byteswritten` 从 0 → 20,000,768；`pid 1` / `WindowServer(490)` 返回失败（None）。
 - SMC：`#KEY` 枚举后 `Tg*` 键（`flt `）平均 = 67.26 ℃（Rust 单测）；未用 powermetrics 对照（需 sudo，未提权）。
 
-### 7.3 未验证 / 未做（与实现前一致，按实际）
+### 7.3 按进程 GPU 真机输出（`YILAN_DUMP_PROC_GPU_TREE=1 cargo test -p yilan-metrics --lib dump_process_gpu -- --nocapture`，exit 0）
+
+```
+TREE_GPU	490	WindowServer	Some(1631544898457)	Some(0.5842478)
+TREE_GPU	2252	DeepSeek Harness Helper	Some(461310666416)	Some(0.074116476)
+TREE_GPU	23144	Fastlink-极速版	Some(74503407958)	Some(0.0)
+TREE_GPU	929	Google Chrome Helper (Aperitif)	Some(15410980958)	Some(0.0)
+TREE_GPU	914	SogouInput	Some(10301545958)	Some(0.0)
+TREE_GPU	738	Activity Monitor	Some(714553916)	Some(0.0)
+DETAIL_GPU own=None ratio=None
+```
+
+- 独立 ctypes 直读同一 IOKit 数据（`IORegistryEntryGetChildIterator` + `AppUsage`）：WindowServer 累计约 1.54e12 ns、Google Chrome Helper 约 1.24e10 ns、Activity Monitor 约 7.1e8 ns；与 Rust 输出同一量级、同一排序（不同时刻累计值增长）。
+- `gpu_ratio` 是 250ms 窗口差分：WindowServer 58.4%、DeepSeek Harness Helper 7.4%，空闲进程 0.0（合法 0）；本测试进程无 Metal 使用，详情为 `gpu_time_ns=None, gpu_ratio=None`（缺失语义，UI 显示「—」）。
+- 平台 `YILAN_DUMP_PROC_GPU=1 cargo test -p yilan-platform --lib gpu::tests -- --nocapture` 打印：`PROC_GPU 490 1616414149041`、`PROC_GPU 2252 457474193833`、`PROC_GPU 23144 74503407958`、`PROC_GPU 929 15410980958`、`PROC_GPU 914 10301545958`、`PROC_GPU 738 714553916`。
+
+### 7.4 未验证 / 未做（与实现前一致，按实际）
 
 - 未跑全量 `cargo test`（按任务要求只跑定向测试）；未跑 `scripts/package.sh`、未安装 /Applications。
 - 未启动真实 Tauri GUI 做截图验收（仅 svelte-check / ui build 通过）；UI 的「—」缺失分支按代码路径覆盖（mock 里留了 null 节点）。

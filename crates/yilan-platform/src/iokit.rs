@@ -27,6 +27,11 @@ extern "C" {
         options: u32,
     ) -> CFTypeRef;
     fn IORegistryEntryGetRegistryEntryID(entry: IoObject, entry_id: *mut u64) -> i32;
+    fn IORegistryEntryGetChildIterator(
+        entry: IoObject,
+        plane: *const c_char,
+        iterator: *mut IoObject,
+    ) -> i32;
 }
 
 /// 以服务类名枚举 IOKit 服务。
@@ -69,6 +74,49 @@ impl ServiceIterator {
 }
 
 impl Drop for ServiceIterator {
+    fn drop(&mut self) {
+        if self.iterator != 0 {
+            unsafe { IOObjectRelease(self.iterator) };
+            self.iterator = 0;
+        }
+    }
+}
+
+/// 以 `IOService` 平面枚举子节点（例如 IOAccelerator → AGXDeviceUserClient）。
+pub struct ChildIterator {
+    iterator: IoObject,
+    done: bool,
+}
+
+impl ChildIterator {
+    pub fn new(parent: IoObject) -> Option<Self> {
+        let plane = CString::new("IOService").ok()?;
+        let mut iterator: IoObject = 0;
+        let kr = unsafe { IORegistryEntryGetChildIterator(parent, plane.as_ptr(), &mut iterator) };
+        if kr != 0 || iterator == 0 {
+            return None;
+        }
+        Some(Self {
+            iterator,
+            done: false,
+        })
+    }
+
+    /// 取下一个子节点；调用方负责 `release_object`。
+    pub fn next(&mut self) -> Option<IoObject> {
+        if self.done {
+            return None;
+        }
+        let child = unsafe { IOIteratorNext(self.iterator) };
+        if child == 0 {
+            self.done = true;
+            return None;
+        }
+        Some(child)
+    }
+}
+
+impl Drop for ChildIterator {
     fn drop(&mut self) {
         if self.iterator != 0 {
             unsafe { IOObjectRelease(self.iterator) };

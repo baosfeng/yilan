@@ -13,23 +13,27 @@ function mockTree(): ProcessTreeNode[] {
     mem: number,
     diskRead: number | null,
     diskWrite: number | null,
+    gpuRatio: number | null,
+    gpuTimeNs: number | null,
     children: ProcessTreeNode[] = [],
   ): ProcessTreeNode => ({
     pid, ppid, name, cpu, mem,
     disk_read_bytes: diskRead,
     disk_write_bytes: diskWrite,
+    gpu_ratio: gpuRatio,
+    gpu_time_ns: gpuTimeNs,
     children,
   });
   return [
-    node(1, 0, "launchd", 0.01, 12_000_000, 3_000_000, 1_000_000, [
-      node(420, 1, "WindowServer", 0.08, 320_000_000, 86_000_000, 12_000_000, [
-        node(421, 420, "Google Chrome", 0.12, 1_240_000_000, 240_000_000, 18_000_000, [
-          node(422, 421, "Google Chrome Helper (Renderer)", 0.05, 420_000_000, 22_000_000, 4_000_000),
-          node(423, 421, "Google Chrome Helper (GPU)", 0.02, 180_000_000, null, null),
+    node(1, 0, "launchd", 0.01, 12_000_000, 3_000_000, 1_000_000, null, null, [
+      node(420, 1, "WindowServer", 0.08, 320_000_000, 86_000_000, 12_000_000, 0.18, 9_800_000_000, [
+        node(421, 420, "Google Chrome", 0.12, 1_240_000_000, 240_000_000, 18_000_000, 0.32, 14_200_000_000, [
+          node(422, 421, "Google Chrome Helper (Renderer)", 0.05, 420_000_000, 22_000_000, 4_000_000, 0.12, 2_400_000_000),
+          node(423, 421, "Google Chrome Helper (GPU)", 0.02, 180_000_000, null, null, 0.4, 5_600_000_000),
         ]),
       ]),
-      node(610, 1, "node", 0.04, 260_000_000, 1_200_000, 30_000_000, [node(611, 610, "worker", 0.03, 90_000_000, null, null)]),
-      node(700, 1, "com.apple.WebKit.Networking", 0.01, 80_000_000, 0, 0),
+      node(610, 1, "node", 0.04, 260_000_000, 1_200_000, 30_000_000, null, null, [node(611, 610, "worker", 0.03, 90_000_000, null, null, null, null)]),
+      node(700, 1, "com.apple.WebKit.Networking", 0.01, 80_000_000, 0, 0, null, null),
     ]),
   ];
 }
@@ -48,6 +52,8 @@ function mockDetail(pid: number): ProcessDetail {
     cmd: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome --no-startup-window",
     disk_read_bytes: 48_000_000,
     disk_write_bytes: 2_000_000,
+    gpu_time_ns: 3_600_000_000,
+    gpu_ratio: 0.08,
   };
 }
 

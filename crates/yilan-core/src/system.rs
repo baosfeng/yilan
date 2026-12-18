@@ -354,6 +354,18 @@ pub fn power_w_from_energy(joules: f64, dt_ms: u64) -> Option<f32> {
     (watts.is_finite() && (0.0..=1000.0).contains(&watts)).then_some(watts as f32)
 }
 
+/// 两次进程 GPU 累计时间（纳秒）与采样窗口（毫秒）→ 窗口内 GPU 时间占比 0..=1。
+///
+/// 计数器回退按 0；多命令队列并行可能超过墙钟，夹紧到 1；`dt_ms == 0` → None。
+pub fn process_gpu_ratio(prev_ns: u64, now_ns: u64, dt_ms: u64) -> Option<f32> {
+    if dt_ms == 0 {
+        return None;
+    }
+    let delta = now_ns.saturating_sub(prev_ns) as f64;
+    let ratio = delta / (dt_ms as f64 * 1_000_000.0);
+    Some(ratio.clamp(0.0, 1.0) as f32)
+}
+
 /// GPU 首帧闸门：冷读恒为 0，第一帧直接丢弃。
 #[derive(Debug, Default, Clone, Copy)]
 pub struct GpuGate {
@@ -700,6 +712,25 @@ mod tests {
         assert_eq!(power_w_from_energy(1.0, 0), None);
         assert_eq!(power_w_from_energy(-1.0, 1_000), None);
         assert_eq!(power_w_from_energy(2_000.0, 1_000), None);
+    }
+
+    #[test]
+    fn process_gpu_ratio_diffs_cumulative_ns_over_wall_time() {
+        // 250ms 窗口里用了 50ms GPU → 20%。
+        let ratio = process_gpu_ratio(1_000_000_000, 1_050_000_000, 250).unwrap();
+        assert!((ratio - 0.2).abs() < 0.001, "ratio={ratio}");
+        assert_eq!(
+            process_gpu_ratio(5, 5, 250),
+            Some(0.0),
+            "没有增量是 0 而不是 None"
+        );
+        assert_eq!(process_gpu_ratio(10, 5, 250), Some(0.0), "计数器回退按 0");
+        assert_eq!(
+            process_gpu_ratio(0, 999_000_000, 250),
+            Some(1.0),
+            "超过墙钟夹紧到 1"
+        );
+        assert_eq!(process_gpu_ratio(0, 999_000_000, 0), None);
     }
 
     #[test]

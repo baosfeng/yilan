@@ -34,6 +34,21 @@ pub fn read() -> Option<GpuRaw> {
     None
 }
 
+/// 每进程累计 GPU 执行时间（纳秒），键为 pid。
+///
+/// macOS：IOAccelerator 的子节点 `AGXDeviceUserClient` 上 `AppUsage[].accumulatedGPUTime`，
+/// 按 `IOUserClientCreator` 的 pid 求和（同一进程的多个命令队列 / user client 合并）。
+/// 拿不到 IOAccelerator 返回 None；能枚举但没有 GPU 客户端返回空表（Some）。
+#[cfg(target_os = "macos")]
+pub fn process_gpu_time() -> Option<std::collections::HashMap<u32, u64>> {
+    macos::process_gpu_time()
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn process_gpu_time() -> Option<std::collections::HashMap<u32, u64>> {
+    None
+}
+
 /// 带状态的扩展探针：IOReport 需要订阅与上一帧采样，打开一次后每次读取做差分。
 pub struct GpuProbe {
     #[cfg(target_os = "macos")]
@@ -79,6 +94,7 @@ impl GpuProbe {
 
 #[cfg(target_os = "macos")]
 mod macos {
+    use std::collections::HashMap;
     use std::ffi::{c_void, CString};
     use std::time::Instant;
 
@@ -387,6 +403,59 @@ mod macos {
         }
     }
 
+    /// 每进程累计 GPU 执行时间（ns）：遍历所有 IOAccelerator 的子节点 `AGXDeviceUserClient`。
+    pub fn process_gpu_time() -> Option<HashMap<u32, u64>> {
+        let mut services = iokit::ServiceIterator::new("IOAccelerator")?;
+        let mut out: HashMap<u32, u64> = HashMap::new();
+        while let Some(service) = services.next() {
+            if let Some(mut children) = iokit::ChildIterator::new(service) {
+                while let Some(child) = children.next() {
+                    if let (Some(pid), Some(ns)) = (creator_pid(child), app_usage_ns(child)) {
+                        let slot = out.entry(pid).or_insert(0);
+                        *slot = slot.saturating_add(ns);
+                    }
+                    iokit::release_object(child);
+                }
+            }
+            iokit::release_object(service);
+        }
+        Some(out)
+    }
+
+    /// `IOUserClientCreator` 形如 `"pid 490, WindowServer"` → 490。
+    fn creator_pid(service: iokit::IoObject) -> Option<u32> {
+        let value = iokit::copy_property(service, "IOUserClientCreator")?;
+        let text = cf::string_value(value);
+        cf::release(value);
+        parse_creator_pid(&text?)
+    }
+
+    pub(super) fn parse_creator_pid(text: &str) -> Option<u32> {
+        text.strip_prefix("pid ")?
+            .split(',')
+            .next()?
+            .trim()
+            .parse()
+            .ok()
+    }
+
+    /// `AppUsage` 是 CFArray<CFDictionary>，每项 `accumulatedGPUTime`（ns）；空表 / 字段缺失 → None。
+    fn app_usage_ns(service: iokit::IoObject) -> Option<u64> {
+        let value = iokit::copy_property(service, "AppUsage")?;
+        let mut total = 0u64;
+        let mut found = false;
+        for item in cf::array_values(value as CFArrayRef) {
+            if let Some(ns) = cf::dict_get(item, "accumulatedGPUTime").and_then(cf::number_i64) {
+                if ns >= 0 {
+                    total = total.saturating_add(ns as u64);
+                    found = true;
+                }
+            }
+        }
+        cf::release(value);
+        found.then_some(total)
+    }
+
     /// `voltage-states9` 的 CFData：每 8 字节 `(freq_hz u32 小端, voltage_mv u32 小端)`。
     pub(super) fn parse_dvfs_mhz(bytes: &[u8]) -> Vec<u32> {
         bytes
@@ -444,6 +513,30 @@ mod tests {
         }
         if let Some(temp) = second.temp_c {
             assert!((1.0..=150.0).contains(&temp), "温度越界: {temp}");
+        }
+    }
+
+    #[test]
+    fn creator_pid_parses_ioreg_strings() {
+        assert_eq!(macos::parse_creator_pid("pid 490, WindowServer"), Some(490));
+        assert_eq!(macos::parse_creator_pid("pid 1, launchd"), Some(1));
+        assert_eq!(macos::parse_creator_pid("WindowServer"), None);
+        assert_eq!(macos::parse_creator_pid("pid abc, x"), None);
+        assert_eq!(macos::parse_creator_pid("pid "), None);
+    }
+
+    /// 真机冒烟：能枚举时 pid 均 > 0；空表 / None 都允许（VM / 无 GPU 客户端）。
+    #[test]
+    fn process_gpu_time_smoke() {
+        if let Some(map) = process_gpu_time() {
+            assert!(map.keys().all(|pid| *pid > 0));
+            if std::env::var("YILAN_DUMP_PROC_GPU").is_ok() {
+                let mut entries: Vec<(u32, u64)> = map.into_iter().collect();
+                entries.sort_by_key(|entry| std::cmp::Reverse(entry.1));
+                for (pid, ns) in entries.iter().take(8) {
+                    println!("PROC_GPU {pid} {ns}");
+                }
+            }
         }
     }
 

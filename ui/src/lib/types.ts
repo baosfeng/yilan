@@ -188,6 +188,10 @@ export interface ProcessTreeNode {
   disk_read_bytes?: number | null;
   /// M16.4：进程启动以来累计磁盘写字节；无权限 / 缺省为 null
   disk_write_bytes?: number | null;
+  /// M16.4：累计 GPU 执行时间（纳秒）；无 GPU 使用 / 缺省为 null
+  gpu_time_ns?: number | null;
+  /// M16.4：采样窗口内 GPU 时间占比 0..=1；无基线 / 缺省为 null
+  gpu_ratio?: number | null;
   children: ProcessTreeNode[];
 }
 
@@ -206,4 +210,7 @@ export interface ProcessDetail {
   /// M16.4：累计磁盘读 / 写字节（proc_pid_rusage）；无权限 / 缺省为 null
   disk_read_bytes?: number | null;
   disk_write_bytes?: number | null;
+  /// M16.4：累计 GPU 执行时间（纳秒）与 250ms 窗口 GPU 时间占比；缺省为 null
+  gpu_time_ns?: number | null;
+  gpu_ratio?: number | null;
 }
