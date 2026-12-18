@@ -8,6 +8,9 @@ use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use yilan_core::metrics::{metrics_csv, HistoryRange, MetricHistory};
+use yilan_core::network_history::{
+    clamp_network_history_minutes, network_series_bucket_ms, NetworkProcessHistory,
+};
 use yilan_core::{DiskSmart, ProcessDetail, ProcessTreeNode};
 
 use crate::clipboard::ClipboardState;
@@ -50,6 +53,41 @@ pub fn system_history(
         Ok(history) => history,
         Err(err) => {
             eprintln!("yilan: 系统历史查询失败（返回空曲线）：{err}");
+            empty()
+        }
+    }
+}
+
+/// 进程级网络历史（M16.4，契约 docs/m16/m164-net-history.md §2.4）：窗口聚合 + 选中进程/应用的
+/// 降采样时间序列（pid 优先，其次非空 name）；store 不可用或查询失败降级为空结构，不 panic。
+#[tauri::command]
+pub fn network_process_history(
+    minutes: u32,
+    pid: Option<u32>,
+    name: Option<String>,
+    state: tauri::State<'_, Arc<ClipboardState>>,
+) -> NetworkProcessHistory {
+    let minutes = clamp_network_history_minutes(i64::from(minutes));
+    let now_ms = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|duration| duration.as_millis() as u64)
+        .unwrap_or(0);
+    let empty = || NetworkProcessHistory {
+        minutes,
+        from_ms: now_ms.saturating_sub(u64::from(minutes) * 60_000),
+        to_ms: now_ms,
+        bucket_ms: network_series_bucket_ms(minutes),
+        processes: Vec::new(),
+        apps: Vec::new(),
+        series: Vec::new(),
+    };
+    let Some(store) = state.store.as_ref() else {
+        return empty();
+    };
+    match store.network_history_query(minutes, now_ms, pid, name.as_deref()) {
+        Ok(history) => history,
+        Err(err) => {
+            eprintln!("yilan: 进程网络历史查询失败（返回空表）：{err}");
             empty()
         }
     }

@@ -251,6 +251,13 @@ export interface NotifySettings {
   systemAlertRules: SystemAlertRules;
 }
 
+export interface ProcessNetSettings {
+  /// 进程级网络探针开关（systemMonitor.processNet.enabled）：关闭不起 nettop、不写历史。
+  enabled: boolean;
+  /// 采样间隔（秒，默认 5，读时 clamp 3..=60）。
+  intervalSecs: number;
+}
+
 export interface SystemMonitorSettings {
   panel: { cpu: boolean; gpu: boolean; memory: boolean; disk: boolean; thermal: boolean };
   /// JSON 键就是 showsCPU（core 上挂了 rename）。
@@ -258,6 +265,8 @@ export interface SystemMonitorSettings {
   sampleInterval: number;
   /// 历史保留期（天，7/14/30，默认 7，读时 clamp 7..=30）。
   historyRetentionDays: number;
+  /// 进程级网络历史（M16.4）。
+  processNet: ProcessNetSettings;
 }
 
 export interface UpdateSettings {

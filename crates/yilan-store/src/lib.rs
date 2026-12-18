@@ -27,7 +27,7 @@ pub use token::ScanRecord;
 /// 用 COALESCE 把 NULL 与空串归一，避免历史行（NULL）与显式空串分裂成两组。
 const SOURCE_PREDICATE: &str = "(?2 IS NULL\n                 OR (?2 = '' AND COALESCE(source_bundle_id, '') = '')\n                 OR source_bundle_id = ?2)";
 
-pub const LATEST_SCHEMA_VERSION: i64 = 10;
+pub const LATEST_SCHEMA_VERSION: i64 = 11;
 
 /// 最近删除保留期：7 天（秒）。软删后 7 天内可恢复，之后由清扫线程物理删除。
 pub const TRASH_RETENTION_SECS: f64 = 7.0 * 24.0 * 3600.0;
@@ -153,6 +153,18 @@ impl Store {
 
     pub fn open_in_memory() -> rusqlite::Result<Self> {
         Self::from_connection(Connection::open_in_memory()?)
+    }
+
+    /// 只读打开（CLI 用）：不 migrate、不建文件、不写任何 PRAGMA；旧库缺表时查询返回 Err。
+    pub fn open_readonly(path: &Path) -> rusqlite::Result<Self> {
+        let conn = Connection::open_with_flags(
+            path,
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX,
+        )?;
+        let _ = conn.busy_timeout(std::time::Duration::from_millis(500));
+        Ok(Self {
+            conn: Mutex::new(conn),
+        })
     }
 
     pub fn from_connection(conn: Connection) -> rusqlite::Result<Self> {
@@ -1219,6 +1231,13 @@ fn migrate(conn: &mut Connection) -> rusqlite::Result<()> {
         history::migrate(&tx)?;
         history::migrate_v10(&tx)?;
         tx.pragma_update(None, "user_version", 10)?;
+        tx.commit()?;
+    }
+    if version < 11 {
+        let tx = conn.transaction()?;
+        // 进程级网络历史（M16.4）：只新增 network_history 表与索引，旧表 / 旧行不动。
+        history::migrate_v11(&tx)?;
+        tx.pragma_update(None, "user_version", 11)?;
         tx.commit()?;
     }
     Ok(())
@@ -2644,5 +2663,77 @@ mod tests {
                 .unwrap(),
             LATEST_SCHEMA_VERSION
         );
+    }
+
+    #[test]
+    fn v10_upgrades_to_v11_network_history_and_is_idempotent() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(history::V7).unwrap();
+        conn.pragma_update(None, "user_version", 10).unwrap();
+        conn.execute(
+            "INSERT INTO system_metric_samples (ts_ms, cpu, mem_ratio, mem_used, mem_total)
+             VALUES (1000, 0.25, 0.5, 8000, 16000)",
+            [],
+        )
+        .unwrap();
+        let mut conn = conn;
+        migrate(&mut conn).unwrap();
+        let version: i64 = conn
+            .pragma_query_value(None, "user_version", |row| row.get(0))
+            .unwrap();
+        assert_eq!(version, LATEST_SCHEMA_VERSION);
+        let table: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='network_history'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(table, 1);
+        for index in ["idx_network_history_ts", "idx_network_history_name_ts"] {
+            let count: i64 = conn
+                .query_row(
+                    "SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND name=?1",
+                    [index],
+                    |row| row.get(0),
+                )
+                .unwrap();
+            assert_eq!(count, 1, "{index} 缺失");
+        }
+        // 旧行保留；重复迁移 schema 指纹不变。
+        let cpu: f64 = conn
+            .query_row(
+                "SELECT cpu FROM system_metric_samples WHERE ts_ms = 1000",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(cpu, 0.25);
+        let before = schema_fingerprint(&conn);
+        migrate(&mut conn).unwrap();
+        assert_eq!(schema_fingerprint(&conn), before);
+    }
+
+    #[test]
+    fn open_readonly_does_not_migrate_or_create() {
+        let path = std::env::temp_dir().join(format!("yilan-store-ro-{}.db", uuid::Uuid::new_v4()));
+        let _ = std::fs::remove_file(&path);
+        assert!(Store::open_readonly(&path).is_err());
+        assert!(!path.exists(), "只读打开不创建文件");
+        {
+            let conn = Connection::open(&path).unwrap();
+            conn.execute_batch(history::V7).unwrap();
+            conn.pragma_update(None, "user_version", 10).unwrap();
+        }
+        let before = std::fs::read(&path).unwrap();
+        let store = Store::open_readonly(&path).unwrap();
+        assert_eq!(store.schema_version().unwrap(), 10, "只读打开不迁移");
+        assert!(
+            store.network_history_query(60, 1_000, None, None).is_err(),
+            "旧库缺 network_history 表"
+        );
+        drop(store);
+        assert_eq!(std::fs::read(&path).unwrap(), before, "只读查询不改文件");
+        let _ = std::fs::remove_file(&path);
     }
 }

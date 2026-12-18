@@ -247,7 +247,12 @@
         initialDetail={queryDetail && DETAILS.includes(queryDetail) ? (queryDetail as any) : null}
       />
     {:else if tab === "network"}
-      <NetworkPage snap={snap} rxHistory={rxHistory} txHistory={txHistory} />
+      <NetworkPage
+        snap={snap}
+        rxHistory={rxHistory}
+        txHistory={txHistory}
+        processNetEnabled={panelSettings?.systemMonitor.processNet.enabled ?? true}
+      />
     {:else if tab === "clipboard"}
       <ClipboardPage />
     {:else if tab === "snip"}

@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 use yilan_core::metrics::{HistoryRange, MetricHistorySample};
 use yilan_core::network::TrafficBaseline;
+use yilan_core::network_history::NetworkHistorySample;
 use yilan_core::settings::Settings;
 use yilan_platform::paths;
 use yilan_store::Store;
@@ -531,5 +532,156 @@ fn metrics_report_empty_and_missing_db_yield_empty_points() {
     let history = metrics_report(now, Some(&db), HistoryRange::Week);
     assert!(history.points.is_empty());
     assert_eq!(history.range, "7d");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn network_flags_parse_minutes_and_modes() {
+    let plain = parse_args(args(&["--cli", "network"])).unwrap().unwrap();
+    assert_eq!(plain.command, Command::Network);
+    assert_eq!(plain.format, OutputFormat::Json);
+    assert_eq!(plain.minutes, 60, "默认 60 分钟");
+    let csv = parse_args(args(&["--cli", "network", "--minutes", "15", "--csv"]))
+        .unwrap()
+        .unwrap();
+    assert_eq!(csv.minutes, 15);
+    assert_eq!(csv.format, OutputFormat::Csv);
+    assert_eq!(
+        parse_args(args(&["--cli", "network", "--minutes", "1"]))
+            .unwrap()
+            .unwrap()
+            .minutes,
+        1
+    );
+    assert_eq!(
+        parse_args(args(&["--cli", "network", "--minutes", "60"]))
+            .unwrap()
+            .unwrap()
+            .minutes,
+        60
+    );
+    for bad in ["0", "61", "abc", "-5"] {
+        let err = parse_args(args(&["--cli", "network", "--minutes", bad])).unwrap_err();
+        assert_eq!(err, CliError::InvalidMinutes(bad.to_string()));
+        assert_eq!(err.exit_code(), 2);
+        assert!(err.message().contains("1–60"));
+    }
+    let missing = parse_args(args(&["--cli", "network", "--minutes"])).unwrap_err();
+    assert_eq!(missing, CliError::MissingValue("--minutes".to_string()));
+    assert_eq!(missing.exit_code(), 2);
+    let extra = parse_args(args(&["--cli", "network", "x"])).unwrap_err();
+    assert_eq!(extra, CliError::ExtraArgument("x".to_string()));
+    let unknown = parse_args(args(&["--cli", "network", "--pid", "1"])).unwrap_err();
+    assert_eq!(unknown, CliError::ExtraArgument("--pid".to_string()));
+    let wrong = parse_args(args(&["--cli", "status", "--minutes", "5"])).unwrap_err();
+    assert_eq!(wrong, CliError::ExtraArgument("--minutes".to_string()));
+    assert!(COMMANDS.contains(&"network"));
+    assert!(USAGE.contains("network [--minutes <1-60>]"));
+}
+
+#[test]
+fn network_report_empty_and_missing_db_yield_empty_tables() {
+    let dir = temp_dir("network-empty");
+    let missing = dir.join("absent.db");
+    let now = 1_800_000_000_000u64;
+    let history = network_report(now, Some(&missing), 60);
+    assert!(!missing.exists(), "查询不应创建空库");
+    assert_eq!(history.minutes, 60);
+    assert_eq!(history.from_ms, now - 3_600_000);
+    assert_eq!(history.to_ms, now);
+    assert_eq!(history.bucket_ms, 12_000);
+    assert!(history.processes.is_empty() && history.apps.is_empty() && history.series.is_empty());
+    let value: serde_json::Value = serde_json::from_str(&to_json(&history).unwrap()).unwrap();
+    for key in [
+        "minutes",
+        "from_ms",
+        "to_ms",
+        "bucket_ms",
+        "processes",
+        "apps",
+        "series",
+    ] {
+        assert!(value.get(key).is_some(), "缺字段 {key}");
+    }
+    assert_eq!(value["processes"].as_array().unwrap().len(), 0);
+    assert_eq!(network_csv(&history), NETWORK_CSV_HEADER, "空表仅表头");
+    // 已存在的空库（有表无行）同样返回空数组 / 表头。
+    let db = dir.join(paths::CLIPBOARD_DB);
+    drop(Store::open(&db).unwrap());
+    let history = network_report(now, Some(&db), 15);
+    assert_eq!(history.minutes, 15);
+    assert!(history.processes.is_empty() && history.apps.is_empty());
+    assert_eq!(network_csv(&history), NETWORK_CSV_HEADER);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn network_report_reads_history_json_csv_without_modifying_db() {
+    let dir = temp_dir("network-report");
+    let db = dir.join(paths::CLIPBOARD_DB);
+    let now = 1_800_000_000_000u64;
+    {
+        let store = Store::open(&db).unwrap();
+        store
+            .network_history_insert(&[
+                NetworkHistorySample {
+                    ts_ms: now - 10_000,
+                    pid: 10,
+                    name: "Electron".to_string(),
+                    bundle: None,
+                    rx_bytes: 1_000,
+                    tx_bytes: 100,
+                },
+                NetworkHistorySample {
+                    ts_ms: now - 10_000,
+                    pid: 11,
+                    name: "Electron".to_string(),
+                    bundle: None,
+                    rx_bytes: 500,
+                    tx_bytes: 50,
+                },
+                NetworkHistorySample {
+                    ts_ms: now - 5_000,
+                    pid: 20,
+                    name: "Safari".to_string(),
+                    bundle: None,
+                    rx_bytes: 2_000,
+                    tx_bytes: 200,
+                },
+            ])
+            .unwrap();
+    }
+    let before = std::fs::read(&db).unwrap();
+    let history = network_report(now, Some(&db), 60);
+    assert_eq!(history.processes.len(), 3, "同名多 PID 分开");
+    assert_eq!(history.apps.len(), 2, "按应用同名合并");
+    let electron = history
+        .apps
+        .iter()
+        .find(|row| row.name == "Electron")
+        .unwrap();
+    assert_eq!(
+        (electron.rx_bytes, electron.tx_bytes, electron.process_count),
+        (1_500, 150, 2)
+    );
+    assert!(history.series.is_empty(), "CLI 不选进程，series 为空");
+    let value: serde_json::Value = serde_json::from_str(&to_json(&history).unwrap()).unwrap();
+    assert_eq!(value["minutes"], 60);
+    assert_eq!(value["processes"].as_array().unwrap().len(), 3);
+    assert_eq!(value["apps"].as_array().unwrap().len(), 2);
+    assert_eq!(value["series"].as_array().unwrap().len(), 0);
+    let csv = network_csv(&history);
+    let lines: Vec<&str> = csv.lines().collect();
+    assert_eq!(lines[0], NETWORK_CSV_HEADER);
+    assert_eq!(
+        lines.len(),
+        1 + history.processes.len() + history.apps.len()
+    );
+    assert_eq!(lines[1].split(',').count(), 8);
+    assert!(lines
+        .iter()
+        .any(|line| line.starts_with("app,,Electron,,1500,150,")));
+    let after = std::fs::read(&db).unwrap();
+    assert_eq!(before, after, "只读查询不改库（含 schema / WAL 内容）");
     let _ = std::fs::remove_dir_all(&dir);
 }

@@ -214,3 +214,163 @@ export async function systemHistoryExport(
   if (isMockMode) throw new Error("mock 模式不支持历史导出");
   return invoke<string>("system_history_export", { range, format, dir });
 }
+/* ---- M16.4 进程级网络历史（契约 docs/m16/m164-net-history.md） ---- */
+
+/// 与 Rust `NetworkProcessSummary` 一一对应。
+export interface NetworkProcessSummary {
+  pid: number;
+  name: string;
+  bundle: string | null;
+  rx_bytes: number;
+  tx_bytes: number;
+  rx_bps: number;
+  tx_bps: number;
+  last_ts_ms: number;
+}
+
+/// 与 Rust `NetworkAppSummary` 一一对应（同名合并）。
+export interface NetworkAppSummary {
+  name: string;
+  rx_bytes: number;
+  tx_bytes: number;
+  rx_bps: number;
+  tx_bps: number;
+  process_count: number;
+  last_ts_ms: number;
+}
+
+/// 与 Rust `NetworkSeriesPoint` 一一对应（选中进程 / 应用的降采样桶）。
+export interface NetworkSeriesPoint {
+  ts_ms: number;
+  rx_bytes: number;
+  tx_bytes: number;
+  rx_bps: number;
+  tx_bps: number;
+}
+
+/// 与 Rust `NetworkProcessHistory` 一一对应。
+export interface NetworkProcessHistory {
+  minutes: number;
+  from_ms: number;
+  to_ms: number;
+  bucket_ms: number;
+  processes: NetworkProcessSummary[];
+  apps: NetworkAppSummary[];
+  series: NetworkSeriesPoint[];
+}
+
+/// 浏览器预览的确定性进程网络历史：含同名多 PID（Google Chrome Helper ×2）。
+function mockNetworkHistory(
+  minutes: number,
+  selection: { pid?: number; name?: string } = {},
+): NetworkProcessHistory {
+  const clamped = Math.min(60, Math.max(1, Math.round(minutes)));
+  const span = clamped * 60_000;
+  const bucket = Math.max(5_000, Math.ceil(span / 300));
+  const slots = Math.max(1, Math.ceil(span / bucket));
+  const now = Date.now();
+  const from = now - span;
+  const seeds = [
+    { pid: 4210, name: "Google Chrome", base: 1_800_000, phase: 0.2 },
+    { pid: 4211, name: "Google Chrome Helper", base: 900_000, phase: 1.1 },
+    { pid: 4212, name: "Google Chrome Helper", base: 600_000, phase: 2.4 },
+    { pid: 4300, name: "Safari", base: 420_000, phase: 0.7 },
+    { pid: 4400, name: "node", base: 640_000, phase: 1.9 },
+    { pid: 4500, name: "Spotify", base: 210_000, phase: 2.8 },
+    { pid: 4600, name: "Dropbox", base: 130_000, phase: 3.3 },
+    { pid: 4700, name: "com.apple.WebKit.Networking", base: 90_000, phase: 0.4 },
+  ];
+  const rateAt = (seed: (typeof seeds)[number], slot: number) =>
+    Math.max(0, seed.base * (0.55 + 0.45 * Math.sin(slot / 6 + seed.phase)));
+  const txAt = (rx: number) => rx * 0.3;
+  const bytesFor = (rate: number) => Math.round((rate * bucket) / 1000);
+  const lastSlot = slots - 1;
+  const processes: NetworkProcessSummary[] = seeds.map((seed) => {
+    let rx = 0;
+    let tx = 0;
+    for (let slot = 0; slot < slots; slot++) {
+      const r = rateAt(seed, slot);
+      rx += bytesFor(r);
+      tx += bytesFor(txAt(r));
+    }
+    const last = rateAt(seed, lastSlot);
+    return {
+      pid: seed.pid,
+      name: seed.name,
+      bundle: null,
+      rx_bytes: rx,
+      tx_bytes: tx,
+      rx_bps: last,
+      tx_bps: txAt(last),
+      last_ts_ms: now,
+    };
+  });
+  processes.sort((a, b) => b.rx_bps + b.tx_bps - (a.rx_bps + a.tx_bps) || a.pid - b.pid);
+  const appMap = new Map<string, NetworkAppSummary>();
+  for (const seed of seeds) {
+    const proc = processes.find((row) => row.pid === seed.pid)!;
+    const entry = appMap.get(seed.name) ?? {
+      name: seed.name,
+      rx_bytes: 0,
+      tx_bytes: 0,
+      rx_bps: 0,
+      tx_bps: 0,
+      process_count: 0,
+      last_ts_ms: now,
+    };
+    entry.rx_bytes += proc.rx_bytes;
+    entry.tx_bytes += proc.tx_bytes;
+    entry.rx_bps += proc.rx_bps;
+    entry.tx_bps += proc.tx_bps;
+    entry.process_count += 1;
+    appMap.set(seed.name, entry);
+  }
+  const apps = [...appMap.values()].sort(
+    (a, b) => b.rx_bps + b.tx_bps - (a.rx_bps + a.tx_bps) || a.name.localeCompare(b.name),
+  );
+  const selected = seeds.filter((seed) =>
+    selection.pid !== undefined ? seed.pid === selection.pid : selection.name !== undefined && seed.name === selection.name,
+  );
+  const series: NetworkSeriesPoint[] = [];
+  if (selected.length > 0) {
+    for (let slot = 0; slot < slots; slot++) {
+      let rxBps = 0;
+      let txBps = 0;
+      for (const seed of selected) {
+        const rx = rateAt(seed, slot);
+        rxBps += rx;
+        txBps += txAt(rx);
+      }
+      series.push({
+        ts_ms: from + slot * bucket,
+        rx_bytes: bytesFor(rxBps),
+        tx_bytes: bytesFor(txBps),
+        rx_bps: rxBps,
+        tx_bps: txBps,
+      });
+    }
+  }
+  return {
+    minutes: clamped,
+    from_ms: from,
+    to_ms: now,
+    bucket_ms: bucket,
+    processes,
+    apps,
+    series,
+  };
+}
+
+/// 进程级网络历史（SQLite 聚合）：`minutes` 为聚合窗口（1..=60），`pid` 或 `name` 选中后返回
+/// 该进程 / 应用的降采样时间序列（pid 优先）。浏览器预览走确定性合成数据。
+export async function networkProcessHistory(
+  minutes: number,
+  selection: { pid?: number; name?: string } = {},
+): Promise<NetworkProcessHistory> {
+  if (isMockMode) return mockNetworkHistory(minutes, selection);
+  return invoke<NetworkProcessHistory>("network_process_history", {
+    minutes,
+    pid: selection.pid ?? null,
+    name: selection.name ?? null,
+  });
+}

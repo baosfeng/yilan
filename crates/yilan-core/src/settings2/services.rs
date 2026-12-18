@@ -243,6 +243,32 @@ impl Normalize for PanelItems {
     fn normalize(&mut self) {}
 }
 
+/// M16.4 进程级网络历史：开关与采样间隔（systemMonitor.processNet.*）。
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ProcessNetSettings {
+    /// false 时探针线程不起 nettop、不写历史（systemMonitor.processNet.enabled）。
+    pub enabled: bool,
+    /// 采样间隔（秒，systemMonitor.processNet.intervalSecs）：默认 5，读时 clamp 3..=60。
+    pub interval_secs: i64,
+}
+
+impl Default for ProcessNetSettings {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            interval_secs: crate::network_history::PROCESS_NET_DEFAULT_INTERVAL_SECS,
+        }
+    }
+}
+
+impl Normalize for ProcessNetSettings {
+    fn normalize(&mut self) {
+        self.interval_secs =
+            crate::network_history::clamp_process_net_interval_secs(self.interval_secs);
+    }
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct SystemMenuBar {
@@ -263,6 +289,8 @@ pub struct SystemMonitorSettings {
     pub sample_interval: i64,
     /// M16.3 历史保留期（天）：默认 7，读时 clamp 7..=30（设置键 systemMonitor.historyRetentionDays）。
     pub history_retention_days: i64,
+    /// M16.4 进程级网络历史：开关与采样间隔（设置键 systemMonitor.processNet.*）。
+    pub process_net: ProcessNetSettings,
 }
 
 impl Default for SystemMonitorSettings {
@@ -272,6 +300,7 @@ impl Default for SystemMonitorSettings {
             menu_bar: SystemMenuBar::default(),
             sample_interval: 1_000,
             history_retention_days: i64::from(crate::metrics::HISTORY_RETENTION_DAYS),
+            process_net: ProcessNetSettings::default(),
         }
     }
 }
@@ -282,6 +311,7 @@ impl Normalize for SystemMonitorSettings {
         self.history_retention_days = i64::from(crate::metrics::clamp_history_retention_days(
             self.history_retention_days,
         ));
+        self.process_net.normalize();
     }
 }
 
@@ -497,6 +527,26 @@ mod tests {
             system.history_retention_days = raw;
             system.normalize();
             assert_eq!(system.history_retention_days, expected, "raw={raw}");
+        }
+    }
+
+    #[test]
+    fn process_net_defaults_and_interval_clamp() {
+        let mut system = SystemMonitorSettings::default();
+        assert!(system.process_net.enabled);
+        assert_eq!(system.process_net.interval_secs, 5);
+        for (raw, expected) in [
+            (i64::MIN, 3),
+            (0, 3),
+            (3, 3),
+            (5, 5),
+            (60, 60),
+            (61, 60),
+            (i64::MAX, 60),
+        ] {
+            system.process_net.interval_secs = raw;
+            system.normalize();
+            assert_eq!(system.process_net.interval_secs, expected, "raw={raw}");
         }
     }
 

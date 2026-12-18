@@ -8,6 +8,7 @@ pub mod clipboard;
 pub mod menubar;
 pub mod metrics;
 pub mod network;
+pub mod network_history;
 pub mod ocr;
 pub mod process;
 pub mod settings;

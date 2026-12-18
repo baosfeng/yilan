@@ -392,4 +392,10 @@ pub const CONTRACT_ROWS: &[ContractRow] = &[
         "历史保留期（M16.3）",
         &["systemMonitor.historyRetentionDays"],
     ),
+    row(
+        81,
+        Section::System,
+        "进程网络历史（M16.4）",
+        &["systemMonitor.processNet.*"],
+    ),
 ];

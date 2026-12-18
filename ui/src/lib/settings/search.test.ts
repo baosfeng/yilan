@@ -39,8 +39,8 @@ test("11 分类齐全，互传在表里但不进侧栏", () => {
   assert.equal(visibleSections().length, 10);
 });
 
-test("88 条设置项全部登记（M15 菜单栏未消费键对齐 + M14 三页真实行），每条都归属一个分类", () => {
-  assert.equal(ITEMS.length, 88);
+test("90 条设置项全部登记（M15 菜单栏未消费键对齐 + M14 三页真实行 + M16.4 进程网络 2 条），每条都归属一个分类", () => {
+  assert.equal(ITEMS.length, 90);
   for (const item of ITEMS) assert.ok(SECTIONS.some((section) => section.id === item.section));
 });
 
@@ -73,6 +73,8 @@ test("三页新增搜索锚点能命中真实页面行", () => {
   has("菜单栏显示 CPU", "system", "menubarShowsCPU");
   has("面板分页顺序", "general", "panelTabs");
   has("数值单位", "general", "numberUnit");
+  has("进程网络", "system", "processNetEnabled");
+  has("进程网络采样间隔", "system", "processNetInterval");
 });
 
 test("剪贴板面板位置 / 高度锚点能命中真实页面行", () => {
