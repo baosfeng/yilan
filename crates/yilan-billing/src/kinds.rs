@@ -1,4 +1,4 @@
-//! 13 家 provider 的元数据（id 冻结，顺序 = 契约表顺序 + M13.10 追加 4 家）。
+//! 16 家 provider 的元数据（id 冻结，顺序 = 契约表顺序 + M13.10 追加 4 家 + M16.4 追加 3 家）。
 
 use yilan_core::billing::refresh;
 
@@ -37,8 +37,8 @@ impl KindSpec {
     }
 }
 
-/// 13 家 provider，顺序即默认展示顺序。
-pub const KINDS: [KindSpec; 13] = [
+/// 16 家 provider，顺序即默认展示顺序。
+pub const KINDS: [KindSpec; 16] = [
     KindSpec {
         kind_id: "claude",
         title: "Claude",
@@ -158,6 +158,34 @@ pub const KINDS: [KindSpec; 13] = [
         supports_usage: false,
         supports_series: false,
     },
+    // ── M16.4 追加 3 家（OpenUsage 口径）；Antigravity 升级既有 gemini 为实时 CLI ──
+    KindSpec {
+        kind_id: "amp",
+        title: "Amp",
+        symbol: "amp",
+        base_url: "https://ampcode.com",
+        usage_path: Some("/api/internal?userDisplayBalanceInfo"),
+        supports_usage: false,
+        supports_series: false,
+    },
+    KindSpec {
+        kind_id: "devin",
+        title: "Devin",
+        symbol: "devin",
+        base_url: "https://server.codeium.com",
+        usage_path: Some("/exa.seat_management_pb.SeatManagementService/GetUserStatus"),
+        supports_usage: false,
+        supports_series: false,
+    },
+    KindSpec {
+        kind_id: "muse",
+        title: "Muse Code",
+        symbol: "muse",
+        base_url: "https://api.meta.ai",
+        usage_path: Some("/muse-code/key"),
+        supports_usage: false,
+        supports_series: false,
+    },
 ];
 
 /// 按 id 取元数据。
@@ -200,17 +228,18 @@ mod tests {
     use super::*;
 
     #[test]
-    fn thirteen_kinds_unique_and_ordered() {
-        assert_eq!(KINDS.len(), 13);
+    fn sixteen_kinds_unique_and_ordered() {
+        assert_eq!(KINDS.len(), 16);
         let ids: Vec<&'static str> = KINDS.iter().map(|kind| kind.kind_id).collect();
         assert_eq!(ids[0], "claude");
         assert_eq!(ids[7], "open-design");
         assert_eq!(ids[8], "opencode-go");
-        assert_eq!(&ids[9..], &["copilot", "gemini", "zai", "grok"]);
+        assert_eq!(&ids[9..13], &["copilot", "gemini", "zai", "grok"]);
+        assert_eq!(&ids[13..], &["amp", "devin", "muse"]);
         let mut sorted = ids.clone();
         sorted.sort_unstable();
         sorted.dedup();
-        assert_eq!(sorted.len(), 13);
+        assert_eq!(sorted.len(), 16);
     }
 
     #[test]

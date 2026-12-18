@@ -1,4 +1,4 @@
-/// 额度页 DEV mock 数据：13 家 provider × 多实例，覆盖正常 / 偏低 / 用尽 / 未配置 / 失败五态。
+/// 额度页 DEV mock 数据：16 家 provider × 多实例，覆盖正常 / 偏低 / 用尽 / 未配置 / 失败五态。
 /// 数据形状严格按 docs/12-M5契约.md；不可得用 null 表达（不补 0）。
 import type { BillingRange, UsageBucket, UsageGroup, UsageTotals, UsageView, WindowView } from "./types";
 
@@ -482,6 +482,80 @@ export function mixedRecords(): MockRecord[] {
       errorText: null,
       lastSuccessMs: NOW - 22 * 1000,
     }),
+    // ── M16.4 追加 3 家（数值取 OpenUsage 单测响应形状，凭据均为合成）──
+    record({
+      id: "amp",
+      kind: "amp",
+      title: "Amp",
+      symbol: "amp",
+      enabled: true,
+      configured: true,
+      supportsUsage: false,
+      supportsSeries: false,
+      range: "24h",
+      balance: {
+        currency: "USD",
+        included: null,
+        purchased: 57.45,
+        windows: [
+          windowOf("amp-agent", "Agent Usage", 0.999, 21 * DAY, { used: 0.02, limit: 20, unit: "currency", kind: "monthly", duration: 2592000 }),
+          windowOf("amp-orb-hours", "Orb Hours", 737.6 / 750, 21 * DAY, { used: 12.4, limit: 750, unit: "count", kind: "monthly", duration: 2592000 }),
+          windowOf("amp-free", "Amp Free", 0.61, null),
+        ],
+      },
+      usageByRange: {},
+      errorKind: null,
+      errorText: null,
+      lastSuccessMs: NOW - 19 * 1000,
+    }),
+    record({
+      id: "devin",
+      kind: "devin",
+      title: "Devin",
+      symbol: "devin",
+      enabled: true,
+      configured: true,
+      supportsUsage: false,
+      supportsSeries: false,
+      range: "24h",
+      balance: {
+        currency: "USD",
+        included: null,
+        purchased: 964.22,
+        windows: [
+          windowOf("devin-daily", "每日", 1, 18 * HOUR, { kind: "daily", duration: 86400 }),
+          windowOf("devin-weekly", "每周", 0.4, 5 * DAY, { kind: "weekly", duration: 604800 }),
+        ],
+      },
+      usageByRange: {},
+      errorKind: null,
+      errorText: null,
+      lastSuccessMs: NOW - 18 * 1000,
+    }),
+    record({
+      id: "muse",
+      kind: "muse",
+      title: "Muse Code",
+      symbol: "muse",
+      enabled: true,
+      configured: true,
+      supportsUsage: false,
+      supportsSeries: false,
+      range: "24h",
+      balance: {
+        currency: "USD",
+        included: null,
+        purchased: null,
+        windows: [
+          windowOf("muse-session", "5 小时", 0.58, 4 * HOUR, { kind: "session", duration: 18000 }),
+          windowOf("muse-weekly", "每周", 0.82, 6 * DAY, { kind: "weekly", duration: 604800 }),
+        ],
+      },
+      usageByRange: {},
+      errorKind: null,
+      errorText: null,
+      lastSuccessMs: NOW - 17 * 1000,
+    }),
     record({
       id: "claude::work",
       kind: "claude",
@@ -551,7 +625,7 @@ export function mixedRecords(): MockRecord[] {
   ];
 }
 
-/// 空态场景：13 家全部未配置（验收 4 的「还没有配置任何额度来源」）。
+/// 空态场景：16 家全部未配置（验收 4 的「还没有配置任何额度来源」）。
 export function freshRecords(): MockRecord[] {
   return mixedRecords().map((rec) => ({
     ...rec,

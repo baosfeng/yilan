@@ -1,14 +1,17 @@
-//! 13 家 provider 的解码入口。
+//! 16 家 provider 的解码入口。
 
+pub mod amp;
 pub mod claude;
 pub mod codex;
 pub mod copilot;
 pub mod cursor;
 pub mod deepseek;
 pub mod deepseek_platform;
+pub mod devin;
 pub mod gemini;
 pub mod grok;
 pub mod moonshot;
+pub mod muse;
 pub mod ollama;
 pub mod open_design;
 pub mod opencode_go;
@@ -21,11 +24,14 @@ use crate::error::DecodeError;
 /// 按 kind 分发到纯函数解码器（Moonshot 的币种由调用方用 `moonshot::decode_for` 指定）。
 pub fn decode(kind: &str, body: &str) -> Result<Decoded, DecodeError> {
     match kind {
+        "amp" => amp::decode(body),
         "claude" => claude::decode(body),
         "codex" => codex::decode(body),
         "cursor" => cursor::decode(body),
         "deepseek" => deepseek::decode(body),
+        "devin" => devin::decode(body),
         "moonshot" => moonshot::decode(body),
+        "muse" => muse::decode(body),
         "openrouter" => openrouter::decode(body),
         "ollama" => ollama::decode_balance(body),
         "open-design" => open_design::decode(body),

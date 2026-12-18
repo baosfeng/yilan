@@ -3,8 +3,10 @@
 //! 只有三类 provider 需要特殊路径：
 //! - `open-design`：两步请求（工作区 → 编码计划），workspace id 进程内缓存，401 清空；
 //! - `ollama`：余额 + 用量两个端点；
-//! - `gemini`：无 HTTP 端点（本地 `agy usage --json`），明确返回 invalid 提示（仅离线解码）。
+//! - `gemini`（Antigravity）：无 HTTP 端点，执行本机 `agy usage --json`（30s 超时）；
+//!   Amp / Devin / Muse 走各自的 JSON POST，由 `http::request_for` 装配。
 
+use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -31,6 +33,8 @@ pub struct FetchRequest<'a> {
 pub struct Fetcher {
     client: Client,
     workspace_id: Mutex<Option<String>>,
+    /// Antigravity CLI 路径（构造时探测；`None` = 本机没有 `agy`）。
+    agy_path: Option<PathBuf>,
 }
 
 impl Fetcher {
@@ -40,9 +44,20 @@ impl Fetcher {
     }
 
     pub fn with_proxy(proxy: Option<ProxySpec>) -> Result<Self, BillingError> {
+        let agy_path = providers::gemini::home_dir()
+            .and_then(|home| providers::gemini::find_executable(&home));
+        Self::with_agy_path(proxy, agy_path)
+    }
+
+    /// 指定 Antigravity CLI 路径（测试 / 调试注入；`None` 等价于本机未安装）。
+    pub fn with_agy_path(
+        proxy: Option<ProxySpec>,
+        agy_path: Option<PathBuf>,
+    ) -> Result<Self, BillingError> {
         Ok(Self {
             client: Client::with_proxy(proxy)?,
             workspace_id: Mutex::new(None),
+            agy_path,
         })
     }
 
@@ -65,11 +80,24 @@ impl Fetcher {
             {
                 self.fetch_deepseek_platform(request).await
             }
-            // Gemini (Antigravity) 只有本地 `agy usage --json`（非 HTTP），本轮只做离线解码。
-            "gemini" => Err(BillingError::new(
-                ErrorKind::Invalid,
-                "Gemini (Antigravity) 需本地 Antigravity CLI，当前版本仅支持离线解码",
-            )),
+            // Antigravity 无 HTTP 端点：执行本地 `agy usage --json`（阻塞进程放到 blocking pool）。
+            "gemini" => {
+                let agy_path = self.agy_path.clone();
+                tokio::task::spawn_blocking(move || match agy_path {
+                    Some(path) => providers::gemini::run_usage(
+                        &path,
+                        std::time::Duration::from_secs(providers::gemini::CLI_TIMEOUT_SECS),
+                    ),
+                    None => Err(BillingError::new(
+                        ErrorKind::Invalid,
+                        providers::gemini::INSTALL_HINT,
+                    )),
+                })
+                .await
+                .map_err(|_| {
+                    BillingError::new(ErrorKind::Transport, "Antigravity CLI 任务异常终止")
+                })?
+            }
             _ => {
                 let http_request = http::request_for(
                     request.kind,
