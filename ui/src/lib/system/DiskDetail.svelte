@@ -127,21 +127,21 @@
   .violet { color: var(--purple); }
   .amber { color: var(--warning); }
 
-  .rates { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 4px; }
+  .rates { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 3px; }
   .rate { display: flex; flex-direction: column; gap: 0; min-width: 0; }
-  .rate-label { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; color: var(--ink-2); }
+  .rate-label { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: var(--ink-2); }
   .rate-label i { font-style: normal; }
-  .rate-value { font-family: var(--font-num); font-size: 20px; font-weight: 680; letter-spacing: -0.02em; line-height: 1.15; font-variant-numeric: tabular-nums; }
-  .spark { width: 100%; height: 56px; display: block; margin-top: 4px; }
-  .caprow { display: flex; align-items: baseline; gap: 4px; margin-bottom: 6px; }
-  .cap-value { font-family: var(--font-num); font-size: 22px; font-weight: 680; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+  .rate-value { font-family: var(--font-num); font-size: 17px; font-weight: 680; letter-spacing: -0.02em; line-height: 1.15; font-variant-numeric: tabular-nums; }
+  .spark { width: 100%; height: 44px; display: block; margin-top: 3px; }
+  .caprow { display: flex; align-items: baseline; gap: 4px; margin-bottom: 4px; }
+  .cap-value { font-family: var(--font-num); font-size: 18px; font-weight: 680; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
   .cap-free { margin-left: auto; }
-  .track { height: 10px; border-radius: 5px; background: var(--track); overflow: hidden; }
-  .fill { display: block; height: 100%; border-radius: 5px; background: var(--teal-fill); }
+  .track { height: 8px; border-radius: 4px; background: var(--track); overflow: hidden; }
+  .fill { display: block; height: 100%; border-radius: 4px; background: var(--teal-fill); }
 
-  .vols { display: flex; flex-direction: column; gap: 6px; }
-  .vol { display: flex; flex-direction: column; gap: 3px; }
-  .vol-head { display: flex; align-items: baseline; gap: 6px; font-size: 12px; }
+  .vols { display: flex; flex-direction: column; gap: 4px; }
+  .vol { display: flex; flex-direction: column; gap: 2px; }
+  .vol-head { display: flex; align-items: baseline; gap: 4px; font-size: 11.5px; }
   .vol-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .vol-type { color: var(--ink-3); font-size: 11px; text-transform: uppercase; }
   .vol-size { margin-left: auto; color: var(--ink-2); font-variant-numeric: tabular-nums; font-size: 11px; }
@@ -149,10 +149,10 @@
   .vol-fill { display: block; height: 100%; border-radius: 3px; background: var(--purple-fill); }
   .vol-mount { font-size: 11px; font-family: var(--font-mono); color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-  .smart-row { display: flex; align-items: baseline; gap: 8px; }
-  .smart-device { font-size: 14px; font-variant-numeric: tabular-nums; }
+  .smart-row { display: flex; align-items: baseline; gap: 6px; }
+  .smart-device { font-size: 12.5px; font-variant-numeric: tabular-nums; }
   .smart-note { margin: 4px 0 0; line-height: 1.45; }
-  .badge { font-size: 11px; line-height: 1.4; padding: 1px 7px; border-radius: var(--r-pill); font-weight: 600; white-space: nowrap; }
+  .badge { font-size: 11px; line-height: 1.4; padding: 0 6px; border-radius: var(--r-pill); font-weight: 600; white-space: nowrap; }
   .badge.green { background: var(--success-tint); color: var(--success); }
   .badge.amber { background: var(--warning-tint); color: var(--warning); }
   .badge.red { background: var(--danger-tint); color: var(--danger); }

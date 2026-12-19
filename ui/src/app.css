@@ -23,6 +23,17 @@
   --selected-ink: #0060d0;
   --sidebar: rgba(255, 255, 255, 0.16);
   --pane: rgba(252, 252, 254, 0.36);
+  /* — M18 主面板液态玻璃（仅 .panel 作用域消费；设置窗继续用上面的 --window-veil/--card 保可读） — */
+  --panel-veil: rgba(246, 247, 250, 0.32);
+  --panel-chrome: rgba(252, 252, 254, 0.20);
+  --panel-card: rgba(255, 255, 255, 0.46);
+  --panel-seg-active: rgba(255, 255, 255, 0.86);
+  --panel-fill: rgba(0, 0, 0, 0.048);
+  --panel-card-highlight: rgba(255, 255, 255, 0.72);
+  --glass-specular: rgba(255, 255, 255, 0.62);
+  --glass-rim: rgba(255, 255, 255, 0.78);
+  --glass-rim-inner: rgba(255, 255, 255, 0.20);
+  --glass-shade: rgba(0, 0, 0, 0.07);
   /* — 文字 — */
   --ink: #1c1c1e;
   --ink-2: #4b4b50;
@@ -122,6 +133,16 @@
   --selected-ink: #7ab8ff;
   --sidebar: rgba(255, 255, 255, 0.03);
   --pane: rgba(36, 37, 43, 0.32);
+  --panel-veil: rgba(22, 23, 27, 0.36);
+  --panel-chrome: rgba(255, 255, 255, 0.035);
+  --panel-card: rgba(255, 255, 255, 0.085);
+  --panel-seg-active: rgba(255, 255, 255, 0.17);
+  --panel-fill: rgba(255, 255, 255, 0.075);
+  --panel-card-highlight: rgba(255, 255, 255, 0.12);
+  --glass-specular: rgba(255, 255, 255, 0.16);
+  --glass-rim: rgba(255, 255, 255, 0.24);
+  --glass-rim-inner: rgba(255, 255, 255, 0.055);
+  --glass-shade: rgba(0, 0, 0, 0.28);
   --ink: #f2f2f7;
   --ink-2: #b9b9c4;
   --ink-3: #9696a2;
@@ -167,6 +188,16 @@ html, body {
 #app { width: 100vw; height: 100vh; }
 
 * { box-sizing: border-box; }
+
+/* 主面板作用域：把共用表面 token 换成更薄的玻璃层，只影响 .panel 子树，设置窗口不受影响。 */
+.panel {
+  --window-veil: var(--panel-veil);
+  --chrome: var(--panel-chrome);
+  --card: var(--panel-card);
+  --seg-active: var(--panel-seg-active);
+  --fill: var(--panel-fill);
+  --card-highlight: var(--panel-card-highlight);
+}
 
 /* 纯浏览器 mock 预览（Vite dev，无 Tauri）：用模拟桌面壁纸让半透明材质可读；
    真实 app 里 body 透明，透出的是原生 NSVisualEffectView 的桌面模糊。 */

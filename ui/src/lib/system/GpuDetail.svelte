@@ -66,7 +66,7 @@
   .stats {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
-    gap: 14px;
+    gap: 10px;
   }
 
   .stat {
@@ -80,7 +80,7 @@
 
   .stat-value {
     font-family: var(--font-num);
-    font-size: 20px;
+    font-size: 18px;
     font-weight: 680;
     letter-spacing: -0.02em;
     line-height: 1.15;
@@ -90,23 +90,23 @@
   .hero-row {
     display: flex;
     align-items: center;
-    gap: 14px;
+    gap: 10px;
   }
 
   .hero {
     font-family: var(--font-num);
-    font-size: 28px;
+    font-size: 21px;
     font-weight: 680;
     letter-spacing: -0.03em;
     line-height: 1;
-    min-width: 78px;
+    min-width: 60px;
     font-variant-numeric: tabular-nums;
   }
 
   .track {
     flex: 1 1 auto;
-    height: 10px;
-    border-radius: 5px;
+    height: 8px;
+    border-radius: 4px;
     background: var(--track);
     overflow: hidden;
   }
@@ -114,7 +114,7 @@
   .fill {
     display: block;
     height: 100%;
-    border-radius: 5px;
+    border-radius: 4px;
     transition: width var(--dur) var(--ease);
   }
 
@@ -125,12 +125,12 @@
     display: flex;
     align-items: baseline;
     gap: 4px;
-    margin-bottom: 6px;
+    margin-bottom: 4px;
   }
 
   .mem-value {
     font-family: var(--font-num);
-    font-size: 22px;
+    font-size: 18px;
     font-weight: 680;
     font-variant-numeric: tabular-nums;
     letter-spacing: -0.02em;

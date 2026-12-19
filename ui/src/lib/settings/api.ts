@@ -9,6 +9,7 @@ import type {
   AboutInfo,
   ClipStorage,
   DeepPartial,
+  PermissionRequestResult,
   PermissionState,
   ProviderRow,
   SectionId,
@@ -128,6 +129,14 @@ export function permissionsOpenSettings(kind: string): Promise<boolean> {
   return withMock(
     () => invoke<boolean>("permissions_open_settings", { kind }),
     async () => (await mock()).permissionOpenSettings(kind),
+  );
+}
+
+/// 显式申请权限（用户点击「授权」）：屏幕录制 / 辅助功能 / 通知触发原生申请，其余只回读状态。
+export function systemPermissionRequest(kind: string): Promise<PermissionRequestResult> {
+  return withMock(
+    () => invoke<PermissionRequestResult>("system_permission_request", { kind }),
+    async () => (await mock()).permissionRequest(kind),
   );
 }
 

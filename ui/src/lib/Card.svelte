@@ -56,8 +56,8 @@
     background: var(--card);
     border: 1px solid var(--hairline);
     border-radius: var(--r-card);
-    padding: 8px 12px 8px;
-    margin-bottom: 8px;
+    padding: 5px 10px 5px;
+    margin-bottom: 5px;
     box-shadow: inset 0 0.5px 0 var(--card-highlight);
   }
 
@@ -89,16 +89,16 @@
     display: flex;
     align-items: baseline;
     justify-content: space-between;
-    gap: 8px;
-    min-height: 16px;
-    margin-bottom: 3px;
+    gap: 6px;
+    min-height: 14px;
+    margin-bottom: 1px;
   }
 
   .card-title {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-    font-size: 12.5px;
+    gap: 5px;
+    font-size: 12px;
     font-weight: 600;
     line-height: 1.25;
     letter-spacing: -0.005em;

@@ -93,11 +93,11 @@
 
   .segs {
     display: flex;
-    height: 10px;
-    border-radius: 5px;
+    height: 8px;
+    border-radius: 4px;
     background: var(--track);
     overflow: hidden;
-    margin: 2px 0 8px;
+    margin: 2px 0 6px;
   }
 
   .seg { display: block; height: 100%; }
@@ -120,9 +120,9 @@
     display: grid;
     grid-template-columns: 1fr auto 44px;
     align-items: baseline;
-    gap: 8px;
-    font-size: 12px;
-    line-height: 1.4;
+    gap: 6px;
+    font-size: 11.5px;
+    line-height: 1.35;
   }
 
   .row-label {
@@ -152,15 +152,15 @@
   .total {
     display: flex;
     justify-content: space-between;
-    margin-top: 8px;
-    padding-top: 6px;
+    margin-top: 6px;
+    padding-top: 5px;
     border-top: 1px solid var(--hairline);
   }
 
   .badge {
     font-size: 11px;
     line-height: 1.4;
-    padding: 1px 7px;
+    padding: 0 6px;
     border-radius: var(--r-pill);
     font-weight: 600;
     white-space: nowrap;

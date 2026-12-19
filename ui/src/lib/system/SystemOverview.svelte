@@ -326,17 +326,17 @@
   .pagehead {
     display: flex;
     align-items: center;
-    gap: 8px;
-    margin: 0 0 6px;
-    min-height: 26px;
+    gap: 6px;
+    margin: 0 0 3px;
+    min-height: 22px;
   }
 
   .pagehead h1 {
     margin: 0;
-    font-size: 17px;
+    font-size: 14.5px;
     font-weight: 700;
     letter-spacing: -0.01em;
-    line-height: 1.25;
+    line-height: 1.2;
     white-space: nowrap;
   }
 
@@ -358,12 +358,12 @@
     border: 1px solid var(--hairline);
     border-radius: var(--r-card);
     box-shadow: inset 0 0.5px 0 var(--card-highlight);
-    margin-bottom: 8px;
+    margin-bottom: 5px;
     overflow: hidden;
   }
 
   .cell {
-    padding: 6px 12px 7px;
+    padding: 3px 8px 4px;
     display: flex;
     flex-direction: column;
     gap: 1px;
@@ -376,16 +376,16 @@
   .cell-label {
     color: var(--ink-3);
     font-size: 11px;
-    line-height: 1.3;
+    line-height: 1.2;
     font-weight: 500;
   }
 
   .cell-value {
     font-family: var(--font-num);
-    font-size: 22px;
+    font-size: 19px;
     font-weight: 680;
     letter-spacing: -0.02em;
-    line-height: 1.15;
+    line-height: 1.1;
     font-variant-numeric: tabular-nums;
   }
 
@@ -393,7 +393,7 @@
     display: grid;
     grid-auto-flow: column;
     grid-auto-columns: 1fr;
-    column-gap: 8px;
+    column-gap: 6px;
     align-items: stretch;
   }
 
@@ -401,7 +401,7 @@
     display: flex;
     align-items: baseline;
     justify-content: space-between;
-    gap: 8px;
+    gap: 6px;
     min-width: 0;
   }
 
@@ -409,19 +409,19 @@
     display: block;
     flex: 0 0 auto;
     font-family: var(--font-num);
-    font-size: 22px;
+    font-size: 19px;
     font-weight: 680;
     letter-spacing: -0.02em;
-    line-height: 1.15;
+    line-height: 1.1;
     font-variant-numeric: tabular-nums;
   }
 
   .bar {
-    height: 5px;
+    height: 4px;
     border-radius: 3px;
     background: var(--track);
     overflow: hidden;
-    margin: 4px 0 0;
+    margin: 2px 0 0;
   }
 
   .fill {
@@ -449,9 +449,9 @@
   .pair {
     display: flex;
     justify-content: space-between;
-    gap: 8px;
+    gap: 6px;
     font-family: var(--font-num);
-    font-size: 15px;
+    font-size: 13.5px;
     font-weight: 600;
     letter-spacing: -0.01em;
     font-variant-numeric: tabular-nums;
@@ -477,11 +477,11 @@
 
   .segs {
     display: flex;
-    height: 6px;
+    height: 5px;
     border-radius: 3px;
     background: var(--track);
     overflow: hidden;
-    margin: 1px 0 5px;
+    margin: 1px 0 2px;
   }
 
   .seg { display: block; height: 100%; }
@@ -498,9 +498,9 @@
   .legend {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 0 8px;
+    gap: 0 6px;
     font-size: 11px;
-    line-height: 1.3;
+    line-height: 1.2;
     color: var(--ink-2);
     font-variant-numeric: tabular-nums;
   }
@@ -526,7 +526,7 @@
   .badge {
     font-size: 11px;
     line-height: 1.4;
-    padding: 1px 7px;
+    padding: 0 6px;
     border-radius: var(--r-pill);
     font-weight: 600;
     white-space: nowrap;
@@ -540,16 +540,16 @@
   .cpu-body {
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: 8px;
   }
 
-  .spark { flex: 1 1 auto; height: 22px; min-width: 0; }
+  .spark { flex: 1 1 auto; height: 14px; min-width: 0; }
 
   .cores {
     display: flex;
     gap: 3px;
-    margin-top: 4px;
-    height: 8px;
+    margin-top: 2px;
+    height: 6px;
     align-items: flex-end;
   }
 
@@ -568,7 +568,7 @@
     border: 1px solid var(--hairline);
     border-radius: var(--r-card);
     box-shadow: inset 0 0.5px 0 var(--card-highlight);
-    padding: 6px 0;
+    padding: 3px 0;
     margin-bottom: 0;
   }
 
@@ -577,7 +577,7 @@
     flex-direction: column;
     gap: 1px;
     min-width: 0;
-    padding: 0 12px;
+    padding: 0 7px;
     border-left: 1px solid var(--hairline);
   }
 
@@ -590,9 +590,9 @@
   }
 
   .st-value {
-    font-size: 12.5px;
+    font-size: 11.5px;
     font-weight: 600;
-    line-height: 1.3;
+    line-height: 1.2;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
     overflow: hidden;
@@ -604,11 +604,11 @@
   .kvline {
     display: flex;
     justify-content: space-between;
-    gap: 8px;
+    gap: 6px;
     font-size: 11px;
     color: var(--ink-2);
     font-variant-numeric: tabular-nums;
-    line-height: 1.35;
+    line-height: 1.2;
     white-space: nowrap;
     overflow: hidden;
   }

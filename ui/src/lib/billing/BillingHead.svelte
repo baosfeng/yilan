@@ -41,16 +41,16 @@
 
 <style>
   .head {
-    flex: 0 0 32px;
+    flex: 0 0 28px;
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 5px;
     min-width: 0;
   }
 
   h1 {
     margin: 0;
-    font-size: 17px;
+    font-size: 14.5px;
     font-weight: 700;
     letter-spacing: -0.01em;
     line-height: 1.2;
@@ -83,13 +83,13 @@
   .manage {
     appearance: none;
     font: inherit;
-    font-size: 11.5px;
+    font-size: 11px;
     font-weight: 500;
-    height: 26px;
+    height: 24px;
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    padding: 0 9px;
+    padding: 0 8px;
     border: 0.5px solid var(--hairline);
     border-radius: var(--r-control);
     background: var(--control);
@@ -104,8 +104,8 @@
   }
 
   .refresh {
-    width: 26px;
-    height: 26px;
+    width: 24px;
+    height: 24px;
     padding: 0;
     display: inline-flex;
     align-items: center;

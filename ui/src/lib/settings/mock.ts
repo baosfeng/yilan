@@ -2,10 +2,13 @@
 /// 设置落 localStorage（camelCase，与 core SettingsV2 同形）；额度实例与凭据状态是运行态，只活在内存。
 import { BILLING_KINDS, cloneSettings, defaultSettings, resetSection } from "./defaults";
 import { mergeInto } from "./patch";
+import { APP_VERSION } from "../version";
 import type {
   AboutInfo,
   ClipStorage,
   DeepPartial,
+  PermissionKind,
+  PermissionRequestResult,
   PermissionState,
   ProviderRow,
   SectionId,
@@ -57,7 +60,7 @@ const sounds: SoundEntry[] = [
 
 const permissions: PermissionState[] = [
   { kind: "screen_recording", state: "granted", actionable: true, deepLink: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture", detail: null },
-  { kind: "accessibility", state: "granted", actionable: true, deepLink: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility", detail: null },
+  { kind: "accessibility", state: "denied", actionable: true, deepLink: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility", detail: null },
   { kind: "notifications", state: "denied", actionable: true, deepLink: "x-apple.systempreferences:com.apple.Notifications-Settings.extension", detail: null },
   { kind: "clipboard", state: "not_applicable", actionable: false, deepLink: null, detail: null },
   { kind: "autostart", state: "denied", actionable: true, deepLink: "x-apple.systempreferences:com.apple.LoginItems-Settings.extension", detail: null },
@@ -119,9 +122,23 @@ export const mockSettings = {
     persist();
     return { enabled, reason: null as string | null };
   },
-  about: (): AboutInfo => ({ version: "0.1.0", build: "m8-dev", repo: "https://github.com/bsfeng/yilan" }),
+  about: (): AboutInfo => ({ version: APP_VERSION, build: "m8-dev", repo: "https://github.com/bsfeng/yilan" }),
   permissions: (): PermissionState[] => permissions.map((item) => ({ ...item })),
   permissionOpenSettings: (_kind: string) => true,
+  /// 浏览器 mock 没有系统弹窗：等待 700ms 模拟系统提示，再于 1.2s 后模拟用户点了允许。
+  async permissionRequest(kind: string): Promise<PermissionRequestResult> {
+    const item = permissions.find((entry) => entry.kind === kind);
+    if (!item) return { kind: kind as PermissionKind, requested: false, state: "unknown" };
+    if (item.state === "granted" || item.kind === "clipboard" || item.kind === "autostart" || item.kind === "full_disk") {
+      return { kind: item.kind, requested: false, state: item.state };
+    }
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    const state = item.state;
+    setTimeout(() => {
+      item.state = "granted";
+    }, 1200);
+    return { kind: item.kind, requested: true, state };
+  },
   tokenOverview: (): TokenSettingsOverview => ({
     ...tokenOverviewState,
     decompressor: { ...tokenOverviewState.decompressor },

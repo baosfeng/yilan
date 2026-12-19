@@ -550,7 +550,7 @@
   .actions {
     flex: 0 0 auto;
     display: flex;
-    justify-content: flex-end;
+    justify-content: safe flex-end;
     gap: 4px;
     overflow-x: auto;
     scrollbar-width: none;

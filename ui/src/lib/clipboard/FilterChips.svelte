@@ -192,6 +192,7 @@
     position: relative;
     flex: 0 0 auto;
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 4px;
     padding: 0 12px 5px;

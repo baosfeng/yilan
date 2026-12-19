@@ -159,16 +159,16 @@
     display: flex;
     align-items: baseline;
     justify-content: space-between;
-    gap: 8px;
-    margin: 0 0 5px;
+    gap: 6px;
+    margin: 0 0 4px;
   }
 
   .pagehead h1 {
     margin: 0;
-    font-size: 17px;
+    font-size: 14.5px;
     font-weight: 700;
     letter-spacing: -0.01em;
-    line-height: 1.25;
+    line-height: 1.2;
   }
 
   .muted {
@@ -183,7 +183,7 @@
   .rates {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 16px;
+    gap: 12px;
   }
 
   .rate {
@@ -208,7 +208,7 @@
   .rate-main {
     display: flex;
     align-items: flex-end;
-    gap: 10px;
+    gap: 8px;
     min-width: 0;
   }
 
@@ -223,7 +223,7 @@
   }
 
   .rate-num {
-    font-size: 28px;
+    font-size: 21px;
     font-weight: 680;
     letter-spacing: -0.025em;
     line-height: 1;
@@ -231,7 +231,7 @@
 
   .rate-unit {
     font-family: var(--font-ui);
-    font-size: 12px;
+    font-size: 11.5px;
     font-weight: 500;
     letter-spacing: 0;
     color: var(--ink-3);
@@ -240,7 +240,7 @@
   .spark {
     flex: 1 1 auto;
     min-width: 0;
-    height: 22px;
+    height: 18px;
     display: block;
     align-self: center;
     margin-bottom: 2px;
@@ -249,14 +249,14 @@
   .today {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 16px;
-    margin-bottom: 3px;
+    gap: 12px;
+    margin-bottom: 2px;
   }
 
   .today-cell {
     display: flex;
     align-items: baseline;
-    gap: 6px;
+    gap: 5px;
     min-width: 0;
   }
 
@@ -282,7 +282,7 @@
 
   .today-value {
     font-family: var(--font-num);
-    font-size: 19px;
+    font-size: 17px;
     font-weight: 680;
     letter-spacing: -0.02em;
     line-height: 1.05;
@@ -298,7 +298,7 @@
 
   .splitbar {
     display: flex;
-    height: 5px;
+    height: 4px;
     border-radius: 3px;
     background: color-mix(in srgb, var(--series-up) 26%, var(--track));
     overflow: hidden;
@@ -309,7 +309,7 @@
   .wifi {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
     min-width: 0;
   }
 
@@ -333,7 +333,7 @@
   .bars.poor .bar.on { background: var(--danger-fill); }
 
   .ssid {
-    font-size: 12.5px;
+    font-size: 12px;
     font-weight: 600;
     color: var(--ink);
     min-width: 0;
@@ -345,7 +345,7 @@
   .meter {
     flex: 1 1 auto;
     min-width: 24px;
-    height: 5px;
+    height: 4px;
     border-radius: 3px;
     background: var(--track);
     overflow: hidden;

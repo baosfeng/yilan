@@ -1,11 +1,28 @@
 #!/usr/bin/env bash
-# 本机打包（当前架构）。多架构与发版由 CI 的 release.yml 负责。
-# 用法：scripts/package.sh [target-triple]
-# 末尾做产物自检：版本号 / app 大小 / 安装包存在，任一不过即以非零退出。
+# 本机打包（当前平台 / 当前架构）。多架构与发版由 CI 的 release.yml 负责。
+# 用法：scripts/package.sh [target-triple | --check-only]
+# 平台按 uname 自动识别，--bundles 显式指定（Tauri 2：逗号分隔）：
+#   macOS -> app,dmg    Linux -> deb,appimage    Windows -> msi,nsis
+# 末尾做产物自检：版本号 / 大小 / 本平台安装包齐全且命名含版本，任一不过即非零退出。
+# YILAN_BUNDLE_DIR 可覆盖自检目录；YILAN_PLATFORM=darwin|linux|windows 可覆盖平台识别；
+# --check-only 只跑自检不打包（用于本地验证三平台命名与失败路径）。
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-TARGET="${1:-}"
+CHECK_ONLY=0
+TARGET=""
+case "${1:-}" in
+  --check-only) CHECK_ONLY=1 ;;
+  -h|--help) sed -n '2,8p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  "") ;;
+  -*) echo "未知参数：$1" >&2; exit 2 ;;
+  *) TARGET="$1" ;;
+esac
+if [ "$#" -gt 1 ]; then
+  echo "参数过多：$*" >&2
+  exit 2
+fi
+
 VERSION="$(grep -E '^YILAN_VERSION=' version.env | cut -d= -f2)"
 if [ -z "$VERSION" ]; then
   echo "version.env 缺 YILAN_VERSION" >&2
@@ -14,15 +31,41 @@ fi
 # 打包前先确认四处清单没有漂移：产物版本来自 tauri.conf.json，不一致会打出错版本。
 bash scripts/sync-version.sh --check >/dev/null
 
-pnpm install --silent
-pnpm --dir ui build
+# 平台识别：默认 uname；YILAN_PLATFORM 只给自检用例覆盖（如 YILAN_PLATFORM=windows --check-only）。
+detect_platform() {
+  case "${YILAN_PLATFORM:-$(uname -s)}" in
+    [Dd]arwin|macos|macOS) echo darwin ;;
+    [Ll]inux) echo linux ;;
+    MINGW*|MSYS*|CYGWIN*|mingw*|msys*|cygwin*|[Ww]indows) echo windows ;;
+    *) echo "不支持的平台：${YILAN_PLATFORM:-$(uname -s)}" >&2; return 1 ;;
+  esac
+}
+PLATFORM="$(detect_platform)"
 
-ARGS=(--config apps/yilan-desktop/tauri.conf.json)
-if [ -n "$TARGET" ]; then
-  ARGS+=(--target "$TARGET")
+case "$PLATFORM" in
+  darwin) BUNDLES=(app dmg) ;;
+  linux) BUNDLES=(deb appimage) ;;
+  windows) BUNDLES=(msi nsis) ;;
+esac
+# Tauri CLI 的 --bundles 接受逗号分隔；macOS 本地只允许 app/dmg，Linux 只允许 deb/appimage 等。
+BUNDLES_ARG="$(IFS=,; echo "${BUNDLES[*]}")"
+
+if [ "$CHECK_ONLY" -eq 0 ]; then
+  # CI 上锁文件必须一致；本机沿用宽松安装（改 package.json 后不必先更新 lockfile）。
+  if [ "${CI:-}" = "true" ]; then
+    pnpm install --frozen-lockfile --silent
+  else
+    pnpm install --silent
+  fi
+  pnpm --dir ui build
+
+  ARGS=(--config apps/yilan-desktop/tauri.conf.json --bundles "$BUNDLES_ARG")
+  if [ -n "$TARGET" ]; then
+    ARGS+=(--target "$TARGET")
+  fi
+  echo "==> tauri build ${ARGS[*]} (version $VERSION, platform $PLATFORM)"
+  pnpm exec tauri build "${ARGS[@]}"
 fi
-echo "==> tauri build ${ARGS[*]} (version $VERSION)"
-pnpm exec tauri build "${ARGS[@]}"
 
 # ---- 产物自检 ----
 BUNDLE="target/release/bundle"
@@ -55,41 +98,52 @@ has_version() {
   esac
 }
 
-echo "==> 产物自检（${BUNDLE}）"
+# 一类安装包：在 dir 下找 pattern，要求存在、非空、文件名含版本。
+require_artifact() {
+  local label="$1" dir="$2" pattern="$3" found
+  found="$(find "$dir" -maxdepth 1 -type f -name "$pattern" 2>/dev/null | head -1 || true)"
+  if [ -z "$found" ]; then
+    check 0 "$label 存在" "未找到 $dir/$pattern"
+    return 0
+  fi
+  if [ -s "$found" ]; then
+    check 1 "$label 存在" "$(du -m "$found" | cut -f1)MB  $(basename "$found")"
+  else
+    check 0 "$label 存在" "空文件 $found"
+  fi
+  check "$(has_version "$(basename "$found")")" "$label 版本命名" "$(basename "$found")（期望含 ${VERSION}）"
+}
+
+echo "==> 产物自检（${BUNDLE}，平台 ${PLATFORM}，期望 ${BUNDLES_ARG}）"
 check "$( [ -d "$BUNDLE" ] && echo 1 || echo 0 )" "产物目录" "$BUNDLE"
 
-# macOS：.app + .dmg + Info.plist 版本
-APP_DIR="$(find "$BUNDLE/macos" -maxdepth 1 -name '*.app' -type d 2>/dev/null | head -1 || true)"
-if [ -n "$APP_DIR" ]; then
-  APP_MB="$(du -sm "$APP_DIR" | cut -f1)"
-  check "$( [ "${APP_MB:-0}" -ge 4 ] && echo 1 || echo 0 )" "app 大小" "${APP_MB}MB（下限 4MB）"
-  PLIST="$APP_DIR/Contents/Info.plist"
-  if [ -f "$PLIST" ]; then
-    if command -v plutil >/dev/null 2>&1; then
-      PLIST_VERSION="$(plutil -extract CFBundleShortVersionString raw -o - "$PLIST" 2>/dev/null || echo '?')"
+if [ "$PLATFORM" = "darwin" ]; then
+  # macOS：.app + .dmg + Info.plist 版本
+  APP_DIR="$(find "$BUNDLE/macos" -maxdepth 1 -name '*.app' -type d 2>/dev/null | head -1 || true)"
+  if [ -n "$APP_DIR" ]; then
+    APP_MB="$(du -sm "$APP_DIR" | cut -f1)"
+    check "$( [ "${APP_MB:-0}" -ge 4 ] && echo 1 || echo 0 )" "app 大小" "${APP_MB}MB（下限 4MB）"
+    PLIST="$APP_DIR/Contents/Info.plist"
+    if [ -f "$PLIST" ]; then
+      if command -v plutil >/dev/null 2>&1; then
+        PLIST_VERSION="$(plutil -extract CFBundleShortVersionString raw -o - "$PLIST" 2>/dev/null || echo '?')"
+      else
+        PLIST_VERSION="$(python3 -c 'import plistlib,sys;print(plistlib.load(open(sys.argv[1],"rb")).get("CFBundleShortVersionString","?"))' "$PLIST" 2>/dev/null || echo '?')"
+      fi
+      check "$( [ "$PLIST_VERSION" = "$VERSION" ] && echo 1 || echo 0 )" "Info.plist 版本" "${PLIST_VERSION}（期望 ${VERSION}）"
     else
-      PLIST_VERSION="$(python3 -c 'import plistlib,sys;print(plistlib.load(open(sys.argv[1],"rb")).get("CFBundleShortVersionString","?"))' "$PLIST" 2>/dev/null || echo '?')"
+      check 0 "Info.plist" "缺失 $PLIST"
     fi
-    check "$( [ "$PLIST_VERSION" = "$VERSION" ] && echo 1 || echo 0 )" "Info.plist 版本" "${PLIST_VERSION}（期望 ${VERSION}）"
   else
-    check 0 "Info.plist" "缺失 $PLIST"
+    check 0 "app 存在" "未找到 $BUNDLE/macos/*.app"
   fi
-  DMG="$(find "$BUNDLE/dmg" -maxdepth 1 -name '*.dmg' 2>/dev/null | head -1 || true)"
-  if [ -n "$DMG" ]; then
-    check "$(has_version "$(basename "$DMG")")" "dmg 版本命名" "$(basename "$DMG")"
-    check 1 "dmg 存在" "$(du -m "$DMG" | cut -f1)MB"
-  else
-    check 0 "dmg 存在" "未找到 $BUNDLE/dmg/*.dmg"
-  fi
+  require_artifact "dmg" "$BUNDLE/dmg" '*.dmg'
+elif [ "$PLATFORM" = "linux" ]; then
+  require_artifact "deb" "$BUNDLE/deb" '*.deb'
+  require_artifact "AppImage" "$BUNDLE/appimage" '*.AppImage'
 else
-  # 非 macOS：接受 deb / rpm / AppImage / msi / exe 任一，仅校验存在与版本命名。
-  ARTIFACT="$(find "$BUNDLE" -maxdepth 2 -type f \( -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' -o -name '*.msi' -o -name '*-setup.exe' \) 2>/dev/null | head -1 || true)"
-  if [ -n "$ARTIFACT" ]; then
-    check 1 "安装包存在" "$(basename "$ARTIFACT")"
-    check "$(has_version "$(basename "$ARTIFACT")")" "安装包版本命名" "$(basename "$ARTIFACT")（期望含 $VERSION）"
-  else
-    check 0 "安装包存在" "未找到 deb / rpm / AppImage / msi / exe"
-  fi
+  require_artifact "msi" "$BUNDLE/msi" '*.msi'
+  require_artifact "nsis setup" "$BUNDLE/nsis" '*-setup.exe'
 fi
 
 if [ "$FAIL" -ne 0 ]; then

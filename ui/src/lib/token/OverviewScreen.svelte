@@ -36,6 +36,9 @@
   let primary = $state<"current" | "previous">("current");
   let mode = $state<"stacked" | "compare">("stacked");
   let metric = $state<"tokens" | "requests">("tokens");
+  /// 主图高度跟随 chart-body 实际可用高度：svg = TOP(6) + height + AXIS(17)，避免窄面板里坐标轴压到图例。
+  let chartBodyH = $state(0);
+  const chartBarH = $derived(Math.max(24, Math.round(chartBodyH) - 23));
 
   const total = $derived(usageTotal(snapshot.totals.usage));
   const previousTotal = $derived(usageTotal(snapshot.previous.usage));
@@ -219,9 +222,9 @@
       <button type="button" class="link" onclick={onOpenHourly}>按小时三段 ›</button>
       <button type="button" class="link trend" onclick={onOpenTrend}>14 天 ›</button>
     </div>
-    <div class="chart-body">
-      <!-- 主图高度按 520×620 面板的剩余空间定：svg = TOP6 + 70 + AXIS17 = 93，正好落在 93px 的 body 里 -->
-      <TokenBars buckets={chartBuckets} {mode} {metric} height={70} onbar={onOpenBucket} />
+    <div class="chart-body" bind:clientHeight={chartBodyH}>
+      <!-- 主图高度按 chart-body 实际高度自适应（M18 窄面板下不再压到图例）。 -->
+      <TokenBars buckets={chartBuckets} {mode} {metric} height={chartBarH} onbar={onOpenBucket} />
     </div>
     <div class="chart-foot">
       {#if mode === "compare"}
@@ -245,7 +248,7 @@
     height: 100%;
     display: flex;
     flex-direction: column;
-    gap: 3px;
+    gap: 2px;
   }
 
   .card {
@@ -259,8 +262,8 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 10px;
-    padding: 4px 12px;
+    gap: 8px;
+    padding: 3px 10px;
   }
 
   .hero-main {
@@ -271,7 +274,7 @@
   }
 
   .hero-label {
-    font-size: 11.5px;
+    font-size: 11px;
     line-height: 1.2;
     color: var(--ink-2);
     white-space: nowrap;
@@ -279,7 +282,7 @@
 
   .hero-value {
     font-family: var(--font-num);
-    font-size: 26px;
+    font-size: 21px;
     font-weight: 680;
     line-height: 1.03;
     font-variant-numeric: tabular-nums;
@@ -300,12 +303,12 @@
     display: flex;
     flex-direction: column;
     align-items: flex-end;
-    gap: 2px;
+    gap: 1px;
     min-width: 0;
   }
 
   .delta {
-    font-size: 11.5px;
+    font-size: 11px;
     line-height: 1.3;
     font-weight: 500;
     color: var(--ink-2);
@@ -329,15 +332,15 @@
     display: grid;
     grid-template-columns: 1fr 1fr;
     grid-template-rows: 1fr 1fr;
-    gap: 4px;
+    gap: 3px;
   }
 
   .fam {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 6px;
-    padding: 4px 12px;
+    gap: 4px;
+    padding: 3px 10px;
     min-width: 0;
   }
 
@@ -364,7 +367,7 @@
 
   .fam-value {
     font-family: var(--font-num);
-    font-size: 18.5px;
+    font-size: 16px;
     font-weight: 650;
     line-height: 1.05;
     letter-spacing: -0.01em;
@@ -382,11 +385,11 @@
 
   .cache-strip {
     flex: 0 0 auto;
-    min-height: 40px;
+    min-height: 32px;
     display: flex;
     align-items: center;
-    gap: 8px;
-    padding: 4px 12px;
+    gap: 6px;
+    padding: 3px 10px;
     width: 100%;
     font: inherit;
     color: inherit;
@@ -406,27 +409,31 @@
 
   .cache-rate {
     font-family: var(--font-num);
-    font-size: 20px;
+    font-size: 17px;
     font-weight: 680;
     line-height: 1;
     font-variant-numeric: tabular-nums;
     letter-spacing: -0.01em;
-    min-width: 58px;
+    min-width: 50px;
   }
 
   .cache-label {
-    font-size: 11.5px;
+    font-size: 11px;
     color: var(--ink-2);
-    margin-left: -4px;
+    margin-left: 0;
     white-space: nowrap;
   }
 
   .cache-parts {
+    flex: 1 1 auto;
+    min-width: 0;
     margin-left: auto;
     font-size: 11px;
     color: var(--ink-2);
     font-variant-numeric: tabular-nums;
-    white-space: nowrap;
+    white-space: normal;
+    text-align: right;
+    line-height: 1.25;
   }
 
   .cache-parts b {
@@ -451,7 +458,7 @@
     display: flex;
     flex-direction: column;
     gap: 2px;
-    padding: 5px 12px 4px;
+    padding: 4px 10px 3px;
   }
 
   .bk-head {
@@ -463,7 +470,7 @@
   }
 
   .bk-title {
-    font-size: 12.5px;
+    font-size: 12px;
     line-height: 1.15;
     font-weight: 600;
     white-space: nowrap;
@@ -487,14 +494,14 @@
     justify-content: space-between;
     display: flex;
     align-items: baseline;
-    gap: 10px;
+    gap: 8px;
     min-width: 0;
   }
 
   .bk-stat {
     display: inline-flex;
     align-items: baseline;
-    gap: 4px;
+    gap: 3px;
     white-space: nowrap;
     font-variant-numeric: tabular-nums;
   }
@@ -507,7 +514,7 @@
 
   .bk-stat b {
     font-family: var(--font-num);
-    font-size: 12.5px;
+    font-size: 12px;
     font-weight: 620;
     color: var(--ink);
     line-height: 1.15;
@@ -559,19 +566,19 @@
     display: flex;
     flex-direction: column;
     gap: 1px;
-    padding: 4px 10px 3px;
+    padding: 3px 9px 2px;
   }
 
   .chart-head {
     flex: 0 0 auto;
     display: flex;
     align-items: center;
-    gap: 4px;
-    min-height: 24px;
+    gap: 3px;
+    min-height: 22px;
   }
 
   .chart-title {
-    font-size: 12.5px;
+    font-size: 12px;
     font-weight: 600;
     margin-right: 2px;
     white-space: nowrap;
@@ -583,10 +590,10 @@
     background: var(--control);
     color: var(--ink-2);
     font: inherit;
-    font-size: 11.5px;
+    font-size: 11px;
     line-height: 1;
-    height: 24px;
-    padding: 0 8px;
+    height: 22px;
+    padding: 0 6px;
     border-radius: 6px;
     cursor: pointer;
     white-space: nowrap;
@@ -609,9 +616,9 @@
     background: transparent;
     color: var(--accent-ink);
     font: inherit;
-    font-size: 11.5px;
-    padding: 0 4px;
-    height: 24px;
+    font-size: 11px;
+    padding: 0 2px;
+    height: 22px;
     border-radius: 6px;
     cursor: pointer;
     white-space: nowrap;
@@ -622,13 +629,14 @@
   .chart-body {
     flex: 1 1 auto;
     min-height: 0;
+    overflow: hidden;
   }
 
   .chart-foot {
     flex: 0 0 auto;
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
     font-size: 11px;
     line-height: 1.2;
     color: var(--ink-3);

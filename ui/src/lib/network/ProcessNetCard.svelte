@@ -280,15 +280,15 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
-    margin: 0 0 4px;
+    gap: 6px;
+    margin: 0 0 3px;
   }
 
   .modes {
     display: inline-flex;
     align-items: center;
     gap: 1px;
-    height: 28px;
+    height: 24px;
     padding: 1px;
     border-radius: var(--r-control);
     background: var(--fill);
@@ -300,10 +300,10 @@
     background: transparent;
     color: var(--ink-2);
     font: inherit;
-    font-size: 11.5px;
+    font-size: 11px;
     line-height: 1;
-    height: 26px;
-    padding: 0 9px;
+    height: 22px;
+    padding: 0 7px;
     border-radius: 6px;
     cursor: default;
     transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
@@ -322,16 +322,16 @@
 
   .search {
     flex: 1 1 auto;
-    min-width: 110px;
-    max-width: 200px;
-    height: 28px;
-    padding: 0 9px;
+    min-width: 96px;
+    max-width: 180px;
+    height: 24px;
+    padding: 0 7px;
     border: 1px solid var(--hairline);
     border-radius: var(--r-control);
     background: var(--control);
     color: var(--ink);
     font: inherit;
-    font-size: 11.5px;
+    font-size: 11px;
     outline: none;
   }
 
@@ -350,7 +350,7 @@
   /* 两列流式：名称给足宽度，长名自动折到第二行，值行右对齐；短名仍是一行。 */
   .toplist {
     columns: 2;
-    column-gap: 16px;
+    column-gap: 12px;
   }
 
   .toprow {
@@ -360,7 +360,7 @@
     column-gap: 5px;
     width: 100%;
     break-inside: avoid;
-    font-size: 12px;
+    font-size: 11.5px;
     line-height: 1.2;
     color: inherit;
     text-align: left;
@@ -404,9 +404,9 @@
   .pval {
     flex: 0 0 auto;
     display: inline-flex;
-    gap: 6px;
+    gap: 5px;
     margin-left: auto;
-    font-size: 11.5px;
+    font-size: 11px;
     line-height: 1.2;
     color: var(--ink-3);
     font-variant-numeric: tabular-nums;
@@ -417,8 +417,8 @@
   .pval .tx { color: var(--series-up); }
 
   .detail {
-    margin-top: 8px;
-    padding-top: 8px;
+    margin-top: 6px;
+    padding-top: 6px;
     border-top: 1px solid var(--hairline);
   }
 
@@ -437,7 +437,7 @@
   }
 
   .detail-title strong {
-    font-size: 12.5px;
+    font-size: 12px;
     font-weight: 650;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -459,8 +459,8 @@
   .detail-metrics {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 3px 12px;
-    margin: 5px 0 6px;
+    gap: 2px 10px;
+    margin: 4px 0 4px;
   }
 
   .metric {
@@ -472,11 +472,10 @@
   }
 
   .metric strong {
-    font-size: 12px;
+    font-size: 11.5px;
     font-weight: 650;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
   }
 </style>
-
 

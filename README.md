@@ -12,7 +12,9 @@ M16（第二轮竞品深挖与补齐）已完成两批：M16.1 剪贴板图片 O
 M16.3（第三批补齐）已合入：历史序列扩容（schema v10）+ 历史导出 + 保留期设置、内嵌 LiteLLM 全量定价快照 + 24h 刷新 + `token --offline`、截图标注选择编辑 + 放大镜标注 + 箭头三式 / 画笔平滑。全量门禁通过（cargo t 1145 passed / 4 ignored，pnpm test 125 passed）；未验证项、未做项与风险见 [docs/29-M16.3竞品补齐验收.md](docs/29-M16.3竞品补齐验收.md) §5–§7。
 M16.4（第四批补齐）已合入：截图快速动作条/OCR 增强/长截图模式/控件识别与多窗口/多图合并旋转缩放/标注气泡·贴纸·智能擦除；剪贴板链接预览·secret 掩码·口令锁屏·SQLCipher 静态加密·pinTo·lastPosition·只读 CLI；GPU 频率温度与按进程、磁盘忙时、按进程磁盘 IO、进程网络历史、传感器历史、电池 ETA、扩展告警 12 指标、菜单栏每指标模板；Token 三新源（Gemini/Copilot/OpenClaw）、额度补 Amp/Devin/Muse Code 与 Antigravity 实时 CLI、定价来源 UI；全量门禁 cargo t 1381 passed / 0 failed / 8 ignored、pnpm test 174 passed；未验证项与未做项见 [docs/30-M16.4竞品补齐验收.md](docs/30-M16.4竞品补齐验收.md) §5–§7。
 M17（界面重塑）已合入：原生 `NSVisualEffectView` 毛玻璃（面板 Popover；设置 `UnderWindowBackground` + Overlay 透明标题栏 + 红黄绿保留）、M17 材质 tokens（`ui/src/app.css`）与旧 token 映射、46px 图标分段页签、28px CPU/内存 micro-meter 状态带、设置 190px 玻璃侧栏（彩色图标块 + 实心蓝选中）；六个面板页与十个设置页按 macOS Vibrancy 风格重排（字阶硬下限 11px、hero 数字 19–31px、卡片/控件/间距统一；截图页行操作收拢为「继续标注 + ⋯」菜单；设置页去开发向文案并换成材质预览）。门禁：ui check 0 errors/0 warnings、ui test 174/174、cargo test 见 docs/32、ui build ok；性能复测 heap 首载均值 +2.6%、rAF 滚动持平 16.7–16.8ms、dist gzip +1.76%；设计与验收见 [docs/31-M17界面重塑设计规范.md](docs/31-M17界面重塑设计规范.md)、[docs/32-M17界面重塑验收.md](docs/32-M17界面重塑验收.md)。
-进度与验收见 `docs/03-迭代路线.md`、`docs/20-对标差距与新里程碑.md`、`docs/21-M10-M13验收.md`、`docs/22-M11-M14第二批验收.md`、`docs/25-M11-M14第三批验收.md`、`docs/26-未实现项对齐.md`、`docs/27-M15未实现项对齐验收.md`、`docs/28-M16竞品深挖与补齐验收.md`、`docs/29-M16.3竞品补齐验收.md`、`docs/30-M16.4竞品补齐验收.md`、`docs/31-M17界面重塑设计规范.md`、`docs/32-M17界面重塑验收.md`。
+M18（反馈修复，0.2.0）已合入：主面板 520×620 → 432×560（hero 28–31 → 19–21px、页签 6 → 4：网络 / 额度 / Token / 系统，剪贴板 / 截图仅保留热键与托盘入口）；macOS 26+ 原生 `NSGlassEffectView` 液态玻璃（旧系统回退 `NSVisualEffectView`）；系统权限「一键授权」走 Apple 原生申请（`CGRequestScreenCaptureAccess` / `AXIsProcessTrustedWithOptions`）＋返回自动刷新；开机自启改用 `SMAppService.mainApp` 单一登记源 + 单实例保护（修复双开）；多平台打包（Windows / Linux 覆盖 productName=Yilan，CI 5 平台显式 `--bundles`）。验收见 [docs/33-M18修复验收.md](docs/33-M18修复验收.md)。
+
+进度与验收见 `docs/03-迭代路线.md`、`docs/20-对标差距与新里程碑.md`、`docs/21-M10-M13验收.md`、`docs/22-M11-M14第二批验收.md`、`docs/25-M11-M14第三批验收.md`、`docs/26-未实现项对齐.md`、`docs/27-M15未实现项对齐验收.md`、`docs/28-M16竞品深挖与补齐验收.md`、`docs/29-M16.3竞品补齐验收.md`、`docs/30-M16.4竞品补齐验收.md`、`docs/31-M17界面重塑设计规范.md`、`docs/32-M17界面重塑验收.md`、`docs/33-M18修复验收.md`。
 
 截图与原始日志可能含本机屏幕内容，**不进仓库**（`.gitignore` 已忽略 `docs/` 下非 Markdown 文件）；本地留档在仓库同级 `../look-evidence/`。
 
@@ -24,7 +26,7 @@ pnpm dev                     # 本地开发：Vite HMR + debug 应用
 cargo ck                     # 快速类型检查（不产出二进制）
 cargo t                      # 跑测试
 cargo lint                   # clippy（-D warnings）
-pnpm package                 # 本机打包（当前架构）
+pnpm package                 # 本机打包（当前平台；自动选 --bundles + 产物自检）
 ```
 
 ## 命令行
@@ -38,6 +40,7 @@ yilan-desktop --cli token     # 今日 / 近 7 天 / 近 30 天用量、成本�
 yilan-desktop --cli billing   # 各 provider 缓存态与余额摘要
 yilan-desktop --cli ocr <png> # 本地 Vision OCR 文字识别（--json，--privacy 输出隐私候选框）
 yilan-desktop --cli metrics --range 24h --json   # 历史指标导出（1h/6h/24h/7d；--csv 带表头）
+yilan-desktop --cli autostart   # 开机自启登记态（enabled / reason）；autostart on|off 切换
 ```
 
 读不到的数据给 `null`（不伪造 0）；未知子命令退出码 2，运行期失败退出码 1。
@@ -50,9 +53,35 @@ yilan-desktop --cli metrics --range 24h --json   # 历史指标导出（1h/6h/24
 ```bash
 bash scripts/sync-version.sh 0.2.0    # 改一处，四处同步
 bash scripts/sync-version.sh --check  # 只校验（CI / 打包前置）
-bash scripts/package.sh               # 打包 + 产物自检（版本 / app 大小 / dmg）
+bash scripts/package.sh               # 当前平台打包 + 产物自检（macOS app+dmg / Windows msi+exe / Linux deb+AppImage）
 bash scripts/release-notes.sh         # 本版 release 说明（自上个 tag 的提交要点）
 ```
+
+## 多平台打包
+
+每个平台、每个架构产出独立安装包（不合并 universal）。`tauri.conf.json` 的 `bundle.targets` 为 `"all"`，
+实际出包由显式 `--bundles` 决定：本机 `pnpm package` 按 `uname` 选当前平台，CI 在矩阵里写死同一组参数。
+
+| 平台 | Runner / target | `--bundles` | 产物（0.1.0 示例） |
+|---|---|---|---|
+| macOS arm64 | `macos-26` / `aarch64-apple-darwin` | `app,dmg` | `一览.app`、`一览_0.1.0_aarch64.dmg` |
+| macOS x64 | `macos-26-intel` / `x86_64-apple-darwin` | `app,dmg` | `一览.app`、`一览_0.1.0_<arch>.dmg` |
+| Windows x64 | `windows-2025` / 本机 x64 | `msi,nsis` | `Yilan_0.1.0_x64_en-US.msi`、`Yilan_0.1.0_x64-setup.exe` |
+| Linux x64 | `ubuntu-24.04` / `x86_64-unknown-linux-gnu` | `deb,appimage` | `Yilan_0.1.0_amd64.deb`、`Yilan_0.1.0_amd64.AppImage` |
+| Linux arm64 | `ubuntu-24.04-arm` / `aarch64-unknown-linux-gnu` | `deb,appimage` | `Yilan_0.1.0_arm64.deb`、`Yilan_0.1.0_aarch64.AppImage` |
+
+Windows / Linux 的 `productName` 由 `tauri.windows.conf.json` / `tauri.linux.conf.json` 覆盖为 `Yilan`
+（WiX `light.exe` 默认 CP1252、deb 包名对中文 `productName` 有已知失败）；应用内标题、托盘仍是「一览」，
+identifier 不变（`com.baosfeng.yilan`）。macOS 保持「一览」。Windows 用 `downloadBootstrapper` 安装 WebView2（安装时联网）。
+
+- **CI**（PR / push main / `workflow_dispatch`）：`rust` 3 OS（fmt / clippy / test / CLI 冒烟）、`ui`（check / build）、
+  `bundle` 打包 smoke（macOS / Ubuntu / Windows 各跑 `bash scripts/package.sh` 真出安装包并自检，产物作为 artifact 留存 7 天）。
+- **Release**（push tag `v*` / `workflow_dispatch`）：`preflight` 校验版本与 tag → 5 平台矩阵由 `tauri-action` 建 draft release
+  并上传全部安装包，上传后再用 `scripts/package.sh --check-only <target>` 复核。
+- **Linux 构建依赖**（Ubuntu 24.04，Tauri v2）：`libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf`。
+- **签名**：macOS 本机用 `APPLE_SIGNING_IDENTITY='NetworkMonitor Local Signing'`，CI 用 `APPLE_*` secrets 导入证书；
+  未做公证（no notarization）；Windows 未配置 Authenticode 证书时产出未签名 msi/exe。
+- 详见 [docs/02-构建与签名.md](docs/02-构建与签名.md) 与 [docs/34-M18多平台打包.md](docs/34-M18多平台打包.md)。
 
 ## 目录
 

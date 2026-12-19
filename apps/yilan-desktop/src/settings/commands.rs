@@ -231,6 +231,63 @@ pub fn permissions_open_settings(kind: String) -> bool {
     }
 }
 
+/// 权限申请结果：`requested` 表示本次确实调用了系统原生申请入口（可能已弹窗）。
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PermissionRequestResult {
+    pub kind: String,
+    pub requested: bool,
+    pub state: String,
+}
+
+/// 用户显式点击「授权」时调用：屏幕录制 / 辅助功能走 macOS 原生申请；
+/// 通知走通知插件（已有权限则跳过）；其余类型没有应用内申请入口，只回读当前状态。
+#[tauri::command]
+pub fn system_permission_request(app: AppHandle, kind: String) -> PermissionRequestResult {
+    if kind == "notifications" {
+        return request_notifications(&app, kind);
+    }
+    if let Some(outcome) = yilan_platform::permission::request(&kind) {
+        return PermissionRequestResult {
+            kind,
+            requested: outcome.requested,
+            state: outcome.state.to_string(),
+        };
+    }
+    // clipboard / autostart / 未知类型：不适用，返回归一快照里的当前状态。
+    let state = permissions_snapshot(app)
+        .into_iter()
+        .find(|row| row.kind == kind)
+        .map(|row| row.state)
+        .unwrap_or_else(|| "unknown".to_string());
+    PermissionRequestResult {
+        kind,
+        requested: false,
+        state,
+    }
+}
+
+/// 通知权限：复用通知插件的读取 / 申请；已有权限直接跳过，不重复打扰。
+fn request_notifications(app: &AppHandle, kind: String) -> PermissionRequestResult {
+    use tauri_plugin_notification::NotificationExt;
+    let before = notification_state(app);
+    if before == "granted" {
+        return PermissionRequestResult {
+            kind,
+            requested: false,
+            state: before.to_string(),
+        };
+    }
+    if let Err(err) = app.notification().request_permission() {
+        eprintln!("yilan: 请求通知权限失败 {err}");
+    }
+    PermissionRequestResult {
+        kind,
+        requested: true,
+        state: notification_state(app).to_string(),
+    }
+}
+
 /// Token 设置页的「解压工具」状态：索引器用内嵌 libzstd 流式解码，不依赖外部命令。
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]

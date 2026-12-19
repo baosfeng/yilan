@@ -106,10 +106,10 @@
     border-radius: var(--r-card);
     border: 0.5px solid var(--hairline-strong);
     box-shadow: var(--shadow-pop);
-    padding: 14px 16px 13px;
+    padding: 12px 14px 11px;
     display: flex;
     flex-direction: column;
-    gap: 9px;
+    gap: 7px;
   }
 
   .dhead {
@@ -120,7 +120,7 @@
 
   h2 {
     margin: 0;
-    font-size: 14px;
+    font-size: 13.5px;
     font-weight: 650;
     color: var(--ink);
   }

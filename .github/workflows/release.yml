@@ -54,21 +54,29 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # 每个平台显式 --bundles（Tauri 2 的 --bundles 接受逗号分隔；macOS 本地 CLI 只认 app/dmg）。
+        # Windows/Linux 的 productName 由 tauri.windows.conf.json / tauri.linux.conf.json 覆盖为 Yilan：
+        # WiX light.exe（默认 en-US/CP1252）与 deb 对中文 productName 有已知失败，macOS 仍是「一览」。
         include:
           - platform: macos-26
-            args: "--target aarch64-apple-darwin"
+            target: aarch64-apple-darwin
+            args: "--target aarch64-apple-darwin --bundles app,dmg"
             name: macos-arm64
           - platform: macos-26-intel
-            args: "--target x86_64-apple-darwin"
+            target: x86_64-apple-darwin
+            args: "--target x86_64-apple-darwin --bundles app,dmg"
             name: macos-x64
           - platform: ubuntu-24.04
-            args: ""
+            target: ""
+            args: "--bundles deb,appimage"
             name: linux-x64
           - platform: ubuntu-24.04-arm
-            args: ""
+            target: ""
+            args: "--bundles deb,appimage"
             name: linux-arm64
           - platform: windows-2025
-            args: ""
+            target: ""
+            args: "--bundles msi,nsis"
             name: windows-x64
     runs-on: ${{ matrix.platform }}
     timeout-minutes: 60
@@ -79,7 +87,17 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            build-essential \
+            curl \
+            wget \
+            file \
+            libxdo-dev \
+            libssl-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev \
+            patchelf
 
       - uses: pnpm/action-setup@v4
         with:
@@ -117,6 +135,10 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
+      # beforeBuildCommand 为空：tauri-action 前必须自己产出 ui/dist，否则 tauri-codegen 编译期 panic。
+      - name: Build UI
+        run: pnpm --dir ui build
+
       - uses: tauri-apps/tauri-action@v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -134,3 +156,8 @@ jobs:
           prerelease: false
           args: ${{ matrix.args }}
           projectPath: .
+
+      # tauri-action 上传后立即自检：本平台安装包齐全、非空且命名含版本；缺一个即让 job 红。
+      - name: 产物自检（安装包齐全且命名含版本）
+        shell: bash
+        run: bash scripts/package.sh --check-only ${{ matrix.target }}

@@ -76,6 +76,67 @@ pub fn open_settings(kind: &str) -> bool {
     }
 }
 
+/// 一类权限的显式申请结果。`requested` 为 true 表示本次确实调用了系统原生申请入口
+/// （可能已弹窗）；`state` 是调用返回后立刻读到的状态，用户确认前可能仍为 denied/unknown。
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PermissionRequestOutcome {
+    pub requested: bool,
+    pub state: &'static str,
+}
+
+/// 显式申请一类权限（只应在用户点击「授权」时调用）。
+///
+/// - `screen_recording`：CGRequestScreenCaptureAccess，系统把本应用登记进屏幕录制列表；
+/// - `accessibility`：AXIsProcessTrustedWithOptions + kAXTrustedCheckOptionPrompt，
+///   Apple 推荐流程，系统弹提示并登记进辅助功能列表；
+/// - `full_disk`：没有原生申请 API，只能深链（requested=false）；
+/// - `notifications`：由 desktop 命令层走通知插件，本层只回读（unknown）；
+/// - `clipboard` / `autostart` / 未知类型：不适用，返回 None。
+pub fn request(kind: &str) -> Option<PermissionRequestOutcome> {
+    match kind {
+        "screen_recording" => {
+            let state = state_of(kind);
+            if state == "granted" {
+                return Some(PermissionRequestOutcome {
+                    requested: false,
+                    state,
+                });
+            }
+            #[cfg(target_os = "macos")]
+            let requested = {
+                let _ = crate::snip::permission::request_screen_recording();
+                true
+            };
+            #[cfg(not(target_os = "macos"))]
+            let requested = false;
+            Some(PermissionRequestOutcome {
+                requested,
+                state: state_of(kind),
+            })
+        }
+        "accessibility" => {
+            let state = state_of(kind);
+            if state == "granted" {
+                return Some(PermissionRequestOutcome {
+                    requested: false,
+                    state,
+                });
+            }
+            let requested = imp::request_accessibility();
+            Some(PermissionRequestOutcome {
+                requested,
+                state: state_of(kind),
+            })
+        }
+        "full_disk" | "notifications" => Some(PermissionRequestOutcome {
+            requested: false,
+            state: state_of(kind),
+        }),
+        _ => None,
+    }
+}
+
 #[cfg(target_os = "macos")]
 mod imp {
     use std::fs::File;
@@ -91,6 +152,12 @@ mod imp {
         } else {
             "denied"
         }
+    }
+
+    /// 调 macOS 原生申请入口（会弹系统提示并登记本应用）；返回是否真的发起了申请。
+    pub fn request_accessibility() -> bool {
+        crate::snip::permission::request_accessibility();
+        true
     }
 
     pub fn screen_recording() -> &'static str {
@@ -116,6 +183,10 @@ mod imp {
 mod imp {
     pub fn accessibility() -> &'static str {
         "unknown"
+    }
+
+    pub fn request_accessibility() -> bool {
+        false
     }
 
     pub fn screen_recording() -> &'static str {
@@ -177,5 +248,22 @@ mod tests {
         assert_eq!(item.state, "not_applicable");
         assert!(!item.actionable);
         assert_eq!(item.deep_link, None);
+    }
+
+    #[test]
+    fn request_is_only_available_for_permission_kinds() {
+        assert!(request("clipboard").is_none());
+        assert!(request("autostart").is_none());
+        assert!(request("nope").is_none());
+    }
+
+    #[test]
+    fn full_disk_and_notifications_never_claim_a_native_prompt() {
+        let full_disk = request("full_disk").expect("full_disk 属于权限类型");
+        assert!(!full_disk.requested);
+        assert_eq!(full_disk.state, state_of("full_disk"));
+        let notifications = request("notifications").expect("通知由 desktop 层处理");
+        assert!(!notifications.requested);
+        assert_eq!(notifications.state, "unknown");
     }
 }

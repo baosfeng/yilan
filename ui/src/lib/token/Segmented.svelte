@@ -41,14 +41,14 @@
     align-items: center;
     gap: 2px;
     padding: 2px;
-    height: 28px;
-    border-radius: 8px;
+    height: 24px;
+    border-radius: 7px;
     background: var(--fill);
     box-shadow: inset 0 0.5px 0 color-mix(in srgb, var(--ink) 7%, transparent);
   }
 
   .seg.compact {
-    height: 24px;
+    height: 22px;
     padding: 2px;
     border-radius: 7px;
   }
@@ -59,19 +59,19 @@
     background: transparent;
     color: var(--ink-2);
     font: inherit;
-    font-size: 12px;
+    font-size: 11.5px;
     font-weight: 500;
     line-height: 1;
     height: 100%;
-    padding: 0 9px;
+    padding: 0 7px;
     border-radius: 6px;
     cursor: pointer;
     white-space: nowrap;
   }
 
   .compact button {
-    font-size: 11.5px;
-    padding: 0 8px;
+    font-size: 11px;
+    padding: 0 6px;
     border-radius: 5px;
   }
 

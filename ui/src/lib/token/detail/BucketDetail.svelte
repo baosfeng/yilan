@@ -93,11 +93,11 @@
   }
 
   .hero {
-    min-height: 88px;
+    min-height: 64px;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 10px 12px;
+    padding: 7px 10px;
   }
 
   .hero-main { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
@@ -105,7 +105,7 @@
 
   .total {
     font-family: var(--font-num);
-    font-size: 25px;
+    font-size: 21px;
     font-weight: 700;
     line-height: 1.05;
     font-variant-numeric: tabular-nums;
@@ -123,31 +123,31 @@
   .delta.up { color: var(--warning); }
   .delta.down { color: var(--success); }
 
-  .split { padding: 6px 12px; }
+  .split { padding: 4px 10px; }
 
-  .srow { display: flex; align-items: center; gap: 6px; height: 26px; }
+  .srow { display: flex; align-items: center; gap: 6px; height: 22px; }
   .dot { width: 6px; height: 6px; border-radius: 2px; flex: 0 0 auto; }
   .sname { font-size: 12px; color: var(--ink-2); flex: 0 0 76px; white-space: nowrap; }
   .sbar { flex: 1 1 auto; height: 4px; border-radius: 2px; background: var(--track); overflow: hidden; }
   .sbar i { display: block; height: 100%; border-radius: 2px; }
   .sshare { flex: 0 0 46px; text-align: right; font-size: 11px; color: var(--ink-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
   .svalue { flex: 0 0 64px; text-align: right; font-family: var(--font-num); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .meta { border-top: 0.5px solid var(--hairline); margin-top: 4px; padding-top: 4px; height: 30px; }
+  .meta { border-top: 0.5px solid var(--hairline); margin-top: 3px; padding-top: 3px; height: 26px; }
   .mvalue { font-size: 11px; color: var(--ink-3); white-space: nowrap; }
 
-  .models { padding: 7px 12px 9px; }
-  .mhead { display: flex; align-items: baseline; gap: 6px; height: 22px; }
-  .mtitle { font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+  .models { padding: 5px 10px 6px; }
+  .mhead { display: flex; align-items: baseline; gap: 6px; height: 20px; }
+  .mtitle { font-size: 12px; font-weight: 600; white-space: nowrap; }
   .msub { font-size: 11px; color: var(--ink-3); white-space: nowrap; }
-  .mrow { display: flex; align-items: center; gap: 6px; height: 24px; }
-  .mname { flex: 0 0 190px; font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mrow { display: flex; align-items: center; gap: 6px; height: 21px; }
+  .mname { flex: 0 0 150px; font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .mbar { flex: 1 1 auto; height: 4px; border-radius: 2px; background: var(--track); overflow: hidden; }
   .mbar i { display: block; height: 100%; border-radius: 2px; background: var(--blue); }
   .mshare { flex: 0 0 46px; text-align: right; font-size: 11px; color: var(--ink-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
   .models .mvalue { flex: 0 0 58px; text-align: right; font-family: var(--font-num); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--ink); }
 
-  .empty { padding: 26px 14px; display: flex; flex-direction: column; gap: 5px; align-items: center; text-align: center; }
-  .empty-title { font-size: 13px; font-weight: 600; color: var(--ink); }
+  .empty { padding: 18px 12px; display: flex; flex-direction: column; gap: 5px; align-items: center; text-align: center; }
+  .empty-title { font-size: 12.5px; font-weight: 600; color: var(--ink); }
   .empty-sub { font-size: 11.5px; line-height: 1.5; color: var(--ink-3); }
 
   .note { margin: 2px 0 0; font-size: 11px; line-height: 1.45; color: var(--ink-3); padding: 0 2px; }

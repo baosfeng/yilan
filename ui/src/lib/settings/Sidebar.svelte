@@ -5,6 +5,7 @@
   import { GROUPS, visibleSections } from "./catalog";
   import SectionIcon from "./SectionIcon.svelte";
   import type { SectionId } from "./types";
+  import { APP_VERSION } from "../version";
 
   let { current, onselect }: { current: SectionId; onselect: (id: SectionId) => void } = $props();
 
@@ -33,7 +34,7 @@
     {/each}
   </nav>
 
-  <div class="foot">v0.1.0</div>
+  <div class="foot">v{APP_VERSION}</div>
 </aside>
 
 <style>

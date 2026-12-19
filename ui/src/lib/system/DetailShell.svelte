@@ -31,13 +31,13 @@
   .dhead {
     display: flex;
     align-items: center;
-    gap: 8px;
-    margin: 0 0 8px;
+    gap: 6px;
+    margin: 0 0 6px;
   }
 
   .back {
-    width: 28px;
-    height: 28px;
+    width: 24px;
+    height: 24px;
     flex: 0 0 auto;
     display: inline-flex;
     align-items: center;
@@ -65,23 +65,23 @@
   }
 
   .back svg {
-    width: 15px;
-    height: 15px;
+    width: 13px;
+    height: 13px;
     display: block;
   }
 
   .dhead h1 {
-    font-size: 17px;
+    font-size: 14.5px;
     margin: 0;
     font-weight: 700;
     letter-spacing: -0.01em;
-    line-height: 1.25;
+    line-height: 1.2;
   }
 
   .sub {
     margin-left: auto;
     color: var(--ink-3);
-    font-size: 11.5px;
+    font-size: 11px;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;

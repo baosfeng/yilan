@@ -370,12 +370,12 @@
     overflow-y: auto;
     display: flex;
     flex-direction: column;
-    gap: 8px;
-    margin-top: 6px;
+    gap: 6px;
+    margin-top: 4px;
     padding-right: 2px;
-    padding-bottom: 18px;
-    -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 18px), transparent 100%);
-    mask-image: linear-gradient(to bottom, #000 calc(100% - 18px), transparent 100%);
+    padding-bottom: 14px;
+    -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 14px), transparent 100%);
+    mask-image: linear-gradient(to bottom, #000 calc(100% - 14px), transparent 100%);
   }
 
   .list::-webkit-scrollbar { width: 0; }
@@ -399,7 +399,7 @@
     text-align: center;
   }
 
-  .failed-title { margin: 0; font-size: 13px; font-weight: 600; color: var(--ink); }
+  .failed-title { margin: 0; font-size: 12.5px; font-weight: 600; color: var(--ink); }
   .failed-sub { margin: 0; font-size: 11.5px; line-height: 1.5; color: var(--ink-3); max-width: 380px; }
 
   .failed-actions { display: flex; gap: 8px; }
@@ -440,7 +440,7 @@
 
   .empty-title {
     margin: 0;
-    font-size: 13px;
+    font-size: 12.5px;
     font-weight: 650;
     color: var(--ink);
   }

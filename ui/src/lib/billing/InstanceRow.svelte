@@ -125,8 +125,8 @@
     display: flex;
     align-items: center;
     gap: 6px;
-    height: 40px;
-    padding: 0 8px;
+    height: 34px;
+    padding: 0 7px;
     border-radius: 10px;
     background: var(--card);
     border: 0.5px solid var(--hairline);
@@ -178,7 +178,7 @@
   }
 
   .title {
-    font-size: 12.5px;
+    font-size: 12px;
     line-height: 1.3;
     font-weight: 600;
     color: var(--ink);

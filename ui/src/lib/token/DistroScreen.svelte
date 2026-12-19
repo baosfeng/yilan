@@ -125,7 +125,7 @@
     height: 100%;
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: 3px;
   }
 
   .card {
@@ -139,19 +139,19 @@
     min-height: 0;
     display: flex;
     flex-direction: column;
-    padding: 6px 12px 5px;
+    padding: 4px 10px 4px;
   }
 
   .dc-head {
     flex: 0 0 auto;
-    min-height: 24px;
+    min-height: 20px;
     display: flex;
     align-items: center;
     gap: 6px;
   }
 
   .dc-title {
-    font-size: 12.5px;
+    font-size: 12px;
     font-weight: 600;
     white-space: nowrap;
   }
@@ -159,7 +159,7 @@
   .dc-total {
     margin-left: auto;
     font-family: var(--font-num);
-    font-size: 12px;
+    font-size: 11.5px;
     font-weight: 600;
     font-variant-numeric: tabular-nums;
     color: var(--ink-2);
@@ -167,10 +167,10 @@
   }
 
   .sharebar {
-    flex: 0 0 6px;
+    flex: 0 0 5px;
     display: flex;
     gap: 1px;
-    margin-top: 3px;
+    margin-top: 2px;
     border-radius: 3px;
     overflow: hidden;
     background: var(--track);
@@ -184,7 +184,7 @@
     min-height: 0;
     display: flex;
     flex-direction: column;
-    margin-top: 3px;
+    margin-top: 2px;
     overflow-y: auto;
     scrollbar-width: none;
   }
@@ -240,7 +240,7 @@
 
   .tok {
     font-family: var(--font-num);
-    font-size: 12.5px;
+    font-size: 12px;
     line-height: 1.15;
     font-weight: 600;
     font-variant-numeric: tabular-nums;
@@ -248,7 +248,7 @@
   }
 
   .share {
-    font-size: 11.5px;
+    font-size: 11px;
     color: var(--ink-3);
     font-variant-numeric: tabular-nums;
     flex: 0 0 46px;
@@ -256,7 +256,7 @@
   }
 
   .cost {
-    font-size: 11.5px;
+    font-size: 11px;
     color: var(--ink-2);
     font-variant-numeric: tabular-nums;
     flex: 0 0 58px;
@@ -299,9 +299,9 @@
     display: grid;
     grid-template-columns: repeat(6, 1fr);
     align-items: center;
-    gap: 4px;
-    margin-top: 5px;
-    padding: 4px 8px;
+    gap: 2px;
+    margin-top: 4px;
+    padding: 3px 6px;
     border-radius: 8px;
     background: var(--fill);
   }
@@ -322,7 +322,7 @@
 
   .cell b {
     font-family: var(--font-num);
-    font-size: 12.5px;
+    font-size: 12px;
     line-height: 1.2;
     font-weight: 620;
     font-variant-numeric: tabular-nums;
@@ -345,8 +345,8 @@
     display: flex;
     flex-direction: column;
     justify-content: center;
-    gap: 3px;
-    padding: 5px 12px 6px;
+    gap: 2px;
+    padding: 4px 10px 4px;
   }
 
   .cmp-head {
@@ -389,7 +389,7 @@
 
   .cmp-track {
     flex: 1 1 auto;
-    height: 5px;
+    height: 4px;
     border-radius: 3px;
     background: var(--track);
     overflow: hidden;
@@ -407,7 +407,7 @@
   .cmp-value {
     flex: 0 0 52px;
     text-align: right;
-    font-size: 11.5px;
+    font-size: 11px;
     line-height: 1.1;
     color: var(--ink-2);
     font-variant-numeric: tabular-nums;

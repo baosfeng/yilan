@@ -27,6 +27,16 @@ pub fn main_entry() {
 
 pub fn run() {
     tauri::Builder::default()
+        // 单实例必须最先注册：第二次启动直接唤起已有实例后退出，不再起托盘与采样。
+        .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
+            use tauri::Manager;
+            if let Some(win) = app.get_webview_window(crate::settings::window::SETTINGS_LABEL) {
+                let _ = win.show();
+                let _ = win.set_focus();
+            } else {
+                crate::panel::show(app, None, None);
+            }
+        }))
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_notification::init())
         .invoke_handler(tauri::generate_handler![
@@ -45,6 +55,7 @@ pub fn run() {
             settings::commands::system_permission_open_settings,
             settings::commands::permissions_snapshot,
             settings::commands::permissions_open_settings,
+            settings::commands::system_permission_request,
             settings::commands::token_settings_overview,
             settings::commands::about_info,
             settings::commands::notify_preview,
@@ -183,6 +194,9 @@ pub fn run() {
 
             // 迁移必须先于设置状态创建：它会把 v1 文件原地升级成 v2。
             settings::migrate::run_at_startup();
+            // 自启只保留一个登记源：macOS 13+ 用 SMAppService 登录项，并清掉历史 LaunchAgent；
+            // 该调用幂等，dev 二进制 / 旧系统 / 其它平台为 no-op。
+            yilan_platform::autostart::migrate();
             let settings = state::init_settings(app.handle());
             app.manage(std::sync::Arc::new(notify::Notifier::new()));
             panel::create(app)?;

@@ -57,7 +57,7 @@
     flex-wrap: wrap;
     align-items: center;
     justify-content: flex-end;
-    gap: 6px;
+    gap: 4px;
     min-width: 0;
   }
   .export.start { justify-content: flex-start; }
@@ -70,8 +70,8 @@
     font: inherit;
     font-size: 11px;
     line-height: 1;
-    height: 24px;
-    padding: 0 8px;
+    height: 22px;
+    padding: 0 7px;
     border-radius: 6px;
     white-space: nowrap;
     cursor: default;
@@ -86,7 +86,7 @@
     display: inline-flex;
     align-items: center;
     gap: 1px;
-    height: 26px;
+    height: 24px;
     padding: 1px;
     border-radius: var(--r-control);
     background: var(--fill);
@@ -95,8 +95,8 @@
     border: 0;
     background: transparent;
     color: var(--ink-2);
-    height: 24px;
-    padding: 0 7px;
+    height: 22px;
+    padding: 0 6px;
     box-shadow: none;
     font-size: 11px;
     font-variant-numeric: tabular-nums;

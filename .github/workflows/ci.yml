@@ -34,7 +34,29 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            build-essential \
+            curl \
+            wget \
+            file \
+            libxdo-dev \
+            libssl-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev \
+            patchelf
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: pnpm
+      # ui/dist 被 gitignore，而 tauri-codegen 在编译期嵌入它（缺失会 panic），所以 cargo 之前先构建前端。
+      - name: 构建前端资源
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm --dir ui build
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
@@ -80,3 +102,62 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm --dir ui check
       - run: pnpm --dir ui build
+
+  # 打包 smoke：PR / push main / 手动触发时在 3 个桌面系统真出安装包并自检，提前暴露打包配置问题。
+  # tag 发版走 release.yml（5 个矩阵：+ Linux arm64、macOS x64）。
+  bundle:
+    name: bundle (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-26
+          - os: ubuntu-24.04
+          - os: windows-2025
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Linux deps
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            build-essential \
+            curl \
+            wget \
+            file \
+            libxdo-dev \
+            libssl-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev \
+            patchelf
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: ". -> target"
+          key: bundle-${{ matrix.os }}
+      # package.sh 自己识别平台、构建 UI、按平台传 --bundles 并做产物自检；退出码非 0 即 job 红。
+      - name: 打包 + 产物自检
+        shell: bash
+        run: bash scripts/package.sh
+      - name: Upload installers
+        uses: actions/upload-artifact@v7
+        with:
+          name: yilan-bundle-${{ matrix.os }}
+          path: |
+            target/release/bundle/dmg/*.dmg
+            target/release/bundle/deb/*.deb
+            target/release/bundle/appimage/*.AppImage
+            target/release/bundle/msi/*.msi
+            target/release/bundle/nsis/*-setup.exe
+          if-no-files-found: error
+          retention-days: 7

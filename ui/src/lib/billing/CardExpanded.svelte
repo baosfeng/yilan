@@ -102,8 +102,8 @@
   .expanded {
     display: flex;
     flex-direction: column;
-    gap: 6px;
-    padding-top: 6px;
+    gap: 4px;
+    padding-top: 4px;
     border-top: 0.5px dashed var(--hairline);
   }
 
@@ -132,7 +132,7 @@
     font-weight: 600;
     color: var(--ink-3);
     letter-spacing: 0.02em;
-    min-height: 18px;
+    min-height: 16px;
   }
 
   .sp { flex: 1; }
@@ -146,12 +146,12 @@
 
   .wrow {
     display: grid;
-    grid-template-columns: 78px 50px minmax(0, 1fr) auto;
+    grid-template-columns: 70px 44px minmax(0, 1fr) auto;
     align-items: baseline;
-    gap: 8px;
-    min-height: 17px;
-    font-size: 11.5px;
-    line-height: 1.35;
+    gap: 6px;
+    min-height: 15px;
+    font-size: 11px;
+    line-height: 1.3;
     color: var(--ink-2);
   }
 
@@ -164,7 +164,7 @@
 
   .wval {
     font-family: var(--font-num);
-    font-size: 12px;
+    font-size: 11.5px;
     font-weight: 600;
     font-variant-numeric: tabular-nums;
     color: var(--ink);
@@ -229,7 +229,7 @@
     font: inherit;
     font-size: 11.5px;
     line-height: 1;
-    height: 22px;
+    height: 20px;
     padding: 0 8px;
     border-radius: 5px;
     cursor: pointer;
@@ -291,8 +291,8 @@
   .mrow {
     display: flex;
     align-items: center;
-    gap: 8px;
-    height: 22px;
+    gap: 6px;
+    height: 20px;
   }
 
   .mname {
@@ -314,7 +314,7 @@
 
   .mamt {
     font-family: var(--font-num);
-    font-size: 12px;
+    font-size: 11.5px;
     font-weight: 600;
     font-variant-numeric: tabular-nums;
     min-width: 60px;

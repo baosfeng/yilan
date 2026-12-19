@@ -84,11 +84,11 @@
   }
 
   .hero {
-    min-height: 92px;
+    min-height: 68px;
     display: flex;
     align-items: center;
-    gap: 12px;
-    padding: 10px 12px;
+    gap: 10px;
+    padding: 7px 10px;
   }
 
   .hero-text {
@@ -100,7 +100,7 @@
 
   .rate {
     font-family: var(--font-num);
-    font-size: 26px;
+    font-size: 21px;
     font-weight: 700;
     line-height: 1;
     letter-spacing: -0.4px;
@@ -108,7 +108,7 @@
   }
 
   .label {
-    font-size: 11.5px;
+    font-size: 11px;
     line-height: 1.3;
     color: var(--ink-3);
   }
@@ -128,14 +128,14 @@
   .total { font-size: 11px; color: var(--ink-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
 
   .split {
-    padding: 6px 12px;
+    padding: 4px 10px;
   }
 
   .srow {
     display: flex;
     align-items: center;
     gap: 6px;
-    height: 26px;
+    height: 22px;
   }
 
   .dot { width: 6px; height: 6px; border-radius: 2px; flex: 0 0 auto; }
@@ -146,28 +146,28 @@
   .svalue { flex: 0 0 64px; text-align: right; font-family: var(--font-num); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
 
   .trend {
-    padding: 8px 10px 6px;
+    padding: 6px 10px 4px;
   }
 
   .thead {
     display: flex;
     align-items: baseline;
     gap: 6px;
-    padding: 0 2px 4px;
+    padding: 0 2px 3px;
     min-width: 0;
   }
 
-  .ttitle { font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+  .ttitle { font-size: 12px; font-weight: 600; white-space: nowrap; }
   .tnote { font-size: 11px; color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
   .tsub { margin-left: auto; font-size: 11px; color: var(--ink-3); white-space: nowrap; }
 
-  .line { height: 104px; }
+  .line { height: 84px; }
 
   .sample {
-    padding: 7px 12px;
+    padding: 5px 10px;
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: 3px;
   }
 
   .sline {

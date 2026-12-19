@@ -59,30 +59,30 @@
   .hero-row {
     display: flex;
     align-items: center;
-    gap: 14px;
+    gap: 10px;
   }
 
   .hero {
     font-family: var(--font-num);
-    font-size: 28px;
+    font-size: 21px;
     font-weight: 680;
     letter-spacing: -0.03em;
     line-height: 1;
     font-variant-numeric: tabular-nums;
-    min-width: 78px;
+    min-width: 60px;
   }
 
-  .spark { flex: 1 1 auto; height: 56px; min-width: 0; }
+  .spark { flex: 1 1 auto; height: 44px; min-width: 0; }
 
   .heat {
     display: grid;
     grid-template-columns: repeat(5, 1fr);
-    gap: 6px;
+    gap: 5px;
   }
 
   .tile {
     border-radius: var(--r-control);
-    padding: 6px 8px;
+    padding: 4px 6px;
     display: flex;
     flex-direction: column;
     gap: 1px;
@@ -94,7 +94,7 @@
 
   .tile-val {
     font-family: var(--font-num);
-    font-size: 15px;
+    font-size: 13.5px;
     font-weight: 680;
     font-variant-numeric: tabular-nums;
     letter-spacing: -0.02em;

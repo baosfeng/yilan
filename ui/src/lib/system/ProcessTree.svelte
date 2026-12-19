@@ -153,21 +153,21 @@
   .toolbar {
     display: flex;
     align-items: center;
-    gap: 8px;
-    margin-bottom: 6px;
+    gap: 6px;
+    margin-bottom: 4px;
   }
 
   .search {
     flex: 1 1 auto;
     min-width: 0;
     appearance: none;
-    height: 28px;
+    height: 24px;
     border: 1px solid var(--hairline);
     border-radius: var(--r-control);
     background: var(--control);
-    padding: 0 9px;
+    padding: 0 7px;
     font: inherit;
-    font-size: 11.5px;
+    font-size: 11px;
     color: var(--ink);
     outline: none;
   }
@@ -182,9 +182,9 @@
     background: var(--control);
     color: var(--ink-2);
     font: inherit;
-    font-size: 11.5px;
-    height: 28px;
-    padding: 0 10px;
+    font-size: 11px;
+    height: 24px;
+    padding: 0 8px;
     cursor: pointer;
     transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
   }
@@ -222,7 +222,7 @@
   .th-cols .th-name { text-align: left; }
 
   .tree {
-    max-height: 260px;
+    max-height: 220px;
     overflow-y: auto;
     display: flex;
     flex-direction: column;
@@ -269,7 +269,7 @@
     font: inherit;
     font-size: 11.5px;
     color: var(--ink);
-    padding: 2px 2px;
+    padding: 1px 2px;
     border-radius: 6px;
     cursor: pointer;
     text-align: left;
@@ -285,16 +285,16 @@
   .disk { color: var(--ink-3); font-variant-numeric: tabular-nums; text-align: right; font-size: 11px; white-space: nowrap; }
 
   .detail {
-    margin-top: 8px;
+    margin-top: 6px;
     border-top: 1px solid var(--hairline);
-    padding-top: 7px;
+    padding-top: 5px;
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 4px;
   }
 
   .dhead { display: flex; align-items: baseline; gap: 8px; }
-  .dname { font-size: 12.5px; }
+  .dname { font-size: 12px; }
 
   .grid {
     display: grid;
@@ -305,13 +305,13 @@
   .cell {
     background: var(--fill);
     border-radius: 8px;
-    padding: 4px 8px;
+    padding: 3px 6px;
     display: flex;
     flex-direction: column;
     gap: 1px;
   }
 
-  .cell strong { font-size: 12px; font-variant-numeric: tabular-nums; font-weight: 650; }
+  .cell strong { font-size: 11.5px; font-variant-numeric: tabular-nums; font-weight: 650; }
 
   .label { font-size: 11px; color: var(--ink-3); }
 

@@ -105,7 +105,7 @@
 
 <div class="set-stack">
   <Card title="启动">
-    <Row title="开机自启动" hint={autostart.reason ?? "读系统登录项登记态；注册失败会回滚并在此显示原因"}>
+    <Row title="开机自启动" hint={autostart.reason ?? "写入系统「登录项」：登录时打开一览；失败会回滚并在此显示原因"}>
       <Switch checked={autostart.enabled} label="开机自启动" onchange={onAutostart} />
     </Row>
     <Row
@@ -296,7 +296,7 @@
   <Card title="面板" meta={`${panelTabs.length} 页`}>
     <Row
       title="面板分页顺序"
-      hint="↑↓ 调整页签顺序；六页始终保留，遗漏的页按默认顺序追加"
+      hint="↑↓ 调整页签顺序；四页始终保留，遗漏的页按默认顺序追加（剪贴板/截图由热键或托盘菜单打开）"
       anchor="panelTabs"
     >
       <span class="value">{panelTabs.map((tab) => tab.label).join(" › ")}</span>

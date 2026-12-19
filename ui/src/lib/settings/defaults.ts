@@ -33,16 +33,19 @@ export const SPARKLINE_OPTIONS = [
   ...METRICS.map((metric) => ({ id: metric.id, title: metric.label })),
 ];
 
-/// core 的 DEFAULT_PANEL_TABS（六页全开）。M15：与当前面板六页及顺序一致（旧 transfer 已取消，billing 已进面板），
+/// core 的 DEFAULT_PANEL_TABS（页签栏四项）：网络 / 额度 / Token / 系统。
+/// 剪贴板与截图不再上页签栏，但托盘菜单与热键仍可经 ?tab=clipboard / ?tab=snip 打开，
+/// 所以它们仍属于面板的“可渲染页”，只是不进顺序设置（见 HIDDEN_PANEL_TAB_IDS）。
 /// 三处同步：core general.rs / core keys/table.rs / 这里。
 export const PANEL_TABS = [
   { id: "network", label: "网络" },
-  { id: "clipboard", label: "剪贴板" },
-  { id: "snip", label: "截图" },
   { id: "billing", label: "额度" },
   { id: "token", label: "Token" },
   { id: "system", label: "系统" },
 ];
+
+/// 不上页签栏、但仍是合法 ?tab= 深链的页面（托盘菜单 / 全局热键 / 剪贴板热键唤起用）。
+export const HIDDEN_PANEL_TAB_IDS = ["clipboard", "snip"] as const;
 
 /// 额度 provider（与 yilan-billing KINDS 16 家一致，id 即 instance id 前缀）。
 export const BILLING_KINDS = [

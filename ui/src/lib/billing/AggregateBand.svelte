@@ -120,7 +120,7 @@
     border: 0.5px solid var(--hairline);
     background: var(--card);
     border-radius: 10px;
-    padding: 0 10px;
+    padding: 0 9px;
     display: flex;
     flex-direction: column;
     align-items: stretch;
@@ -133,7 +133,7 @@
 
   .band.open {
     background: var(--card);
-    padding-bottom: 6px;
+    padding-bottom: 4px;
   }
 
   .band:focus-visible {
@@ -146,8 +146,8 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 2px 4px;
-    min-height: 30px;
-    padding: 5px 0;
+    min-height: 24px;
+    padding: 3px 0;
     font-size: 11px;
     line-height: 1.35;
     min-width: 0;
@@ -179,8 +179,8 @@
   .grid {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 4px 10px;
-    padding: 6px 0 4px;
+    gap: 3px 8px;
+    padding: 4px 0 3px;
     border-top: 0.5px dashed var(--hairline);
   }
 
@@ -195,7 +195,7 @@
 
   .stat b {
     font-family: var(--font-num);
-    font-size: 12px;
+    font-size: 11.5px;
     font-weight: 650;
     font-variant-numeric: tabular-nums;
     color: var(--ink);
@@ -205,6 +205,6 @@
     font-size: 11px;
     color: var(--ink-3);
     font-variant-numeric: tabular-nums;
-    padding-top: 2px;
+    padding-top: 1px;
   }
 </style>

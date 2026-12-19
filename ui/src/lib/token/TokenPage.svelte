@@ -393,7 +393,7 @@
   </div>
 
   <footer class="band" data-testid="token-status">
-    <span class="band-left" title={settingsWarning ?? status?.error ?? ""}>{settingsWarning ?? statusText}</span>
+    <span class="band-left" title={settingsWarning ?? status?.error ?? statusText}>{settingsWarning ?? statusText}</span>
     <span class="band-right">{generated} · Asia/Shanghai</span>
   </footer>
 </div>
@@ -407,16 +407,16 @@
   }
 
   .head {
-    flex: 0 0 36px;
+    flex: 0 0 30px;
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 5px;
     padding: 0 2px;
   }
 
   h1 {
     margin: 0;
-    font-size: 17px;
+    font-size: 14.5px;
     font-weight: 700;
     letter-spacing: -0.01em;
     line-height: 1.2;
@@ -426,7 +426,7 @@
     font-size: 11px;
     line-height: 1.4;
     color: var(--accent-ink);
-    padding: 2px 6px;
+    padding: 1px 5px;
     border-radius: 5px;
     background: var(--accent-tint);
     white-space: nowrap;
@@ -443,12 +443,12 @@
     margin-left: auto;
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 4px;
   }
 
   .refresh {
-    width: 26px;
-    height: 26px;
+    width: 24px;
+    height: 24px;
     padding: 0;
     display: inline-flex;
     align-items: center;
@@ -472,8 +472,8 @@
   }
 
   .refresh svg {
-    width: 14px;
-    height: 14px;
+    width: 13px;
+    height: 13px;
     display: block;
   }
 
@@ -489,8 +489,8 @@
     flex: 1 1 auto;
     display: flex;
     flex-direction: column;
-    gap: 6px;
-    margin-top: 4px;
+    gap: 4px;
+    margin-top: 2px;
     min-height: 0;
   }
 
@@ -499,7 +499,7 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 5px 6px;
+    gap: 3px 5px;
     min-width: 0;
   }
 
@@ -522,8 +522,8 @@
   .source-chip {
     appearance: none;
     flex: 0 0 auto;
-    height: 24px;
-    padding: 0 3px;
+    height: 22px;
+    padding: 0 5px;
     border: 0.5px solid var(--hairline);
     border-radius: 6px;
     background: var(--control);
@@ -595,20 +595,22 @@
   }
 
   .band {
-    flex: 0 0 20px;
+    flex: 0 0 auto;
+    min-height: 18px;
     display: flex;
     align-items: center;
     gap: 10px;
-    padding: 0 2px;
+    padding: 1px 2px;
     font-size: 11px;
     color: var(--ink-3);
   }
 
   .band-left {
     min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    line-height: 1.25;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    word-break: keep-all;
   }
 
   .band-right {

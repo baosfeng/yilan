@@ -151,11 +151,10 @@ impl Normalize for DisplaySettings {
     }
 }
 
-/// 面板六页默认全开；页 id 与 UI 面板一致。
-/// M15：与当前面板实际六页（网络 / 剪贴板 / 截图 / 额度 / Token / 系统）及顺序一致；
-/// 旧值里的 transfer 随 M7 取消，billing 已进面板，默认值以现状为准。
-pub const DEFAULT_PANEL_TABS: [&str; 6] =
-    ["network", "clipboard", "snip", "billing", "token", "system"];
+/// 面板页签默认四项：网络 / 额度 / Token / 系统，与 UI 页签栏一致。
+/// 剪贴板与截图不再上页签栏（托盘菜单与热键仍可经 `?tab=clipboard` / `?tab=snip` 打开），
+/// 因此也不参与 `settings.order.panelTabs` 的顺序设置。
+pub const DEFAULT_PANEL_TABS: [&str; 4] = ["network", "billing", "token", "system"];
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
@@ -409,6 +408,8 @@ mod tests {
         order.order.panel_tabs = vec![
             "token".into(),
             "bogus".into(),
+            "clipboard".into(),
+            "snip".into(),
             "token".into(),
             "network".into(),
         ];
@@ -420,7 +421,7 @@ mod tests {
     fn panel_tabs_default_matches_current_panel() {
         assert_eq!(
             OrderLists::default().panel_tabs,
-            vec!["network", "clipboard", "snip", "billing", "token", "system",]
+            vec!["network", "billing", "token", "system"]
         );
     }
 

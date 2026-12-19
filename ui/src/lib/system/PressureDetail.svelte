@@ -82,13 +82,13 @@
   .loads {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
-    gap: 8px;
+    gap: 6px;
   }
 
   .load-cell {
     background: var(--fill);
     border-radius: var(--r-control);
-    padding: 6px 10px;
+    padding: 4px 8px;
     display: flex;
     flex-direction: column;
     gap: 1px;
@@ -98,7 +98,7 @@
 
   .load-value {
     font-family: var(--font-num);
-    font-size: 20px;
+    font-size: 17px;
     font-weight: 680;
     letter-spacing: -0.02em;
     line-height: 1.15;
@@ -108,7 +108,7 @@
   .switch {
     display: inline-flex;
     align-items: center;
-    height: 26px;
+    height: 24px;
     background: var(--fill);
     border-radius: var(--r-control);
     padding: 1px;
@@ -119,11 +119,11 @@
     border: 0;
     background: transparent;
     font: inherit;
-    font-size: 11.5px;
+    font-size: 11px;
     line-height: 1;
-    height: 24px;
+    height: 22px;
     color: var(--ink-2);
-    padding: 0 9px;
+    padding: 0 8px;
     border-radius: 6px;
     cursor: default;
   }
@@ -141,11 +141,11 @@
 
   .toprow {
     display: grid;
-    grid-template-columns: 16px minmax(0, 1fr) 84px auto;
+    grid-template-columns: 16px minmax(0, 1fr) 70px auto;
     align-items: center;
-    gap: 8px;
-    font-size: 12px;
-    line-height: 1.4;
+    gap: 6px;
+    font-size: 11.5px;
+    line-height: 1.35;
   }
 
   .rank {
@@ -162,7 +162,7 @@
   }
 
   .pbar {
-    height: 5px;
+    height: 4px;
     border-radius: 3px;
     background: var(--track);
     overflow: hidden;
@@ -177,7 +177,7 @@
   }
 
   .pval {
-    font-size: 11.5px;
+    font-size: 11px;
     color: var(--ink-2);
     font-variant-numeric: tabular-nums;
     text-align: right;

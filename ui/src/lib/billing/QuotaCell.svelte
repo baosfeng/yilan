@@ -77,21 +77,21 @@
     min-width: 0;
     display: flex;
     flex-direction: column;
-    gap: 3px;
+    gap: 2px;
   }
 
   .line {
     display: flex;
     align-items: baseline;
-    gap: 6px;
+    gap: 4px;
     min-width: 0;
-    min-height: 20px;
+    min-height: 17px;
   }
 
   .num {
     flex: 0 0 auto;
     font-family: var(--font-num);
-    font-size: 18px;
+    font-size: 17px;
     font-weight: 650;
     letter-spacing: -0.02em;
     font-variant-numeric: tabular-nums;
@@ -105,7 +105,7 @@
 
   .label {
     flex: 1 1 auto;
-    font-size: 11.5px;
+    font-size: 11px;
     line-height: 1.25;
     color: var(--ink-2);
     white-space: nowrap;
@@ -152,7 +152,7 @@
 
   .pace[data-state="ahead"] { color: var(--warning); }
   .pace[data-state="behind"] { color: var(--ink-3); }
-  .sep { color: var(--ink-3); opacity: 0.6; padding: 0 1px; }
+  .sep { color: var(--ink-3); opacity: 0.6; padding: 0; }
 
   .badge {
     font-size: 11px;
@@ -166,21 +166,20 @@
 
   .reset {
     font-size: 11px;
-    line-height: 1.3;
+    line-height: 1.25;
+    letter-spacing: -0.03em;
     color: var(--ink-3);
     font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 
   .detail {
     font-size: 11px;
-    line-height: 1.3;
+    line-height: 1.25;
     color: var(--ink-3);
     font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 </style>

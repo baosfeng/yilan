@@ -14,13 +14,14 @@
   import { parseOverlayParams } from "./lib/snip/types";
   import SettingsWindow from "./lib/settings/SettingsWindow.svelte";
   import { settingsGet } from "./lib/settings/api";
-  import { PANEL_TABS } from "./lib/settings/defaults";
+  import { HIDDEN_PANEL_TAB_IDS, PANEL_TABS } from "./lib/settings/defaults";
   import { resolvePanelTabs } from "./lib/settings/panelOrder";
   import { clampScrollTop, smoothScrollFrame, wheelScrollDelta } from "./lib/scrollSmoothing";
   import { applyColorScheme, watchSystemScheme } from "./lib/settings/theme";
   import { panelStartDrag } from "./lib/panel";
   import type { Settings, SmoothingSettings } from "./lib/settings/types";
   import PanelIcon from "./lib/PanelIcon.svelte";
+  import { APP_VERSION } from "./lib/version";
 
   // 覆盖层窗口用同一个前端包：URL 带 ?overlay= 就只渲染截图覆盖层，不挂面板数据流。
   const overlayParams = parseOverlayParams(location.search);
@@ -34,8 +35,9 @@
   /// 实际渲染顺序由 settings.order.panelTabs 经 resolvePanelTabs 决定（遗漏页追加在末尾）。
   const TABS = PANEL_TABS;
 
-  /// 页签即面板入口全集：transfer（局域网互传）M7 已取消，不再进面板。
-  const TAB_IDS: string[] = TABS.map((item) => item.id);
+  /// 页签栏只显示 PANEL_TABS（网络 / 额度 / Token / 系统）；剪贴板与截图不上栏，
+  /// 但托盘菜单与热键仍会以 ?tab=clipboard / ?tab=snip 打开，所以深链校验要把它们算作合法页。
+  const TAB_IDS: string[] = [...TABS.map((item) => item.id), ...HIDDEN_PANEL_TAB_IDS];
   const params = new URLSearchParams(location.search);
   const queryTab = params.get("tab");
   const queryDetail = params.get("detail");
@@ -245,7 +247,7 @@
           aria-selected={tab === item.id}
           class:active={tab === item.id}
           onclick={() => (tab = item.id)}
-        ><PanelIcon id={item.id} /><span>{item.label}</span></button>
+        ><PanelIcon id={item.id} size={13} /><span>{item.label}</span></button>
       {/each}
     </div>
   </header>
@@ -287,7 +289,7 @@
       <span class="meter" aria-hidden="true"><i style={`width:${memRatio > 0 ? Math.min(100, Math.max(0, memRatio * 100)) : 0}%`}></i></span>
     </span>
     <span class="spring"></span>
-    <span class="muted">v0.1.0 · 采样中</span>
+    <span class="muted">v{APP_VERSION} · 采样中</span>
   </footer>
 </div>
 {/if}
@@ -299,13 +301,31 @@
     height: 100vh;
     display: flex;
     flex-direction: column;
-    background: var(--window-veil);
+    position: relative;
+    /* 液态玻璃：顶部一层 specular 高光 + 更薄的 veil（--panel-veil 在 app.css 的面板作用域覆盖）；
+       原生 NSVisualEffectView / NSGlassEffectView 的材质从下面透出来，不叠 backdrop-filter。 */
+    background:
+      linear-gradient(180deg, color-mix(in srgb, var(--glass-specular) 40%, transparent) 0%, transparent 54px),
+      var(--window-veil);
     border-radius: var(--r-window);
     overflow: hidden;
     box-shadow:
+      inset 0 1px 0 var(--glass-rim),
       inset 0 0 0 0.5px var(--window-bevel),
+      inset 0 1px 16px color-mix(in srgb, var(--glass-rim-inner) 50%, transparent),
       0 0 0 0.5px var(--window-edge),
       var(--shadow-window);
+  }
+
+  /* 顶边玻璃高光线：中间亮、两端收，模拟液态玻璃的折射边缘。 */
+  .panel::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 auto 0;
+    height: 1px;
+    background: linear-gradient(90deg, transparent 2%, var(--glass-rim) 28%, var(--glass-rim) 72%, transparent 98%);
+    pointer-events: none;
+    z-index: 3;
   }
 
   /* 顶部 chrome：macOS 分段控件（segmented control），整条可拖动面板。 */
@@ -313,8 +333,9 @@
     flex: 0 0 auto;
     display: flex;
     align-items: center;
-    height: 46px;
-    padding: 8px 10px 4px;
+    height: 36px;
+    padding: 4px 8px 3px;
+    background: linear-gradient(180deg, color-mix(in srgb, var(--glass-rim-inner) 55%, transparent), transparent);
   }
 
   .seg {
@@ -322,9 +343,9 @@
     display: flex;
     align-items: center;
     gap: 2px;
-    height: 36px;
+    height: 28px;
     padding: 2px;
-    border-radius: 10px;
+    border-radius: 8px;
     background: var(--fill);
     box-shadow: inset 0 0.5px 0 color-mix(in srgb, var(--ink) 7%, transparent);
   }
@@ -333,21 +354,21 @@
     appearance: none;
     flex: 1 1 0;
     min-width: 0;
-    height: 30px;
+    height: 24px;
     border: 0;
     padding: 0 4px;
-    border-radius: 8px;
+    border-radius: 7px;
     background: transparent;
     color: var(--ink-2);
     font: inherit;
-    font-size: 12px;
+    font-size: 11.5px;
     font-weight: 500;
     line-height: 1;
     letter-spacing: 0.005em;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 4px;
+    gap: 3px;
     white-space: nowrap;
     cursor: default;
     transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
@@ -371,7 +392,7 @@
   .content {
     flex: 1 1 auto;
     overflow-y: auto;
-    padding: 6px 12px 12px;
+    padding: 4px 10px 8px;
     scrollbar-width: none;
   }
 
@@ -385,14 +406,14 @@
 
   .muted { color: var(--ink-3); font-size: 11px; }
 
-  /* 底部状态带（28px）：透出材质；CPU/内存附 micro meter（设计规格 r1）。深浅色都走 token。 */
+  /* 底部状态带（24px）：透出材质；CPU/内存附 micro meter（设计规格 r1）。深浅色都走 token。 */
   .band {
     flex: 0 0 auto;
-    height: 28px;
+    height: 24px;
     display: flex;
     align-items: center;
-    gap: 12px;
-    padding: 0 12px;
+    gap: 10px;
+    padding: 0 10px;
     border-top: 0.5px solid var(--hairline);
     background: var(--chrome);
     font-size: 11px;

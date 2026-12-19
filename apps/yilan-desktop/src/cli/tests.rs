@@ -38,6 +38,7 @@ fn parses_all_whitelisted_commands() {
         ("token", Command::Token),
         ("billing", Command::Billing),
         ("version", Command::Version),
+        ("autostart", Command::Autostart),
         ("help", Command::Help),
     ] {
         let invocation = parse_args(args(&["--cli", raw])).unwrap().unwrap();
@@ -45,6 +46,14 @@ fn parses_all_whitelisted_commands() {
     }
     let inline = parse_args(args(&["--cli=version"])).unwrap().unwrap();
     assert_eq!(inline.command, Command::Version);
+
+    let autostart = parse_args(args(&["--cli", "autostart", "off"]))
+        .unwrap()
+        .unwrap();
+    assert_eq!(autostart.command, Command::Autostart);
+    assert_eq!(autostart.args, vec!["off".to_string()]);
+    assert!(COMMANDS.contains(&"autostart"));
+    assert!(USAGE.contains("autostart [on|off]"));
 }
 
 #[test]

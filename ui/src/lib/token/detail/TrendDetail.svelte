@@ -62,23 +62,23 @@
     flex: 0 0 auto;
   }
 
-  .head { padding: 8px 12px 7px; }
+  .head { padding: 6px 10px 5px; }
   .hrow { display: flex; align-items: baseline; gap: 6px; }
-  .title { font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+  .title { font-size: 12px; font-weight: 600; white-space: nowrap; }
   .sub { margin-left: auto; font-size: 11px; color: var(--ink-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
 
-  .kpis { display: flex; align-items: baseline; gap: 12px; margin-top: 6px; font-size: 11px; color: var(--ink-3); white-space: nowrap; }
-  .kpis b { font-family: var(--font-num); font-size: 12.5px; color: var(--ink); font-weight: 620; font-variant-numeric: tabular-nums; }
+  .kpis { display: flex; align-items: baseline; gap: 10px; margin-top: 4px; font-size: 11px; color: var(--ink-3); white-space: nowrap; }
+  .kpis b { font-family: var(--font-num); font-size: 12px; color: var(--ink); font-weight: 620; font-variant-numeric: tabular-nums; }
   /* 不叫 .hint：避免与 snip/overlay.css 的全局顶部浮条同名。 */
   .foot-hint { margin-left: auto; }
 
-  .table { padding: 4px 10px 6px; }
+  .table { padding: 3px 10px 4px; }
 
   .trow {
     display: flex;
     align-items: center;
     gap: 4px;
-    height: 24px;
+    height: 21px;
     border-top: 0.5px solid color-mix(in srgb, var(--hairline) 65%, transparent);
     font-size: 11.5px;
     font-variant-numeric: tabular-nums;
@@ -86,7 +86,7 @@
   }
 
   .trow.thead {
-    height: 22px;
+    height: 20px;
     border-top: 0;
     font-size: 11px;
     color: var(--ink-3);

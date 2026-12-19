@@ -41,7 +41,7 @@
   }
 
   .bar {
-    flex: 0 0 32px;
+    flex: 0 0 28px;
     display: flex;
     align-items: center;
     gap: 6px;
@@ -49,8 +49,8 @@
   }
 
   .back {
-    width: 26px;
-    height: 26px;
+    width: 24px;
+    height: 24px;
     flex: 0 0 auto;
     display: inline-flex;
     align-items: center;
@@ -75,8 +75,8 @@
   }
 
   .back svg {
-    width: 14px;
-    height: 14px;
+    width: 13px;
+    height: 13px;
     display: block;
   }
 
@@ -116,7 +116,7 @@
     overflow-x: hidden;
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 4px;
     padding-right: 2px;
   }
 

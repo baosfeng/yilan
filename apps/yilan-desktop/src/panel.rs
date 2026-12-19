@@ -12,8 +12,9 @@ use yilan_core::settings2::features::{
 };
 
 pub const PANEL_LABEL: &str = "panel";
-pub const PANEL_WIDTH: f64 = 520.0;
-pub const PANEL_HEIGHT: f64 = 620.0;
+/// M18 紧凑主面板：432×560（原 520×620），内容区 432×500。
+pub const PANEL_WIDTH: f64 = 432.0;
+pub const PANEL_HEIGHT: f64 = 560.0;
 
 /// 面板最近一次已投递的可见性：显式 hide、失焦隐藏、前端 hide 多路径汇合去重。
 static PANEL_VISIBLE: AtomicBool = AtomicBool::new(false);
@@ -210,7 +211,7 @@ fn current_tab(window: &tauri::WebviewWindow) -> String {
         .unwrap_or_default()
 }
 
-/// 本次打开的面板高度（逻辑 pt）：只有剪贴板页消费 `clipboard.panelHeight*`；其它页恢复 620。
+/// 本次打开的面板高度（逻辑 pt）：只有剪贴板页消费 `clipboard.panelHeight*`；其它页恢复 PANEL_HEIGHT。
 fn page_height(clipboard: &ClipboardSettings, clipboard_page: bool) -> f64 {
     if clipboard_page {
         effective_panel_height(clipboard) as f64

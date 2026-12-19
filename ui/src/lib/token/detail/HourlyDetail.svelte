@@ -73,29 +73,29 @@
     flex: 0 0 auto;
   }
 
-  .head { padding: 8px 12px 6px; }
+  .head { padding: 6px 10px 4px; }
   .hrow { display: flex; align-items: baseline; gap: 6px; }
-  .title { font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+  .title { font-size: 12px; font-weight: 600; white-space: nowrap; }
   .sub { margin-left: auto; font-size: 11px; color: var(--ink-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
 
-  .legend { display: flex; align-items: center; gap: 10px; margin-top: 5px; font-size: 11px; color: var(--ink-3); white-space: nowrap; }
+  .legend { display: flex; align-items: center; gap: 8px; margin-top: 4px; font-size: 11px; color: var(--ink-3); white-space: nowrap; }
   .key { display: inline-flex; align-items: center; gap: 4px; }
   .key i { width: 6px; height: 6px; border-radius: 2px; display: inline-block; }
   /* 不叫 .hint：避免与 snip/overlay.css 的全局顶部浮条同名。 */
   .foot-hint { margin-left: auto; }
 
-  .chart { padding: 6px 10px 3px; }
+  .chart { padding: 4px 10px 2px; }
 
   .sum {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
-    gap: 8px;
-    padding: 8px 12px;
+    gap: 6px;
+    padding: 6px 10px;
   }
 
   .cell { display: flex; flex-direction: column; gap: 1px; }
   .cell span { font-size: 11px; line-height: 1.25; color: var(--ink-3); }
-  .cell b { font-family: var(--font-num); font-size: 15px; line-height: 1.2; font-weight: 620; font-variant-numeric: tabular-nums; }
+  .cell b { font-family: var(--font-num); font-size: 13.5px; line-height: 1.2; font-weight: 620; font-variant-numeric: tabular-nums; }
 
   .note { margin: 2px 0 0; font-size: 11px; line-height: 1.45; color: var(--ink-3); padding: 0 2px; }
 </style>

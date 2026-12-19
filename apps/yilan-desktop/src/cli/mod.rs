@@ -28,7 +28,7 @@ pub const APP_NAME: &str = "yilan";
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// 子命令白名单：只在这里登记，未知命令直接报错。
-pub const COMMANDS: [&str; 8] = [
+pub const COMMANDS: [&str; 9] = [
     "status",
     "token",
     "billing",
@@ -37,9 +37,10 @@ pub const COMMANDS: [&str; 8] = [
     "metrics",
     "network",
     "clipboard",
+    "autostart",
 ];
 
-pub const USAGE: &str = "用法：yilan-desktop --cli <status|token|billing|version|ocr|metrics|network|clipboard> [--json|--csv]\n      yilan-desktop --cli token [--offline] [--json|--csv]\n      yilan-desktop --cli ocr [--privacy] <png>\n      yilan-desktop --cli metrics [--range <1h|6h|24h|7d>] [--json|--csv]\n      yilan-desktop --cli network [--minutes <1-60>] [--json|--csv]\n      yilan-desktop --cli clipboard list [--json] [--limit N]\n      yilan-desktop --cli clipboard search <query> [--json] [--mode fuzzy|exact|regex] [--limit N]";
+pub const USAGE: &str = "用法：yilan-desktop --cli <status|token|billing|version|ocr|metrics|network|clipboard|autostart> [--json|--csv]\n      yilan-desktop --cli token [--offline] [--json|--csv]\n      yilan-desktop --cli ocr [--privacy] <png>\n      yilan-desktop --cli metrics [--range <1h|6h|24h|7d>] [--json|--csv]\n      yilan-desktop --cli network [--minutes <1-60>] [--json|--csv]\n      yilan-desktop --cli clipboard list [--json] [--limit N]\n      yilan-desktop --cli clipboard search <query> [--json] [--mode fuzzy|exact|regex] [--limit N]\n      yilan-desktop --cli autostart [on|off]";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Command {
@@ -53,6 +54,7 @@ pub enum Command {
     Network,
 
     Clipboard,
+    Autostart,
     Help,
 }
 
@@ -69,6 +71,7 @@ impl Command {
             "network" => Some(Self::Network),
 
             "clipboard" => Some(Self::Clipboard),
+            "autostart" => Some(Self::Autostart),
             "help" | "-h" | "--help" => Some(Self::Help),
             _ => None,
         }
@@ -86,6 +89,7 @@ impl Command {
             Self::Network => "network",
 
             Self::Clipboard => "clipboard",
+            Self::Autostart => "autostart",
             Self::Help => "help",
         }
     }
@@ -222,7 +226,12 @@ where
                     .filter(|value| (1..=60).contains(value))
                     .ok_or(CliError::InvalidMinutes(raw))?;
             }
-            _ if command == Command::Ocr || command == Command::Clipboard => args.push(arg),
+            _ if command == Command::Ocr
+                || command == Command::Clipboard
+                || command == Command::Autostart =>
+            {
+                args.push(arg)
+            }
             _ => return Err(CliError::ExtraArgument(arg)),
         }
     }
@@ -246,6 +255,29 @@ pub fn execute(invocation: Invocation) -> i32 {
     if invocation.command == Command::Help {
         println!("{USAGE}");
         return 0;
+    }
+    // 自启：查询走 `autostart`，切换走 `autostart on|off`（与设置页同一套平台实现）。
+    if invocation.command == Command::Autostart {
+        let state = match invocation.args.first().map(String::as_str) {
+            None => yilan_platform::autostart::status(),
+            Some("on") => yilan_platform::autostart::set(true),
+            Some("off") => yilan_platform::autostart::set(false),
+            Some(other) => {
+                eprintln!("yilan: 未知 autostart 参数 `{other}`（只接受 on / off）");
+                return 2;
+            }
+        };
+        let report = serde_json::json!({ "enabled": state.enabled, "reason": state.reason });
+        return match to_json(&report) {
+            Ok(text) => {
+                println!("{text}");
+                0
+            }
+            Err(err) => {
+                eprintln!("yilan: 序列化失败 {err}");
+                1
+            }
+        };
     }
     // `ocr` 自己序列化（文本块 / 隐私候选两种载荷），不走下面的 report 分支；
     // `--json` / `--csv` 对它都按 JSON 输出，与其它子命令的默认形态一致。
@@ -340,6 +372,7 @@ pub fn execute(invocation: Invocation) -> i32 {
         }
         Command::Ocr => unreachable!("ocr 已在上方返回"),
         Command::Clipboard => unreachable!("clipboard 已在上方返回"),
+        Command::Autostart => unreachable!("autostart 已在上方返回"),
         Command::Help => unreachable!("help 已在上方返回"),
     };
     match rendered {

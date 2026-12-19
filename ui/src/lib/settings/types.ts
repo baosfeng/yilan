@@ -354,13 +354,23 @@ export type DeepPartial<T> = {
   [K in keyof T]?: T[K] extends unknown[] ? T[K] : T[K] extends object ? DeepPartial<T[K]> : T[K];
 };
 
+export type PermissionKind = "screen_recording" | "accessibility" | "clipboard" | "notifications" | "autostart" | "full_disk";
+export type PermissionStatus = "granted" | "denied" | "unknown" | "not_applicable";
+
 export interface PermissionState {
-  kind: "screen_recording" | "accessibility" | "clipboard" | "notifications" | "autostart" | "full_disk";
-  state: "granted" | "denied" | "unknown" | "not_applicable";
+  kind: PermissionKind;
+  state: PermissionStatus;
   actionable: boolean;
   deepLink: string | null;
   /// 拿不到 / 降级原因（如自启登记失败）；正常为空。
   detail?: string | null;
+}
+
+/// `system_permission_request` 的结果：`requested` 表示本次确实调用了系统原生申请入口。
+export interface PermissionRequestResult {
+  kind: PermissionKind;
+  requested: boolean;
+  state: PermissionStatus;
 }
 
 /// 解压工具状态：Token 索引器用内嵌 libzstd，不依赖外部命令。

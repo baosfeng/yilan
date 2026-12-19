@@ -107,7 +107,7 @@
 
   .chart {
     width: 100%;
-    height: 72px;
+    height: 58px;
     display: block;
     margin-top: 2px;
   }
@@ -161,7 +161,7 @@
   .dot.up { background: var(--series-up); }
 
   .empty {
-    margin: 16px 0 14px;
+    margin: 12px 0 10px;
     text-align: center;
     font-size: 12px;
     color: var(--ink-3);

@@ -25,7 +25,7 @@ export function resolvePanelTabs<T extends PanelTabDef>(saved: readonly unknown[
   return ordered;
 }
 
-/// 按生效顺序把 id 上移（delta=-1）或下移（delta=1），返回完整六页顺序；越界/未知 id 原样返回。
+/// 按生效顺序把 id 上移（delta=-1）或下移（delta=1），返回完整页签顺序；越界/未知 id 原样返回。
 export function movePanelTab<T extends PanelTabDef>(saved: readonly string[] | null | undefined, defaults: readonly T[], id: string, delta: -1 | 1): string[] {
   const ids = resolvePanelTabs(saved, defaults).map((tab) => tab.id);
   const index = ids.indexOf(id);

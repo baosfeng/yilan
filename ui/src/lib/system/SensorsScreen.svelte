@@ -224,14 +224,14 @@
   .fans {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
-    gap: 8px;
-    margin-bottom: 4px;
+    gap: 6px;
+    margin-bottom: 3px;
   }
 
   .fan {
     background: var(--fill);
     border-radius: var(--r-control);
-    padding: 6px 10px;
+    padding: 4px 8px;
     display: flex;
     flex-direction: column;
     gap: 1px;
@@ -239,7 +239,7 @@
 
   .fan-value {
     font-family: var(--font-num);
-    font-size: 19px;
+    font-size: 16px;
     font-weight: 680;
     letter-spacing: -0.02em;
     font-variant-numeric: tabular-nums;
@@ -264,13 +264,13 @@
     border: 0;
     background: var(--fill);
     border-radius: var(--r-control);
-    padding: 5px 9px;
+    padding: 3px 8px;
     display: flex;
     align-items: center;
-    gap: 7px;
+    gap: 6px;
     width: 100%;
     font: inherit;
-    font-size: 12px;
+    font-size: 11.5px;
     color: var(--ink);
     cursor: pointer;
     text-align: left;
@@ -283,18 +283,18 @@
   .group-label { font-weight: 600; }
   .group-meta { margin-left: auto; color: var(--ink-3); font-size: 11px; font-variant-numeric: tabular-nums; }
 
-  .rows { display: flex; flex-direction: column; gap: 1px; padding: 2px 0 6px; }
+  .rows { display: flex; flex-direction: column; gap: 1px; padding: 1px 0 4px; }
 
   .row {
     appearance: none;
     border: 0;
     background: transparent;
     border-radius: 6px;
-    padding: 3px 9px;
+    padding: 2px 8px;
     display: grid;
     grid-template-columns: minmax(0, 1fr) 58px auto 42px;
     align-items: center;
-    gap: 6px;
+    gap: 5px;
     font: inherit;
     font-size: 11.5px;
     line-height: 1.4;
@@ -332,8 +332,8 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto 64px;
     align-items: center;
-    gap: 8px;
-    padding: 2px 2px;
+    gap: 6px;
+    padding: 1px 2px;
   }
 
   .hrow + .hrow { border-top: 1px solid var(--hairline); }
@@ -347,14 +347,14 @@
   }
 
   .hvalue {
-    font-size: 12px;
+    font-size: 11.5px;
     font-weight: 650;
     font-variant-numeric: tabular-nums;
     text-align: right;
     white-space: nowrap;
   }
 
-  .spark { width: 64px; height: 24px; display: block; }
+  .spark { width: 64px; height: 20px; display: block; }
 
   .history-note { display: block; line-height: 1.4; margin-top: 2px; }
 </style>

@@ -9,6 +9,7 @@ pub const SCREEN_RECORDING_SETTINGS_URL: &str =
 #[cfg(target_os = "macos")]
 mod imp {
     use super::SCREEN_RECORDING_SETTINGS_URL;
+    use std::ffi::c_void;
     use std::process::Command;
 
     #[link(name = "CoreGraphics", kind = "framework")]
@@ -24,10 +25,56 @@ mod imp {
     #[link(name = "ApplicationServices", kind = "framework")]
     extern "C" {
         fn AXIsProcessTrusted() -> u8;
+        fn AXIsProcessTrustedWithOptions(options: *const c_void) -> u8;
+        /// CFStringRef：辅助功能提示开关的键（`kAXTrustedCheckOptionPrompt`）。
+        static kAXTrustedCheckOptionPrompt: *const c_void;
+    }
+
+    #[link(name = "CoreFoundation", kind = "framework")]
+    extern "C" {
+        /// CFBooleanRef 单例，作为选项字典的值。
+        static kCFBooleanTrue: *const c_void;
+        static kCFTypeDictionaryKeyCallBacks: u8;
+        static kCFTypeDictionaryValueCallBacks: u8;
+        fn CFDictionaryCreate(
+            allocator: *const c_void,
+            keys: *const *const c_void,
+            values: *const *const c_void,
+            num_values: isize,
+            key_callbacks: *const c_void,
+            value_callbacks: *const c_void,
+        ) -> *const c_void;
+        fn CFRelease(cf: *const c_void);
     }
 
     pub fn accessibility_granted() -> bool {
         unsafe { AXIsProcessTrusted() != 0 }
+    }
+
+    /// Apple 推荐流程：`AXIsProcessTrustedWithOptions` 带上
+    /// `kAXTrustedCheckOptionPrompt = true`，系统弹提示并把本应用登记进辅助功能列表。
+    /// 返回调用时的信任状态（用户尚未在系统设置中打开开关时仍为 false）。
+    pub fn request_accessibility() -> bool {
+        unsafe {
+            let key = kAXTrustedCheckOptionPrompt;
+            let value = kCFBooleanTrue;
+            let keys = [key];
+            let values = [value];
+            let options = CFDictionaryCreate(
+                std::ptr::null(),
+                keys.as_ptr(),
+                values.as_ptr(),
+                1,
+                std::ptr::addr_of!(kCFTypeDictionaryKeyCallBacks).cast(),
+                std::ptr::addr_of!(kCFTypeDictionaryValueCallBacks).cast(),
+            );
+            if options.is_null() {
+                return false;
+            }
+            let trusted = AXIsProcessTrustedWithOptions(options) != 0;
+            CFRelease(options);
+            trusted
+        }
     }
 
     pub fn request() -> bool {
@@ -66,6 +113,10 @@ mod imp {
         false
     }
 
+    pub fn request_accessibility() -> bool {
+        false
+    }
+
     pub fn open_accessibility_settings() -> bool {
         false
     }
@@ -89,6 +140,12 @@ pub fn open_screen_recording_settings() -> bool {
 /// 只读探测：是否已授予辅助功能权限（AX 控件探测用；不弹窗）。
 pub fn accessibility_granted() -> bool {
     imp::accessibility_granted()
+}
+
+/// 显式申请辅助功能权限：只在用户点击「授权」时调用。
+/// macOS 上通过 `AXIsProcessTrustedWithOptions` 弹系统提示并登记本应用；其它平台不适用。
+pub fn request_accessibility() -> bool {
+    imp::request_accessibility()
 }
 
 /// 打开系统设置「隐私与安全性 → 辅助功能」。

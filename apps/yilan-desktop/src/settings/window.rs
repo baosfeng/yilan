@@ -10,6 +10,20 @@ pub const HEIGHT: f64 = 540.0;
 pub const MIN_WIDTH: f64 = 680.0;
 pub const MIN_HEIGHT: f64 = 480.0;
 
+/// 设置窗口首屏 URL。`tab` 只来自开发 / 截图用的 `YILAN_OPEN_SETTINGS_TAB`，
+/// 运行时正常入口不带 tab（由侧栏切换 / 记忆）；白名单字符防止拼出意外 query。
+fn settings_url_for(tab: Option<&str>) -> String {
+    match tab.filter(|value| {
+        !value.is_empty()
+            && value
+                .chars()
+                .all(|ch| ch.is_ascii_alphanumeric() || ch == '-' || ch == '_')
+    }) {
+        Some(value) => format!("index.html?window=settings&tab={value}"),
+        None => "index.html?window=settings".to_string(),
+    }
+}
+
 /// 打开（或前置）设置窗口；已存在时不重复创建。
 pub fn open(app: &AppHandle) -> Result<(), String> {
     crate::window_effects::sync_theme(app);
@@ -19,10 +33,11 @@ pub fn open(app: &AppHandle) -> Result<(), String> {
         let _ = win.set_focus();
         return Ok(());
     }
+    let initial_tab = std::env::var("YILAN_OPEN_SETTINGS_TAB").ok();
     let mut builder = WebviewWindowBuilder::new(
         app,
         SETTINGS_LABEL,
-        WebviewUrl::App("index.html?window=settings".into()),
+        WebviewUrl::App(settings_url_for(initial_tab.as_deref()).into()),
     )
     .title("设置")
     .inner_size(WIDTH, HEIGHT)
@@ -48,4 +63,23 @@ pub fn open(app: &AppHandle) -> Result<(), String> {
     let _ = win.show();
     let _ = win.set_focus();
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::settings_url_for;
+
+    #[test]
+    fn settings_url_accepts_only_plain_tab_ids() {
+        assert_eq!(settings_url_for(None), "index.html?window=settings");
+        assert_eq!(
+            settings_url_for(Some("permissions")),
+            "index.html?window=settings&tab=permissions"
+        );
+        assert_eq!(settings_url_for(Some("")), "index.html?window=settings");
+        assert_eq!(
+            settings_url_for(Some("permissions&x=1")),
+            "index.html?window=settings"
+        );
+    }
 }

@@ -44,8 +44,7 @@ const TOKEN_SOURCES: &[&str] = &[
 ];
 
 pub(super) const DEFAULT_METRICS: &[&str] = &["downlink", "uplink", "todayTotal", "weekTotal"];
-pub(super) const DEFAULT_PANEL_TABS: &[&str] =
-    &["network", "clipboard", "snip", "billing", "token", "system"];
+pub(super) const DEFAULT_PANEL_TABS: &[&str] = &["network", "billing", "token", "system"];
 pub(super) const CLIPBOARD_MODIFIERS: &[&str] = &["alt", "meta"];
 pub(super) const EMPTY: &[&str] = &[];
 pub(super) const SORT_MODES: &[&str] = &["lastCopiedAt", "firstCopiedAt", "numberOfCopies"];

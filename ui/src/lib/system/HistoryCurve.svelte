@@ -205,7 +205,7 @@
     align-items: center;
     justify-content: flex-end;
     flex-wrap: wrap;
-    gap: 4px 10px;
+    gap: 2px 8px;
     min-width: 0;
   }
 
@@ -213,7 +213,7 @@
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: 2px 10px;
+    gap: 2px 8px;
     font-size: 11.5px;
     line-height: 1.3;
     color: var(--ink-2);
@@ -246,7 +246,7 @@
     display: inline-flex;
     align-items: center;
     gap: 1px;
-    height: 28px;
+    height: 22px;
     padding: 1px;
     border-radius: var(--r-control);
     background: var(--fill);
@@ -259,10 +259,10 @@
     background: transparent;
     color: var(--ink-2);
     font: inherit;
-    font-size: 11.5px;
+    font-size: 11px;
     line-height: 1;
-    height: 26px;
-    padding: 0 8px;
+    height: 20px;
+    padding: 0 7px;
     border-radius: 6px;
     font-variant-numeric: tabular-nums;
     cursor: default;
@@ -283,14 +283,14 @@
   .tools {
     display: flex;
     justify-content: flex-end;
-    margin: 0 0 2px;
+    margin: 0 0 1px;
   }
 
   .plot { position: relative; }
 
   .chart {
     width: 100%;
-    height: 50px;
+    height: 32px;
     display: block;
     margin-top: 0;
   }
@@ -329,13 +329,13 @@
     line-height: 1.25;
     color: var(--ink-3);
     font-variant-numeric: tabular-nums;
-    margin-top: 2px;
+    margin-top: 1px;
   }
 
   .hint { color: var(--ink-2); }
 
   .empty {
-    margin: 14px 0 12px;
+    margin: 10px 0 8px;
     text-align: center;
     font-size: 12px;
     color: var(--ink-3);

@@ -150,8 +150,8 @@
   .card {
     display: flex;
     flex-direction: column;
-    gap: 4px;
-    padding: 8px 10px 9px;
+    gap: 3px;
+    padding: 6px 9px 6px;
     border-radius: var(--r-card);
     background: var(--card);
     border: 0.5px solid var(--hairline);
@@ -169,10 +169,10 @@
     background: transparent;
     padding: 0;
     margin: 0;
-    height: 22px;
+    height: 20px;
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 5px;
     font: inherit;
     color: var(--ink);
     text-align: left;
@@ -197,7 +197,7 @@
   [data-tone="warn"] .sym { color: var(--warning); }
 
   .name {
-    font-size: 12.5px;
+    font-size: 12px;
     line-height: 1.25;
     font-weight: 650;
     white-space: nowrap;
@@ -251,20 +251,20 @@
   .cells {
     display: grid;
     grid-template-columns: repeat(var(--cols, 1), minmax(0, 1fr));
-    gap: 8px;
+    gap: 6px;
     min-width: 0;
   }
 
   .hero {
     display: flex;
     align-items: baseline;
-    gap: 5px;
+    gap: 4px;
     min-width: 0;
   }
 
   .hero-num {
     font-family: var(--font-num);
-    font-size: 21px;
+    font-size: 19px;
     font-weight: 650;
     letter-spacing: -0.02em;
     font-variant-numeric: tabular-nums;
@@ -272,7 +272,7 @@
   }
 
   .hero-label {
-    font-size: 11.5px;
+    font-size: 11px;
     color: var(--ink-3);
   }
 
@@ -284,7 +284,7 @@
 
   .hero-sub {
     font-size: 11px;
-    line-height: 1.35;
+    line-height: 1.3;
     color: var(--ink-3);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
@@ -294,7 +294,7 @@
 
   .summary {
     font-size: 11px;
-    line-height: 1.35;
+    line-height: 1.3;
     color: var(--ink-3);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
@@ -305,7 +305,7 @@
   .setup {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
     font-size: 12px;
     color: var(--ink-2);
   }
@@ -326,7 +326,7 @@
     display: flex;
     align-items: flex-start;
     gap: 6px;
-    padding: 4px 7px;
+    padding: 3px 6px;
     border-radius: 7px;
     background: var(--danger-tint);
     color: var(--danger);

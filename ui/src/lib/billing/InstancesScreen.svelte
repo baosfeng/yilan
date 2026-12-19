@@ -157,7 +157,7 @@
   }
 
   .head {
-    flex: 0 0 32px;
+    flex: 0 0 28px;
     display: flex;
     align-items: center;
     gap: 6px;
@@ -183,7 +183,7 @@
 
   .head h2 {
     margin: 0;
-    font-size: 16px;
+    font-size: 14.5px;
     font-weight: 700;
     letter-spacing: -0.01em;
   }
@@ -197,8 +197,8 @@
 
   .refresh {
     margin-left: auto;
-    width: 26px;
-    height: 26px;
+    width: 24px;
+    height: 24px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -217,7 +217,7 @@
     overflow-y: auto;
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 8px;
     padding-bottom: 4px;
   }
 
@@ -226,7 +226,7 @@
   .group {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 4px;
   }
 
   .ghead {
@@ -237,7 +237,7 @@
   }
 
   .gtitle {
-    font-size: 12.5px;
+    font-size: 12px;
     font-weight: 650;
     color: var(--ink);
     white-space: nowrap;
@@ -271,9 +271,9 @@
   .chip {
     appearance: none;
     font: inherit;
-    font-size: 11.5px;
-    height: 24px;
-    padding: 0 9px;
+    font-size: 11px;
+    height: 22px;
+    padding: 0 8px;
     border-radius: var(--r-control);
     border: 0.5px solid var(--hairline);
     background: var(--control);
@@ -301,7 +301,7 @@
 
   .thr input {
     width: 40px;
-    height: 24px;
+    height: 22px;
     border: 0.5px solid var(--hairline);
     border-radius: 6px;
     background: var(--control);
@@ -315,8 +315,8 @@
   .addbtn {
     appearance: none;
     font: inherit;
-    font-size: 12px;
-    height: 34px;
+    font-size: 11.5px;
+    height: 28px;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -334,7 +334,7 @@
     display: flex;
     flex-direction: column;
     gap: 6px;
-    padding: 8px;
+    padding: 6px;
     border: 0.5px solid var(--hairline);
     border-radius: 10px;
     background: var(--card);
@@ -347,7 +347,7 @@
 
   .addrow select,
   .addrow input {
-    height: 26px;
+    height: 24px;
     font: inherit;
     font-size: 11.5px;
     border: 0.5px solid var(--hairline);
@@ -375,9 +375,9 @@
   .mini {
     appearance: none;
     font: inherit;
-    font-size: 11.5px;
-    height: 24px;
-    padding: 0 10px;
+    font-size: 11px;
+    height: 22px;
+    padding: 0 8px;
     border-radius: 6px;
     border: 0.5px solid var(--hairline);
     background: var(--control);
