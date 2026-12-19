@@ -1,5 +1,5 @@
 <script lang="ts">
-  /// 分段控件（契约 §8.4）：控件高 22，选中 pill 走 --card + 阴影。
+  /// 分段控件（契约 §8.4）：macOS 分段——--fill 槽 + --control 选中 pill + 阴影 + 12px 字，高 28。
   export interface SegmentOption { id: string; label: string }
 
   let {
@@ -36,9 +36,10 @@
     align-items: center;
     gap: 1px;
     padding: 2px;
-    height: 22px;
-    border-radius: 7px;
-    background: color-mix(in srgb, var(--ink-3) 14%, transparent);
+    height: 28px;
+    border-radius: 8px;
+    background: var(--fill);
+    box-shadow: inset 0 0 0 0.5px var(--hairline);
   }
 
   button {
@@ -47,18 +48,24 @@
     background: transparent;
     color: var(--ink-2);
     font: inherit;
-    font-size: 11px;
+    font-size: 12px;
     line-height: 1;
     height: 100%;
-    padding: 0 9px;
-    border-radius: 5px;
+    padding: 0 10px;
+    border-radius: 6px;
     cursor: pointer;
     white-space: nowrap;
+    transition: color var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease);
   }
 
   button:hover:not(.active) { color: var(--ink); }
-  button.active { background: var(--card); color: var(--ink); font-weight: 600; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.12); }
-  button:focus-visible { outline: 2px solid color-mix(in srgb, var(--blue) 55%, transparent); outline-offset: 1px; }
+  button.active {
+    background: var(--control);
+    color: var(--ink);
+    font-weight: 600;
+    box-shadow: var(--shadow-control), inset 0 0.5px 0 var(--control-highlight);
+  }
+  button:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 62%, transparent); outline-offset: 1px; }
   .seg.disabled { opacity: 0.45; }
   button:disabled { cursor: default; }
 </style>

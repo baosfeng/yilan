@@ -57,46 +57,47 @@
 <style>
   .card {
     background: var(--card);
-    border: 1px solid var(--line);
-    border-radius: 10px;
+    border: 0.5px solid var(--hairline);
+    border-radius: var(--r-card);
     flex: 0 0 auto;
   }
 
-  .head { padding: 7px 10px 6px; }
+  .head { padding: 8px 12px 7px; }
   .hrow { display: flex; align-items: baseline; gap: 6px; }
-  .title { font-size: 10.5px; font-weight: 600; }
-  .sub { margin-left: auto; font-size: 8.5px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+  .title { font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+  .sub { margin-left: auto; font-size: 11px; color: var(--ink-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
 
-  .kpis { display: flex; align-items: baseline; gap: 12px; margin-top: 4px; font-size: 8.5px; color: var(--ink-3); }
-  .kpis b { font-size: 10px; color: var(--ink); font-weight: 620; font-variant-numeric: tabular-nums; }
+  .kpis { display: flex; align-items: baseline; gap: 12px; margin-top: 6px; font-size: 11px; color: var(--ink-3); white-space: nowrap; }
+  .kpis b { font-family: var(--font-num); font-size: 12.5px; color: var(--ink); font-weight: 620; font-variant-numeric: tabular-nums; }
   /* 不叫 .hint：避免与 snip/overlay.css 的全局顶部浮条同名。 */
   .foot-hint { margin-left: auto; }
 
-  .table { padding: 3px 8px 5px; }
+  .table { padding: 4px 10px 6px; }
 
   .trow {
     display: flex;
     align-items: center;
-    gap: 5px;
-    height: 20px;
-    border-top: 1px solid color-mix(in srgb, var(--line) 65%, transparent);
-    font-size: 9px;
+    gap: 4px;
+    height: 24px;
+    border-top: 0.5px solid color-mix(in srgb, var(--hairline) 65%, transparent);
+    font-size: 11.5px;
     font-variant-numeric: tabular-nums;
+    white-space: nowrap;
   }
 
   .trow.thead {
-    height: 18px;
+    height: 22px;
     border-top: 0;
-    font-size: 8px;
+    font-size: 11px;
     color: var(--ink-3);
   }
 
   .trow.empty span { color: var(--ink-3); }
 
-  .c-date { flex: 0 0 40px; color: var(--ink-2); }
-  .c-bar { flex: 1 1 auto; height: 4px; border-radius: 2px; background: color-mix(in srgb, var(--ink-3) 10%, transparent); overflow: hidden; }
+  .c-date { flex: 0 0 48px; color: var(--ink-2); }
+  .c-bar { flex: 1 1 auto; height: 4px; border-radius: 2px; background: var(--track); overflow: hidden; }
   .c-bar i { display: block; height: 100%; border-radius: 2px; background: var(--violet); }
-  .c-total { flex: 0 0 46px; text-align: right; font-weight: 620; }
-  .c-num { flex: 0 0 46px; text-align: right; color: var(--ink-2); }
-  .c-rate { flex: 0 0 40px; text-align: right; color: var(--ink-2); }
+  .c-total { flex: 0 0 54px; text-align: right; font-weight: 620; color: var(--ink); }
+  .c-num { flex: 0 0 52px; text-align: right; color: var(--ink-2); }
+  .c-rate { flex: 0 0 46px; text-align: right; color: var(--ink-2); }
 </style>

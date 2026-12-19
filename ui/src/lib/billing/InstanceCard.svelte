@@ -88,13 +88,13 @@
     onclick={ontoggle}
     data-testid="card-head"
   >
-    <span class="sym"><Icon name={instance.symbol} size={13} /></span>
+    <span class="sym"><Icon name={instance.symbol} size={14} /></span>
     <span class="name" title={`${instance.title} · ${instance.id}`}>{instance.title}</span>
     {#if instance.state === "stale"}<span class="tag">旧数据</span>{/if}
     <span class="dot"></span>
     <span class="stamp">{stamp}</span>
     {#if expandable}
-      <span class="chev"><Icon name={expanded ? "chevron-up" : "chevron-down"} size={11} /></span>
+      <span class="chev"><Icon name={expanded ? "chevron-up" : "chevron-down"} size={12} /></span>
     {:else}
       <span class="chev ghost"></span>
     {/if}
@@ -107,7 +107,7 @@
     </div>
   {:else if instance.error_text}
     <div class="err" data-testid="card-error">
-      <Icon name="warning" size={12} />
+      <Icon name="warning" size={13} />
       <span class="err-text">{instance.error_text}</span>
       {#if needsCredential}
         <button type="button" class="retry" onclick={oncredential}>更新凭据</button>
@@ -151,16 +151,16 @@
     display: flex;
     flex-direction: column;
     gap: 4px;
-    padding: 8px 9px 9px;
-    border-radius: 9px;
+    padding: 8px 10px 9px;
+    border-radius: var(--r-card);
     background: var(--card);
-    border: 1px solid var(--line);
-    box-shadow: 0 1px 2px color-mix(in srgb, var(--ink) 5%, transparent);
+    border: 0.5px solid var(--hairline);
+    box-shadow: inset 0 0.5px 0 var(--card-highlight);
     min-width: 0;
   }
 
   .card.expanded {
-    border-color: color-mix(in srgb, var(--blue) 26%, var(--line));
+    border-color: color-mix(in srgb, var(--accent) 38%, var(--hairline));
   }
 
   .head {
@@ -172,7 +172,7 @@
     height: 22px;
     display: flex;
     align-items: center;
-    gap: 5px;
+    gap: 6px;
     font: inherit;
     color: var(--ink);
     text-align: left;
@@ -183,7 +183,7 @@
   .head:disabled { cursor: default; }
 
   .head:focus-visible {
-    outline: 2px solid color-mix(in srgb, var(--blue) 55%, transparent);
+    outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent);
     outline-offset: 2px;
     border-radius: 4px;
   }
@@ -193,11 +193,12 @@
     color: var(--ink-2);
   }
 
-  [data-tone="danger"] .sym, [data-tone="exhausted"] .sym { color: var(--red); }
-  [data-tone="warn"] .sym { color: var(--amber); }
+  [data-tone="danger"] .sym, [data-tone="exhausted"] .sym { color: var(--danger); }
+  [data-tone="warn"] .sym { color: var(--warning); }
 
   .name {
-    font-size: 11px;
+    font-size: 12.5px;
+    line-height: 1.25;
     font-weight: 650;
     white-space: nowrap;
     overflow: hidden;
@@ -206,32 +207,34 @@
   }
 
   .tag {
-    font-size: 8px;
-    padding: 0 4px;
-    border-radius: 3px;
-    background: color-mix(in srgb, var(--amber) 16%, transparent);
-    color: color-mix(in srgb, var(--amber) 78%, var(--ink));
+    font-size: 11px;
+    line-height: 1.3;
+    padding: 1px 5px;
+    border-radius: 5px;
+    background: var(--warning-tint);
+    color: var(--warning);
     white-space: nowrap;
-    line-height: 1.4;
+    flex: 0 0 auto;
   }
 
   .dot {
-    width: 5px;
-    height: 5px;
+    width: 6px;
+    height: 6px;
     border-radius: 50%;
     margin-left: auto;
     background: var(--ink-3);
     flex: 0 0 auto;
   }
 
-  [data-state="error"] .dot, [data-state="stale"] .dot { background: var(--red); }
-  [data-tone="normal"] .dot { background: var(--green); }
-  [data-tone="warn"] .dot { background: var(--amber); }
-  [data-tone="danger"] .dot, [data-tone="exhausted"] .dot { background: var(--red); }
+  [data-state="error"] .dot, [data-state="stale"] .dot { background: var(--danger); }
+  [data-tone="normal"] .dot { background: var(--success-fill); }
+  [data-tone="warn"] .dot { background: var(--warning-fill); }
+  [data-tone="danger"] .dot, [data-tone="exhausted"] .dot { background: var(--danger-fill); }
 
   .stamp {
-    font-family: ui-monospace, "SF Mono", Menlo, monospace;
-    font-size: 8.5px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    line-height: 1.2;
     color: var(--ink-3);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
@@ -240,10 +243,10 @@
   .chev {
     display: inline-flex;
     color: var(--ink-3);
-    width: 11px;
+    width: 12px;
   }
 
-  .chev.ghost { width: 11px; }
+  .chev.ghost { width: 12px; }
 
   .cells {
     display: grid;
@@ -260,8 +263,8 @@
   }
 
   .hero-num {
-    font-family: ui-monospace, "SF Mono", Menlo, monospace;
-    font-size: 19px;
+    font-family: var(--font-num);
+    font-size: 21px;
     font-weight: 650;
     letter-spacing: -0.02em;
     font-variant-numeric: tabular-nums;
@@ -269,18 +272,19 @@
   }
 
   .hero-label {
-    font-size: 9.5px;
+    font-size: 11.5px;
     color: var(--ink-3);
   }
 
   .cur {
-    font-size: 8.5px;
+    font-size: 11px;
     color: var(--ink-3);
     margin-left: auto;
   }
 
   .hero-sub {
-    font-size: 8.5px;
+    font-size: 11px;
+    line-height: 1.35;
     color: var(--ink-3);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
@@ -289,7 +293,8 @@
   }
 
   .summary {
-    font-size: 8.5px;
+    font-size: 11px;
+    line-height: 1.35;
     color: var(--ink-3);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
@@ -301,7 +306,7 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    font-size: 9.5px;
+    font-size: 12px;
     color: var(--ink-2);
   }
 
@@ -309,22 +314,22 @@
     appearance: none;
     border: 0;
     background: transparent;
-    color: var(--blue);
+    color: var(--accent-ink);
     font: inherit;
-    font-size: 9.5px;
+    font-size: 11.5px;
     font-weight: 600;
     cursor: pointer;
-    padding: 0;
+    padding: 3px 2px;
   }
 
   .err {
     display: flex;
     align-items: flex-start;
-    gap: 5px;
-    padding: 3px 6px;
-    border-radius: 6px;
-    background: color-mix(in srgb, var(--red) 8%, transparent);
-    color: var(--red);
+    gap: 6px;
+    padding: 4px 7px;
+    border-radius: 7px;
+    background: var(--danger-tint);
+    color: var(--danger);
     min-width: 0;
   }
 
@@ -332,8 +337,8 @@
 
   .err-text {
     flex: 1;
-    font-size: 9px;
-    line-height: 1.35;
+    font-size: 11.5px;
+    line-height: 1.4;
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -346,10 +351,10 @@
     background: transparent;
     color: inherit;
     font: inherit;
-    font-size: 9px;
+    font-size: 11.5px;
     font-weight: 650;
     cursor: pointer;
-    padding: 0;
+    padding: 2px 2px;
     text-decoration: underline;
     white-space: nowrap;
   }

@@ -34,32 +34,61 @@
 
 <style>
   .mask {
-    position: fixed; inset: 0; z-index: 60; display: flex; align-items: center;
-    justify-content: center; padding: 18px; background: rgba(15, 23, 42, 0.3);
-    backdrop-filter: blur(1.5px);
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 18px;
+    background: var(--scrim);
   }
+
   .sheet {
-    width: 100%; max-width: 330px; padding: 14px 16px 12px; border: 1px solid var(--line);
-    border-radius: 10px; background: var(--card); box-shadow: 0 14px 40px rgba(15, 23, 42, 0.26);
+    width: 100%;
+    max-width: 340px;
+    padding: 14px 16px 12px;
+    border: 1px solid var(--hairline);
+    border-radius: var(--r-card);
+    background: linear-gradient(var(--raised), var(--raised)), var(--raised);
+    box-shadow: var(--shadow-pop);
     color: var(--ink);
   }
-  h2 { margin: 0 0 6px; font-size: 13px; font-weight: 650; }
-  .lead { margin: 0 0 12px; font-size: 11px; line-height: 1.5; color: var(--ink-2); }
+
+  h2 { margin: 0 0 6px; font-size: 15px; font-weight: 700; letter-spacing: -0.01em; }
+  .lead { margin: 0 0 12px; font-size: 12px; line-height: 1.5; color: var(--ink-2); }
   .actions { display: flex; justify-content: flex-end; gap: 7px; }
+
   button {
-    font: inherit; font-size: 11px; line-height: 20px; padding: 0 11px; border-radius: 7px; cursor: pointer;
+    font: inherit;
+    font-size: 12px;
+    height: 26px;
+    line-height: 24px;
+    padding: 0 11px;
+    border-radius: var(--r-control);
+    cursor: pointer;
+    white-space: nowrap;
   }
-  .ghost { border: 1px solid var(--line); background: var(--card); color: var(--ink-2); }
+
+  .ghost { border: 1px solid var(--hairline); background: var(--control); color: var(--ink-2); }
+  .ghost:hover { color: var(--ink); border-color: var(--hairline-strong); }
+
   .primary {
-    border: 1px solid color-mix(in srgb, var(--blue) 55%, var(--line));
-    background: color-mix(in srgb, var(--blue) 12%, var(--card));
-    color: color-mix(in srgb, var(--blue) 88%, var(--ink)); font-weight: 600;
+    border: 0;
+    background: var(--accent);
+    color: var(--on-accent);
+    font-weight: 600;
   }
+
+  .primary:hover { background: var(--accent-hover); }
+
   .danger {
-    border: 1px solid color-mix(in srgb, var(--red) 55%, var(--line));
-    background: color-mix(in srgb, var(--red) 10%, var(--card));
-    color: color-mix(in srgb, var(--red) 88%, var(--ink)); font-weight: 600;
+    border: 0;
+    background: var(--danger-fill);
+    color: var(--on-accent);
+    font-weight: 600;
   }
+
   button:disabled { opacity: 0.55; cursor: default; }
-  button:focus-visible { outline: 2px solid color-mix(in srgb, var(--blue) 55%, transparent); outline-offset: 1px; }
+  button:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: 1px; }
 </style>

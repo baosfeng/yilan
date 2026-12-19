@@ -51,7 +51,7 @@
         <span class="chip off">未配置</span>
       {/if}
       <button type="button" class="close" aria-label="关闭" onclick={onclose}>
-        <Icon name="close" size={12} />
+        <Icon name="close" size={14} />
       </button>
     </header>
     <p class="note">{meta.credentialNote}</p>
@@ -73,7 +73,7 @@
         }}
       />
     </label>
-    <p class="safe"><Icon name="shield" size={11} /> 出于安全考虑，已保存的凭据不会回显；只写本机密文存储。</p>
+    <p class="safe"><Icon name="shield" size={12} /> 出于安全考虑，已保存的凭据不会回显；只写本机密文存储。</p>
     <footer class="actions">
       <button type="button" class="ghostbtn" onclick={onclose}>取消</button>
       <button
@@ -91,7 +91,7 @@
   .overlay {
     position: fixed;
     inset: 0;
-    background: color-mix(in srgb, var(--ink) 32%, transparent);
+    background: var(--scrim);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -101,41 +101,42 @@
 
   .dialog {
     width: 100%;
-    max-width: 380px;
-    background: var(--card);
-    border-radius: 12px;
-    border: 1px solid var(--line);
-    box-shadow: 0 18px 48px color-mix(in srgb, var(--ink) 26%, transparent);
-    padding: 12px 13px 11px;
+    max-width: 400px;
+    background: var(--raised);
+    border-radius: var(--r-card);
+    border: 0.5px solid var(--hairline-strong);
+    box-shadow: var(--shadow-pop);
+    padding: 14px 16px 13px;
     display: flex;
     flex-direction: column;
-    gap: 7px;
+    gap: 9px;
   }
 
   .dhead {
     display: flex;
     align-items: center;
-    gap: 7px;
+    gap: 8px;
   }
 
   h2 {
     margin: 0;
-    font-size: 12px;
+    font-size: 14px;
     font-weight: 650;
     color: var(--ink);
   }
 
   .chip {
-    font-size: 8.5px;
-    padding: 1px 6px;
-    border-radius: 4px;
-    background: color-mix(in srgb, var(--green) 12%, transparent);
-    color: color-mix(in srgb, var(--green) 72%, var(--ink));
+    font-size: 11px;
+    line-height: 1.4;
+    padding: 2px 7px;
+    border-radius: 5px;
+    background: var(--success-tint);
+    color: var(--success);
     white-space: nowrap;
   }
 
   .chip.off {
-    background: color-mix(in srgb, var(--ink-3) 14%, transparent);
+    background: var(--fill);
     color: var(--ink-3);
   }
 
@@ -145,82 +146,89 @@
     border: 0;
     background: transparent;
     color: var(--ink-3);
-    padding: 2px;
+    padding: 4px;
+    width: 26px;
+    height: 26px;
+    align-items: center;
+    justify-content: center;
+    border-radius: 6px;
     cursor: pointer;
     display: inline-flex;
   }
+  .close:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); color: var(--ink-2); }
 
   .note {
     margin: 0;
-    font-size: 9.5px;
-    line-height: 1.45;
+    font-size: 11.5px;
+    line-height: 1.5;
     color: var(--ink-3);
   }
 
   .field {
     display: flex;
     flex-direction: column;
-    gap: 3px;
+    gap: 4px;
   }
 
   .flabel {
-    font-size: 9px;
+    font-size: 11.5px;
     color: var(--ink-2);
   }
 
   input {
-    height: 28px;
-    border: 1px solid var(--line);
+    height: 30px;
+    border: 0.5px solid var(--hairline);
     border-radius: 7px;
-    background: color-mix(in srgb, var(--bg) 70%, var(--card));
-    padding: 0 8px;
+    background: var(--control);
+    padding: 0 9px;
     font: inherit;
-    font-family: ui-monospace, "SF Mono", Menlo, monospace;
-    font-size: 10px;
+    font-family: var(--font-mono);
+    font-size: 12px;
     color: var(--ink);
     width: 100%;
   }
 
   input:focus {
     outline: 0;
-    border-color: color-mix(in srgb, var(--blue) 60%, var(--line));
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--blue) 16%, transparent);
+    border-color: color-mix(in srgb, var(--accent) 60%, var(--hairline));
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
   }
 
   .safe {
     margin: 0;
     display: flex;
     align-items: center;
-    gap: 4px;
-    font-size: 8.5px;
+    gap: 5px;
+    font-size: 11px;
+    line-height: 1.4;
     color: var(--ink-3);
   }
 
   .actions {
     display: flex;
     justify-content: flex-end;
-    gap: 6px;
+    gap: 8px;
     margin-top: 2px;
   }
 
   .ghostbtn, .primary {
     font: inherit;
-    font-size: 10px;
-    height: 26px;
-    padding: 0 12px;
-    border-radius: 6px;
+    font-size: 12px;
+    height: 28px;
+    padding: 0 14px;
+    border-radius: var(--r-control);
     cursor: pointer;
   }
 
   .ghostbtn {
-    border: 1px solid var(--line);
-    background: var(--card);
+    border: 0.5px solid var(--hairline);
+    background: var(--control);
     color: var(--ink-2);
   }
 
   .primary {
     border: 0;
-    background: var(--blue);
+    background: var(--accent);
     color: var(--on-accent);
     font-weight: 600;
   }

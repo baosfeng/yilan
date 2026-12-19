@@ -39,10 +39,10 @@
 </div>
 
 <style>
-  .slider { display: inline-flex; align-items: center; gap: 8px; height: 22px; }
-  input[type="range"] { appearance: none; height: 4px; border-radius: 2px; background: color-mix(in srgb, var(--ink-3) 30%, transparent); accent-color: var(--blue); cursor: pointer; }
-  input[type="range"]::-webkit-slider-thumb { appearance: none; width: 13px; height: 13px; border-radius: 50%; background: var(--card); border: 1px solid color-mix(in srgb, var(--ink-3) 55%, transparent); box-shadow: 0 1px 2px rgba(15, 23, 42, 0.18); }
-  input[type="range"]:focus-visible { outline: 2px solid color-mix(in srgb, var(--blue) 55%, transparent); outline-offset: 3px; }
-  .num { min-width: 38px; font-size: 11.5px; font-variant-numeric: tabular-nums; color: var(--ink-2); text-align: right; }
+  .slider { display: inline-flex; align-items: center; gap: 8px; height: 28px; }
+  input[type="range"] { appearance: none; height: 4px; border-radius: 2px; background: var(--fill-2); accent-color: var(--accent); cursor: pointer; }
+  input[type="range"]::-webkit-slider-thumb { appearance: none; width: 14px; height: 14px; border-radius: 50%; background: var(--on-accent); border: 0.5px solid var(--hairline-strong); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2); }
+  input[type="range"]:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 62%, transparent); outline-offset: 3px; }
+  .num { min-width: 36px; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--ink-2); text-align: right; }
   .slider.disabled { opacity: 0.5; }
 </style>

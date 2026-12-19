@@ -39,22 +39,45 @@
 
 <style>
   .batch {
-    flex: 0 0 102px; height: 102px; min-height: 102px; display: flex; flex-direction: column;
-    justify-content: space-between; gap: 4px; padding: 10px 14px 10px; border-top: 1px solid var(--line);
-    background: color-mix(in srgb, var(--blue) 4%, rgba(255, 255, 255, 0.62));
+    flex: 0 0 auto;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 10px;
+    margin: 0 8px 6px;
+    padding: 10px 12px 12px;
+    border: 1px solid var(--hairline);
+    border-radius: var(--r-card);
+    background: var(--raised);
+    box-shadow: var(--shadow-pop), inset 0 0.5px 0 var(--card-highlight);
   }
-  .row { display: flex; align-items: center; gap: 8px; font-size: 11px; color: var(--ink-2); }
-  .row strong { font-size: 12px; font-weight: 650; color: var(--ink); }
-  .link { border: 0; background: transparent; color: var(--blue); font: inherit; font-size: 10.5px; cursor: pointer; padding: 0; }
-  .hint { margin-left: auto; font-size: 9.5px; color: var(--ink-3); white-space: nowrap; }
+
+  .row { display: flex; align-items: center; gap: 8px; font-size: 11.5px; color: var(--ink-2); }
+  .row strong { font-size: 13px; font-weight: 650; color: var(--ink); font-variant-numeric: tabular-nums; }
+  .link { border: 0; background: transparent; color: var(--accent-ink); font: inherit; font-size: 12px; cursor: pointer; padding: 0; }
+  .hint { margin-left: auto; font-size: 11.5px; color: var(--ink-3); white-space: nowrap; }
   .actions { display: flex; justify-content: flex-end; gap: 6px; }
+
   .actions button {
-    appearance: none; border: 1px solid var(--line); background: var(--card); color: var(--ink-2);
-    font: inherit; font-size: 10.5px; line-height: 18px; padding: 0 9px; border-radius: 6px; cursor: pointer;
+    appearance: none;
+    height: 26px;
+    border: 1px solid var(--hairline);
+    background: var(--control);
+    color: var(--ink-2);
+    font: inherit;
+    font-size: 12px;
+    line-height: 24px;
+    padding: 0 10px;
+    border-radius: var(--r-control);
+    cursor: pointer;
+    white-space: nowrap;
+    transition: color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease);
   }
-  .actions button:hover:not(:disabled) { color: var(--blue); border-color: color-mix(in srgb, var(--blue) 36%, var(--line)); }
+
+  .actions button:hover:not(:disabled) { color: var(--ink); border-color: var(--hairline-strong); }
   .actions button:disabled { opacity: 0.45; cursor: default; }
-  .actions button.primary { color: var(--blue); border-color: color-mix(in srgb, var(--blue) 34%, var(--line)); font-weight: 600; }
-  .actions button.danger:hover:not(:disabled) { color: var(--red); border-color: color-mix(in srgb, var(--red) 40%, var(--line)); }
-  .actions button:focus-visible, .link:focus-visible { outline: 2px solid color-mix(in srgb, var(--blue) 55%, transparent); outline-offset: 1px; }
+  .actions button.primary { color: var(--on-accent); background: var(--accent); border-color: transparent; font-weight: 600; }
+  .actions button.primary:hover:not(:disabled) { background: var(--accent-hover); color: var(--on-accent); }
+  .actions button.danger:hover:not(:disabled) { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 40%, var(--hairline)); }
+  .actions button:focus-visible, .link:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: 1px; }
 </style>

@@ -25,26 +25,28 @@
     display: flex;
     align-items: center;
     gap: 7px;
-    height: 24px;
-    padding: 0 14px;
-    border-top: 1px solid color-mix(in srgb, var(--green) 24%, var(--line));
-    background: color-mix(in srgb, var(--green) 7%, transparent);
+    min-height: 28px;
+    margin: 0 12px 6px;
+    padding: 0 10px;
+    border: 1px solid color-mix(in srgb, var(--success) 24%, var(--hairline));
+    border-radius: 8px;
+    background: var(--success-tint);
     color: var(--ink-2);
-    font-size: 10px;
+    font-size: 11.5px;
   }
 
   .backupbar.failed {
-    border-top-color: color-mix(in srgb, var(--red) 30%, var(--line));
-    background: color-mix(in srgb, var(--red) 7%, transparent);
+    border-color: color-mix(in srgb, var(--danger) 30%, var(--hairline));
+    background: var(--danger-tint);
   }
 
   .tag {
     flex: 0 0 auto;
     font-weight: 600;
-    color: color-mix(in srgb, var(--green) 72%, var(--ink));
+    color: var(--success);
   }
 
-  .failed .tag { color: color-mix(in srgb, var(--red) 78%, var(--ink)); }
+  .failed .tag { color: var(--danger); }
 
   .text {
     flex: 1 1 auto;
@@ -57,25 +59,26 @@
 
   .reveal {
     flex: 0 0 auto;
-    border: 1px solid color-mix(in srgb, var(--blue) 34%, var(--line));
-    background: color-mix(in srgb, var(--blue) 6%, var(--card));
-    color: color-mix(in srgb, var(--blue) 84%, var(--ink));
+    height: 22px;
+    border: 1px solid color-mix(in srgb, var(--accent) 34%, var(--hairline));
+    background: var(--control);
+    color: var(--accent-ink);
     font: inherit;
-    font-size: 10px;
-    line-height: 15px;
+    font-size: 11px;
+    line-height: 20px;
     padding: 0 8px;
     border-radius: 999px;
     cursor: pointer;
   }
 
-  .reveal:hover { border-color: color-mix(in srgb, var(--blue) 60%, var(--line)); }
+  .reveal:hover { border-color: color-mix(in srgb, var(--accent) 60%, var(--hairline)); }
 
   .dismiss {
     flex: 0 0 auto;
     border: 0;
     background: transparent;
     color: var(--ink-3);
-    font-size: 13px;
+    font-size: 14px;
     line-height: 1;
     padding: 0 2px;
     cursor: pointer;

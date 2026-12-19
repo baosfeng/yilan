@@ -87,66 +87,68 @@
 <style>
   .card {
     background: var(--card);
-    border: 1px solid var(--line);
-    border-radius: 10px;
+    border: 0.5px solid var(--hairline);
+    border-radius: var(--r-card);
     flex: 0 0 auto;
   }
 
   .hero {
-    height: 82px;
+    min-height: 88px;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 8px 12px;
+    padding: 10px 12px;
   }
 
-  .hero-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-  .label { font-size: 9.5px; color: var(--ink-3); }
+  .hero-main { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+  .label { font-size: 11.5px; color: var(--ink-2); white-space: nowrap; }
 
   .total {
-    font-size: 24px;
+    font-family: var(--font-num);
+    font-size: 25px;
     font-weight: 700;
     line-height: 1.05;
     font-variant-numeric: tabular-nums;
     letter-spacing: -0.3px;
+    white-space: nowrap;
   }
 
   .total.missing { color: var(--ink-3); }
-  .total em { font-style: normal; font-size: 9.5px; font-weight: 500; color: var(--ink-3); margin-left: 3px; }
+  .total em { font-style: normal; font-size: 11.5px; font-weight: 500; color: var(--ink-3); margin-left: 4px; }
 
-  .hero-side { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
-  .req { font-size: 10px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
-  .prev { font-size: 9px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
-  .delta { font-size: 9.5px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
-  .delta.up { color: var(--amber); }
-  .delta.down { color: var(--green); }
+  .hero-side { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+  .req { font-size: 11.5px; color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .prev { font-size: 11px; color: var(--ink-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .delta { font-size: 11.5px; color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .delta.up { color: var(--warning); }
+  .delta.down { color: var(--success); }
 
-  .split { padding: 5px 12px; }
+  .split { padding: 6px 12px; }
 
-  .srow { display: flex; align-items: center; gap: 6px; height: 22px; }
+  .srow { display: flex; align-items: center; gap: 6px; height: 26px; }
   .dot { width: 6px; height: 6px; border-radius: 2px; flex: 0 0 auto; }
-  .sname { font-size: 9.5px; color: var(--ink-2); flex: 0 0 66px; }
-  .sbar { flex: 1 1 auto; height: 4px; border-radius: 2px; background: color-mix(in srgb, var(--ink-3) 12%, transparent); overflow: hidden; }
+  .sname { font-size: 12px; color: var(--ink-2); flex: 0 0 76px; white-space: nowrap; }
+  .sbar { flex: 1 1 auto; height: 4px; border-radius: 2px; background: var(--track); overflow: hidden; }
   .sbar i { display: block; height: 100%; border-radius: 2px; }
-  .sshare { flex: 0 0 42px; text-align: right; font-size: 8.5px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
-  .svalue { flex: 0 0 58px; text-align: right; font-size: 10px; font-weight: 600; font-variant-numeric: tabular-nums; }
-  .meta { border-top: 1px solid var(--line); margin-top: 3px; padding-top: 3px; height: 24px; }
-  .mvalue { font-size: 8.5px; color: var(--ink-3); white-space: nowrap; }
+  .sshare { flex: 0 0 46px; text-align: right; font-size: 11px; color: var(--ink-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .svalue { flex: 0 0 64px; text-align: right; font-family: var(--font-num); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .meta { border-top: 0.5px solid var(--hairline); margin-top: 4px; padding-top: 4px; height: 30px; }
+  .mvalue { font-size: 11px; color: var(--ink-3); white-space: nowrap; }
 
-  .models { padding: 5px 12px 7px; }
-  .mhead { display: flex; align-items: baseline; gap: 6px; height: 18px; }
-  .mtitle { font-size: 10px; font-weight: 600; }
-  .msub { font-size: 8px; color: var(--ink-3); }
-  .mrow { display: flex; align-items: center; gap: 6px; height: 20px; }
-  .mname { flex: 0 0 190px; font-size: 9px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .mbar { flex: 1 1 auto; height: 4px; border-radius: 2px; background: color-mix(in srgb, var(--ink-3) 12%, transparent); overflow: hidden; }
+  .models { padding: 7px 12px 9px; }
+  .mhead { display: flex; align-items: baseline; gap: 6px; height: 22px; }
+  .mtitle { font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+  .msub { font-size: 11px; color: var(--ink-3); white-space: nowrap; }
+  .mrow { display: flex; align-items: center; gap: 6px; height: 24px; }
+  .mname { flex: 0 0 190px; font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mbar { flex: 1 1 auto; height: 4px; border-radius: 2px; background: var(--track); overflow: hidden; }
   .mbar i { display: block; height: 100%; border-radius: 2px; background: var(--blue); }
-  .mshare { flex: 0 0 40px; text-align: right; font-size: 8.5px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
-  .mvalue { flex: 0 0 52px; text-align: right; font-size: 9.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .mshare { flex: 0 0 46px; text-align: right; font-size: 11px; color: var(--ink-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .models .mvalue { flex: 0 0 58px; text-align: right; font-family: var(--font-num); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--ink); }
 
   .empty { padding: 26px 14px; display: flex; flex-direction: column; gap: 5px; align-items: center; text-align: center; }
-  .empty-title { font-size: 12px; color: var(--ink-2); }
-  .empty-sub { font-size: 9.5px; color: var(--ink-3); }
+  .empty-title { font-size: 13px; font-weight: 600; color: var(--ink); }
+  .empty-sub { font-size: 11.5px; line-height: 1.5; color: var(--ink-3); }
 
-  .note { margin: 2px 0 0; font-size: 8.5px; color: var(--ink-3); padding: 0 2px; }
+  .note { margin: 2px 0 0; font-size: 11px; line-height: 1.45; color: var(--ink-3); padding: 0 2px; }
 </style>

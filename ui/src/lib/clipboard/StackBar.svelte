@@ -25,56 +25,58 @@
 <style>
   .stackbar {
     flex: 0 0 auto;
-    width: 100%;
-    height: 24px;
+    height: 28px;
     display: flex;
     align-items: center;
-    gap: 7px;
-    padding: 0 14px;
-    border: 0;
-    border-top: 1px solid var(--line);
-    background: color-mix(in srgb, var(--amber) 7%, transparent);
+    gap: 6px;
+    margin: 0 8px 2px;
+    padding: 0 10px;
+    border: 1px solid color-mix(in srgb, var(--warning) 20%, var(--hairline));
+    border-radius: 9px;
+    background: color-mix(in srgb, var(--warning-fill) 9%, var(--raised));
     color: var(--ink-2);
     font: inherit;
-    font-size: 10px;
+    font-size: 11.5px;
     cursor: pointer;
     text-align: left;
+    transition: background var(--dur-fast) var(--ease);
   }
 
-  .stackbar:hover { background: color-mix(in srgb, var(--amber) 13%, transparent); }
+  .stackbar:hover { background: color-mix(in srgb, var(--warning-fill) 15%, var(--raised)); }
 
   .stackbar:focus-visible {
-    outline: 2px solid color-mix(in srgb, var(--amber) 55%, transparent);
-    outline-offset: -2px;
+    outline: 2px solid color-mix(in srgb, var(--warning) 55%, transparent);
+    outline-offset: 1px;
   }
 
   .label {
     font-weight: 600;
-    color: color-mix(in srgb, var(--amber) 78%, var(--ink));
+    color: var(--warning);
     letter-spacing: 0.01em;
+    white-space: nowrap;
   }
 
   .seq { display: inline-flex; align-items: center; gap: 3px; }
 
   .dot {
-    min-width: 13px;
-    height: 13px;
-    padding: 0 3px;
+    min-width: 17px;
+    height: 17px;
+    padding: 0 4px;
     border-radius: 999px;
-    background: rgba(15, 23, 42, 0.07);
-    font-size: 9px;
-    line-height: 13px;
+    background: var(--fill);
+    font-size: 11px;
+    line-height: 17px;
     text-align: center;
     font-variant-numeric: tabular-nums;
   }
 
   .dot.head {
-    background: color-mix(in srgb, var(--amber) 24%, transparent);
-    color: color-mix(in srgb, var(--amber) 72%, var(--ink));
+    background: color-mix(in srgb, var(--warning-fill) 26%, transparent);
+    color: var(--warning);
     font-weight: 600;
   }
 
-  .progress { color: var(--ink-3); font-variant-numeric: tabular-nums; }
-  .clear { margin-left: auto; color: var(--ink-3); }
-  .stackbar:hover .clear { color: var(--red); }
+  .progress { color: var(--ink-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .clear { margin-left: auto; color: var(--ink-3); white-space: nowrap; }
+  .stackbar:hover .clear { color: var(--danger); }
 </style>

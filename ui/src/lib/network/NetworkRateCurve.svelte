@@ -18,7 +18,7 @@
   const H = 88;
   const PAD = 2;
   /// 与 HistoryCurve 同一顶部留白：峰值曲线落在 .ymax 标签下沿之外。
-  const TOP = 14;
+  const TOP = 22;
 
   const chart = $derived.by(() => {
     let yMax = 0;
@@ -75,7 +75,7 @@
         <path
           d={chart.rx}
           fill="none"
-          stroke="var(--blue)"
+          stroke="var(--series-down)"
           stroke-width="1.6"
           stroke-linejoin="round"
           stroke-linecap="round"
@@ -86,7 +86,7 @@
         <path
           d={chart.tx}
           fill="none"
-          stroke="var(--violet)"
+          stroke="var(--series-up)"
           stroke-width="1.6"
           stroke-linejoin="round"
           stroke-linecap="round"
@@ -96,7 +96,7 @@
     </svg>
     <div class="axis">
       <span>{timeLabel(points[0]?.ts_ms)}</span>
-      <span class="hint"><i class="dot blue"></i>下行 <i class="dot violet"></i>上行</span>
+      <span class="hint"><i class="dot down"></i>下行 <i class="dot up"></i>上行</span>
       <span>{timeLabel(points[points.length - 1]?.ts_ms)}</span>
     </div>
   {/if}
@@ -107,19 +107,19 @@
 
   .chart {
     width: 100%;
-    height: 88px;
+    height: 72px;
     display: block;
     margin-top: 2px;
   }
 
   .grid {
-    stroke: rgba(15, 23, 42, 0.06);
+    stroke: var(--track);
     stroke-width: 1;
     vector-effect: non-scaling-stroke;
   }
 
   .base {
-    stroke: rgba(15, 23, 42, 0.1);
+    stroke: var(--hairline-strong);
     stroke-width: 1;
     vector-effect: non-scaling-stroke;
   }
@@ -128,20 +128,21 @@
     position: absolute;
     top: 0;
     left: 1px;
-    font-size: 9px;
-    line-height: 1.2;
+    font-size: 11px;
+    line-height: 1;
     color: var(--ink-3);
     background: var(--card);
     padding: 0 2px;
     border-radius: 3px;
     pointer-events: none;
+    font-variant-numeric: tabular-nums;
   }
 
   .axis {
     display: flex;
     justify-content: space-between;
     align-items: baseline;
-    font-size: 9px;
+    font-size: 11px;
     color: var(--ink-3);
     font-variant-numeric: tabular-nums;
     margin-top: 1px;
@@ -156,8 +157,8 @@
     display: inline-block;
   }
 
-  .dot.blue { background: var(--blue); }
-  .dot.violet { background: var(--violet); }
+  .dot.down { background: var(--series-down); }
+  .dot.up { background: var(--series-up); }
 
   .empty {
     margin: 16px 0 14px;

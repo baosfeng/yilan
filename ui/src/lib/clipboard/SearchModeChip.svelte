@@ -33,22 +33,23 @@
   .mode {
     flex: 0 0 auto;
     appearance: none;
-    border: 1px solid color-mix(in srgb, var(--blue) 26%, var(--line));
-    background: color-mix(in srgb, var(--blue) 6%, var(--card));
-    color: color-mix(in srgb, var(--blue) 82%, var(--ink));
+    height: 22px;
+    border: 1px solid color-mix(in srgb, var(--accent) 26%, var(--hairline));
+    background: var(--accent-tint);
+    color: var(--accent-ink);
     font: inherit;
-    font-size: 10px;
-    line-height: 15px;
-    padding: 0 7px;
-    border-radius: 999px;
+    font-size: 11px;
+    line-height: 20px;
+    padding: 0 8px;
+    border-radius: var(--r-pill);
     cursor: pointer;
     white-space: nowrap;
   }
 
-  .mode:hover { border-color: color-mix(in srgb, var(--blue) 48%, var(--line)); }
+  .mode:hover { border-color: color-mix(in srgb, var(--accent) 48%, var(--hairline)); }
 
   .mode:focus-visible {
-    outline: 2px solid color-mix(in srgb, var(--blue) 55%, transparent);
+    outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent);
     outline-offset: 1px;
   }
 </style>

@@ -60,8 +60,8 @@
 
 <style>
   .muted { color: var(--ink-3); font-size: 11px; }
-  .violet { color: var(--violet); }
-  .cyan { color: var(--cyan); }
+  .violet { color: var(--purple); }
+  .cyan { color: var(--teal); }
 
   .stats {
     display: grid;
@@ -79,8 +79,9 @@
   .stat-label { font-size: 11px; color: var(--ink-2); }
 
   .stat-value {
-    font-size: 19px;
-    font-weight: 650;
+    font-family: var(--font-num);
+    font-size: 20px;
+    font-weight: 680;
     letter-spacing: -0.02em;
     line-height: 1.15;
     font-variant-numeric: tabular-nums;
@@ -93,6 +94,7 @@
   }
 
   .hero {
+    font-family: var(--font-num);
     font-size: 28px;
     font-weight: 680;
     letter-spacing: -0.03em;
@@ -105,7 +107,7 @@
     flex: 1 1 auto;
     height: 10px;
     border-radius: 5px;
-    background: rgba(15, 23, 42, 0.08);
+    background: var(--track);
     overflow: hidden;
   }
 
@@ -113,11 +115,11 @@
     display: block;
     height: 100%;
     border-radius: 5px;
-    transition: width 0.4s ease;
+    transition: width var(--dur) var(--ease);
   }
 
-  .fill.violet { background: var(--violet); }
-  .fill.cyan { background: var(--cyan); }
+  .fill.violet { background: var(--purple-fill); }
+  .fill.cyan { background: var(--teal-fill); }
 
   .memline {
     display: flex;
@@ -127,8 +129,9 @@
   }
 
   .mem-value {
-    font-size: 20px;
-    font-weight: 650;
+    font-family: var(--font-num);
+    font-size: 22px;
+    font-weight: 680;
     font-variant-numeric: tabular-nums;
     letter-spacing: -0.02em;
   }

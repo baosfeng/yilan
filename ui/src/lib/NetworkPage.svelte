@@ -23,9 +23,17 @@
   const todayTotal = $derived(net ? net.today_rx + net.today_tx : 0);
   const todayRxShare = $derived(net && todayTotal > 0 ? net.today_rx / todayTotal : 0);
   const historySeries = [
-    { key: "rx_bps" as const, label: "下行", color: "var(--blue)" },
-    { key: "tx_bps" as const, label: "上行", color: "var(--violet)" },
+    { key: "rx_bps" as const, label: "下行", color: "var(--series-down)" },
+    { key: "tx_bps" as const, label: "上行", color: "var(--series-up)" },
   ];
+
+  /// 速率文案「8.34 MB/s」拆成数值与单位：数值 28px、单位 12px，量级一眼可读。
+  function splitRate(text: string): { value: string; unit: string } {
+    const cut = text.lastIndexOf(" ");
+    return cut < 0 ? { value: text, unit: "" } : { value: text.slice(0, cut), unit: text.slice(cut + 1) };
+  }
+  const rxParts = $derived(splitRate(net ? formatRate(net.rx_rate) : "—"));
+  const txParts = $derived(splitRate(net ? formatRate(net.tx_rate) : "—"));
 
   const wifiTone = $derived(
     wifi === null ? null : wifi.rssi >= -62 ? "good" : wifi.rssi >= -75 ? "fair" : "poor",
@@ -74,37 +82,45 @@
   {/snippet}
   <div class="rates">
     <div class="rate">
-      <span class="rate-label"><i class="arrow blue">↓</i>下行</span>
-      <strong class="rate-value blue">{net ? formatRate(net.rx_rate) : "—"}</strong>
-      <svg class="spark" viewBox="0 0 216 30" preserveAspectRatio="none">
-        <path d={sparkline(rxHistory, 216, 30)} fill="none" stroke="var(--blue)" stroke-width="1.5" stroke-linejoin="round" />
-      </svg>
+      <span class="rate-label"><i class="arrow down">↓</i>下行</span>
+      <div class="rate-main">
+        <strong class="rate-value down">
+          <span class="rate-num">{rxParts.value}</span>{#if rxParts.unit}<span class="rate-unit">{rxParts.unit}</span>{/if}
+        </strong>
+        <svg class="spark" viewBox="0 0 120 24" preserveAspectRatio="none" aria-hidden="true">
+          <path d={sparkline(rxHistory, 120, 24)} fill="none" stroke="var(--series-down)" stroke-width="1.5" stroke-linejoin="round" />
+        </svg>
+      </div>
     </div>
     <div class="rate">
-      <span class="rate-label"><i class="arrow violet">↑</i>上行</span>
-      <strong class="rate-value violet">{net ? formatRate(net.tx_rate) : "—"}</strong>
-      <svg class="spark" viewBox="0 0 216 30" preserveAspectRatio="none">
-        <path d={sparkline(txHistory, 216, 30)} fill="none" stroke="var(--violet)" stroke-width="1.5" stroke-linejoin="round" />
-      </svg>
+      <span class="rate-label"><i class="arrow up">↑</i>上行</span>
+      <div class="rate-main">
+        <strong class="rate-value up">
+          <span class="rate-num">{txParts.value}</span>{#if txParts.unit}<span class="rate-unit">{txParts.unit}</span>{/if}
+        </strong>
+        <svg class="spark" viewBox="0 0 120 24" preserveAspectRatio="none" aria-hidden="true">
+          <path d={sparkline(txHistory, 120, 24)} fill="none" stroke="var(--series-up)" stroke-width="1.5" stroke-linejoin="round" />
+        </svg>
+      </div>
     </div>
   </div>
 </Card>
 
 <HistoryCurve title="速率历史" accent="blue" unit="rate" series={historySeries} />
 
-<Card title="今日流量" accent="green">
+<Card title="今日流量" accent="blue">
   {#snippet right()}
     <span class="muted">合计 {net ? formatBytesShort(todayTotal) : "—"}</span>
   {/snippet}
   <div class="today">
     <div class="today-cell">
-      <span class="muted">下行</span>
-      <strong class="today-value green">{net ? formatBytesShort(net.today_rx) : "—"}</strong>
+      <span class="today-label"><i class="dot down"></i>下行</span>
+      <strong class="today-value down">{net ? formatBytesShort(net.today_rx) : "—"}</strong>
       <span class="share">{net ? formatPercent(todayRxShare) : "—"}</span>
     </div>
     <div class="today-cell">
-      <span class="muted">上行</span>
-      <strong class="today-value violet">{net ? formatBytesShort(net.today_tx) : "—"}</strong>
+      <span class="today-label"><i class="dot up"></i>上行</span>
+      <strong class="today-value up">{net ? formatBytesShort(net.today_tx) : "—"}</strong>
       <span class="share">{net ? formatPercent(1 - todayRxShare) : "—"}</span>
     </div>
   </div>
@@ -129,7 +145,7 @@
         ></i>
       {/each}
     </span>
-    <strong class="ssid">{wifiName}</strong>
+    <strong class="ssid" title={wifiName}>{wifiName}</strong>
     <span class="meter" class:good={wifiTone === "good"} class:fair={wifiTone === "fair"} class:poor={wifiTone === "poor"}>
       <span class="meter-fill" style={`width:${wifi ? Math.round(rssiRatio(wifi.rssi) * 100) : 0}%`}></span>
     </span>
@@ -143,27 +159,37 @@
     display: flex;
     align-items: baseline;
     justify-content: space-between;
-    margin: 2px 0 6px;
+    gap: 8px;
+    margin: 0 0 6px;
   }
 
-  .pagehead h1 { font-size: 14px; margin: 0; font-weight: 650; }
+  .pagehead h1 {
+    margin: 0;
+    font-size: 17px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    line-height: 1.25;
+  }
 
-  .muted { color: var(--ink-3); font-size: 11px; }
+  .muted {
+    color: var(--ink-3);
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+  }
 
-  .blue { color: var(--blue); }
-  .violet { color: var(--violet); }
-  .green { color: var(--green); }
+  .down { color: var(--series-down); }
+  .up { color: var(--series-up); }
 
   .rates {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 14px;
+    gap: 16px;
   }
 
   .rate {
     display: flex;
     flex-direction: column;
-    gap: 0;
+    gap: 1px;
     min-width: 0;
   }
 
@@ -171,32 +197,60 @@
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    font-size: 11px;
+    font-size: 11.5px;
+    font-weight: 500;
+    line-height: 1.2;
     color: var(--ink-2);
   }
 
-  .arrow { font-style: normal; font-size: 11px; }
+  .arrow { font-style: normal; font-size: 11px; line-height: 1; }
+
+  .rate-main {
+    display: flex;
+    align-items: flex-end;
+    gap: 10px;
+    min-width: 0;
+  }
 
   .rate-value {
-    font-size: 19px;
-    font-weight: 650;
-    letter-spacing: -0.02em;
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: baseline;
+    gap: 3px;
+    font-family: var(--font-num);
     font-variant-numeric: tabular-nums;
-    line-height: 1.1;
+    white-space: nowrap;
+  }
+
+  .rate-num {
+    font-size: 28px;
+    font-weight: 680;
+    letter-spacing: -0.025em;
+    line-height: 1;
+  }
+
+  .rate-unit {
+    font-family: var(--font-ui);
+    font-size: 12px;
+    font-weight: 500;
+    letter-spacing: 0;
+    color: var(--ink-3);
   }
 
   .spark {
-    width: 100%;
-    height: 24px;
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 22px;
     display: block;
-    margin-top: 2px;
+    align-self: center;
+    margin-bottom: 2px;
   }
 
   .today {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 14px;
-    margin-bottom: 5px;
+    gap: 16px;
+    margin-bottom: 4px;
   }
 
   .today-cell {
@@ -206,23 +260,51 @@
     min-width: 0;
   }
 
+  .today-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 11.5px;
+    color: var(--ink-2);
+    white-space: nowrap;
+  }
+
+  .dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    display: inline-block;
+    flex: 0 0 auto;
+    background: var(--series-down);
+  }
+
+  .dot.up { background: var(--series-up); }
+
   .today-value {
-    font-size: 15px;
-    font-weight: 650;
+    font-family: var(--font-num);
+    font-size: 19px;
+    font-weight: 680;
+    letter-spacing: -0.02em;
+    line-height: 1.1;
     font-variant-numeric: tabular-nums;
   }
 
-  .share { margin-left: auto; font-size: 10px; color: var(--ink-3); }
+  .share {
+    margin-left: auto;
+    font-size: 11px;
+    color: var(--ink-3);
+    font-variant-numeric: tabular-nums;
+  }
 
   .splitbar {
     display: flex;
-    height: 6px;
+    height: 5px;
     border-radius: 3px;
-    background: color-mix(in srgb, var(--violet) 30%, rgba(15, 23, 42, 0.06));
+    background: color-mix(in srgb, var(--series-up) 26%, var(--track));
     overflow: hidden;
   }
 
-  .split-rx { display: block; height: 100%; background: var(--green); }
+  .split-rx { display: block; height: 100%; background: var(--series-down); }
 
   .wifi {
     display: flex;
@@ -236,22 +318,25 @@
     align-items: flex-end;
     gap: 2px;
     height: 18px;
+    flex: 0 0 auto;
   }
 
   .bar {
     display: block;
     width: 3px;
     border-radius: 1px;
-    background: rgba(15, 23, 42, 0.12);
+    background: var(--fill-2);
   }
 
-  .bars.good .bar.on { background: var(--green); }
-  .bars.fair .bar.on { background: var(--amber); }
-  .bars.poor .bar.on { background: var(--red); }
+  .bars.good .bar.on { background: var(--success-fill); }
+  .bars.fair .bar.on { background: var(--warning-fill); }
+  .bars.poor .bar.on { background: var(--danger-fill); }
 
   .ssid {
-    font-size: 12px;
+    font-size: 12.5px;
     font-weight: 600;
+    color: var(--ink);
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -260,9 +345,9 @@
   .meter {
     flex: 1 1 auto;
     min-width: 24px;
-    height: 6px;
+    height: 5px;
     border-radius: 3px;
-    background: rgba(15, 23, 42, 0.08);
+    background: var(--track);
     overflow: hidden;
   }
 
@@ -270,16 +355,16 @@
     display: block;
     height: 100%;
     border-radius: 3px;
-    background: var(--green);
-    transition: width 0.4s ease;
+    background: var(--success-fill);
+    transition: width var(--dur) var(--ease);
   }
 
-  .meter.fair .meter-fill { background: var(--amber); }
-  .meter.poor .meter-fill { background: var(--red); }
+  .meter.fair .meter-fill { background: var(--warning-fill); }
+  .meter.poor .meter-fill { background: var(--danger-fill); }
 
   .rssi,
   .linkrate {
-    font-size: 10px;
+    font-size: 11px;
     color: var(--ink-2);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;

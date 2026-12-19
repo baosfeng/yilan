@@ -54,52 +54,65 @@
 <style>
   .card {
     background: var(--card);
-    border: 1px solid var(--line);
-    border-radius: 12px;
-    padding: 7px 12px 8px;
-    margin-bottom: 6px;
+    border: 1px solid var(--hairline);
+    border-radius: var(--r-card);
+    padding: 8px 12px 8px;
+    margin-bottom: 8px;
+    box-shadow: inset 0 0.5px 0 var(--card-highlight);
   }
 
   .card.clickable {
     cursor: pointer;
-    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    transition:
+      border-color var(--dur-fast) var(--ease),
+      background-color var(--dur-fast) var(--ease),
+      box-shadow var(--dur-fast) var(--ease);
   }
 
   .card.clickable:hover {
-    border-color: color-mix(in srgb, var(--blue) 28%, var(--line));
-    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
+    border-color: color-mix(in srgb, var(--accent) 34%, var(--hairline));
+    background: color-mix(in srgb, var(--ink) 2.5%, var(--card));
   }
 
   .card.selected {
-    border-color: color-mix(in srgb, var(--blue) 48%, var(--line));
-    background: color-mix(in srgb, var(--blue) 4%, var(--card));
-    box-shadow: 0 0 0 1px color-mix(in srgb, var(--blue) 24%, transparent);
+    border-color: color-mix(in srgb, var(--accent) 55%, var(--hairline));
+    background: color-mix(in srgb, var(--accent) 8%, var(--card));
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 24%, transparent);
   }
 
   .card.clickable:focus-visible {
-    outline: 2px solid color-mix(in srgb, var(--blue) 55%, transparent);
+    outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent);
     outline-offset: 1px;
   }
 
   .card-head {
     display: flex;
-    align-items: center;
+    align-items: baseline;
     justify-content: space-between;
-    margin-bottom: 4px;
+    gap: 8px;
+    min-height: 16px;
+    margin-bottom: 3px;
   }
 
   .card-title {
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    font-size: 12px;
+    font-size: 12.5px;
     font-weight: 600;
+    line-height: 1.25;
+    letter-spacing: -0.005em;
+    color: var(--ink);
+    white-space: nowrap;
   }
 
   .card-right {
     display: inline-flex;
     align-items: center;
     gap: 6px;
+    flex: 1 1 auto;
+    justify-content: flex-end;
+    min-width: 0;
   }
 
   .dot {
@@ -107,13 +120,14 @@
     height: 6px;
     border-radius: 50%;
     display: inline-block;
+    flex: 0 0 auto;
     background: var(--ink-3);
   }
 
-  .dot.blue { background: var(--blue); }
-  .dot.cyan { background: var(--cyan); }
-  .dot.green { background: var(--green); }
-  .dot.violet { background: var(--violet); }
-  .dot.amber { background: var(--amber); }
-  .dot.red { background: var(--red); }
+  .dot.blue { background: var(--accent); }
+  .dot.cyan { background: var(--teal-fill); }
+  .dot.green { background: var(--success-fill); }
+  .dot.violet { background: var(--purple-fill); }
+  .dot.amber { background: var(--warning-fill); }
+  .dot.red { background: var(--danger-fill); }
 </style>

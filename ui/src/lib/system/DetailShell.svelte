@@ -36,42 +36,52 @@
   }
 
   .back {
-    width: 26px;
-    height: 26px;
+    width: 28px;
+    height: 28px;
     flex: 0 0 auto;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     padding: 0;
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    background: var(--card);
+    border: 1px solid var(--hairline);
+    border-radius: var(--r-control);
+    background: var(--control);
     color: var(--ink-2);
     cursor: pointer;
+    transition:
+      background var(--dur-fast) var(--ease),
+      color var(--dur-fast) var(--ease),
+      border-color var(--dur-fast) var(--ease);
   }
 
   .back:hover {
-    color: var(--blue);
-    border-color: color-mix(in srgb, var(--blue) 30%, var(--line));
+    color: var(--accent);
+    border-color: color-mix(in srgb, var(--accent) 30%, var(--hairline));
   }
 
   .back:focus-visible {
-    outline: 2px solid color-mix(in srgb, var(--blue) 55%, transparent);
+    outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent);
     outline-offset: 1px;
   }
 
   .back svg {
-    width: 14px;
-    height: 14px;
+    width: 15px;
+    height: 15px;
     display: block;
   }
 
-  .dhead h1 { font-size: 14px; margin: 0; font-weight: 650; }
+  .dhead h1 {
+    font-size: 17px;
+    margin: 0;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    line-height: 1.25;
+  }
 
   .sub {
     margin-left: auto;
     color: var(--ink-3);
-    font-size: 11px;
+    font-size: 11.5px;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;

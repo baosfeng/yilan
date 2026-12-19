@@ -162,57 +162,62 @@
 
 <style>
   .state {
-    font-size: 10.5px;
-    color: var(--amber);
-    padding: 1px 6px;
-    border-radius: 4px;
-    background: color-mix(in srgb, var(--amber) 12%, transparent);
+    font-size: 11.5px;
+    font-weight: 500;
+    color: var(--warning);
+    padding: 2px 7px;
+    border-radius: 6px;
+    background: var(--warning-tint);
   }
 
-  .state.on { color: var(--green); background: color-mix(in srgb, var(--green) 12%, transparent); }
+  .state.on { color: var(--success); background: var(--success-tint); }
 
   .cred {
     display: flex;
     align-items: center;
-    gap: 6px;
-    padding: 6px 10px 8px 24px;
-    background: color-mix(in srgb, var(--ink-3) 4%, transparent);
+    gap: 8px;
+    padding: 8px 12px 10px 24px;
+    background: var(--fill);
   }
 
   .cred input {
     flex: 1 1 auto;
     min-width: 0;
-    height: 22px;
-    padding: 0 7px;
-    border: 1px solid var(--set-card-border);
-    border-radius: 6px;
-    background: var(--set-card);
+    height: 28px;
+    padding: 0 9px;
+    border: 1px solid var(--hairline);
+    border-radius: var(--r-control);
+    background: var(--control);
+    box-shadow: var(--control-highlight);
     color: var(--ink);
     font: inherit;
-    font-size: 11px;
+    font-size: 12px;
   }
 
   .cred input::placeholder { color: var(--ink-3); }
+  .cred input:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 62%, transparent); outline-offset: 1px; }
 
   .plain,
   .primary,
   .danger {
     appearance: none;
-    height: 22px;
-    padding: 0 9px;
-    border-radius: 6px;
-    border: 1px solid var(--set-card-border);
-    background: var(--set-card);
+    height: 26px;
+    padding: 0 11px;
+    border-radius: var(--r-control);
+    border: 1px solid var(--hairline);
+    background: var(--control);
+    box-shadow: var(--control-highlight);
     font: inherit;
-    font-size: 11px;
+    font-size: 12px;
     color: var(--ink-2);
     cursor: pointer;
     white-space: nowrap;
   }
 
-  .plain:hover { color: var(--ink); }
-  .primary { background: var(--blue); border-color: var(--blue); color: var(--on-accent); }
-  .primary:hover { filter: brightness(1.05); }
+  .plain:hover { color: var(--ink); border-color: var(--hairline-strong); }
+  .primary { background: var(--accent); border-color: transparent; box-shadow: var(--shadow-control); color: var(--on-accent); font-weight: 500; }
+  .primary:hover:not(:disabled) { background: var(--accent-hover); }
   .primary:disabled { opacity: 0.45; cursor: default; }
-  .danger { color: var(--red); border-color: color-mix(in srgb, var(--red) 35%, transparent); }
+  .danger { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 35%, transparent); }
+  .danger:hover { background: var(--danger-tint); }
 </style>

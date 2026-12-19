@@ -52,63 +52,66 @@
     align-items: center;
     justify-content: center;
     padding: 18px;
-    background: rgba(15, 23, 42, 0.28);
-    backdrop-filter: blur(1.5px);
+    background: var(--scrim);
   }
 
   .sheet {
     width: 100%;
-    max-width: 360px;
+    max-width: 380px;
     padding: 14px 16px 12px;
-    border: 1px solid var(--line);
-    border-radius: 10px;
-    background: var(--card);
-    box-shadow: 0 14px 40px rgba(15, 23, 42, 0.26);
+    border: 1px solid var(--hairline);
+    border-radius: var(--r-card);
+    background: linear-gradient(var(--raised), var(--raised)), var(--raised);
+    box-shadow: var(--shadow-pop);
     color: var(--ink);
   }
 
-  h2 { margin: 0 0 6px; font-size: 13px; font-weight: 650; }
-  .lead { margin: 0 0 10px; font-size: 10.5px; line-height: 1.45; color: var(--ink-3); }
+  h2 { margin: 0 0 6px; font-size: 15px; font-weight: 700; letter-spacing: -0.01em; }
+  .lead { margin: 0 0 10px; font-size: 12px; line-height: 1.5; color: var(--ink-3); }
 
   dl { display: grid; gap: 6px; margin: 0 0 12px; }
-  dl > div { display: grid; grid-template-columns: 68px 1fr; gap: 6px; align-items: baseline; }
-  dt { font-size: 10px; color: var(--ink-3); }
+  dl > div { display: grid; grid-template-columns: 76px 1fr; gap: 8px; align-items: baseline; }
+  dt { font-size: 11.5px; color: var(--ink-3); }
   dd {
     margin: 0;
-    font-size: 10.5px;
+    font-size: 12px;
     color: var(--ink-2);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
-  .error { margin: 0 0 10px; font-size: 10.5px; color: var(--red); }
+  .error { margin: 0 0 10px; font-size: 12px; color: var(--danger); }
 
   .actions { display: flex; justify-content: flex-end; gap: 7px; }
 
   button {
     font: inherit;
-    font-size: 11px;
-    line-height: 20px;
+    font-size: 12px;
+    height: 26px;
+    line-height: 24px;
     padding: 0 11px;
-    border-radius: 7px;
+    border-radius: var(--r-control);
     cursor: pointer;
+    white-space: nowrap;
   }
 
-  .ghost { border: 1px solid var(--line); background: var(--card); color: var(--ink-2); }
-  .ghost:hover { border-color: color-mix(in srgb, var(--ink) 24%, var(--line)); color: var(--ink); }
+  .ghost { border: 1px solid var(--hairline); background: var(--control); color: var(--ink-2); }
+  .ghost:hover { border-color: var(--hairline-strong); color: var(--ink); }
 
   .primary {
-    border: 1px solid color-mix(in srgb, var(--blue) 55%, var(--line));
-    background: color-mix(in srgb, var(--blue) 12%, var(--card));
-    color: color-mix(in srgb, var(--blue) 88%, var(--ink));
+    border: 0;
+    background: var(--accent);
+    color: var(--on-accent);
     font-weight: 600;
   }
+
+  .primary:hover:not(:disabled) { background: var(--accent-hover); }
 
   .primary:disabled { opacity: 0.55; cursor: default; }
 
   button:focus-visible {
-    outline: 2px solid color-mix(in srgb, var(--blue) 55%, transparent);
+    outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent);
     outline-offset: 1px;
   }
 </style>

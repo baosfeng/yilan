@@ -59,10 +59,11 @@
   .stepper {
     display: inline-flex;
     align-items: center;
-    height: 22px;
-    border: 1px solid var(--set-card-border);
-    border-radius: 6px;
-    background: var(--set-card);
+    height: 28px;
+    border: 1px solid var(--hairline);
+    border-radius: var(--r-control);
+    background: var(--control);
+    box-shadow: var(--control-highlight);
     overflow: hidden;
   }
 
@@ -71,17 +72,17 @@
     border: 0;
     background: transparent;
     color: var(--ink-2);
-    width: 20px;
+    width: 24px;
     height: 100%;
-    font-size: 12px;
+    font-size: 14px;
     line-height: 1;
     cursor: pointer;
   }
 
-  button:hover:not(:disabled) { background: color-mix(in srgb, var(--ink-3) 12%, transparent); color: var(--ink); }
+  button:hover:not(:disabled) { background: color-mix(in srgb, var(--ink) 7%, transparent); color: var(--ink); }
   button:disabled { opacity: 0.35; cursor: default; }
 
-  .field { display: inline-flex; align-items: center; gap: 3px; padding-right: 6px; }
+  .field { display: inline-flex; align-items: center; gap: 3px; padding-right: 8px; }
 
   input {
     appearance: none;
@@ -89,13 +90,13 @@
     background: transparent;
     color: var(--ink);
     font: inherit;
-    font-size: 11.5px;
+    font-size: 12px;
     font-variant-numeric: tabular-nums;
     text-align: right;
     padding: 0;
   }
 
-  input:focus { outline: none; box-shadow: inset 0 -1px 0 var(--blue); }
-  .suffix { font-size: 10.5px; color: var(--ink-3); }
+  input:focus { outline: none; box-shadow: inset 0 -1px 0 var(--accent); }
+  .suffix { font-size: 11px; color: var(--ink-3); }
   .stepper.disabled { opacity: 0.5; }
 </style>

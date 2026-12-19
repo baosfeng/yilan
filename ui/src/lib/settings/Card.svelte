@@ -1,5 +1,5 @@
 <script lang="ts">
-  /// 卡片：圆角 9 / 描边 0.5 / 卡内边距 10·6 / 卡头 11.5 粗 + 10.5 等宽 meta。
+  /// 卡片：inset grouped（--card + hairline + 圆角 12）/ 卡头 12.5 粗 + 11 等宽 meta。
   import type { Snippet } from "svelte";
 
   let {
@@ -31,26 +31,26 @@
 
 <style>
   .card {
-    background: var(--set-card);
-    border: 1px solid var(--set-card-border);
-    border-radius: 9px;
-    box-shadow: inset 0 1px 0 var(--set-card-highlight), 0 1px 2px rgba(15, 23, 42, 0.04);
+    background: var(--card);
+    border: 1px solid var(--hairline);
+    border-radius: var(--r-card);
+    box-shadow: inset 0 0.5px 0 var(--card-highlight);
     overflow: hidden;
   }
 
-  .card.danger { border-color: color-mix(in srgb, var(--red) 28%, var(--set-card-border)); }
+  .card.danger { border-color: color-mix(in srgb, var(--danger) 32%, var(--hairline)); }
 
   header {
     display: flex;
     align-items: center;
     gap: 8px;
-    height: 30px;
-    padding: 0 10px;
-    border-bottom: 1px solid var(--set-row-line);
+    height: 34px;
+    padding: 0 12px;
+    border-bottom: 1px solid var(--hairline);
   }
 
-  .title { font-size: 11.5px; font-weight: 600; color: var(--ink-2); }
-  .meta { font-size: 10.5px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--ink-3); }
+  .title { font-size: 12.5px; font-weight: 600; letter-spacing: 0.01em; color: var(--ink-2); }
+  .meta { font-size: 11px; font-family: var(--font-mono); font-variant-numeric: tabular-nums; color: var(--ink-3); }
   .spring { flex: 1 1 auto; }
   .body { padding: 0; }
 </style>

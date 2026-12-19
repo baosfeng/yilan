@@ -65,23 +65,24 @@
 
   .key {
     appearance: none;
-    height: 22px;
-    min-width: 64px;
-    padding: 0 8px;
-    border: 1px solid var(--set-card-border);
-    border-radius: 6px;
-    background: var(--set-card);
+    height: 28px;
+    min-width: 72px;
+    padding: 0 10px;
+    border: 1px solid var(--hairline);
+    border-radius: var(--r-control);
+    background: var(--control);
+    box-shadow: var(--control-highlight);
     color: var(--ink);
     font: inherit;
-    font-size: 11.5px;
+    font-size: 12px;
     font-variant-numeric: tabular-nums;
     cursor: pointer;
   }
 
-  .key:hover:not(:disabled) { border-color: color-mix(in srgb, var(--blue) 45%, transparent); }
-  .key.recording { border-color: var(--blue); box-shadow: 0 0 0 2px color-mix(in srgb, var(--blue) 16%, transparent); }
-  .wait { color: var(--blue); font-size: 11px; }
-  .msg { font-size: 10.5px; color: var(--ink-3); max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .key:focus-visible { outline: 2px solid color-mix(in srgb, var(--blue) 55%, transparent); outline-offset: 1px; }
+  .key:hover:not(:disabled) { border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
+  .key.recording { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 16%, transparent); }
+  .wait { color: var(--accent-ink); font-size: 11.5px; }
+  .msg { font-size: 11px; line-height: 1.4; color: var(--ink-3); max-width: 220px; text-align: right; white-space: normal; }
+  .key:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 62%, transparent); outline-offset: 1px; }
   .key:disabled { opacity: 0.45; cursor: default; }
 </style>

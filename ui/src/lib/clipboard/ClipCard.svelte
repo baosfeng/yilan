@@ -138,15 +138,15 @@
     text-overflow: ellipsis;
     white-space: nowrap;
     color: var(--ink-2);
-    font-size: 11.5px;
-    line-height: 16px;
+    font-size: 12.5px;
+    line-height: 17px;
   }
 
   .preview mark {
-    background: color-mix(in srgb, var(--amber, #f5a524) 30%, transparent);
+    background: color-mix(in srgb, var(--warning-fill) 30%, transparent);
     color: var(--ink);
     font-weight: 600;
-    border-radius: 2px;
+    border-radius: 3px;
     padding: 0 1px;
   }
 
@@ -162,113 +162,120 @@
 
   .mini {
     flex: 0 0 auto;
-    width: 24px;
-    height: 17px;
+    width: 28px;
+    height: 18px;
     object-fit: cover;
     border-radius: 4px;
-    border: 1px solid var(--line);
-    background: rgba(15, 23, 42, 0.04);
+    border: 1px solid var(--hairline);
+    background: var(--fill);
   }
 
+  /* 次数与徽标都是辅助信息：11px 下限，tabular-nums 对齐。 */
   .hits {
     flex: 0 0 auto;
-    font-size: 10px;
+    font-size: 11px;
     color: var(--ink-3);
     font-variant-numeric: tabular-nums;
   }
 
   .trunc {
     flex: 0 0 auto;
-    font-size: 9px;
+    font-size: 11px;
+    line-height: 16px;
     color: var(--ink-3);
-    border: 1px solid var(--line);
+    border: 1px solid var(--hairline);
     border-radius: 4px;
-    padding: 0 3px;
+    padding: 0 4px;
   }
 
   /* 富文本标记要在列表里一眼看到，不能只靠详情区。 */
   .rich {
     flex: 0 0 auto;
-    font-size: 9px;
-    line-height: 13px;
-    padding: 0 4px;
+    font-size: 11px;
+    line-height: 15px;
+    padding: 0 5px;
     border-radius: 4px;
-    color: color-mix(in srgb, var(--blue) 78%, var(--ink));
-    background: color-mix(in srgb, var(--blue) 12%, transparent);
+    color: var(--accent-ink);
+    background: var(--accent-tint);
     white-space: nowrap;
   }
 
   .rich.dropped {
     color: var(--ink-3);
-    background: rgba(15, 23, 42, 0.06);
+    background: var(--fill);
   }
 
-  .time { font-size: 10px; color: var(--ink-3); white-space: nowrap; }
+  .time {
+    font-size: 11.5px;
+    color: var(--ink-3);
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
 
   .badge {
-    font-size: 9px;
-    line-height: 14px;
-    padding: 0 4px;
+    font-size: 11px;
+    line-height: 15px;
+    padding: 0 5px;
     border-radius: 4px;
     white-space: nowrap;
   }
 
   .badge.stack {
-    color: color-mix(in srgb, var(--amber) 76%, var(--ink));
-    background: color-mix(in srgb, var(--amber) 14%, transparent);
+    color: var(--warning);
+    background: var(--warning-tint);
   }
 
-  .badge.pin { color: var(--amber); font-size: 10px; padding: 0 1px; }
+  .badge.pin { color: var(--warning); font-size: 12px; padding: 0 1px; }
 
   .badge.secret {
-    color: color-mix(in srgb, var(--red) 76%, var(--ink));
-    background: color-mix(in srgb, var(--red) 12%, transparent);
+    color: var(--danger);
+    background: var(--danger-tint);
   }
 
   .check {
-    width: 14px;
-    height: 14px;
+    width: 16px;
+    height: 16px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     padding: 0;
-    border: 1px solid color-mix(in srgb, var(--ink) 26%, var(--line));
+    border: 1px solid var(--hairline-strong);
     border-radius: 4px;
-    background: var(--card);
-    color: #fff;
-    font-size: 10px;
+    background: var(--control);
+    color: var(--on-accent);
+    font-size: 11px;
     line-height: 1;
     cursor: pointer;
   }
 
   .check.on {
-    border-color: var(--blue);
-    background: var(--blue);
+    border-color: var(--accent);
+    background: var(--accent);
   }
 
-  .check:focus-visible { outline: 2px solid color-mix(in srgb, var(--blue) 55%, transparent); outline-offset: 1px; }
+  .check:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: 1px; }
 
   .meta-line {
     display: flex;
     align-items: center;
     gap: 4px;
-    margin-top: 4px;
+    margin-top: 3px;
     min-width: 0;
     overflow: hidden;
   }
 
   .tag {
     flex: 0 0 auto;
-    font-size: 9px;
-    line-height: 14px;
-    padding: 0 5px;
+    font-size: 11px;
+    line-height: 16px;
+    padding: 0 6px;
     border-radius: 999px;
-    color: color-mix(in srgb, var(--blue) 78%, var(--ink));
-    background: color-mix(in srgb, var(--blue) 8%, transparent);
+    color: var(--accent-ink);
+    background: var(--accent-tint);
     white-space: nowrap;
   }
 
-  .tag.more { color: var(--ink-3); background: rgba(15, 23, 42, 0.05); }
+  .tag.more { color: var(--ink-3); background: var(--fill); }
 
   .collection {
     flex: 0 1 auto;
@@ -276,11 +283,11 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: 9px;
-    line-height: 14px;
-    padding: 0 5px;
+    font-size: 11px;
+    line-height: 16px;
+    padding: 0 6px;
     border-radius: 999px;
-    color: color-mix(in srgb, var(--violet) 78%, var(--ink));
-    background: color-mix(in srgb, var(--violet) 9%, transparent);
+    color: var(--purple);
+    background: color-mix(in srgb, var(--purple) 10%, transparent);
   }
 </style>

@@ -73,7 +73,6 @@
   let seq = 0;
   let errorTimer: ReturnType<typeof setTimeout> | undefined;
 
-  const section = $derived(sectionById(tab));
   const notificationPermission = $derived(permissions.find((item) => item.kind === "notifications") ?? null);
 
   function notify(message: string) {
@@ -420,36 +419,39 @@
   .scroll::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--ink-3) 32%, transparent); border-radius: 4px; }
   .scroll::-webkit-scrollbar-track { background: transparent; }
 
-  .state-hint { margin: 40px 0; text-align: center; font-size: 11.5px; color: var(--ink-3); }
+  .state-hint { margin: 40px 0; text-align: center; font-size: 12px; color: var(--ink-3); }
   .state-hint.danger { color: var(--red); }
 
   .state-error { margin: 40px 0; display: flex; flex-direction: column; align-items: center; gap: 8px; }
   .state-error .state-hint { margin: 0; }
-  .state-detail { margin: 0; max-width: 460px; text-align: center; font-size: 10.5px; color: var(--ink-3); overflow-wrap: anywhere; }
+  .state-detail { margin: 0; max-width: 460px; text-align: center; font-size: 11.5px; color: var(--ink-3); overflow-wrap: anywhere; }
   .retry {
     font: inherit;
-    font-size: 11px;
-    padding: 4px 14px;
+    font-size: 12px;
+    height: 28px;
+    padding: 0 14px;
     border-radius: 7px;
-    border: 1px solid var(--set-card-border);
-    background: var(--set-card);
-    color: var(--ink-2);
+    border: 1px solid var(--hairline);
+    background: var(--control);
+    color: var(--ink);
     cursor: pointer;
   }
-  .retry:hover { color: var(--ink); }
+  .retry:hover { background: var(--raised); }
 
+  /* toast：浅深色都用 --raised + --ink（旧版 invert 底 + on-accent 字在深色下对比不足）。 */
   .toast {
     position: absolute;
     left: 50%;
     bottom: 14px;
     transform: translateX(-50%);
     max-width: 420px;
-    padding: 6px 12px;
-    border-radius: 7px;
-    background: color-mix(in srgb, var(--ink) 88%, transparent);
-    color: var(--on-accent);
-    font-size: 11px;
-    box-shadow: 0 8px 20px rgba(15, 23, 42, 0.2);
+    padding: 7px 12px;
+    border-radius: 8px;
+    border: 1px solid var(--hairline);
+    background: var(--raised);
+    color: var(--ink);
+    font-size: 12px;
+    box-shadow: var(--shadow-pop);
     z-index: 30;
   }
 </style>

@@ -95,7 +95,7 @@
       <span class="sep">·</span>
       <span class="danger">{retryLabel}</span>
     {/if}
-    <span class="chev"><Icon name={open ? "chevron-up" : "chevron-down"} size={10} /></span>
+    <span class="chev"><Icon name={open ? "chevron-up" : "chevron-down"} size={12} /></span>
   </span>
   {#if open}
     <span class="grid" data-testid="aggregate-grid">
@@ -117,10 +117,10 @@
 <style>
   .band {
     appearance: none;
-    border: 1px solid var(--line);
-    background: color-mix(in srgb, var(--card) 72%, transparent);
-    border-radius: 8px;
-    padding: 0 8px;
+    border: 0.5px solid var(--hairline);
+    background: var(--card);
+    border-radius: 10px;
+    padding: 0 10px;
     display: flex;
     flex-direction: column;
     align-items: stretch;
@@ -133,38 +133,40 @@
 
   .band.open {
     background: var(--card);
-    padding-bottom: 5px;
+    padding-bottom: 6px;
   }
 
   .band:focus-visible {
-    outline: 2px solid color-mix(in srgb, var(--blue) 55%, transparent);
+    outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent);
     outline-offset: 1px;
   }
 
   .line {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 3px;
-    height: 30px;
-    font-size: 9.5px;
-    white-space: nowrap;
-    overflow: hidden;
+    gap: 2px 4px;
+    min-height: 30px;
+    padding: 5px 0;
+    font-size: 11px;
+    line-height: 1.35;
     min-width: 0;
   }
 
+  .line > span { flex: 0 0 auto; white-space: nowrap; }
+
   .strong { font-weight: 650; color: var(--ink); }
-  .min { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-variant-numeric: tabular-nums; }
+  .min { font-family: var(--font-num); font-variant-numeric: tabular-nums; font-weight: 650; }
   .sep { color: var(--ink-3); opacity: 0.7; }
   .muted { color: var(--ink-3); }
-  .danger { color: var(--red); }
-  .warn { color: var(--amber); }
+  .danger { color: var(--danger); }
+  .warn { color: var(--warning); }
   .k { color: var(--ink-3); }
 
   .src {
     color: var(--ink-3);
-    overflow: hidden;
-    text-overflow: ellipsis;
     min-width: 0;
+    white-space: normal !important;
   }
 
   .chev {
@@ -177,9 +179,9 @@
   .grid {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 2px 8px;
-    padding: 3px 0 2px;
-    border-top: 1px dashed var(--line);
+    gap: 4px 10px;
+    padding: 6px 0 4px;
+    border-top: 0.5px dashed var(--hairline);
   }
 
   .stat {
@@ -187,22 +189,22 @@
     align-items: baseline;
     justify-content: space-between;
     gap: 4px;
-    font-size: 8.5px;
+    font-size: 11px;
     min-width: 0;
   }
 
   .stat b {
-    font-family: ui-monospace, "SF Mono", Menlo, monospace;
-    font-size: 9.5px;
+    font-family: var(--font-num);
+    font-size: 12px;
     font-weight: 650;
     font-variant-numeric: tabular-nums;
     color: var(--ink);
   }
 
   .minrow {
-    font-size: 8.5px;
+    font-size: 11px;
     color: var(--ink-3);
     font-variant-numeric: tabular-nums;
-    padding-top: 1px;
+    padding-top: 2px;
   }
 </style>

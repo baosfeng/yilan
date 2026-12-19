@@ -341,37 +341,41 @@
 </section>
 
 <style>
+  /* 底部常驻详情：--raised 浮层（12px 圆角 + hairline + shadow-pop），不再是吸底白条。 */
   .detail {
-    --detail-h: 102px;
+    --detail-h: 124px;
     flex: 0 0 var(--detail-h);
     height: var(--detail-h);
     min-height: var(--detail-h);
     display: flex;
     flex-direction: column;
     gap: 3px;
-    padding: 5px 14px 6px;
-    border-top: 1px solid var(--line);
-    background: rgba(255, 255, 255, 0.62);
+    margin: 0 8px 6px;
+    padding: 7px 10px 8px;
+    border: 1px solid var(--hairline);
+    border-radius: var(--r-card);
+    background: var(--raised);
+    box-shadow: var(--shadow-pop), inset 0 0.5px 0 var(--card-highlight);
     overflow: hidden;
   }
 
   .detail.empty { justify-content: center; }
 
-  .dempty { margin: 0; text-align: center; font-size: 11px; color: var(--ink-3); }
+  .dempty { margin: 0; text-align: center; font-size: 12px; color: var(--ink-3); }
 
   .meta {
-    flex: 0 0 13px;
-    height: 13px;
+    flex: 0 0 16px;
+    height: 16px;
     display: flex;
     align-items: center;
     gap: 5px;
-    font-size: 10px;
+    font-size: 11.5px;
     color: var(--ink-3);
     white-space: nowrap;
     overflow: hidden;
   }
 
-  .sep { color: rgba(15, 23, 42, 0.2); }
+  .sep { color: color-mix(in srgb, var(--ink) 24%, transparent); }
 
   .src {
     min-width: 0;
@@ -380,18 +384,21 @@
   }
 
   .tag {
+    flex: none;
     margin-left: auto;
-    padding: 0 4px;
+    padding: 0 5px;
     border-radius: 4px;
-    background: color-mix(in srgb, var(--amber) 14%, transparent);
-    color: color-mix(in srgb, var(--amber) 74%, var(--ink));
+    background: var(--warning-tint);
+    color: var(--warning);
+    font-size: 11px;
+    line-height: 16px;
   }
 
   .tag + .tag { margin-left: 4px; }
 
   .tag.rich {
-    background: color-mix(in srgb, var(--blue) 12%, transparent);
-    color: color-mix(in srgb, var(--blue) 78%, var(--ink));
+    background: var(--accent-tint);
+    color: var(--accent-ink);
   }
 
   .body {
@@ -400,17 +407,21 @@
     overflow-y: auto;
     overflow-x: hidden;
     overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: transparent transparent;
   }
 
-  .body::-webkit-scrollbar { width: 3px; }
-  .body::-webkit-scrollbar-thumb { border-radius: 3px; background: rgba(15, 23, 42, 0.16); }
+  .body:hover { scrollbar-color: color-mix(in srgb, var(--ink-3) 42%, transparent) transparent; }
+  .body::-webkit-scrollbar { width: 5px; }
+  .body::-webkit-scrollbar-thumb { border-radius: 3px; background: transparent; }
+  .body:hover::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--ink-3) 42%, transparent); }
 
   .text {
     margin: 0;
     color: var(--ink-2);
     font: inherit;
-    font-size: 11.5px;
-    line-height: 1.4;
+    font-size: 12.5px;
+    line-height: 1.45;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
     user-select: text;
@@ -421,13 +432,13 @@
 
   .thumb {
     flex: 0 0 auto;
-    max-width: 96px;
-    height: 40px;
+    max-width: 104px;
+    height: 44px;
     width: auto;
     object-fit: cover;
-    border-radius: 5px;
-    border: 1px solid var(--line);
-    background: rgba(15, 23, 42, 0.04);
+    border-radius: 6px;
+    border: 1px solid var(--hairline);
+    background: var(--fill);
   }
 
   .thumb.missing {
@@ -435,7 +446,7 @@
     align-items: center;
     justify-content: center;
     width: 96px;
-    font-size: 9.5px;
+    font-size: 11px;
     color: var(--ink-3);
     text-align: center;
   }
@@ -445,24 +456,24 @@
     flex-direction: column;
     gap: 1px;
     min-width: 0;
-    font-size: 10.5px;
+    font-size: 11.5px;
     color: var(--ink-2);
   }
 
-  .image-meta strong { font-size: 11.5px; font-variant-numeric: tabular-nums; }
+  .image-meta strong { font-size: 12.5px; font-variant-numeric: tabular-nums; }
 
   .muted {
     color: var(--ink-3);
-    font-size: 10px;
+    font-size: 11.5px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
   .ocr {
-    margin-top: 5px;
+    margin-top: 4px;
     padding-top: 4px;
-    border-top: 1px dashed var(--line);
+    border-top: 1px dashed var(--hairline);
     display: flex;
     flex-direction: column;
     gap: 2px;
@@ -479,11 +490,11 @@
     padding: 1px 2px;
     margin: 0 -2px;
     border-radius: 4px;
-    background: var(--card);
+    background: var(--raised);
   }
 
   .ocr-title {
-    font-size: 10px;
+    font-size: 11.5px;
     font-weight: 600;
     color: var(--ink-3);
     letter-spacing: 0.02em;
@@ -491,28 +502,26 @@
 
   .ocr-copy {
     appearance: none;
-    border: 1px solid var(--line);
-    background: var(--card);
+    height: 22px;
+    border: 1px solid var(--hairline);
+    background: var(--control);
     color: var(--ink-2);
     font: inherit;
-    font-size: 10px;
-    line-height: 16px;
-    padding: 0 7px;
-    border-radius: 5px;
+    font-size: 11.5px;
+    line-height: 20px;
+    padding: 0 8px;
+    border-radius: 6px;
     cursor: pointer;
   }
 
-  .ocr-copy:hover {
-    color: var(--blue);
-    border-color: color-mix(in srgb, var(--blue) 36%, var(--line));
-  }
+  .ocr-copy:hover { color: var(--ink); border-color: var(--hairline-strong); }
 
   .ocr-text {
     margin: 0;
     color: var(--ink-2);
     font: inherit;
-    font-size: 11px;
-    line-height: 1.4;
+    font-size: 12px;
+    line-height: 1.45;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
     user-select: text;
@@ -523,9 +532,9 @@
     margin: 0;
     padding: 0;
     list-style: none;
-    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    font-size: 10.5px;
-    line-height: 1.5;
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    line-height: 1.55;
     color: var(--ink-2);
     user-select: text;
     cursor: text;
@@ -537,31 +546,36 @@
     text-overflow: ellipsis;
   }
 
+  /* 操作行：26px 高、12px 字；按钮多时在条内横向滚动而不挤字号或换行。 */
   .actions {
     flex: 0 0 auto;
     display: flex;
     justify-content: flex-end;
-    gap: 6px;
+    gap: 4px;
+    overflow-x: auto;
+    scrollbar-width: none;
   }
+
+  .actions::-webkit-scrollbar { display: none; }
 
   .actions button {
     appearance: none;
-    border: 1px solid var(--line);
-    background: var(--card);
+    flex: 0 0 auto;
+    height: 26px;
+    border: 1px solid var(--hairline);
+    background: var(--control);
     color: var(--ink-2);
     font: inherit;
-    font-size: 10.5px;
-    line-height: 18px;
-    padding: 0 9px;
-    border-radius: 6px;
+    font-size: 12px;
+    line-height: 24px;
+    padding: 0 8px;
+    border-radius: var(--r-control);
     cursor: pointer;
-    transition: color 0.12s ease, border-color 0.12s ease;
+    white-space: nowrap;
+    transition: color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease);
   }
 
-  .actions button:hover {
-    color: var(--blue);
-    border-color: color-mix(in srgb, var(--blue) 36%, var(--line));
-  }
+  .actions button:hover:not(:disabled) { color: var(--ink); border-color: var(--hairline-strong); }
 
   .actions button:disabled {
     opacity: 0.45;
@@ -570,70 +584,78 @@
 
   .actions button:disabled:hover {
     color: var(--ink-2);
-    border-color: var(--line);
+    border-color: var(--hairline);
   }
 
   .actions button.primary {
-    color: var(--blue);
-    border-color: color-mix(in srgb, var(--blue) 34%, var(--line));
+    color: var(--on-accent);
+    background: var(--accent);
+    border-color: transparent;
     font-weight: 600;
+    box-shadow: var(--shadow-control);
   }
 
-  .actions button.danger:hover {
-    color: var(--red);
-    border-color: color-mix(in srgb, var(--red) 40%, var(--line));
+  .actions button.primary:hover:not(:disabled) {
+    color: var(--on-accent);
+    background: var(--accent-hover);
+    border-color: transparent;
+  }
+
+  .actions button.danger:hover:not(:disabled) {
+    color: var(--danger);
+    border-color: color-mix(in srgb, var(--danger) 40%, var(--hairline));
   }
 
   .actions button:focus-visible {
-    outline: 2px solid color-mix(in srgb, var(--blue) 55%, transparent);
+    outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent);
     outline-offset: 1px;
   }
 
   /* 编辑态临时增高，给 textarea 留出可读空间（列表相应变短）。 */
-  .detail.editing { --detail-h: 188px; }
+  .detail.editing { --detail-h: 196px; }
 
   /* 有 OCR 时增高详情条：「图片文字」标题/按钮与正文同屏；长文本在 body 内滚动，标题吸顶。 */
-  .detail.has-ocr { --detail-h: 170px; }
+  .detail.has-ocr { --detail-h: 180px; }
 
   .editor {
     width: 100%;
     height: 100%;
     box-sizing: border-box;
     resize: none;
-    padding: 5px 8px;
-    border: 1px solid color-mix(in srgb, var(--blue) 36%, var(--line));
+    padding: 6px 8px;
+    border: 1px solid color-mix(in srgb, var(--accent) 36%, var(--hairline));
     border-radius: 7px;
-    background: rgba(255, 255, 255, 0.78);
+    background: var(--control);
     color: var(--ink);
     font: inherit;
-    font-size: 11.5px;
+    font-size: 12.5px;
     line-height: 1.45;
   }
 
   .editor:focus {
     outline: 0;
-    border-color: color-mix(in srgb, var(--blue) 55%, var(--line));
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--blue) 12%, transparent);
+    border-color: color-mix(in srgb, var(--accent) 55%, var(--hairline));
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 12%, transparent);
   }
 
   .edit-error {
     margin-right: auto;
     align-self: center;
-    font-size: 10px;
-    color: var(--red);
+    font-size: 11.5px;
+    color: var(--danger);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
   .tag.edited {
-    background: rgba(15, 23, 42, 0.06);
+    background: var(--fill);
     color: var(--ink-3);
   }
 
   .tag.secret {
-    background: color-mix(in srgb, var(--red) 12%, transparent);
-    color: color-mix(in srgb, var(--red) 76%, var(--ink));
+    background: var(--danger-tint);
+    color: var(--danger);
   }
 
   .secret-mask {
@@ -645,31 +667,29 @@
   }
 
   .secret-mask-text {
-    font-size: 12px;
+    font-size: 13px;
     letter-spacing: 0.08em;
     color: var(--ink-2);
     font-variant-numeric: tabular-nums;
   }
 
+  /* 链接卡片压平：站点 / 标题 / URL 直接排在浮层底上，不再框套框。 */
   .link-card {
     display: flex;
     align-items: center;
     gap: 8px;
     min-width: 0;
-    padding: 3px 7px;
-    border: 1px solid var(--line);
-    border-radius: 7px;
-    background: color-mix(in srgb, var(--card) 88%, transparent);
+    padding: 1px 2px;
   }
 
   .link-image {
     flex: 0 0 auto;
-    width: 44px;
-    height: 38px;
+    width: 48px;
+    height: 40px;
     object-fit: cover;
-    border-radius: 5px;
-    border: 1px solid var(--line);
-    background: rgba(15, 23, 42, 0.04);
+    border-radius: 6px;
+    border: 1px solid var(--hairline);
+    background: var(--fill);
   }
 
   .link-info {
@@ -685,14 +705,15 @@
     align-items: center;
     gap: 4px;
     min-width: 0;
-    font-size: 9.5px;
+    font-size: 11.5px;
+    line-height: 15px;
     color: var(--ink-3);
   }
 
   .link-favicon {
     flex: 0 0 auto;
-    width: 11px;
-    height: 11px;
+    width: 12px;
+    height: 12px;
     border-radius: 3px;
     object-fit: contain;
   }
@@ -704,8 +725,8 @@
   }
 
   .link-title {
-    font-size: 11.5px;
-    line-height: 1.25;
+    font-size: 13px;
+    line-height: 1.3;
     font-weight: 600;
     color: var(--ink);
     overflow: hidden;
@@ -714,9 +735,9 @@
   }
 
   .link-url {
-    font-size: 10px;
-    line-height: 1.25;
-    color: var(--ink-3);
+    font-size: 11.5px;
+    line-height: 1.3;
+    color: var(--ink-2);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;

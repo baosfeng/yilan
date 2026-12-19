@@ -41,28 +41,29 @@
     display: flex;
     align-items: center;
     gap: 10px;
-    height: 32px;
-    padding: 0 10px;
+    height: 36px;
+    padding: 0 12px;
   }
 
-  .item + .item { box-shadow: inset 0 1px 0 var(--set-row-line); }
-  .index { width: 14px; font-size: 10.5px; font-variant-numeric: tabular-nums; color: var(--ink-3); text-align: right; }
-  .label { flex: 1 1 auto; font-size: 12px; color: var(--ink); }
-  .order { display: inline-flex; gap: 2px; }
+  .item + .item { box-shadow: inset 0 1px 0 var(--hairline); }
+  .index { width: 16px; font-size: 11.5px; font-variant-numeric: tabular-nums; color: var(--ink-3); text-align: right; }
+  .label { flex: 1 1 auto; font-size: 12.5px; color: var(--ink); }
+  .order { display: inline-flex; gap: 4px; }
 
   .order button {
     appearance: none;
-    width: 20px;
-    height: 20px;
-    border: 1px solid var(--set-card-border);
-    border-radius: 5px;
-    background: var(--set-card);
+    width: 24px;
+    height: 24px;
+    border: 1px solid var(--hairline);
+    border-radius: 6px;
+    background: var(--control);
+    box-shadow: var(--control-highlight);
     color: var(--ink-2);
-    font-size: 10px;
+    font-size: 12px;
     line-height: 1;
     cursor: pointer;
   }
 
-  .order button:hover:not(:disabled) { color: var(--blue); border-color: color-mix(in srgb, var(--blue) 45%, transparent); }
+  .order button:hover:not(:disabled) { color: var(--accent-ink); border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
   .order button:disabled { opacity: 0.35; cursor: default; }
 </style>

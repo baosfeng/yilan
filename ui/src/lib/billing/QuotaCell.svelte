@@ -40,8 +40,8 @@
 
 <div class="cell" data-testid="quota-cell" data-level={tone}>
   <div class="line">
-    <b class="num">{percent}</b>
     <span class="label" title={item.title}>{item.title}</span>
+    <b class="num">{percent}</b>
   </div>
   <div class="track" class:empty={item.remaining == null}>
     {#if item.remaining != null}
@@ -77,34 +77,37 @@
     min-width: 0;
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: 3px;
   }
 
   .line {
     display: flex;
     align-items: baseline;
-    gap: 4px;
+    gap: 6px;
     min-width: 0;
     min-height: 20px;
   }
 
   .num {
-    font-family: ui-monospace, "SF Mono", Menlo, monospace;
-    font-size: 16px;
+    flex: 0 0 auto;
+    font-family: var(--font-num);
+    font-size: 18px;
     font-weight: 650;
     letter-spacing: -0.02em;
     font-variant-numeric: tabular-nums;
-    line-height: 1.15;
+    line-height: 1.1;
     color: var(--ink);
   }
 
-  [data-level="danger"] .num { color: var(--red); }
-  [data-level="warn"] .num { color: var(--amber); }
+  [data-level="danger"] .num { color: var(--danger); }
+  [data-level="warn"] .num { color: var(--warning); }
   [data-level="unavailable"] .num { color: var(--ink-3); }
 
   .label {
-    font-size: 9.5px;
-    color: var(--ink-3);
+    flex: 1 1 auto;
+    font-size: 11.5px;
+    line-height: 1.25;
+    color: var(--ink-2);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -113,9 +116,9 @@
 
   .track {
     position: relative;
-    height: 3px;
+    height: 4px;
     border-radius: 2px;
-    background: color-mix(in srgb, var(--ink) 9%, transparent);
+    background: var(--track);
     overflow: hidden;
   }
 
@@ -123,11 +126,11 @@
     display: block;
     height: 100%;
     border-radius: 2px;
-    background: var(--blue);
+    background: var(--accent);
   }
 
-  [data-level="warn"] .track .fill { background: var(--amber); }
-  [data-level="danger"] .track .fill { background: var(--red); }
+  [data-level="warn"] .track .fill { background: var(--warning-fill); }
+  [data-level="danger"] .track .fill { background: var(--danger-fill); }
 
   /* 均匀消耗线：按窗口已过时间应剩的位置；2px 竖线叠加在剩余/已用条上。 */
   .track .pace-mark {
@@ -147,14 +150,14 @@
     color: var(--ink-3);
   }
 
-  .pace[data-state="ahead"] { color: var(--amber); }
+  .pace[data-state="ahead"] { color: var(--warning); }
   .pace[data-state="behind"] { color: var(--ink-3); }
   .sep { color: var(--ink-3); opacity: 0.6; padding: 0 1px; }
 
   .badge {
-    font-size: 8.5px;
-    line-height: 1.2;
-    color: var(--red);
+    font-size: 11px;
+    line-height: 1.25;
+    color: var(--danger);
     font-weight: 600;
     white-space: nowrap;
     overflow: hidden;
@@ -162,8 +165,8 @@
   }
 
   .reset {
-    font-size: 8.5px;
-    line-height: 1.35;
+    font-size: 11px;
+    line-height: 1.3;
     color: var(--ink-3);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
@@ -172,8 +175,8 @@
   }
 
   .detail {
-    font-size: 8.5px;
-    line-height: 1.35;
+    font-size: 11px;
+    line-height: 1.3;
     color: var(--ink-3);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;

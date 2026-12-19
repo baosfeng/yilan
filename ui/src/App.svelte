@@ -20,6 +20,7 @@
   import { applyColorScheme, watchSystemScheme } from "./lib/settings/theme";
   import { panelStartDrag } from "./lib/panel";
   import type { Settings, SmoothingSettings } from "./lib/settings/types";
+  import PanelIcon from "./lib/PanelIcon.svelte";
 
   // 覆盖层窗口用同一个前端包：URL 带 ?overlay= 就只渲染截图覆盖层，不挂面板数据流。
   const overlayParams = parseOverlayParams(location.search);
@@ -235,7 +236,7 @@
   />
 {:else}
 <div class="panel">
-  <header class="tabs" onmousedown={startPanelDrag}>
+  <header class="tabs" role="toolbar" tabindex="-1" aria-label="面板页签（空白处可拖动面板）" onmousedown={startPanelDrag}>
     <div class="seg" role="tablist" aria-label="面板页签（空白处可拖动面板）">
       {#each panelTabs as item (item.id)}
         <button
@@ -244,7 +245,7 @@
           aria-selected={tab === item.id}
           class:active={tab === item.id}
           onclick={() => (tab = item.id)}
-        >{item.label}</button>
+        ><PanelIcon id={item.id} /><span>{item.label}</span></button>
       {/each}
     </div>
   </header>
@@ -277,7 +278,15 @@
   </main>
 
   <footer class="band">
-    <span>CPU {snap ? formatPercent(snap.cpu) : "—"} · 内存 {snap ? formatPercent(memRatio) : "—"}</span>
+    <span class="stat">
+      <span>CPU {snap ? formatPercent(snap.cpu) : "—"}</span>
+      <span class="meter" aria-hidden="true"><i style={`width:${snap ? Math.min(100, Math.max(0, snap.cpu)) : 0}%`}></i></span>
+    </span>
+    <span class="stat">
+      <span>内存 {snap ? formatPercent(memRatio) : "—"}</span>
+      <span class="meter" aria-hidden="true"><i style={`width:${memRatio > 0 ? Math.min(100, Math.max(0, memRatio * 100)) : 0}%`}></i></span>
+    </span>
+    <span class="spring"></span>
     <span class="muted">v0.1.0 · 采样中</span>
   </footer>
 </div>
@@ -304,17 +313,18 @@
     flex: 0 0 auto;
     display: flex;
     align-items: center;
-    height: 44px;
-    padding: 8px 10px 6px;
+    height: 46px;
+    padding: 8px 10px 4px;
   }
 
   .seg {
     flex: 1 1 auto;
     display: flex;
+    align-items: center;
     gap: 2px;
-    height: 30px;
+    height: 36px;
     padding: 2px;
-    border-radius: 9px;
+    border-radius: 10px;
     background: var(--fill);
     box-shadow: inset 0 0.5px 0 color-mix(in srgb, var(--ink) 7%, transparent);
   }
@@ -323,31 +333,40 @@
     appearance: none;
     flex: 1 1 0;
     min-width: 0;
-    height: 26px;
+    height: 30px;
     border: 0;
     padding: 0 4px;
-    border-radius: 7px;
+    border-radius: 8px;
     background: transparent;
     color: var(--ink-2);
     font: inherit;
     font-size: 12px;
     font-weight: 500;
+    line-height: 1;
+    letter-spacing: 0.005em;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
     white-space: nowrap;
     cursor: default;
     transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
   }
 
+  .tab :global(.ic) { opacity: 0.72; transition: color var(--dur-fast) var(--ease); }
   .tab:hover { color: var(--ink); }
+  .tab:hover :global(.ic) { opacity: 0.9; }
 
   .tab.active {
-    background: var(--control);
+    background: var(--seg-active);
     color: var(--ink);
     font-weight: 600;
     box-shadow:
       var(--control-highlight),
-      0 1px 2px rgba(0, 0, 0, 0.10),
-      0 0 0 0.5px color-mix(in srgb, var(--ink) 9%, transparent);
+      0 0.5px 2px rgba(0, 0, 0, 0.16),
+      0 0 0 0.5px color-mix(in srgb, var(--ink) 8%, transparent);
   }
+  .tab.active :global(.ic) { opacity: 1; color: var(--accent); }
 
   .content {
     flex: 1 1 auto;
@@ -366,18 +385,31 @@
 
   .muted { color: var(--ink-3); font-size: 11px; }
 
-  /* 底部状态带：极薄（26px）、透出材质；深浅色都走 token（旧版深色下是硬编码白底）。 */
+  /* 底部状态带（28px）：透出材质；CPU/内存附 micro meter（设计规格 r1）。深浅色都走 token。 */
   .band {
     flex: 0 0 auto;
-    height: 26px;
+    height: 28px;
     display: flex;
     align-items: center;
-    justify-content: space-between;
+    gap: 12px;
     padding: 0 12px;
     border-top: 0.5px solid var(--hairline);
-    background: transparent;
+    background: var(--chrome);
     font-size: 11px;
     font-variant-numeric: tabular-nums;
     color: var(--ink-3);
   }
+
+  .stat { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+  .meter {
+    display: inline-block;
+    width: 28px;
+    height: 3px;
+    border-radius: 2px;
+    background: var(--track);
+    overflow: hidden;
+  }
+  .meter i { display: block; height: 100%; border-radius: 2px; background: var(--accent); }
+  .stat:nth-child(2) .meter i { background: var(--success-fill); }
+  .spring { flex: 1 1 auto; }
 </style>

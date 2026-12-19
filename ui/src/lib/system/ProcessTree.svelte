@@ -80,6 +80,18 @@
 {#if visible.length === 0 && !loading}
   <p class="empty">没有匹配的进程</p>
 {:else}
+  <div class="thead" aria-hidden="true">
+    <span class="th-caret"></span>
+    <div class="th-cols">
+      <span class="th-name">进程</span>
+      <span>PID</span>
+      <span>CPU</span>
+      <span>GPU</span>
+      <span>内存</span>
+      <span>读</span>
+      <span>写</span>
+    </div>
+  </div>
   <div class="tree" data-testid="proc-tree">
     {#each visible as row (row.node.pid)}
       <div class="row" class:selected={selected === row.node.pid} style={`--depth:${row.depth}`}>
@@ -91,7 +103,7 @@
           onclick={() => toggle(row.node.pid)}
         >{row.hasChildren ? (expanded.has(row.node.pid) ? "▾" : "▸") : "·"}</button>
         <button type="button" class="main" onclick={() => openDetail(row.node)} title={row.node.name}>
-          <span class="pname">{row.node.name}</span>
+          <span class="pname" title={row.node.name}>{row.node.name}</span>
           <span class="pid">{row.node.pid}</span>
           <span class="cpu">{row.node.cpu !== null ? formatPercent(row.node.cpu) : "—"}</span>
           <span class="gpu" title="采样窗口 GPU 时间占比">{row.node.gpu_ratio != null ? formatPercent(row.node.gpu_ratio) : "—"}</span>
@@ -149,30 +161,65 @@
     flex: 1 1 auto;
     min-width: 0;
     appearance: none;
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    background: var(--card);
-    padding: 3px 8px;
+    height: 28px;
+    border: 1px solid var(--hairline);
+    border-radius: var(--r-control);
+    background: var(--control);
+    padding: 0 9px;
     font: inherit;
-    font-size: 11px;
+    font-size: 11.5px;
     color: var(--ink);
+    outline: none;
   }
+
+  .search:focus { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-tint); }
+  .search::placeholder { color: var(--ink-3); }
 
   .refresh {
     appearance: none;
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    background: var(--card);
+    border: 1px solid var(--hairline);
+    border-radius: var(--r-control);
+    background: var(--control);
     color: var(--ink-2);
     font: inherit;
-    font-size: 11px;
-    padding: 3px 9px;
+    font-size: 11.5px;
+    height: 28px;
+    padding: 0 10px;
     cursor: pointer;
+    transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
   }
 
+  .refresh:hover:not(:disabled) { color: var(--ink); background: color-mix(in srgb, var(--ink) 5%, var(--control)); }
   .refresh:disabled { opacity: 0.5; }
 
-  .muted { color: var(--ink-3); font-size: 10px; }
+  .muted { color: var(--ink-3); font-size: 11px; }
+
+  /* 紧凑表头：与下方每行同一套列宽（进程名 1fr + 6 个数字列）。 */
+  .thead {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    padding: 0 0 2px;
+    font-size: 11px;
+    line-height: 1.3;
+    color: var(--ink-3);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .th-caret { width: 14px; flex: 0 0 auto; }
+
+  .th-cols {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 36px 34px 34px 42px 52px 50px;
+    align-items: center;
+    gap: 4px;
+    padding: 0 2px;
+  }
+
+  .th-cols span { text-align: right; }
+  .th-cols .th-name { text-align: left; }
 
   .tree {
     max-height: 260px;
@@ -183,17 +230,17 @@
   }
 
   .tree::-webkit-scrollbar { width: 6px; }
-  .tree::-webkit-scrollbar-thumb { background: rgba(15, 23, 42, 0.15); border-radius: 3px; }
+  .tree::-webkit-scrollbar-thumb { background: var(--hairline-strong); border-radius: 3px; }
 
   .row {
     display: flex;
     align-items: center;
     gap: 2px;
-    padding-left: calc(var(--depth) * 12px);
+    padding-left: calc(var(--depth) * 10px);
     border-radius: 6px;
   }
 
-  .row.selected { background: color-mix(in srgb, var(--blue) 10%, transparent); }
+  .row.selected { background: var(--selected); }
 
   .caret {
     appearance: none;
@@ -202,7 +249,7 @@
     width: 14px;
     flex: 0 0 auto;
     color: var(--ink-3);
-    font-size: 9px;
+    font-size: 11px;
     cursor: pointer;
     padding: 0;
   }
@@ -216,30 +263,30 @@
     border: 0;
     background: transparent;
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 36px 42px 42px 54px 56px 56px;
+    grid-template-columns: minmax(0, 1fr) 36px 34px 34px 42px 52px 50px;
     align-items: center;
-    gap: 6px;
+    gap: 4px;
     font: inherit;
-    font-size: 11px;
+    font-size: 11.5px;
     color: var(--ink);
-    padding: 2px 4px;
+    padding: 2px 2px;
     border-radius: 6px;
     cursor: pointer;
     text-align: left;
   }
 
-  .main:hover { background: rgba(15, 23, 42, 0.04); }
+  .main:hover { background: var(--fill); }
 
   .pname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .pid { color: var(--ink-3); font-size: 10px; font-variant-numeric: tabular-nums; text-align: right; }
-  .cpu { color: var(--blue); font-variant-numeric: tabular-nums; text-align: right; }
-  .gpu { color: var(--violet); font-variant-numeric: tabular-nums; text-align: right; font-size: 10px; }
-  .mem { color: var(--ink-2); font-variant-numeric: tabular-nums; text-align: right; }
-  .disk { color: var(--ink-3); font-variant-numeric: tabular-nums; text-align: right; font-size: 10px; white-space: nowrap; }
+  .pid { color: var(--ink-3); font-size: 11px; font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+  .cpu { color: var(--accent); font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+  .gpu { color: var(--purple); font-variant-numeric: tabular-nums; text-align: right; font-size: 11px; white-space: nowrap; }
+  .mem { color: var(--ink-2); font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+  .disk { color: var(--ink-3); font-variant-numeric: tabular-nums; text-align: right; font-size: 11px; white-space: nowrap; }
 
   .detail {
     margin-top: 8px;
-    border-top: 1px solid var(--line);
+    border-top: 1px solid var(--hairline);
     padding-top: 7px;
     display: flex;
     flex-direction: column;
@@ -247,7 +294,7 @@
   }
 
   .dhead { display: flex; align-items: baseline; gap: 8px; }
-  .dname { font-size: 12px; }
+  .dname { font-size: 12.5px; }
 
   .grid {
     display: grid;
@@ -256,7 +303,7 @@
   }
 
   .cell {
-    background: rgba(15, 23, 42, 0.03);
+    background: var(--fill);
     border-radius: 8px;
     padding: 4px 8px;
     display: flex;
@@ -266,21 +313,21 @@
 
   .cell strong { font-size: 12px; font-variant-numeric: tabular-nums; font-weight: 650; }
 
-  .label { font-size: 10px; color: var(--ink-3); }
+  .label { font-size: 11px; color: var(--ink-3); }
 
   .paths { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 2px 6px; }
 
   .path {
-    font-size: 10px;
+    font-size: 11px;
     color: var(--ink-2);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-family: var(--font-mono);
   }
 
   .path.plain { font-family: inherit; font-variant-numeric: tabular-nums; }
 
-  .empty { margin: 4px 0; font-size: 11px; color: var(--ink-3); }
-  .error { margin: 2px 0 6px; font-size: 11px; color: var(--red); }
+  .empty { margin: 4px 0; font-size: 12px; color: var(--ink-3); }
+  .error { margin: 2px 0 6px; font-size: 12px; color: var(--danger); }
 </style>

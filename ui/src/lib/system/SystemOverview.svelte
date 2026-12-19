@@ -53,7 +53,7 @@
   const disk = $derived(snap?.disk ?? null);
   const thermal = $derived(snap?.thermal ?? null);
   const battery = $derived(snap?.battery ?? null);
-  const batteryHistorySeries = [{ key: "battery_percent" as const, label: "电量", color: "var(--green)" }];
+  const batteryHistorySeries = [{ key: "battery_percent" as const, label: "电量", color: "var(--success-fill)" }];
   const memory = $derived(snap?.memory ?? null);
   const load = $derived(snap?.load ?? null);
   const wifi = $derived(snap?.network?.wifi ?? null);
@@ -104,13 +104,11 @@
 <div class="stack" data-testid="system-stack">
   <div class="pagehead">
     <h1>系统</h1>
-    <div class="head-tools">
-      <span class="muted">采样 {sampleLabel} · {snap?.process_count ?? "—"} 进程</span>
-      <HistoryExport />
-    </div>
+    <span class="muted">采样 {sampleLabel} · {snap?.process_count ?? "—"} 进程</span>
+    <HistoryExport />
   </div>
 
-  <section class="quad">
+  <section class="quad" aria-label="关键读数">
     {#if showCpu}
       <div class="cell">
         <span class="cell-label">CPU</span>
@@ -141,33 +139,33 @@
       {#snippet right()}
         <span class="muted">{gpu ? `显存 ${formatPercent(gpuMemRatio)}` : "—"}</span>
       {/snippet}
-      <strong class="mini-hero violet">{gpu ? formatPercent(gpu.usage) : "—"}</strong>
+      <div class="tile-row">
+        <strong class="mini-hero violet">{gpu ? formatPercent(gpu.usage) : "—"}</strong>
+        <span class="meta">
+          {gpu && gpu.mem_used !== null ? formatBytesShort(gpu.mem_used) : "—"} /
+          {gpu && gpu.mem_total !== null ? formatBytesShort(gpu.mem_total) : "—"}
+        </span>
+      </div>
       <div class="bar">
         <span class="fill violet" style={`width:${Math.round(clamp01(gpuMemRatio) * 100)}%`}></span>
       </div>
-      <span class="meta">
-        {gpu && gpu.mem_used !== null ? formatBytesShort(gpu.mem_used) : "—"} /
-        {gpu && gpu.mem_total !== null ? formatBytesShort(gpu.mem_total) : "—"}
-      </span>
     </Card>
     {/if}
 
     <Card title="压力" accent="amber" onclick={() => onOpen("pressure")}>
       {#snippet right()}
-        <span class="muted">{load ? `5m ${formatLoad(load.five)}` : "—"}</span>
+        <span class="muted">{load ? `5m ${formatLoad(load.five)} · 15m ${formatLoad(load.fifteen)}` : "—"}</span>
       {/snippet}
-      <strong class="mini-hero amber">{load ? formatLoad(load.one) : "—"}</strong>
-      <div class="loadline">
-        <span>5m {load ? formatLoad(load.five) : "—"}</span>
-        <span>15m {load ? formatLoad(load.fifteen) : "—"}</span>
+      <div class="tile-row">
+        <strong class="mini-hero amber">{load ? formatLoad(load.one) : "—"}</strong>
+        <span class="meta" title={topProc ? `Top ${topProc.name} ${formatPercent(topProc.cpu ?? 0)}` : "Top 进程 —"}>
+          {#if topProc}
+            Top {topProc.name} {formatPercent(topProc.cpu ?? 0)}
+          {:else}
+            Top 进程 —
+          {/if}
+        </span>
       </div>
-      <span class="meta">
-        {#if topProc}
-          Top {topProc.name} {formatPercent(topProc.cpu ?? 0)}
-        {:else}
-          Top 进程 —
-        {/if}
-      </span>
     </Card>
   </div>
 
@@ -226,7 +224,7 @@
     <div class="cpu-body">
       <strong class="mini-hero blue">{snap ? formatPercent(snap.cpu) : "—"}</strong>
       <svg class="spark" viewBox="0 0 220 30" preserveAspectRatio="none" aria-hidden="true">
-        <path d={sparklinePath(cpuHistory, 220, 30)} fill="none" stroke="var(--blue)" stroke-width="1.5" stroke-linejoin="round" />
+        <path d={sparklinePath(cpuHistory, 220, 30)} fill="none" stroke="var(--accent)" stroke-width="1.5" stroke-linejoin="round" />
       </svg>
     </div>
     <div class="cores">
@@ -250,10 +248,12 @@
           健康 {formatHealth(batteryHealth?.health_percent)}
         </span>
       {/snippet}
-      <strong class="mini-hero green">
-        {battery ? `${battery.percent}%` : "—"}{#if battery?.charging}<span class="bolt">⚡</span>{/if}
-      </strong>
-      <span class="meta">{batteryEtaText(battery, batteryHealth)}</span>
+      <div class="tile-row">
+        <strong class="mini-hero green">
+          {battery ? `${battery.percent}%` : "—"}{#if battery?.charging}<span class="bolt">⚡</span>{/if}
+        </strong>
+        <span class="meta">{batteryEtaText(battery, batteryHealth)}</span>
+      </div>
       <div class="kvline">
         <span>设计 {batteryHealth?.design_capacity_mah != null ? `${batteryHealth.design_capacity_mah} mAh` : "—"}</span>
         <span>满充 {batteryHealth?.max_capacity_mah != null ? `${batteryHealth.max_capacity_mah} mAh` : "—"}</span>
@@ -273,7 +273,10 @@
       {#snippet right()}
         <span class="muted">{sensorAvailable} / {sensorRows.length} 路</span>
       {/snippet}
-      <strong class="mini-hero amber">{cpuMaxTemp !== null ? formatTemp(cpuMaxTemp) : "—"}</strong>
+      <div class="tile-row">
+        <strong class="mini-hero amber">{cpuMaxTemp !== null ? formatTemp(cpuMaxTemp) : "—"}</strong>
+        <span class="meta">{sensorRows.length > 0 ? "点击查看逐路读数与风扇" : "传感器探针不可用"}</span>
+      </div>
       <div class="kvline">
         <span>GPU {gpuMaxTemp !== null ? formatTemp(gpuMaxTemp) : "—"}</span>
         <span>SSD {storageTemp !== null ? formatTemp(storageTemp) : "—"}</span>
@@ -282,7 +285,6 @@
         <span>电池 {batteryTemp !== null ? formatTemp(batteryTemp) : "—"}</span>
         <span>风扇 {fanText}</span>
       </div>
-      <span class="meta">{sensorRows.length > 0 ? "点击查看逐路读数与风扇" : "传感器探针不可用"}</span>
     </Card>
     {/if}
   </div>
@@ -323,48 +325,67 @@
 
   .pagehead {
     display: flex;
-    align-items: baseline;
-    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
     margin: 0 0 6px;
+    min-height: 26px;
   }
 
-  .pagehead h1 { font-size: 14px; margin: 0; font-weight: 650; }
-
-  .head-tools {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-end;
-    gap: 2px;
-    min-width: 0;
+  .pagehead h1 {
+    margin: 0;
+    font-size: 17px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    line-height: 1.25;
+    white-space: nowrap;
   }
 
-  .muted { color: var(--ink-3); font-size: 11px; }
+  .muted {
+    color: var(--ink-3);
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
 
+  .pagehead .muted { margin-right: auto; }
+
+  /* 关键读数：一条 4 列仪表盘，列间用 hairline 分隔，不再用 4 张独立描边小卡。 */
   .quad {
     display: grid;
     grid-auto-flow: column;
     grid-auto-columns: 1fr;
-    gap: 8px;
-    margin-bottom: 6px;
+    background: var(--card);
+    border: 1px solid var(--hairline);
+    border-radius: var(--r-card);
+    box-shadow: inset 0 0.5px 0 var(--card-highlight);
+    margin-bottom: 8px;
+    overflow: hidden;
   }
 
   .cell {
-    background: var(--card);
-    border: 1px solid var(--line);
-    border-radius: 11px;
-    padding: 5px 10px;
+    padding: 6px 12px 7px;
     display: flex;
     flex-direction: column;
     gap: 1px;
+    min-width: 0;
+    border-left: 1px solid var(--hairline);
   }
 
-  .cell-label { color: var(--ink-3); font-size: 11px; line-height: 1.25; }
+  .cell:first-child { border-left: 0; }
+
+  .cell-label {
+    color: var(--ink-3);
+    font-size: 11px;
+    line-height: 1.3;
+    font-weight: 500;
+  }
 
   .cell-value {
-    font-size: 18px;
-    font-weight: 650;
+    font-family: var(--font-num);
+    font-size: 22px;
+    font-weight: 680;
     letter-spacing: -0.02em;
-    line-height: 1.2;
+    line-height: 1.15;
     font-variant-numeric: tabular-nums;
   }
 
@@ -376,58 +397,65 @@
     align-items: stretch;
   }
 
+  .tile-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    min-width: 0;
+  }
+
   .mini-hero {
     display: block;
-    font-size: 18px;
-    font-weight: 650;
+    flex: 0 0 auto;
+    font-family: var(--font-num);
+    font-size: 22px;
+    font-weight: 680;
     letter-spacing: -0.02em;
     line-height: 1.15;
     font-variant-numeric: tabular-nums;
   }
 
   .bar {
-    height: 6px;
+    height: 5px;
     border-radius: 3px;
-    background: rgba(15, 23, 42, 0.08);
+    background: var(--track);
     overflow: hidden;
-    margin: 4px 0;
+    margin: 4px 0 0;
   }
 
   .fill {
     display: block;
     height: 100%;
     border-radius: 3px;
-    transition: width 0.4s ease;
+    transition: width var(--dur) var(--ease);
   }
 
-  .fill.violet { background: var(--violet); }
-  .fill.cyan { background: var(--cyan); }
+  .fill.violet { background: var(--purple-fill); }
+  .fill.cyan { background: var(--teal-fill); }
 
   .meta {
     display: block;
-    color: var(--ink-2);
-    font-size: 10px;
+    min-width: 0;
+    color: var(--ink-3);
+    font-size: 11px;
     line-height: 1.35;
+    font-variant-numeric: tabular-nums;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-  }
-
-  .loadline {
-    display: flex;
-    gap: 10px;
-    font-size: 10px;
-    color: var(--ink-2);
-    font-variant-numeric: tabular-nums;
-    line-height: 1.35;
   }
 
   .pair {
     display: flex;
     justify-content: space-between;
     gap: 8px;
-    font-size: 12px;
+    font-family: var(--font-num);
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
     font-variant-numeric: tabular-nums;
+    line-height: 1.2;
   }
 
   .pair-item {
@@ -441,19 +469,19 @@
 
   .pair-item i { font-style: normal; font-size: 11px; }
 
-  .blue { color: var(--blue); }
-  .violet { color: var(--violet); }
-  .green { color: var(--green); }
-  .amber { color: var(--amber); }
-  .cyan { color: var(--cyan); }
+  .blue { color: var(--accent); }
+  .violet { color: var(--purple); }
+  .green { color: var(--success); }
+  .amber { color: var(--warning); }
+  .cyan { color: var(--teal); }
 
   .segs {
     display: flex;
-    height: 8px;
-    border-radius: 4px;
-    background: rgba(15, 23, 42, 0.08);
+    height: 6px;
+    border-radius: 3px;
+    background: var(--track);
     overflow: hidden;
-    margin: 2px 0 6px;
+    margin: 1px 0 5px;
   }
 
   .seg { display: block; height: 100%; }
@@ -464,15 +492,17 @@
     align-items: center;
     justify-content: center;
     color: var(--ink-3);
-    font-size: 9px;
+    font-size: 11px;
   }
 
   .legend {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 1px 8px;
-    font-size: 10px;
+    gap: 0 8px;
+    font-size: 11px;
+    line-height: 1.3;
     color: var(--ink-2);
+    font-variant-numeric: tabular-nums;
   }
 
   .legend span {
@@ -494,17 +524,18 @@
   }
 
   .badge {
-    font-size: 10px;
-    line-height: 1.5;
-    padding: 0 7px;
-    border-radius: 999px;
+    font-size: 11px;
+    line-height: 1.4;
+    padding: 1px 7px;
+    border-radius: var(--r-pill);
     font-weight: 600;
+    white-space: nowrap;
   }
 
-  .badge.green { background: color-mix(in srgb, var(--green) 14%, transparent); color: var(--green); }
-  .badge.amber { background: color-mix(in srgb, var(--amber) 16%, transparent); color: var(--amber); }
-  .badge.red { background: color-mix(in srgb, var(--red) 14%, transparent); color: var(--red); }
-  .badge.neutral { background: rgba(15, 23, 42, 0.06); color: var(--ink-2); }
+  .badge.green { background: var(--success-tint); color: var(--success); }
+  .badge.amber { background: var(--warning-tint); color: var(--warning); }
+  .badge.red { background: var(--danger-tint); color: var(--danger); }
+  .badge.neutral { background: var(--fill); color: var(--ink-2); }
 
   .cpu-body {
     display: flex;
@@ -512,13 +543,13 @@
     gap: 12px;
   }
 
-  .spark { flex: 1 1 auto; height: 30px; min-width: 0; }
+  .spark { flex: 1 1 auto; height: 22px; min-width: 0; }
 
   .cores {
     display: flex;
     gap: 3px;
-    margin-top: 5px;
-    height: 12px;
+    margin-top: 4px;
+    height: 8px;
     align-items: flex-end;
   }
 
@@ -526,18 +557,18 @@
     flex: 1 1 0;
     height: 100%;
     border-radius: 2px;
-    background: color-mix(in srgb, var(--blue) var(--load), rgba(15, 23, 42, 0.08));
+    background: color-mix(in srgb, var(--accent) var(--load), var(--track));
   }
 
   .status {
     display: grid;
     grid-auto-flow: column;
     grid-auto-columns: 1fr;
-    gap: 8px;
     background: var(--card);
-    border: 1px solid var(--line);
-    border-radius: 12px;
-    padding: 5px 12px;
+    border: 1px solid var(--hairline);
+    border-radius: var(--r-card);
+    box-shadow: inset 0 0.5px 0 var(--card-highlight);
+    padding: 6px 0;
     margin-bottom: 0;
   }
 
@@ -546,29 +577,38 @@
     flex-direction: column;
     gap: 1px;
     min-width: 0;
+    padding: 0 12px;
+    border-left: 1px solid var(--hairline);
   }
 
-  .st-label { font-size: 10px; color: var(--ink-3); }
+  .st:first-child { border-left: 0; }
+
+  .st-label {
+    font-size: 11px;
+    line-height: 1.3;
+    color: var(--ink-3);
+  }
 
   .st-value {
-    font-size: 12px;
+    font-size: 12.5px;
     font-weight: 600;
+    line-height: 1.3;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
 
-  .bolt { font-size: 10px; margin-left: 2px; }
+  .bolt { font-size: 11px; margin-left: 2px; }
 
   .kvline {
     display: flex;
     justify-content: space-between;
     gap: 8px;
-    font-size: 10px;
+    font-size: 11px;
     color: var(--ink-2);
     font-variant-numeric: tabular-nums;
-    line-height: 1.4;
+    line-height: 1.35;
     white-space: nowrap;
     overflow: hidden;
   }

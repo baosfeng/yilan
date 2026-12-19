@@ -16,18 +16,29 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    height: 20px;
-    padding: 0 8px;
-    border-radius: 6px;
-    background: var(--set-band);
-    border: 1px solid var(--set-card-border);
-    font-size: 10.5px;
+    height: 22px;
+    padding: 0 9px;
+    border-radius: var(--r-pill);
+    background: var(--fill);
+    border: 1px solid var(--hairline);
+    font-size: 11.5px;
+    font-weight: 500;
     font-variant-numeric: tabular-nums;
     color: var(--ink-2);
     white-space: nowrap;
   }
 
   .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--ink-3); }
-  .ok .dot { background: var(--green); }
-  .warn .dot { background: var(--amber); }
+  .pill.ok {
+    background: var(--success-tint);
+    border-color: color-mix(in srgb, var(--success) 22%, transparent);
+    color: var(--success);
+  }
+  .pill.ok .dot { background: var(--success-fill); }
+  .pill.warn {
+    background: var(--warning-tint);
+    border-color: color-mix(in srgb, var(--warning) 24%, transparent);
+    color: var(--warning);
+  }
+  .pill.warn .dot { background: var(--warning-fill); }
 </style>

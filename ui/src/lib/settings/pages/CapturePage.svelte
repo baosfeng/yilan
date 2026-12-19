@@ -479,7 +479,7 @@
 
   <Card title="工具条动作与顺序" meta={`${toolbarOrder.length} / ${TOOLS.length}`}>
     <OrderedMetrics options={toolOptions} value={toolbarOrder} onchange={applyToolbarOrder} />
-    <p class="set-note">
+    <p class="set-note card-note">
       勾选启用的工具，↑↓ 调整顺序；写回 snip.toolbar.actions / order（隐藏列表清空）。
     </p>
   </Card>
@@ -501,26 +501,30 @@
 
 <style>
   .hotkey-warn {
-    margin: 6px 10px 8px;
-    color: var(--red);
+    margin: 0;
+    padding: 6px 12px 10px;
+    color: var(--danger);
     line-height: 1.55;
   }
 
+  .card-note { margin: 0; padding: 4px 12px 10px; }
+
   .text-input {
     width: 220px;
-    padding: 4px 8px;
+    height: 28px;
+    padding: 0 9px;
     font: inherit;
-    font-size: 11.5px;
+    font-size: 12px;
     color: var(--ink);
-    background: var(--field, rgba(127, 127, 127, 0.1));
-    border: 1px solid var(--line);
-    border-radius: 6px;
+    background: var(--control);
+    border: 1px solid var(--hairline);
+    border-radius: var(--r-control);
+    box-shadow: var(--control-highlight);
     outline: none;
   }
 
-  .text-input:focus {
-    border-color: var(--blue);
-  }
+  .text-input::placeholder { color: var(--ink-3); }
+  .text-input:focus-visible { border-color: var(--accent); outline: 2px solid color-mix(in srgb, var(--accent) 62%, transparent); outline-offset: 1px; }
 
   .pick-error {
     position: fixed;
@@ -528,13 +532,14 @@
     bottom: 14px;
     transform: translateX(-50%);
     max-width: 420px;
-    padding: 6px 12px;
-    border-radius: 7px;
-    background: color-mix(in srgb, var(--ink) 88%, transparent);
-    color: var(--on-accent);
-    font-size: 11px;
+    padding: 8px 14px;
+    border-radius: 9px;
+    background: var(--raised);
+    border: 1px solid var(--hairline);
+    color: var(--ink);
+    font-size: 12px;
     line-height: 1.5;
-    box-shadow: 0 8px 20px rgba(15, 23, 42, 0.2);
+    box-shadow: var(--shadow-pop);
     z-index: 30;
   }
 </style>

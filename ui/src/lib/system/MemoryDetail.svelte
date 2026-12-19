@@ -9,11 +9,11 @@
   let { snap, onBack }: { snap: MetricsSnapshot | null; onBack: () => void } = $props();
 
   const memory = $derived(snap?.memory ?? null);
-  const historySeries = [{ key: "mem_ratio" as const, label: "内存占比", color: "var(--green)" }];
-  const pressureSeries = [{ key: "pressure_pct" as const, label: "内存压力", color: "var(--amber)" }];
+  const historySeries = [{ key: "mem_ratio" as const, label: "内存占比", color: "var(--success-fill)" }];
+  const pressureSeries = [{ key: "pressure_pct" as const, label: "内存压力", color: "var(--warning-fill)" }];
   const swapSeries = [
-    { key: "swap_used" as const, label: "已用", color: "var(--green)" },
-    { key: "swap_total" as const, label: "总量", color: "var(--violet)" },
+    { key: "swap_used" as const, label: "已用", color: "var(--success-fill)" },
+    { key: "swap_total" as const, label: "总量", color: "var(--purple-fill)" },
   ];
   const segments = $derived(memorySegments(memory, snap?.mem_total));
   const pressure = $derived(pressureBadge(memory?.pressure));
@@ -93,11 +93,11 @@
 
   .segs {
     display: flex;
-    height: 14px;
-    border-radius: 7px;
-    background: rgba(15, 23, 42, 0.08);
+    height: 10px;
+    border-radius: 5px;
+    background: var(--track);
     overflow: hidden;
-    margin: 2px 0 10px;
+    margin: 2px 0 8px;
   }
 
   .seg { display: block; height: 100%; }
@@ -108,12 +108,12 @@
     align-items: center;
     justify-content: center;
     color: var(--ink-3);
-    font-size: 10px;
+    font-size: 11px;
   }
 
   .rows {
     display: grid;
-    gap: 3px;
+    gap: 2px;
   }
 
   .row {
@@ -122,6 +122,7 @@
     align-items: baseline;
     gap: 8px;
     font-size: 12px;
+    line-height: 1.4;
   }
 
   .row-label {
@@ -153,21 +154,22 @@
     justify-content: space-between;
     margin-top: 8px;
     padding-top: 6px;
-    border-top: 1px solid var(--line);
+    border-top: 1px solid var(--hairline);
   }
 
   .badge {
-    font-size: 10px;
-    line-height: 1.5;
-    padding: 0 7px;
-    border-radius: 999px;
+    font-size: 11px;
+    line-height: 1.4;
+    padding: 1px 7px;
+    border-radius: var(--r-pill);
     font-weight: 600;
+    white-space: nowrap;
   }
 
-  .badge.green { background: color-mix(in srgb, var(--green) 14%, transparent); color: var(--green); }
-  .badge.amber { background: color-mix(in srgb, var(--amber) 16%, transparent); color: var(--amber); }
-  .badge.red { background: color-mix(in srgb, var(--red) 14%, transparent); color: var(--red); }
-  .badge.neutral { background: rgba(15, 23, 42, 0.06); color: var(--ink-2); }
+  .badge.green { background: var(--success-tint); color: var(--success); }
+  .badge.amber { background: var(--warning-tint); color: var(--warning); }
+  .badge.red { background: var(--danger-tint); color: var(--danger); }
+  .badge.neutral { background: var(--fill); color: var(--ink-2); }
 
   .empty { margin: 6px 0; font-size: 12px; color: var(--ink-3); }
 </style>

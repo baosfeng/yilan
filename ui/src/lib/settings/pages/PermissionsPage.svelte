@@ -138,7 +138,7 @@
     <Row title="刷新状态" hint="重新读取 TCC / 通知插件 / 登录项登记态">
       <button type="button" class="plain" onclick={refresh} disabled={refreshing}>刷新快照</button>
     </Row>
-    {#if message}<p class="set-note" role="status">{message}</p>{/if}
+    {#if message}<p class="set-note card-note" role="status">{message}</p>{/if}
   </Card>
 
   <p class="set-note">
@@ -149,24 +149,26 @@
 </div>
 
 <style>
-  .state { font-size: 11.5px; font-variant-numeric: tabular-nums; color: var(--ink-2); min-width: 46px; text-align: right; }
-  .state.ok { color: var(--green); }
-  .state.bad { color: var(--red); }
+  .card-note { margin: 0; padding: 4px 12px 10px; }
+  .state { font-size: 12px; font-variant-numeric: tabular-nums; color: var(--ink-2); min-width: 46px; text-align: right; }
+  .state.ok { color: var(--success); }
+  .state.bad { color: var(--danger); }
   .state.na { color: var(--ink-3); }
-  .hint-inline { font-size: 10.5px; color: var(--ink-3); }
+  .hint-inline { font-size: 11.5px; color: var(--ink-3); }
   .plain {
     appearance: none;
-    height: 22px;
-    padding: 0 9px;
-    border-radius: 6px;
-    border: 1px solid var(--set-card-border);
-    background: var(--set-card);
+    height: 26px;
+    padding: 0 11px;
+    border-radius: var(--r-control);
+    border: 1px solid var(--hairline);
+    background: var(--control);
+    box-shadow: var(--control-highlight);
     font: inherit;
-    font-size: 11px;
+    font-size: 12px;
     color: var(--ink-2);
     cursor: pointer;
     white-space: nowrap;
   }
-  .plain:hover { color: var(--ink); }
+  .plain:hover:not(:disabled) { color: var(--ink); border-color: var(--hairline-strong); }
   .plain:disabled { opacity: 0.45; cursor: default; }
 </style>

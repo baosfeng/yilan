@@ -43,10 +43,10 @@
       />
     </Row>
     <div class="preview">
-      <div class="swatch surface"><span>窗口底</span><code>--set-surface</code></div>
-      <div class="swatch card"><span>卡片底</span><code>--set-card</code></div>
-      <div class="swatch accent"><span>强调</span><code>--blue</code></div>
-      <div class="swatch band"><span>状态带</span><code>--set-band</code></div>
+      <div class="swatch surface"><span>窗口底</span><code>--window-veil</code></div>
+      <div class="swatch card"><span>卡片底</span><code>--card</code></div>
+      <div class="swatch accent"><span>强调</span><code>--accent</code></div>
+      <div class="swatch band"><span>状态带</span><code>--fill</code></div>
     </div>
   </Card>
 
@@ -72,27 +72,29 @@
 <style>
   .preview {
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(auto-fit, minmax(108px, 1fr));
     gap: 8px;
-    padding: 6px 10px 10px;
+    padding: 8px 12px 12px;
   }
 
   .swatch {
-    height: 54px;
-    border-radius: 7px;
-    border: 1px solid var(--set-card-border);
+    height: 58px;
+    border-radius: 10px;
+    border: 1px solid var(--hairline);
     display: flex;
     flex-direction: column;
     justify-content: flex-end;
     gap: 2px;
-    padding: 6px 7px;
-    font-size: 10px;
+    padding: 8px 9px;
+    font-size: 11px;
+    line-height: 1.3;
     color: var(--ink-2);
+    overflow: hidden;
   }
 
-  .swatch code { font-size: 9px; color: var(--ink-3); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
-  .surface { background: var(--set-surface); }
-  .card { background: var(--set-card); }
-  .accent { background: color-mix(in srgb, var(--blue) 16%, var(--set-card)); }
-  .band { background: var(--set-band); }
+  .swatch code { font-size: 11px; color: var(--ink-3); font-family: var(--font-mono); }
+  .surface { background: var(--window-veil); }
+  .card { background: var(--card); }
+  .accent { background: var(--accent-tint); }
+  .band { background: var(--fill); }
 </style>

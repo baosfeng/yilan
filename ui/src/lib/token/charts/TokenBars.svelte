@@ -20,9 +20,9 @@
     onbar?: (index: number) => void;
   } = $props();
 
-  const AXIS = 13;
-  const TOP = 3;
-  const TICK_W = 34;
+  const AXIS = 17;
+  const TOP = 6;
+  const TICK_W = 36;
 
   let width = $state(0);
 
@@ -63,15 +63,15 @@
     const format = metric === "requests" ? formatCount : formatTokensShort;
     if (!hasData) {
       return [
-        { y: TOP + height + 3, text: "0" },
-        { y: TOP + height / 2 + 3, text: "—" },
-        { y: TOP + 3, text: "—" },
+        { y: TOP + height + 4, text: "0" },
+        { y: TOP + height / 2 + 4, text: "—" },
+        { y: TOP + 9, text: "—" },
       ];
     }
     return [
-      { y: TOP + height + 3, text: "0" },
-      { y: TOP + height / 2 + 3, text: format(maxValue / 2) },
-      { y: TOP + 3, text: format(maxValue) },
+      { y: TOP + height + 4, text: "0" },
+      { y: TOP + height / 2 + 4, text: format(maxValue / 2) },
+      { y: TOP + 9, text: format(maxValue) },
     ];
   });
 
@@ -99,7 +99,7 @@
       </g>
       <g class="ticks">
         {#each tickLabels as tick (tick.y)}
-          <text x={TICK_W - 5} y={tick.y} text-anchor="end" font-size="8.5" fill="var(--ink-3)">{tick.text}</text>
+          <text x={TICK_W - 5} y={tick.y} text-anchor="end" font-size="11" fill="var(--ink-3)">{tick.text}</text>
         {/each}
       </g>
       {#each buckets as bucket, index (index)}
@@ -174,9 +174,9 @@
           {#if index % labelStep === 0}
             <text
               x={cx}
-              y={TOP + height + 10}
+              y={TOP + height + 12}
               text-anchor="middle"
-              font-size="8"
+              font-size="11"
               fill="var(--ink-3)"
             >{bucket.label}</text>
           {/if}
@@ -185,9 +185,9 @@
       {#if !hasData}
         <text
           x={TICK_W + plotW / 2}
-          y={TOP + height / 2 + 3}
+          y={TOP + height / 2 + 4}
           text-anchor="middle"
-          font-size="9.5"
+          font-size="12"
           fill="var(--ink-3)"
         >无数据 · {buckets.length} 桶均为空列</text>
       {/if}

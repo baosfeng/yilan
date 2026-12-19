@@ -110,33 +110,65 @@
 
 <style>
   .mask {
-    position: fixed; inset: 0; z-index: 32; display: flex; align-items: center; justify-content: center;
-    padding: 18px; background: rgba(15, 23, 42, 0.28); backdrop-filter: blur(1.5px);
+    position: fixed;
+    inset: 0;
+    z-index: 32;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 18px;
+    background: var(--scrim);
   }
+
   .sheet {
-    width: 100%; max-width: 420px; max-height: 86%; display: flex; flex-direction: column; gap: 7px;
-    padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--card);
-    box-shadow: 0 14px 40px rgba(15, 23, 42, 0.26); color: var(--ink);
+    width: 100%;
+    max-width: 440px;
+    max-height: 86%;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    padding: 13px 15px 12px;
+    border: 1px solid var(--hairline);
+    border-radius: var(--r-card);
+    background: linear-gradient(var(--raised), var(--raised)), var(--raised);
+    box-shadow: var(--shadow-pop);
+    color: var(--ink);
   }
+
   header { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
-  h2 { margin: 0; font-size: 13px; font-weight: 650; }
-  .sub { margin: 2px 0 0; font-size: 10px; color: var(--ink-3); }
+  h2 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: -0.01em; }
+  .sub { margin: 2px 0 0; font-size: 11.5px; color: var(--ink-3); }
   .close { border: 0; background: transparent; color: var(--ink-3); font-size: 18px; line-height: 1; cursor: pointer; }
   .list { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
-  .item { padding: 6px 9px; border: 1px solid var(--line); border-radius: 8px; background: rgba(255, 255, 255, 0.5); }
-  .meta { display: flex; align-items: center; gap: 5px; font-size: 9.5px; color: var(--ink-3); }
-  .meta strong { color: var(--ink-2); font-size: 10px; }
-  .sep { color: rgba(15, 23, 42, 0.2); }
-  .body { margin: 3px 0 5px; font-size: 10.5px; line-height: 1.4; color: var(--ink-2); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 42px; overflow: hidden; }
+  .item { padding: 7px 10px; border: 1px solid var(--hairline); border-radius: 9px; background: var(--card); }
+  .meta { display: flex; align-items: center; gap: 5px; font-size: 11px; color: var(--ink-3); }
+  .meta strong { color: var(--ink-2); font-size: 11.5px; }
+  .sep { color: color-mix(in srgb, var(--ink) 24%, transparent); }
+  .body { margin: 3px 0 5px; font-size: 12px; line-height: 1.45; color: var(--ink-2); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 46px; overflow: hidden; }
   .item-actions { display: flex; justify-content: flex-end; }
-  .hint { margin: 24px 0; text-align: center; font-size: 11px; color: var(--ink-3); }
-  .notice { margin: 0; font-size: 10px; color: var(--ink-2); }
+  .hint { margin: 24px 0; text-align: center; font-size: 12px; color: var(--ink-3); }
+  .notice { margin: 0; font-size: 11.5px; color: var(--ink-2); }
   footer { display: flex; justify-content: space-between; gap: 6px; }
-  button { font: inherit; font-size: 10.5px; line-height: 20px; padding: 0 9px; border-radius: 6px; border: 1px solid var(--line); background: var(--card); color: var(--ink-2); cursor: pointer; }
-  button.small { line-height: 18px; padding: 0 8px; }
-  button.primary { color: var(--blue); border-color: color-mix(in srgb, var(--blue) 36%, var(--line)); background: color-mix(in srgb, var(--blue) 8%, var(--card)); font-weight: 600; }
-  button.danger { color: color-mix(in srgb, var(--red) 88%, var(--ink)); border-color: color-mix(in srgb, var(--red) 34%, var(--line)); }
-  button.danger:hover:not(:disabled) { background: color-mix(in srgb, var(--red) 8%, var(--card)); }
+
+  button {
+    font: inherit;
+    font-size: 12px;
+    height: 26px;
+    line-height: 24px;
+    padding: 0 10px;
+    border-radius: var(--r-control);
+    border: 1px solid var(--hairline);
+    background: var(--control);
+    color: var(--ink-2);
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  button.small { height: 24px; line-height: 22px; padding: 0 8px; font-size: 11.5px; }
+  button.primary { color: var(--on-accent); background: var(--accent); border-color: transparent; font-weight: 600; }
+  button.primary:hover:not(:disabled) { background: var(--accent-hover); }
+  button.danger { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 34%, var(--hairline)); }
+  button.danger:hover:not(:disabled) { background: var(--danger-tint); }
   button:disabled { opacity: 0.5; cursor: default; }
-  button:focus-visible { outline: 2px solid color-mix(in srgb, var(--blue) 55%, transparent); outline-offset: 1px; }
+  button:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: 1px; }
 </style>

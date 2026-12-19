@@ -45,7 +45,7 @@
     }}
   >
     <span class="magnify" aria-hidden="true">
-      <svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4">
+      <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4">
         <circle cx="5" cy="5" r="3.4" /><line x1="7.6" y1="7.6" x2="10.4" y2="10.4" />
       </svg>
     </span>
@@ -107,20 +107,21 @@
 </div>
 
 <style>
-  .search-wrap { position: relative; width: 208px; }
+  .search-wrap { position: relative; width: 190px; max-width: 100%; }
 
   .search {
     display: flex;
     align-items: center;
-    gap: 5px;
-    height: 24px;
-    padding: 0 7px;
-    border: 1px solid var(--set-card-border);
-    border-radius: 7px;
-    background: var(--set-card);
+    gap: 6px;
+    height: 28px;
+    padding: 0 8px;
+    border: 1px solid var(--hairline);
+    border-radius: var(--r-control);
+    background: var(--fill);
+    transition: border-color var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease);
   }
 
-  .search:focus-within { border-color: color-mix(in srgb, var(--blue) 45%, transparent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--blue) 12%, transparent); }
+  .search:focus-within { border-color: color-mix(in srgb, var(--accent) 55%, transparent); background: var(--control); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent); }
   .magnify { display: inline-flex; color: var(--ink-3); }
 
   input {
@@ -130,7 +131,7 @@
     background: transparent;
     color: var(--ink);
     font: inherit;
-    font-size: 11.5px;
+    font-size: 12px;
     padding: 0;
   }
 
@@ -142,25 +143,26 @@
     border: 0;
     background: transparent;
     color: var(--ink-3);
-    font-size: 10px;
-    padding: 2px;
+    font-size: 11.5px;
+    padding: 3px;
+    border-radius: 4px;
     cursor: pointer;
     line-height: 1;
   }
 
-  .clear:hover { color: var(--ink); }
+  .clear:hover { color: var(--ink); background: color-mix(in srgb, var(--ink) 7%, transparent); }
 
   .results {
     position: absolute;
-    top: 28px;
+    top: 32px;
     right: 0;
     z-index: 20;
     width: 264px;
     padding: 4px;
-    border-radius: 9px;
-    background: var(--set-card);
-    border: 1px solid var(--set-card-border);
-    box-shadow: 0 10px 28px rgba(15, 23, 42, 0.16);
+    border-radius: 10px;
+    background: var(--raised);
+    border: 1px solid var(--hairline);
+    box-shadow: var(--shadow-pop);
   }
 
   .hit {
@@ -169,20 +171,20 @@
     align-items: center;
     gap: 8px;
     width: 100%;
-    height: 26px;
-    padding: 0 7px;
+    height: 28px;
+    padding: 0 8px;
     border: 0;
-    border-radius: 5px;
+    border-radius: 6px;
     background: transparent;
     color: var(--ink);
     font: inherit;
-    font-size: 11.5px;
+    font-size: 12px;
     text-align: left;
     cursor: pointer;
   }
 
-  .hit.active { background: var(--set-selected); }
+  .hit.active { background: var(--selected); color: var(--selected-ink); }
   .hit-label { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .hit-section { flex: 0 0 auto; font-size: 10px; color: var(--ink-3); }
-  .none { margin: 0; padding: 8px; font-size: 11px; color: var(--ink-3); text-align: center; }
+  .hit-section { flex: 0 0 auto; font-size: 11px; color: var(--ink-3); }
+  .none { margin: 0; padding: 8px; font-size: 11.5px; color: var(--ink-3); text-align: center; }
 </style>

@@ -1207,19 +1207,19 @@
     oncollection={setCollection}
   />
 
-  <div style="display:flex;align-items:center;gap:6px;padding:0 12px 4px;font-size:11px;color:var(--ink-3)">
+  <div class="sortrow">
     <label for="clip-sort">排序</label>
     <select
       id="clip-sort"
+      class="sortselect"
       value={sortMode}
-      style="height:22px;border-radius:6px;border:1px solid var(--line);background:var(--card);color:var(--ink-2);font:inherit;font-size:11px"
       onchange={(event) => void setSortMode(event.currentTarget.value as ClipSortMode)}
     >
       <option value="lastCopiedAt">最近复制</option>
       <option value="firstCopiedAt">首次复制</option>
       <option value="numberOfCopies">复制次数</option>
     </select>
-    {#if query.trim() && searchOpen}<span>搜索中按相关度</span>{/if}
+    {#if query.trim() && searchOpen}<span class="sortnote">搜索中按相关度</span>{/if}
   </div>
 
   {#if backupNotice}
@@ -1362,103 +1362,107 @@
     min-height: 0;
     display: flex;
     flex-direction: column;
-    background: var(--bg);
+    background: transparent;
   }
 
+  /* 页头：17px 标题 + 11.5px 计数 + 26px 控件，与其它面板页同一节奏。 */
   .pagehead {
     flex: 0 0 auto;
     display: flex;
     align-items: center;
     gap: 8px;
-    padding: 7px 14px 6px;
+    min-height: 34px;
+    padding: 5px 12px 3px;
   }
 
-  .pagehead h1 { margin: 0; font-size: 14px; font-weight: 650; }
+  .pagehead h1 {
+    margin: 0;
+    font-size: 17px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    line-height: 22px;
+  }
 
   .count {
-    font-size: 10.5px;
+    font-size: 11.5px;
     color: var(--ink-3);
     font-variant-numeric: tabular-nums;
+    white-space: nowrap;
   }
 
   .head-actions {
     margin-left: auto;
     display: inline-flex;
     align-items: center;
-    gap: 3px;
+    gap: 4px;
   }
 
   .icon-btn {
-    width: 24px;
-    height: 24px;
+    width: 26px;
+    height: 26px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     padding: 0;
     border: 1px solid transparent;
-    border-radius: 7px;
+    border-radius: var(--r-control);
     background: transparent;
     color: var(--ink-2);
     cursor: pointer;
+    transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
   }
 
   .icon-btn svg { width: 14px; height: 14px; display: block; }
 
-  .icon-btn:hover {
-    background: var(--card);
-    border-color: var(--line);
-    color: var(--blue);
-  }
+  .icon-btn:hover { background: var(--fill); color: var(--ink); }
 
   .icon-btn.active {
-    background: color-mix(in srgb, var(--blue) 8%, var(--card));
-    border-color: color-mix(in srgb, var(--blue) 30%, var(--line));
-    color: var(--blue);
+    background: var(--selected);
+    color: var(--accent-ink);
   }
 
   .icon-btn:focus-visible {
-    outline: 2px solid color-mix(in srgb, var(--blue) 55%, transparent);
+    outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent);
     outline-offset: 1px;
   }
 
   .text-btn {
-    height: 24px;
-    padding: 0 8px;
-    border: 1px solid var(--line);
-    border-radius: 7px;
-    background: var(--card);
+    height: 26px;
+    padding: 0 9px;
+    border: 1px solid var(--hairline);
+    border-radius: var(--r-control);
+    background: var(--control);
+    box-shadow: var(--control-highlight), var(--shadow-control);
     color: var(--ink-2);
     font: inherit;
-    font-size: 10.5px;
-    line-height: 22px;
+    font-size: 12px;
+    line-height: 24px;
     cursor: pointer;
     white-space: nowrap;
+    transition: color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease);
   }
 
   .text-btn:hover {
-    color: var(--blue);
-    border-color: color-mix(in srgb, var(--blue) 34%, var(--line));
+    color: var(--ink);
+    border-color: var(--hairline-strong);
   }
 
   .text-btn:focus-visible {
-    outline: 2px solid color-mix(in srgb, var(--blue) 55%, transparent);
+    outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent);
     outline-offset: 1px;
   }
 
-  .text-btn:disabled {
-    opacity: 0.5;
-    cursor: default;
-  }
+  .text-btn:disabled { opacity: 0.5; cursor: default; }
 
   .hotkey-warn {
     flex: 0 0 auto;
-    margin: 0 14px 6px;
-    padding: 4px 8px;
-    border: 1px solid color-mix(in srgb, var(--amber) 42%, var(--line));
-    border-radius: 7px;
-    background: color-mix(in srgb, var(--amber) 10%, var(--card));
-    color: color-mix(in srgb, var(--amber) 70%, var(--ink));
-    font-size: 10px;
+    margin: 0 12px 6px;
+    padding: 5px 9px;
+    border: 1px solid color-mix(in srgb, var(--warning) 36%, var(--hairline));
+    border-radius: 8px;
+    background: var(--warning-tint);
+    color: var(--warning);
+    font-size: 11.5px;
     line-height: 1.4;
   }
 
@@ -1467,13 +1471,13 @@
     display: flex;
     align-items: center;
     gap: 6px;
-    margin: 0 14px 6px;
-    padding: 4px 8px;
-    border: 1px solid color-mix(in srgb, var(--blue) 36%, var(--line));
-    border-radius: 7px;
-    background: color-mix(in srgb, var(--blue) 8%, var(--card));
-    color: color-mix(in srgb, var(--blue) 72%, var(--ink));
-    font-size: 10px;
+    margin: 0 12px 6px;
+    padding: 5px 9px;
+    border: 1px solid color-mix(in srgb, var(--accent) 32%, var(--hairline));
+    border-radius: 8px;
+    background: var(--accent-tint);
+    color: var(--accent-ink);
+    font-size: 11.5px;
     line-height: 1.4;
   }
 
@@ -1482,71 +1486,73 @@
     width: 6px;
     height: 6px;
     border-radius: 50%;
-    background: var(--blue);
+    background: var(--accent);
   }
 
   .menu-mask { position: fixed; inset: 0; z-index: 18; }
 
   .menu {
     position: absolute;
-    top: 33px;
+    top: 36px;
     right: 12px;
     z-index: 19;
-    min-width: 184px;
-    padding: 4px;
-    border: 1px solid var(--line);
-    border-radius: 9px;
-    background: var(--card);
-    box-shadow: 0 10px 26px rgba(15, 23, 42, 0.18);
+    min-width: 196px;
+    padding: 5px;
+    border: 1px solid var(--hairline);
+    border-radius: 10px;
+    background: var(--raised);
+    box-shadow: var(--shadow-pop);
   }
 
   .menu button {
     display: block;
     width: 100%;
-    padding: 5px 8px;
+    padding: 6px 8px;
     border: 0;
     border-radius: 6px;
     background: transparent;
     color: var(--ink);
     font: inherit;
-    font-size: 11.5px;
+    font-size: 12px;
     text-align: left;
     cursor: pointer;
   }
 
-  .menu button:hover:not(:disabled) {
-    background: color-mix(in srgb, var(--blue) 8%, var(--card));
-    color: var(--blue);
-  }
+  .menu button:hover:not(:disabled) { background: var(--fill); }
 
   .menu button:disabled { opacity: 0.5; cursor: default; }
 
-  .menu-hint { margin: 2px 8px 4px; font-size: 9.5px; color: var(--ink-3); }
+  .menu-hint { margin: 3px 8px 4px; font-size: 11px; line-height: 1.45; color: var(--ink-3); }
 
   .searchbar {
     flex: 0 0 auto;
     display: flex;
     align-items: center;
     gap: 6px;
-    height: 28px;
-    margin: 0 14px 6px;
+    height: 30px;
+    margin: 0 12px 6px;
     padding: 0 9px;
-    border: 1px solid color-mix(in srgb, var(--blue) 30%, var(--line));
+    border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--hairline));
     border-radius: 8px;
-    background: var(--card);
+    background: var(--fill);
     color: var(--ink-3);
   }
 
+  .searchbar:focus-within {
+    border-color: color-mix(in srgb, var(--accent) 58%, var(--hairline));
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 14%, transparent);
+  }
+
   .searchbar.invalid {
-    border-color: color-mix(in srgb, var(--red) 62%, var(--line));
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--red) 14%, transparent);
+    border-color: color-mix(in srgb, var(--danger) 62%, var(--hairline));
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--danger) 14%, transparent);
   }
 
   .error-hint {
     flex: 0 0 auto;
-    margin: -3px 14px 5px;
-    font-size: 10px;
-    color: var(--red);
+    margin: -3px 12px 5px;
+    font-size: 11.5px;
+    color: var(--danger);
   }
 
   .searchbar svg { width: 13px; height: 13px; flex: 0 0 auto; display: block; }
@@ -1559,7 +1565,7 @@
     background: transparent;
     color: var(--ink);
     font: inherit;
-    font-size: 12px;
+    font-size: 12.5px;
     user-select: text;
   }
 
@@ -1571,7 +1577,7 @@
     border: 0;
     background: transparent;
     color: var(--ink-3);
-    font-size: 14px;
+    font-size: 15px;
     line-height: 1;
     padding: 0 2px;
     cursor: pointer;
@@ -1579,17 +1585,56 @@
 
   .searchbar .clear:hover { color: var(--ink); }
 
+  /* 排序行：26px 原生 popup，与搜索框/筛选同一条左对齐线。 */
+  .sortrow {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0 12px 5px;
+    font-size: 11.5px;
+    color: var(--ink-3);
+  }
+
+  .sortselect {
+    height: 26px;
+    padding: 0 4px;
+    border: 1px solid var(--hairline);
+    border-radius: var(--r-control);
+    background: var(--control);
+    color: var(--ink-2);
+    font: inherit;
+    font-size: 12px;
+    cursor: default;
+  }
+
+  .sortselect:focus-visible {
+    outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent);
+    outline-offset: 1px;
+  }
+
+  .sortnote { margin-left: 2px; font-size: 11.5px; color: var(--ink-3); }
+
+  /* 列表：一张融合卡片承载所有条目，行间用 hairline 分隔，不再逐条套框。 */
   .list {
     flex: 1 1 auto;
     min-height: 0;
     overflow-y: auto;
     overflow-x: hidden;
-    padding: 0 14px 4px;
+    margin: 0 10px 2px;
+    padding: 0;
+    background: var(--card);
+    border: 1px solid var(--hairline);
+    border-radius: var(--r-card);
+    box-shadow: inset 0 0.5px 0 var(--card-highlight);
     overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: transparent transparent;
   }
 
-  .list::-webkit-scrollbar { width: 4px; }
-  .list::-webkit-scrollbar-thumb { border-radius: 4px; background: rgba(15, 23, 42, 0.14); }
+  .list:hover { scrollbar-color: color-mix(in srgb, var(--ink-3) 42%, transparent) transparent; }
+  .list::-webkit-scrollbar { width: 6px; }  .list::-webkit-scrollbar-thumb { border-radius: 3px; background: transparent; }
+  .list:hover::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--ink-3) 42%, transparent); }
 
   .slot { position: relative; }
 
@@ -1597,22 +1642,67 @@
 
   .slot.dragging { opacity: 0.42; }
 
-  .slot.dragover { box-shadow: 0 -2px 0 var(--blue); border-radius: 12px; }
+  .slot.dragover { box-shadow: inset 0 2px 0 var(--accent); }
 
   .grip {
     position: absolute;
-    left: -11px;
+    left: 4px;
     top: 50%;
     transform: translateY(-50%);
-    font-size: 9px;
+    z-index: 1;
+    font-size: 11px;
     line-height: 1;
-    letter-spacing: -2px;
-    color: var(--ink-3);
+    letter-spacing: -1px;
+    color: color-mix(in srgb, var(--ink-3) 55%, transparent);
     pointer-events: none;
     user-select: none;
   }
 
-  .list-hint { margin: 28px 0; text-align: center; font-size: 11px; color: var(--ink-3); }
+  .list .slot[draggable="true"] :global(.card) { padding-left: 18px; }
+
+  /* ClipCard 复用 Card.svelte；这里只在列表内把它压平成行（选中/悬停/分隔线）。 */
+  .list .slot :global(.card) {
+    margin: 0;
+    padding: 4px 10px;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    transition: background var(--dur-fast) var(--ease);
+  }
+
+  .list .slot + .slot :global(.card) { border-top: 1px solid var(--hairline); }
+
+  .list .slot :global(.card-head) { margin-bottom: 2px; }
+  .list .slot :global(.card-title) { font-size: 12.5px; font-weight: 600; gap: 6px; }
+  .list .slot :global(.card-right) { gap: 5px; }
+
+  .list .slot :global(.card.clickable:hover) {
+    background: var(--fill);
+    box-shadow: none;
+    border-color: transparent;
+  }
+
+  .list .slot :global(.card.selected) {
+    background: var(--selected);
+    box-shadow: none;
+    border-color: transparent;
+  }
+
+  .list .slot :global(.card.selected)::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 6px;
+    bottom: 6px;
+    width: 3px;
+    border-radius: 0 2px 2px 0;
+    background: var(--accent);
+  }
+
+  .list .slot :global(.card.selected.clickable:hover) { background: var(--selected); }
+
+  .list-hint { margin: 28px 0; text-align: center; font-size: 12px; color: var(--ink-3); }
 
   .empty {
     display: flex;
@@ -1625,27 +1715,28 @@
     text-align: center;
   }
 
-  .empty-icon { width: 30px; height: 30px; color: rgba(15, 23, 42, 0.18); }
+  .empty-icon { width: 30px; height: 30px; color: color-mix(in srgb, var(--ink-3) 45%, transparent); }
 
-  .empty p { margin: 0; font-size: 12px; }
-  .empty-sub { font-size: 10.5px; color: var(--ink-3); }
+  .empty p { margin: 0; font-size: 12.5px; }
+  .empty-sub { font-size: 11.5px; color: var(--ink-3); }
 
   .toast {
     position: absolute;
     left: 50%;
-    bottom: 112px;
+    bottom: 140px;
     transform: translateX(-50%);
     max-width: 82%;
-    padding: 4px 10px;
-    border-radius: 6px;
-    background: rgba(15, 23, 42, 0.86);
-    color: #fff;
-    font-size: 10.5px;
+    padding: 5px 12px;
+    border: 1px solid var(--hairline);
+    border-radius: var(--r-pill);
+    background: var(--raised);
+    color: var(--ink);
+    font-size: 12px;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
     pointer-events: none;
-    box-shadow: 0 4px 14px rgba(15, 23, 42, 0.22);
+    box-shadow: var(--shadow-pop);
     z-index: 10;
   }
 
@@ -1657,8 +1748,7 @@
     align-items: center;
     justify-content: center;
     padding: 24px;
-    background: color-mix(in srgb, var(--bg) 92%, transparent);
-    backdrop-filter: blur(12px);
+    background: color-mix(in srgb, var(--window-veil) 88%, transparent);
   }
 
   .lock-card {
@@ -1666,71 +1756,73 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 7px;
+    gap: 8px;
     padding: 22px 20px 18px;
-    border: 1px solid var(--line);
+    border: 1px solid var(--hairline);
     border-radius: 14px;
-    background: var(--card);
-    box-shadow: 0 14px 36px rgba(15, 23, 42, 0.14);
+    background: linear-gradient(var(--raised), var(--raised)), var(--raised);
+    box-shadow: var(--shadow-pop);
     text-align: center;
   }
 
   .lock-icon { width: 30px; height: 30px; color: var(--ink-3); }
 
-  .lock-card h2 { margin: 2px 0 0; font-size: 15px; font-weight: 650; }
+  .lock-card h2 { margin: 2px 0 0; font-size: 16px; font-weight: 700; letter-spacing: -0.01em; }
 
-  .lock-sub { margin: 0 0 4px; font-size: 11px; color: var(--ink-3); }
+  .lock-sub { margin: 0 0 4px; font-size: 12px; color: var(--ink-3); }
 
   .lock-input {
     width: 100%;
-    height: 30px;
+    height: 32px;
     box-sizing: border-box;
     padding: 0 10px;
-    border: 1px solid var(--line);
+    border: 1px solid var(--hairline);
     border-radius: 8px;
-    background: var(--bg);
+    background: var(--control);
     color: var(--ink);
     font: inherit;
-    font-size: 12px;
+    font-size: 12.5px;
     text-align: center;
   }
 
   .lock-input:focus {
     outline: 0;
-    border-color: color-mix(in srgb, var(--blue) 55%, var(--line));
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--blue) 14%, transparent);
+    border-color: color-mix(in srgb, var(--accent) 55%, var(--hairline));
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 14%, transparent);
   }
 
   .lock-btn {
     width: 100%;
-    height: 30px;
-    border: 1px solid color-mix(in srgb, var(--blue) 36%, var(--line));
+    height: 32px;
+    border: 0;
     border-radius: 8px;
-    background: color-mix(in srgb, var(--blue) 10%, var(--card));
-    color: var(--blue);
+    background: var(--accent);
+    color: var(--on-accent);
     font: inherit;
-    font-size: 12px;
+    font-size: 12.5px;
     font-weight: 600;
     cursor: pointer;
+    box-shadow: var(--shadow-control);
   }
 
+  .lock-btn:hover:not(:disabled) { background: var(--accent-hover); }
   .lock-btn:disabled { opacity: 0.45; cursor: default; }
 
-  .lock-error { margin: 0; font-size: 10.5px; color: var(--red); }
+  .lock-error { margin: 0; font-size: 11.5px; color: var(--danger); }
 
-  .lock-hint { margin: 0; font-size: 10px; color: var(--ink-3); }
+  .lock-hint { margin: 0; font-size: 11.5px; color: var(--ink-3); }
 
-  .lock-foot { margin: 4px 0 0; font-size: 9.5px; color: var(--ink-3); }
+  .lock-foot { margin: 4px 0 0; font-size: 11.5px; color: var(--ink-3); }
 
   .menu-check {
     display: flex;
     align-items: center;
     gap: 6px;
-    padding: 5px 8px;
-    font-size: 10.5px;
+    padding: 6px 8px;
+    font-size: 12px;
     color: var(--ink-2);
     cursor: pointer;
   }
 
-  .menu-check input { margin: 0; accent-color: var(--blue); }
+  .menu-check input { margin: 0; accent-color: var(--accent); }
 </style>

@@ -63,42 +63,58 @@
   .export.start { justify-content: flex-start; }
   .actions { display: inline-flex; gap: 4px; }
   button {
-    border: 1px solid var(--line);
-    background: var(--card);
+    appearance: none;
+    border: 1px solid var(--hairline);
+    background: var(--control);
     color: var(--ink-2);
-    font-size: 10px;
-    line-height: 1.5;
-    padding: 1px 7px;
+    font: inherit;
+    font-size: 11px;
+    line-height: 1;
+    height: 24px;
+    padding: 0 8px;
     border-radius: 6px;
     white-space: nowrap;
+    cursor: default;
+    transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
   }
-  button:hover:not(:disabled) { color: var(--ink); }
+  button:hover:not(:disabled) {
+    color: var(--ink);
+    background: color-mix(in srgb, var(--ink) 5%, var(--control));
+  }
   button:disabled { opacity: 0.55; }
   .ranges {
     display: inline-flex;
+    align-items: center;
     gap: 1px;
+    height: 26px;
     padding: 1px;
-    border-radius: 7px;
-    background: rgba(15, 23, 42, 0.05);
+    border-radius: var(--r-control);
+    background: var(--fill);
   }
   .ranges button {
     border: 0;
     background: transparent;
-    color: var(--ink-3);
-    padding: 1px 6px;
+    color: var(--ink-2);
+    height: 24px;
+    padding: 0 7px;
     box-shadow: none;
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
   }
+  .ranges button:hover:not(:disabled) { background: transparent; }
   .ranges button.on {
-    background: var(--card);
+    background: var(--control);
     color: var(--ink);
-    font-weight: 650;
-    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.1);
+    font-weight: 600;
+    box-shadow:
+      var(--control-highlight),
+      0 0.5px 1.5px color-mix(in srgb, var(--ink) 16%, transparent);
   }
   .msg {
-    font-size: 10px;
+    font-size: 11px;
     color: var(--ink-3);
     max-width: 100%;
     overflow-wrap: anywhere;
   }
-  .msg.err { color: var(--red); }
+  .msg.err { color: var(--danger); }
 </style>

@@ -77,7 +77,7 @@
 
 <style>
   .muted { color: var(--ink-3); font-size: 11px; }
-  .amber { color: var(--amber); }
+  .amber { color: var(--warning); }
 
   .loads {
     display: grid;
@@ -86,27 +86,31 @@
   }
 
   .load-cell {
-    background: rgba(15, 23, 42, 0.03);
-    border-radius: 9px;
+    background: var(--fill);
+    border-radius: var(--r-control);
     padding: 6px 10px;
     display: flex;
     flex-direction: column;
     gap: 1px;
   }
 
-  .load-label { font-size: 10px; color: var(--ink-3); }
+  .load-label { font-size: 11px; line-height: 1.3; color: var(--ink-3); }
 
   .load-value {
-    font-size: 19px;
-    font-weight: 650;
+    font-family: var(--font-num);
+    font-size: 20px;
+    font-weight: 680;
     letter-spacing: -0.02em;
+    line-height: 1.15;
     font-variant-numeric: tabular-nums;
   }
 
   .switch {
     display: inline-flex;
-    background: rgba(15, 23, 42, 0.06);
-    border-radius: 7px;
+    align-items: center;
+    height: 26px;
+    background: var(--fill);
+    border-radius: var(--r-control);
     padding: 1px;
   }
 
@@ -115,33 +119,38 @@
     border: 0;
     background: transparent;
     font: inherit;
-    font-size: 10px;
+    font-size: 11.5px;
+    line-height: 1;
+    height: 24px;
     color: var(--ink-2);
-    padding: 2px 8px;
+    padding: 0 9px;
     border-radius: 6px;
-    cursor: pointer;
+    cursor: default;
   }
 
   .switch button.active {
-    background: var(--card);
+    background: var(--control);
     color: var(--ink);
     font-weight: 600;
-    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.1);
+    box-shadow:
+      var(--control-highlight),
+      0 0.5px 1.5px color-mix(in srgb, var(--ink) 16%, transparent);
   }
 
-  .toplist { display: grid; gap: 3px; }
+  .toplist { display: grid; gap: 2px; }
 
   .toprow {
     display: grid;
-    grid-template-columns: 14px minmax(0, 1fr) 84px auto;
+    grid-template-columns: 16px minmax(0, 1fr) 84px auto;
     align-items: center;
     gap: 8px;
     font-size: 12px;
+    line-height: 1.4;
   }
 
   .rank {
     color: var(--ink-3);
-    font-size: 10px;
+    font-size: 11px;
     text-align: right;
     font-variant-numeric: tabular-nums;
   }
@@ -155,7 +164,7 @@
   .pbar {
     height: 5px;
     border-radius: 3px;
-    background: rgba(15, 23, 42, 0.07);
+    background: var(--track);
     overflow: hidden;
   }
 
@@ -163,12 +172,12 @@
     display: block;
     height: 100%;
     border-radius: 3px;
-    background: var(--red);
-    opacity: 0.75;
+    background: var(--danger-fill);
+    opacity: 0.8;
   }
 
   .pval {
-    font-size: 11px;
+    font-size: 11.5px;
     color: var(--ink-2);
     font-variant-numeric: tabular-nums;
     text-align: right;

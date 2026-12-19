@@ -189,38 +189,84 @@
 
 <style>
   .chips {
-    position: relative; flex: 0 0 auto; display: flex; align-items: center; gap: 5px;
-    padding: 0 14px 6px;
+    position: relative;
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 0 12px 5px;
   }
+
   .chip {
-    appearance: none; border: 1px solid var(--line); background: var(--card); color: var(--ink-2);
-    font: inherit; font-size: 11px; line-height: 16px; padding: 2px 9px; border-radius: 999px;
-    cursor: pointer; white-space: nowrap;
-    transition: color 0.12s ease, border-color 0.12s ease, background 0.12s ease;
+    appearance: none;
+    height: 24px;
+    border: 1px solid var(--hairline);
+    background: var(--control);
+    color: var(--ink-2);
+    font: inherit;
+    font-size: 11.5px;
+    line-height: 1;
+    padding: 0 9px;
+    border-radius: var(--r-pill);
+    cursor: pointer;
+    white-space: nowrap;
+    transition: color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease);
   }
-  .chip:hover { border-color: color-mix(in srgb, var(--blue) 30%, var(--line)); color: var(--ink); }
+
+  .chip:hover { color: var(--ink); border-color: var(--hairline-strong); }
+
   .chip.active {
-    border-color: color-mix(in srgb, var(--blue) 45%, var(--line));
-    background: color-mix(in srgb, var(--blue) 8%, var(--card)); color: var(--blue); font-weight: 600;
+    border-color: color-mix(in srgb, var(--accent) 42%, var(--hairline));
+    background: var(--selected);
+    color: var(--accent-ink);
+    font-weight: 600;
   }
-  .chip:focus-visible { outline: 2px solid color-mix(in srgb, var(--blue) 55%, transparent); outline-offset: 1px; }
+
+  .chip:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: 1px; }
+
   .source-wrap { position: relative; display: inline-flex; }
-  .chip.source { display: inline-flex; align-items: center; gap: 3px; max-width: 92px; overflow: hidden; text-overflow: ellipsis; }
+
+  .chip.source { display: inline-flex; align-items: center; gap: 3px; max-width: 108px; overflow: hidden; text-overflow: ellipsis; }
   .chip.source svg { width: 8px; height: 8px; display: block; flex: 0 0 auto; }
+
   .mask { position: fixed; inset: 0; z-index: 16; }
+
   .menu {
-    position: absolute; top: 22px; left: 0; z-index: 17; min-width: 156px; max-height: 232px;
-    overflow-y: auto; padding: 4px; border: 1px solid var(--line); border-radius: 9px;
-    background: var(--card); box-shadow: 0 10px 26px rgba(15, 23, 42, 0.18);
+    position: absolute;
+    top: 28px;
+    left: 0;
+    z-index: 17;
+    min-width: 168px;
+    max-height: 244px;
+    overflow-y: auto;
+    padding: 5px;
+    border: 1px solid var(--hairline);
+    border-radius: 10px;
+    background: var(--raised);
+    box-shadow: var(--shadow-pop);
   }
+
   .menu button {
-    display: flex; align-items: center; gap: 8px; width: 100%; padding: 4px 7px; border: 0;
-    border-radius: 6px; background: transparent; color: var(--ink); font: inherit; font-size: 11.5px;
-    text-align: left; cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    padding: 5px 8px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--ink);
+    font: inherit;
+    font-size: 12px;
+    text-align: left;
+    cursor: pointer;
   }
-  .menu button:hover { background: color-mix(in srgb, var(--blue) 8%, var(--card)); color: var(--blue); }
-  .menu button.picked { color: var(--blue); font-weight: 600; }
+
+  .menu button:hover { background: var(--fill); color: var(--ink); }
+  .menu button.picked { color: var(--accent-ink); font-weight: 600; }
+
   .menu .name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .menu .n { flex: 0 0 auto; font-size: 10px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
-  .hits { margin-left: auto; font-size: 10px; color: var(--ink-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .menu .n { flex: 0 0 auto; font-size: 11px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+
+  .hits { margin-left: auto; font-size: 11.5px; color: var(--ink-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
 </style>

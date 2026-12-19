@@ -102,20 +102,21 @@
   .expanded {
     display: flex;
     flex-direction: column;
-    gap: 5px;
-    padding-top: 4px;
-    border-top: 1px dashed var(--line);
+    gap: 6px;
+    padding-top: 6px;
+    border-top: 0.5px dashed var(--hairline);
   }
 
   .block {
     display: flex;
     flex-direction: column;
-    gap: 1px;
+    gap: 2px;
     min-width: 0;
   }
 
   .detail {
-    font-size: 8.5px;
+    font-size: 11.5px;
+    line-height: 1.4;
     color: var(--ink-3);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
@@ -127,17 +128,17 @@
     display: flex;
     align-items: center;
     gap: 6px;
-    font-size: 9px;
+    font-size: 11.5px;
     font-weight: 600;
     color: var(--ink-3);
     letter-spacing: 0.02em;
-    min-height: 14px;
+    min-height: 18px;
   }
 
   .sp { flex: 1; }
 
   .note {
-    font-size: 8.5px;
+    font-size: 11px;
     color: var(--ink-3);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
@@ -145,11 +146,12 @@
 
   .wrow {
     display: grid;
-    grid-template-columns: 66px 46px minmax(0, 1fr) auto;
+    grid-template-columns: 78px 50px minmax(0, 1fr) auto;
     align-items: baseline;
-    gap: 6px;
-    height: 15px;
-    font-size: 9px;
+    gap: 8px;
+    min-height: 17px;
+    font-size: 11.5px;
+    line-height: 1.35;
     color: var(--ink-2);
   }
 
@@ -161,18 +163,20 @@
   }
 
   .wval {
-    font-family: ui-monospace, "SF Mono", Menlo, monospace;
+    font-family: var(--font-num);
+    font-size: 12px;
+    font-weight: 600;
     font-variant-numeric: tabular-nums;
     color: var(--ink);
     text-align: right;
   }
 
-  .wrow[data-level="danger"] .wval { color: var(--red); }
-  .wrow[data-level="warn"] .wval { color: var(--amber); }
+  .wrow[data-level="danger"] .wval { color: var(--danger); }
+  .wrow[data-level="warn"] .wval { color: var(--warning); }
   .wrow[data-level="unavailable"] .wval { color: var(--ink-3); }
 
   .wusage {
-    font-size: 8.5px;
+    font-size: 11px;
     color: var(--ink-3);
     font-variant-numeric: tabular-nums;
     overflow: hidden;
@@ -181,14 +185,14 @@
   }
 
   .wreset {
-    font-size: 8.5px;
+    font-size: 11px;
     color: var(--ink-3);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
   }
 
   .wbadge {
-    color: var(--red);
+    color: var(--danger);
     font-weight: 600;
     margin-right: 3px;
   }
@@ -199,11 +203,11 @@
     font-weight: 600;
   }
 
-  .wpace[data-state="ahead"] { color: var(--amber); }
+  .wpace[data-state="ahead"] { color: var(--warning); }
 
   .legend {
-    font-size: 8px;
-    line-height: 1.35;
+    font-size: 11px;
+    line-height: 1.4;
     color: var(--ink-3);
     padding-top: 1px;
   }
@@ -211,10 +215,10 @@
   .ranges {
     display: inline-flex;
     align-items: center;
-    gap: 1px;
-    padding: 1px;
-    border-radius: 5px;
-    background: color-mix(in srgb, var(--ink-3) 12%, transparent);
+    gap: 2px;
+    padding: 2px;
+    border-radius: 7px;
+    background: var(--fill);
   }
 
   .ranges button {
@@ -223,47 +227,49 @@
     background: transparent;
     color: var(--ink-2);
     font: inherit;
-    font-size: 8.5px;
+    font-size: 11.5px;
     line-height: 1;
-    height: 18px;
-    padding: 0 6px;
-    border-radius: 4px;
+    height: 22px;
+    padding: 0 8px;
+    border-radius: 5px;
     cursor: pointer;
     font-variant-numeric: tabular-nums;
   }
 
   .ranges button.active {
-    background: var(--card);
-    color: var(--blue);
+    background: var(--seg-active);
+    color: var(--ink);
     font-weight: 650;
+    box-shadow: var(--control-highlight);
   }
 
   .ranges button:focus-visible {
-    outline: 2px solid color-mix(in srgb, var(--blue) 55%, transparent);
+    outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent);
     outline-offset: 1px;
   }
 
   .metrics {
     display: flex;
     flex-direction: column;
-    gap: 0;
-    font-size: 9px;
-    line-height: 1.25;
+    gap: 2px;
+    font-size: 11.5px;
+    line-height: 1.35;
     color: var(--ink-2);
   }
 
   .mline {
     display: flex;
     align-items: baseline;
-    gap: 3px;
+    gap: 4px;
     min-width: 0;
   }
 
   .mline .k { color: var(--ink-3); }
 
   .mline b, .mline .m {
-    font-family: ui-monospace, "SF Mono", Menlo, monospace;
-    font-size: 9.5px;
+    font-family: var(--font-num);
+    font-size: 12.5px;
+    font-weight: 600;
     font-variant-numeric: tabular-nums;
     color: var(--ink);
   }
@@ -274,24 +280,24 @@
   .axis {
     display: flex;
     justify-content: space-between;
-    font-family: ui-monospace, "SF Mono", Menlo, monospace;
-    font-size: 8.5px;
+    font-family: var(--font-mono);
+    font-size: 11px;
     color: var(--ink-3);
-    margin-top: -3px;
+    margin-top: -1px;
   }
 
-  .divider { height: 1px; background: var(--line); margin: 1px 0; }
+  .divider { height: 0.5px; background: var(--hairline); margin: 2px 0; }
 
   .mrow {
     display: flex;
     align-items: center;
     gap: 8px;
-    height: 16px;
+    height: 22px;
   }
 
   .mname {
-    font-family: ui-monospace, "SF Mono", Menlo, monospace;
-    font-size: 9px;
+    font-family: var(--font-mono);
+    font-size: 11.5px;
     color: var(--ink-2);
     overflow: hidden;
     text-overflow: ellipsis;
@@ -301,22 +307,22 @@
   }
 
   .mreq {
-    font-size: 8.5px;
+    font-size: 11px;
     color: var(--ink-3);
     font-variant-numeric: tabular-nums;
   }
 
   .mamt {
-    font-family: ui-monospace, "SF Mono", Menlo, monospace;
-    font-size: 9px;
+    font-family: var(--font-num);
+    font-size: 12px;
     font-weight: 600;
     font-variant-numeric: tabular-nums;
-    min-width: 52px;
+    min-width: 60px;
     text-align: right;
   }
 
   .nousage {
-    font-size: 8.5px;
+    font-size: 11.5px;
     color: var(--ink-3);
   }
 </style>

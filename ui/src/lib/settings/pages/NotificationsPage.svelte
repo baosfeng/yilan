@@ -241,10 +241,11 @@
   </p>
 </div>
 
-  <style>
+<style>
   .alert-group {
-    padding: 8px 10px 2px;
-    font-size: 10px;
+    padding: 10px 12px 4px;
+    font-size: 11.5px;
+    font-weight: 600;
     letter-spacing: 0.02em;
     color: var(--ink-3);
   }
@@ -266,19 +267,19 @@
   }
 
   .alert-label {
-    font-size: 10.5px;
+    font-size: 11px;
     color: var(--ink-3);
   }
 
   .event-head {
     display: grid;
-    grid-template-columns: 1fr 34px 76px 92px 64px;
-    gap: 10px;
+    grid-template-columns: 1fr 38px 76px 96px 64px;
+    gap: 6px;
     align-items: center;
-    height: 24px;
-    padding: 0 10px;
-    border-bottom: 1px solid var(--set-row-line);
-    font-size: 10px;
+    height: 28px;
+    padding: 0 12px;
+    border-bottom: 1px solid var(--hairline);
+    font-size: 11px;
     color: var(--ink-3);
   }
 
@@ -288,30 +289,32 @@
   .plain,
   .danger {
     appearance: none;
-    height: 22px;
-    padding: 0 9px;
-    border-radius: 6px;
-    border: 1px solid var(--set-card-border);
-    background: var(--set-card);
+    height: 26px;
+    padding: 0 11px;
+    border-radius: var(--r-control);
+    border: 1px solid var(--hairline);
+    background: var(--control);
+    box-shadow: var(--control-highlight);
     font: inherit;
-    font-size: 11px;
+    font-size: 12px;
     color: var(--ink-2);
     cursor: pointer;
   }
 
-  .plain:hover { color: var(--ink); }
-  .danger { color: var(--red); border-color: color-mix(in srgb, var(--red) 32%, transparent); }
+  .plain:hover { color: var(--ink); border-color: var(--hairline-strong); }
+  .danger { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 32%, transparent); }
+  .danger:hover { background: var(--danger-tint); }
   .sound-error {
     margin: 0;
-    padding: 6px 10px;
-    font-size: 11px;
-    color: var(--red);
+    padding: 8px 12px 2px;
+    font-size: 11.5px;
+    color: var(--danger);
   }
 
   .permission-error {
     margin: 0;
-    padding: 4px 10px 8px;
-    font-size: 11px;
-    color: var(--red);
+    padding: 4px 12px 10px;
+    font-size: 11.5px;
+    color: var(--danger);
   }
 </style>

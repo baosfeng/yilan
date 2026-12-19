@@ -68,34 +68,34 @@
 <style>
   .card {
     background: var(--card);
-    border: 1px solid var(--line);
-    border-radius: 10px;
+    border: 0.5px solid var(--hairline);
+    border-radius: var(--r-card);
     flex: 0 0 auto;
   }
 
-  .head { padding: 7px 10px 5px; }
+  .head { padding: 8px 12px 6px; }
   .hrow { display: flex; align-items: baseline; gap: 6px; }
-  .title { font-size: 10.5px; font-weight: 600; }
-  .sub { margin-left: auto; font-size: 8.5px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+  .title { font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+  .sub { margin-left: auto; font-size: 11px; color: var(--ink-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
 
-  .legend { display: flex; align-items: center; gap: 10px; margin-top: 4px; font-size: 8.5px; color: var(--ink-3); }
-  .key { display: inline-flex; align-items: center; gap: 3px; }
+  .legend { display: flex; align-items: center; gap: 10px; margin-top: 5px; font-size: 11px; color: var(--ink-3); white-space: nowrap; }
+  .key { display: inline-flex; align-items: center; gap: 4px; }
   .key i { width: 6px; height: 6px; border-radius: 2px; display: inline-block; }
   /* 不叫 .hint：避免与 snip/overlay.css 的全局顶部浮条同名。 */
   .foot-hint { margin-left: auto; }
 
-  .chart { padding: 6px 8px 2px; }
+  .chart { padding: 6px 10px 3px; }
 
   .sum {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
-    gap: 6px;
-    padding: 7px 12px;
+    gap: 8px;
+    padding: 8px 12px;
   }
 
   .cell { display: flex; flex-direction: column; gap: 1px; }
-  .cell span { font-size: 8px; color: var(--ink-3); }
-  .cell b { font-size: 11px; font-weight: 620; font-variant-numeric: tabular-nums; }
+  .cell span { font-size: 11px; line-height: 1.25; color: var(--ink-3); }
+  .cell b { font-family: var(--font-num); font-size: 15px; line-height: 1.2; font-weight: 620; font-variant-numeric: tabular-nums; }
 
-  .note { margin: 2px 0 0; font-size: 8.5px; color: var(--ink-3); padding: 0 2px; }
+  .note { margin: 2px 0 0; font-size: 11px; line-height: 1.45; color: var(--ink-3); padding: 0 2px; }
 </style>

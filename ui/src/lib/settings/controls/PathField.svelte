@@ -36,35 +36,37 @@
   input {
     flex: 0 1 240px;
     min-width: 0;
-    height: 22px;
-    padding: 0 7px;
-    border: 1px solid var(--set-card-border);
-    border-radius: 6px;
-    background: var(--set-card);
+    height: 28px;
+    padding: 0 9px;
+    border: 1px solid var(--hairline);
+    border-radius: var(--r-control);
+    background: var(--control);
+    box-shadow: var(--control-highlight);
     color: var(--ink);
     font: inherit;
-    font-size: 11px;
+    font-size: 12px;
     text-align: left;
     text-overflow: ellipsis;
   }
 
   input::placeholder { color: var(--ink-3); }
-  input:focus-visible { outline: 2px solid color-mix(in srgb, var(--blue) 45%, transparent); outline-offset: 1px; }
+  input:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 62%, transparent); outline-offset: 1px; }
 
   button {
     appearance: none;
-    height: 22px;
-    padding: 0 9px;
-    border: 1px solid var(--set-card-border);
-    border-radius: 6px;
-    background: var(--set-card);
+    height: 28px;
+    padding: 0 11px;
+    border: 1px solid var(--hairline);
+    border-radius: var(--r-control);
+    background: var(--control);
+    box-shadow: var(--control-highlight);
     color: var(--ink-2);
     font: inherit;
-    font-size: 11px;
+    font-size: 12px;
     cursor: pointer;
     white-space: nowrap;
   }
 
-  button:hover:not(:disabled) { color: var(--ink); border-color: color-mix(in srgb, var(--ink-3) 45%, transparent); }
+  button:hover:not(:disabled) { color: var(--ink); border-color: var(--hairline-strong); }
   button:disabled, input:disabled { opacity: 0.45; cursor: default; }
 </style>

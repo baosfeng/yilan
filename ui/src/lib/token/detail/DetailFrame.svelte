@@ -34,70 +34,74 @@
 
 <style>
   .detail {
-    height: 385px;
+    height: 100%;
     display: flex;
     flex-direction: column;
     min-height: 0;
   }
 
   .bar {
-    flex: 0 0 26px;
+    flex: 0 0 32px;
     display: flex;
     align-items: center;
-    gap: 5px;
+    gap: 6px;
     padding: 0 1px;
   }
 
   .back {
-    width: 22px;
-    height: 22px;
+    width: 26px;
+    height: 26px;
     flex: 0 0 auto;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     padding: 0;
-    border: 1px solid var(--line);
+    border: 0.5px solid var(--hairline);
     border-radius: 7px;
-    background: var(--card);
+    background: var(--control);
     color: var(--ink-2);
+    box-shadow: var(--control-highlight);
     cursor: pointer;
   }
 
   .back:hover {
-    color: var(--blue);
-    border-color: color-mix(in srgb, var(--blue) 32%, var(--line));
+    color: var(--ink);
+    border-color: var(--hairline-strong);
   }
 
   .back:focus-visible {
-    outline: 2px solid color-mix(in srgb, var(--blue) 55%, transparent);
+    outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent);
     outline-offset: 1px;
   }
 
   .back svg {
-    width: 13px;
-    height: 13px;
+    width: 14px;
+    height: 14px;
     display: block;
   }
 
   .crumb {
-    font-size: 9.5px;
+    font-size: 11.5px;
     color: var(--ink-3);
+    white-space: nowrap;
   }
 
   .sep {
-    font-size: 9px;
+    font-size: 11px;
     color: var(--ink-3);
   }
 
   h1 {
     margin: 0;
-    font-size: 11px;
-    font-weight: 620;
+    font-size: 14px;
+    font-weight: 650;
+    line-height: 1.25;
+    white-space: nowrap;
   }
 
   .sub {
     margin-left: auto;
-    font-size: 9px;
+    font-size: 11px;
     color: var(--ink-3);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
@@ -112,7 +116,7 @@
     overflow-x: hidden;
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: 6px;
     padding-right: 2px;
   }
 

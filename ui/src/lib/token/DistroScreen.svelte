@@ -122,7 +122,7 @@
 
 <style>
   .screen {
-    height: 385px;
+    height: 100%;
     display: flex;
     flex-direction: column;
     gap: 4px;
@@ -130,8 +130,8 @@
 
   .card {
     background: var(--card);
-    border: 1px solid var(--line);
-    border-radius: 10px;
+    border: 0.5px solid var(--hairline);
+    border-radius: var(--r-card);
   }
 
   .distro {
@@ -139,71 +139,75 @@
     min-height: 0;
     display: flex;
     flex-direction: column;
-    padding: 6px 10px 5px;
+    padding: 6px 12px 5px;
   }
 
   .dc-head {
-    flex: 0 0 20px;
+    flex: 0 0 auto;
+    min-height: 24px;
     display: flex;
     align-items: center;
     gap: 6px;
   }
 
   .dc-title {
-    font-size: 10px;
+    font-size: 12.5px;
     font-weight: 600;
+    white-space: nowrap;
   }
 
   .dc-total {
     margin-left: auto;
-    font-size: 10px;
+    font-family: var(--font-num);
+    font-size: 12px;
+    font-weight: 600;
     font-variant-numeric: tabular-nums;
     color: var(--ink-2);
+    white-space: nowrap;
   }
 
   .sharebar {
     flex: 0 0 6px;
     display: flex;
     gap: 1px;
-    margin-top: 4px;
+    margin-top: 3px;
     border-radius: 3px;
     overflow: hidden;
-    background: color-mix(in srgb, var(--ink-3) 14%, transparent);
+    background: var(--track);
   }
 
-  .sharebar i {
-    display: block;
-    height: 100%;
-  }
-
-  .sharebar .rest { background: color-mix(in srgb, var(--ink-3) 14%, transparent); }
+  .sharebar i { display: block; height: 100%; }
+  .sharebar .rest { background: var(--track); }
 
   .rows {
     flex: 1 1 auto;
     min-height: 0;
     display: flex;
     flex-direction: column;
-    margin-top: 4px;
+    margin-top: 3px;
+    overflow-y: auto;
+    scrollbar-width: none;
   }
+
+  .rows::-webkit-scrollbar { display: none; }
 
   .rows-empty {
     flex: 1;
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 10px;
+    font-size: 12px;
     color: var(--ink-3);
   }
 
   .row {
-    flex: 1 1 0;
-    min-height: 0;
+    flex: 1 0 auto;
     display: flex;
     flex-direction: column;
     justify-content: center;
     gap: 1px;
     padding: 0 1px;
-    border-top: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
+    border-top: 0.5px solid color-mix(in srgb, var(--hairline) 70%, transparent);
   }
 
   .row:first-child { border-top: 0; }
@@ -211,7 +215,7 @@
   .row-main {
     display: flex;
     align-items: baseline;
-    gap: 5px;
+    gap: 6px;
     min-width: 0;
   }
 
@@ -224,7 +228,8 @@
   }
 
   .name {
-    font-size: 10px;
+    font-size: 12px;
+    line-height: 1.15;
     color: var(--ink);
     flex: 1 1 auto;
     min-width: 0;
@@ -234,25 +239,27 @@
   }
 
   .tok {
-    font-size: 10px;
+    font-family: var(--font-num);
+    font-size: 12.5px;
+    line-height: 1.15;
     font-weight: 600;
     font-variant-numeric: tabular-nums;
     flex: 0 0 auto;
   }
 
   .share {
-    font-size: 9px;
+    font-size: 11.5px;
     color: var(--ink-3);
     font-variant-numeric: tabular-nums;
-    flex: 0 0 44px;
+    flex: 0 0 46px;
     text-align: right;
   }
 
   .cost {
-    font-size: 9.5px;
+    font-size: 11.5px;
     color: var(--ink-2);
     font-variant-numeric: tabular-nums;
-    flex: 0 0 52px;
+    flex: 0 0 58px;
     text-align: right;
   }
 
@@ -260,11 +267,12 @@
     display: flex;
     align-items: center;
     gap: 6px;
-    padding-left: 11px;
+    padding-left: 12px;
   }
 
   .meta {
-    font-size: 8.5px;
+    font-size: 11px;
+    line-height: 1.1;
     color: var(--ink-3);
     font-variant-numeric: tabular-nums;
     flex: 0 0 auto;
@@ -274,7 +282,7 @@
     flex: 1 1 auto;
     height: 3px;
     border-radius: 2px;
-    background: color-mix(in srgb, var(--ink-3) 12%, transparent);
+    background: var(--track);
     overflow: hidden;
     min-width: 24px;
   }
@@ -287,15 +295,15 @@
   }
 
   .summary {
-    flex: 0 0 32px;
+    flex: 0 0 auto;
     display: grid;
     grid-template-columns: repeat(6, 1fr);
     align-items: center;
     gap: 4px;
-    margin-top: 4px;
-    padding: 3px 6px;
-    border-radius: 7px;
-    background: color-mix(in srgb, var(--ink-3) 8%, transparent);
+    margin-top: 5px;
+    padding: 4px 8px;
+    border-radius: 8px;
+    background: var(--fill);
   }
 
   .cell {
@@ -306,22 +314,26 @@
   }
 
   .cell span {
-    font-size: 8px;
+    font-size: 11px;
+    line-height: 1.2;
     color: var(--ink-3);
     white-space: nowrap;
   }
 
   .cell b {
-    font-size: 10.5px;
+    font-family: var(--font-num);
+    font-size: 12.5px;
+    line-height: 1.2;
     font-weight: 620;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
   }
 
   .caveat {
-    flex: 0 0 12px;
-    margin: 3px 0 0;
-    font-size: 8px;
+    flex: 0 0 auto;
+    margin: 2px 0 0;
+    font-size: 11px;
+    line-height: 1.3;
     color: var(--ink-3);
     white-space: nowrap;
     overflow: hidden;
@@ -329,12 +341,12 @@
   }
 
   .compare {
-    flex: 0 0 50px;
+    flex: 0 0 auto;
     display: flex;
     flex-direction: column;
     justify-content: center;
     gap: 3px;
-    padding: 4px 10px;
+    padding: 5px 12px 6px;
   }
 
   .cmp-head {
@@ -344,19 +356,22 @@
   }
 
   .cmp-title {
-    font-size: 9.5px;
+    font-size: 12px;
+    line-height: 1.25;
     font-weight: 600;
+    white-space: nowrap;
   }
 
   .cmp-delta {
     margin-left: auto;
-    font-size: 9px;
+    font-size: 11px;
     color: var(--ink-2);
     font-variant-numeric: tabular-nums;
+    white-space: nowrap;
   }
 
-  .cmp-delta.up { color: var(--amber); }
-  .cmp-delta.down { color: var(--green); }
+  .cmp-delta.up { color: var(--warning); }
+  .cmp-delta.down { color: var(--success); }
 
   .cmp-row {
     display: flex;
@@ -365,16 +380,18 @@
   }
 
   .cmp-label {
-    flex: 0 0 24px;
-    font-size: 8.5px;
+    flex: 0 0 28px;
+    font-size: 11px;
+    line-height: 1.1;
     color: var(--ink-3);
+    white-space: nowrap;
   }
 
   .cmp-track {
     flex: 1 1 auto;
     height: 5px;
     border-radius: 3px;
-    background: color-mix(in srgb, var(--ink-3) 12%, transparent);
+    background: var(--track);
     overflow: hidden;
   }
 
@@ -384,14 +401,16 @@
     border-radius: 3px;
   }
 
-  .cmp-bar.cur { background: var(--blue); }
+  .cmp-bar.cur { background: var(--accent); }
   .cmp-bar.prev { background: var(--ink-3); opacity: 0.55; }
 
   .cmp-value {
-    flex: 0 0 46px;
+    flex: 0 0 52px;
     text-align: right;
-    font-size: 9px;
+    font-size: 11.5px;
+    line-height: 1.1;
     color: var(--ink-2);
     font-variant-numeric: tabular-nums;
+    white-space: nowrap;
   }
 </style>

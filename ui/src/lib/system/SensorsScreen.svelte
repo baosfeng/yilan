@@ -43,7 +43,7 @@
       });
   });
 
-  const SERIES_COLORS = ["var(--blue)", "var(--cyan)", "var(--violet)", "var(--green)", "var(--amber)", "var(--red)"];
+  const SERIES_COLORS = ["var(--accent)", "var(--teal-fill)", "var(--purple-fill)", "var(--success-fill)", "var(--warning-fill)", "var(--danger-fill)"];
   const historySeries = $derived(sensorHistory?.series ?? []);
   const tempSeries = $derived(
     historySeries
@@ -151,7 +151,7 @@
                 <path
                   d={path}
                   fill="none"
-                  stroke={item.kind === "temperature" ? "var(--amber)" : "var(--cyan)"}
+                  stroke={item.kind === "temperature" ? "var(--warning-fill)" : "var(--teal-fill)"}
                   stroke-width="1.4"
                   stroke-linejoin="round"
                   stroke-linecap="round"
@@ -218,7 +218,7 @@
 </DetailShell>
 
 <style>
-  .muted { color: var(--ink-3); font-size: 10px; }
+  .muted { color: var(--ink-3); font-size: 11px; line-height: 1.4; }
   .muted-strong { color: var(--ink-3); }
 
   .fans {
@@ -229,8 +229,8 @@
   }
 
   .fan {
-    background: rgba(15, 23, 42, 0.03);
-    border-radius: 9px;
+    background: var(--fill);
+    border-radius: var(--r-control);
     padding: 6px 10px;
     display: flex;
     flex-direction: column;
@@ -238,14 +238,15 @@
   }
 
   .fan-value {
-    font-size: 18px;
-    font-weight: 650;
+    font-family: var(--font-num);
+    font-size: 19px;
+    font-weight: 680;
     letter-spacing: -0.02em;
     font-variant-numeric: tabular-nums;
     line-height: 1.2;
   }
 
-  .fan-range { font-size: 10px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+  .fan-range { font-size: 11px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
 
   .fan-empty {
     display: flex;
@@ -261,8 +262,8 @@
   .group-head {
     appearance: none;
     border: 0;
-    background: rgba(15, 23, 42, 0.035);
-    border-radius: 8px;
+    background: var(--fill);
+    border-radius: var(--r-control);
     padding: 5px 9px;
     display: flex;
     align-items: center;
@@ -273,13 +274,14 @@
     color: var(--ink);
     cursor: pointer;
     text-align: left;
+    transition: background var(--dur-fast) var(--ease);
   }
 
-  .group-head:hover { background: rgba(15, 23, 42, 0.06); }
+  .group-head:hover { background: var(--fill-2); }
 
-  .chev { color: var(--ink-3); font-size: 10px; width: 9px; }
+  .chev { color: var(--ink-3); font-size: 11px; width: 10px; }
   .group-label { font-weight: 600; }
-  .group-meta { margin-left: auto; color: var(--ink-3); font-size: 10px; font-variant-numeric: tabular-nums; }
+  .group-meta { margin-left: auto; color: var(--ink-3); font-size: 11px; font-variant-numeric: tabular-nums; }
 
   .rows { display: flex; flex-direction: column; gap: 1px; padding: 2px 0 6px; }
 
@@ -294,13 +296,14 @@
     align-items: center;
     gap: 6px;
     font: inherit;
-    font-size: 11px;
+    font-size: 11.5px;
+    line-height: 1.4;
     color: var(--ink-2);
     cursor: pointer;
     text-align: left;
   }
 
-  .row:hover { background: rgba(15, 23, 42, 0.04); }
+  .row:hover { background: var(--fill); }
 
   .name {
     color: var(--ink);
@@ -309,7 +312,7 @@
     white-space: nowrap;
   }
 
-  .src { color: var(--ink-3); font-size: 10px; }
+  .src { color: var(--ink-3); font-size: 11px; }
 
   .value {
     font-variant-numeric: tabular-nums;
@@ -319,7 +322,7 @@
 
   .value.missing { color: var(--ink-3); font-weight: 500; }
 
-  .copy { color: var(--ink-3); font-size: 10px; text-align: right; }
+  .copy { color: var(--ink-3); font-size: 11px; text-align: right; }
 
   .empty { margin: 6px 0; font-size: 12px; color: var(--ink-3); }
 
@@ -333,11 +336,11 @@
     padding: 2px 2px;
   }
 
-  .hrow + .hrow { border-top: 1px solid rgba(15, 23, 42, 0.04); }
+  .hrow + .hrow { border-top: 1px solid var(--hairline); }
 
   .hname {
     color: var(--ink);
-    font-size: 11px;
+    font-size: 11.5px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;

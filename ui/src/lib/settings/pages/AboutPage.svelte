@@ -67,24 +67,25 @@
 </div>
 
 <style>
-  .link { font-size: 11.5px; color: var(--blue); text-decoration: none; }
+  .link { font-size: 12px; color: var(--accent-ink); text-decoration: none; }
   .link:hover { text-decoration: underline; }
   .plain,
   .danger {
     appearance: none;
-    height: 22px;
-    padding: 0 9px;
-    border-radius: 6px;
-    border: 1px solid var(--set-card-border);
-    background: var(--set-card);
+    height: 26px;
+    padding: 0 11px;
+    border-radius: var(--r-control);
+    border: 1px solid var(--hairline);
+    background: var(--control);
+    box-shadow: var(--control-highlight);
     font: inherit;
-    font-size: 11px;
+    font-size: 12px;
     color: var(--ink-2);
     cursor: pointer;
   }
 
-  .plain:hover { color: var(--ink); }
+  .plain:hover { color: var(--ink); border-color: var(--hairline-strong); }
   .plain:disabled { opacity: 0.45; cursor: default; }
-  .danger { color: var(--red); border-color: color-mix(in srgb, var(--red) 32%, transparent); }
-  .error { color: var(--red); }
+  .danger { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 32%, transparent); }
+  .error { color: var(--danger); }
 </style>

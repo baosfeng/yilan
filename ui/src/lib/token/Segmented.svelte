@@ -39,17 +39,18 @@
   .seg {
     display: inline-flex;
     align-items: center;
-    gap: 1px;
+    gap: 2px;
     padding: 2px;
-    height: 26px;
+    height: 28px;
     border-radius: 8px;
-    background: color-mix(in srgb, var(--ink-3) 12%, transparent);
+    background: var(--fill);
+    box-shadow: inset 0 0.5px 0 color-mix(in srgb, var(--ink) 7%, transparent);
   }
 
   .seg.compact {
-    height: 20px;
-    padding: 1px;
-    border-radius: 6px;
+    height: 24px;
+    padding: 2px;
+    border-radius: 7px;
   }
 
   button {
@@ -58,7 +59,8 @@
     background: transparent;
     color: var(--ink-2);
     font: inherit;
-    font-size: 10.5px;
+    font-size: 12px;
+    font-weight: 500;
     line-height: 1;
     height: 100%;
     padding: 0 9px;
@@ -68,24 +70,25 @@
   }
 
   .compact button {
-    font-size: 9.5px;
-    padding: 0 7px;
+    font-size: 11.5px;
+    padding: 0 8px;
+    border-radius: 5px;
   }
 
   button:hover:not(.active) {
     color: var(--ink);
-    background: color-mix(in srgb, var(--card) 55%, transparent);
+    background: color-mix(in srgb, var(--ink) 6%, transparent);
   }
 
   button.active {
-    background: var(--card);
+    background: var(--seg-active);
     color: var(--ink);
     font-weight: 600;
-    box-shadow: 0 1px 2px color-mix(in srgb, var(--ink) 12%, transparent);
+    box-shadow: var(--control-highlight), 0 0.5px 2px color-mix(in srgb, var(--ink) 14%, transparent);
   }
 
   button:focus-visible {
-    outline: 2px solid color-mix(in srgb, var(--blue) 55%, transparent);
+    outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent);
     outline-offset: 1px;
   }
 

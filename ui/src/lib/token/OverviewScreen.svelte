@@ -132,15 +132,17 @@
       <div class="fam card">
         <div class="fam-text">
           <span class="fam-label">{family.label}</span>
-          {#if family.key === "requests"}
-            <span class="fam-value">{hasData ? formatCount(family.value) : "—"}</span>
-            <span class="fam-share">{hasData ? "窗口内请求" : "无数据 · —"}</span>
-          {:else}
-            <span class="fam-value">{hasData ? formatTokensShort(family.value) : "—"}</span>
-            <span class="fam-share">{hasData ? `占总量 ${formatShare(family.share)}` : "无数据 · —"}</span>
-          {/if}
+          <span class="fam-line">
+            {#if family.key === "requests"}
+              <span class="fam-value">{hasData ? formatCount(family.value) : "—"}</span>
+              <span class="fam-share">{hasData ? "窗口内请求" : "无数据 · —"}</span>
+            {:else}
+              <span class="fam-value">{hasData ? formatTokensShort(family.value) : "—"}</span>
+              <span class="fam-share">{hasData ? `占总量 ${formatShare(family.share)}` : "无数据 · —"}</span>
+            {/if}
+          </span>
         </div>
-        <Sparkline values={family.spark} tone={family.color} width={74} height={24} />
+        <Sparkline values={family.spark} tone={family.color} width={70} height={26} />
       </div>
     {/each}
   </div>
@@ -189,7 +191,7 @@
         <span class="bk-cell" title={`${hour.label} · ${hour.usage ? `${formatTokensShort(value)} tok` : "无数据"}`}>
           <i
             class:empty={!hour.usage}
-            style:height={`${hour.usage ? Math.max(3, Math.round((value / blockMax) * 16)) : 2}px`}
+            style:height={`${hour.usage ? Math.max(3, Math.round((value / blockMax) * 14)) : 2}px`}
           ></i>
           <em>{hour.label.slice(0, 2)}</em>
         </span>
@@ -218,8 +220,8 @@
       <button type="button" class="link trend" onclick={onOpenTrend}>14 天 ›</button>
     </div>
     <div class="chart-body">
-      <!-- 5h 卡占 50px，主图压到 64：svg = TOP3 + 64 + AXIS13 = 80，正好落在 84px 的 body 里 -->
-      <TokenBars buckets={chartBuckets} {mode} {metric} height={64} onbar={onOpenBucket} />
+      <!-- 主图高度按 520×620 面板的剩余空间定：svg = TOP6 + 70 + AXIS17 = 93，正好落在 93px 的 body 里 -->
+      <TokenBars buckets={chartBuckets} {mode} {metric} height={70} onbar={onOpenBucket} />
     </div>
     <div class="chart-foot">
       {#if mode === "compare"}
@@ -240,7 +242,7 @@
 
 <style>
   .screen {
-    height: 385px;
+    height: 100%;
     display: flex;
     flex-direction: column;
     gap: 3px;
@@ -248,16 +250,17 @@
 
   .card {
     background: var(--card);
-    border: 1px solid var(--line);
-    border-radius: 10px;
+    border: 0.5px solid var(--hairline);
+    border-radius: var(--r-card);
   }
 
   .hero {
-    flex: 0 0 46px;
+    flex: 0 0 auto;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 4px 10px;
+    gap: 10px;
+    padding: 4px 12px;
   }
 
   .hero-main {
@@ -268,24 +271,29 @@
   }
 
   .hero-label {
-    font-size: 9.5px;
-    color: var(--ink-3);
+    font-size: 11.5px;
+    line-height: 1.2;
+    color: var(--ink-2);
+    white-space: nowrap;
   }
 
   .hero-value {
-    font-size: 19px;
+    font-family: var(--font-num);
+    font-size: 26px;
     font-weight: 680;
-    line-height: 1.05;
+    line-height: 1.03;
     font-variant-numeric: tabular-nums;
-    letter-spacing: -0.2px;
+    letter-spacing: -0.02em;
+    white-space: nowrap;
   }
 
   .hero-value em {
     font-style: normal;
-    font-size: 9.5px;
+    font-family: var(--font-ui);
+    font-size: 11.5px;
     font-weight: 500;
     color: var(--ink-3);
-    margin-left: 3px;
+    margin-left: 4px;
   }
 
   .hero-side {
@@ -297,24 +305,27 @@
   }
 
   .delta {
-    font-size: 10px;
+    font-size: 11.5px;
+    line-height: 1.3;
+    font-weight: 500;
     color: var(--ink-2);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
   }
 
-  .delta.up { color: var(--amber); }
-  .delta.down { color: var(--green); }
+  .delta.up { color: var(--warning); }
+  .delta.down { color: var(--success); }
 
   .hero-sub {
-    font-size: 9.5px;
+    font-size: 11px;
+    line-height: 1.25;
     color: var(--ink-3);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
   }
 
   .families {
-    flex: 0 0 112px;
+    flex: 0 0 auto;
     display: grid;
     grid-template-columns: 1fr 1fr;
     grid-template-rows: 1fr 1fr;
@@ -325,41 +336,57 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 4px 10px;
+    gap: 6px;
+    padding: 4px 12px;
     min-width: 0;
   }
 
   .fam-text {
     display: flex;
     flex-direction: column;
-    gap: 1px;
+    gap: 0;
     min-width: 0;
   }
 
   .fam-label {
-    font-size: 9.5px;
+    font-size: 11px;
+    line-height: 1.15;
     color: var(--ink-3);
+    white-space: nowrap;
+  }
+
+  .fam-line {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    min-width: 0;
   }
 
   .fam-value {
-    font-size: 14.5px;
+    font-family: var(--font-num);
+    font-size: 18.5px;
     font-weight: 650;
-    line-height: 1.1;
+    line-height: 1.05;
+    letter-spacing: -0.01em;
     font-variant-numeric: tabular-nums;
+    white-space: nowrap;
   }
 
   .fam-share {
-    font-size: 9px;
+    font-size: 11px;
+    line-height: 1.2;
     color: var(--ink-3);
     font-variant-numeric: tabular-nums;
+    white-space: nowrap;
   }
 
   .cache-strip {
-    flex: 0 0 40px;
+    flex: 0 0 auto;
+    min-height: 40px;
     display: flex;
     align-items: center;
     gap: 8px;
-    padding: 0 10px;
+    padding: 4px 12px;
     width: 100%;
     font: inherit;
     color: inherit;
@@ -368,31 +395,35 @@
   }
 
   .cache-strip:hover {
-    border-color: color-mix(in srgb, var(--violet) 35%, var(--line));
-    background: color-mix(in srgb, var(--violet) 5%, var(--card));
+    border-color: color-mix(in srgb, var(--purple) 35%, var(--hairline));
+    background: color-mix(in srgb, var(--purple) 5%, var(--card));
   }
 
   .cache-strip:focus-visible {
-    outline: 2px solid color-mix(in srgb, var(--blue) 55%, transparent);
+    outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent);
     outline-offset: 1px;
   }
 
   .cache-rate {
-    font-size: 16px;
+    font-family: var(--font-num);
+    font-size: 20px;
     font-weight: 680;
+    line-height: 1;
     font-variant-numeric: tabular-nums;
-    min-width: 52px;
+    letter-spacing: -0.01em;
+    min-width: 58px;
   }
 
   .cache-label {
-    font-size: 9.5px;
-    color: var(--ink-3);
+    font-size: 11.5px;
+    color: var(--ink-2);
     margin-left: -4px;
+    white-space: nowrap;
   }
 
   .cache-parts {
     margin-left: auto;
-    font-size: 9.5px;
+    font-size: 11px;
     color: var(--ink-2);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
@@ -408,43 +439,52 @@
     margin-left: 2px;
   }
 
+  .chev {
+    width: 14px;
+    height: 14px;
+    color: var(--ink-3);
+    flex: 0 0 auto;
+  }
+
   .block {
-    flex: 0 0 50px;
+    flex: 0 0 auto;
     display: flex;
     flex-direction: column;
-    justify-content: center;
-    gap: 3px;
-    padding: 4px 10px 3px;
+    gap: 2px;
+    padding: 5px 12px 4px;
   }
 
   .bk-head {
     display: flex;
+    flex-wrap: wrap;
     align-items: baseline;
-    gap: 6px;
+    gap: 2px 6px;
     min-width: 0;
   }
 
   .bk-title {
-    font-size: 9.5px;
+    font-size: 12.5px;
+    line-height: 1.15;
     font-weight: 600;
     white-space: nowrap;
   }
 
   .bk-range {
-    font-size: 9px;
+    font-size: 11px;
     color: var(--ink-2);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
   }
 
   .bk-remain {
-    font-size: 8.5px;
+    font-size: 11px;
     color: var(--ink-3);
     white-space: nowrap;
   }
 
   .bk-stats {
-    margin-left: auto;
+    flex: 1 1 100%;
+    justify-content: space-between;
     display: flex;
     align-items: baseline;
     gap: 10px;
@@ -454,26 +494,28 @@
   .bk-stat {
     display: inline-flex;
     align-items: baseline;
-    gap: 3px;
+    gap: 4px;
     white-space: nowrap;
     font-variant-numeric: tabular-nums;
   }
 
   .bk-stat i {
     font-style: normal;
-    font-size: 8.5px;
+    font-size: 11px;
     color: var(--ink-3);
   }
 
   .bk-stat b {
-    font-size: 10px;
+    font-family: var(--font-num);
+    font-size: 12.5px;
     font-weight: 620;
     color: var(--ink);
+    line-height: 1.15;
   }
 
   .bk-stat em {
     font-style: normal;
-    font-size: 9px;
+    font-size: 11px;
     color: var(--ink-2);
   }
 
@@ -481,7 +523,6 @@
     display: grid;
     grid-template-columns: repeat(5, 1fr);
     gap: 4px;
-    height: 20px;
     align-items: end;
   }
 
@@ -491,13 +532,13 @@
     align-items: center;
     justify-content: flex-end;
     gap: 1px;
-    height: 100%;
+    min-width: 0;
   }
 
   .bk-cell i {
     width: 58%;
     border-radius: 2px;
-    background: color-mix(in srgb, var(--blue) 55%, transparent);
+    background: color-mix(in srgb, var(--accent) 55%, transparent);
   }
 
   .bk-cell i.empty {
@@ -506,15 +547,10 @@
 
   .bk-cell em {
     font-style: normal;
-    font-size: 7.5px;
+    font-size: 11px;
+    line-height: 1.1;
     color: var(--ink-3);
-  }
-
-  .chev {
-    width: 12px;
-    height: 12px;
-    color: var(--ink-3);
-    flex: 0 0 auto;
+    font-variant-numeric: tabular-nums;
   }
 
   .chart-card {
@@ -522,7 +558,8 @@
     min-height: 0;
     display: flex;
     flex-direction: column;
-    padding: 5px 8px 4px;
+    gap: 1px;
+    padding: 4px 10px 3px;
   }
 
   .chart-head {
@@ -530,50 +567,52 @@
     display: flex;
     align-items: center;
     gap: 4px;
-    height: 18px;
+    min-height: 24px;
   }
 
   .chart-title {
-    font-size: 10px;
+    font-size: 12.5px;
     font-weight: 600;
     margin-right: 2px;
+    white-space: nowrap;
   }
 
   .tiny {
     appearance: none;
-    border: 1px solid var(--line);
-    background: var(--card);
+    border: 0.5px solid var(--hairline);
+    background: var(--control);
     color: var(--ink-2);
     font: inherit;
-    font-size: 9px;
+    font-size: 11.5px;
     line-height: 1;
-    height: 18px;
-    padding: 0 6px;
-    border-radius: 5px;
+    height: 24px;
+    padding: 0 8px;
+    border-radius: 6px;
     cursor: pointer;
     white-space: nowrap;
   }
 
   .tiny:hover {
     color: var(--ink);
-    border-color: color-mix(in srgb, var(--blue) 30%, var(--line));
+    border-color: var(--hairline-strong);
   }
 
   .tiny.active {
-    color: var(--blue);
-    border-color: color-mix(in srgb, var(--blue) 40%, var(--line));
-    background: color-mix(in srgb, var(--blue) 8%, var(--card));
+    color: var(--accent-ink);
+    border-color: color-mix(in srgb, var(--accent) 42%, var(--hairline));
+    background: var(--accent-tint);
   }
 
   .link {
     appearance: none;
     border: 0;
     background: transparent;
-    color: var(--blue);
+    color: var(--accent-ink);
     font: inherit;
-    font-size: 9px;
-    padding: 0 2px;
-    height: 18px;
+    font-size: 11.5px;
+    padding: 0 4px;
+    height: 24px;
+    border-radius: 6px;
     cursor: pointer;
     white-space: nowrap;
   }
@@ -586,18 +625,20 @@
   }
 
   .chart-foot {
-    flex: 0 0 14px;
+    flex: 0 0 auto;
     display: flex;
     align-items: center;
-    gap: 9px;
-    font-size: 8.5px;
+    gap: 10px;
+    font-size: 11px;
+    line-height: 1.2;
     color: var(--ink-3);
+    white-space: nowrap;
   }
 
   .key {
     display: inline-flex;
     align-items: center;
-    gap: 3px;
+    gap: 4px;
   }
 
   .dot {
@@ -608,14 +649,14 @@
     background: var(--ink-3);
   }
 
-  .dot.cur { background: var(--blue); }
+  .dot.cur { background: var(--accent); }
   .dot.prev { background: var(--ink-3); opacity: 0.55; }
 
   /* 不叫 .hint：snip/overlay.css 是全局样式，.hint 是顶部浮条（absolute 深色药丸），会串到面板里。 */
   .foot-hint { margin-left: auto; }
 
   .warn {
-    color: var(--amber);
+    color: var(--warning);
     white-space: nowrap;
   }
 </style>

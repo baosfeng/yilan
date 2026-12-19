@@ -39,8 +39,8 @@
   const W = 300;
   const H = 88;
   const PAD = 2;
-  /// 顶部让给 `.ymax` 标签的空白带：峰值曲线落在标签下沿之下，不再被标签白底遮断。
-  const TOP = 14;
+  /// 顶部让给 ymax 标签的空白带：峰值曲线落在标签下沿之下，不再被标签白底遮断。
+  const TOP = 22;
 
   // svelte-ignore state_referenced_locally -- 只读一次初始范围，后续由用户点击改变。
   let range = $state<HistoryRange>(initialRange);
@@ -135,26 +135,28 @@
 </script>
 
 <Card {title} {accent}>
-  <div class="head">
-    <div class="legend">
-      {#each series as item (item.key)}
-        <span class="leg">
-          <i style={"background:" + item.color}></i>{item.label}
-          <b>{latest(item.key)}</b>
-        </span>
-      {/each}
+  {#snippet right()}
+    <div class="head">
+      <div class="legend">
+        {#each series as item (item.key)}
+          <span class="leg">
+            <i style={"background:" + item.color}></i>{item.label}
+            <b>{latest(item.key)}</b>
+          </span>
+        {/each}
+      </div>
+      <div class="ranges" role="group" aria-label={title + " 时间范围"}>
+        {#each ranges as option (option)}
+          <button
+            type="button"
+            class:on={option === range}
+            aria-pressed={option === range}
+            onclick={() => (range = option)}
+          >{option}</button>
+        {/each}
+      </div>
     </div>
-    <div class="ranges" role="group" aria-label={title + " 时间范围"}>
-      {#each ranges as option (option)}
-        <button
-          type="button"
-          class:on={option === range}
-          aria-pressed={option === range}
-          onclick={() => (range = option)}
-        >{option}</button>
-      {/each}
-    </div>
-  </div>
+  {/snippet}
   {#if exportable}
     <div class="tools"><HistoryExport {range} /></div>
   {/if}
@@ -201,18 +203,19 @@
   .head {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: 8px;
+    justify-content: flex-end;
     flex-wrap: wrap;
-    margin: 1px 0 2px;
+    gap: 4px 10px;
+    min-width: 0;
   }
 
   .legend {
     display: flex;
-    align-items: baseline;
+    align-items: center;
     flex-wrap: wrap;
-    gap: 4px 10px;
-    font-size: 11px;
+    gap: 2px 10px;
+    font-size: 11.5px;
+    line-height: 1.3;
     color: var(--ink-2);
     min-width: 0;
   }
@@ -229,6 +232,7 @@
     height: 6px;
     border-radius: 50%;
     display: inline-block;
+    flex: 0 0 auto;
   }
 
   .leg b {
@@ -237,51 +241,68 @@
     font-variant-numeric: tabular-nums;
   }
 
+  /* 时间档：macOS segmented——槽底 --fill、选中片 --control + 高光，整条 28px 可点。 */
   .ranges {
     display: inline-flex;
+    align-items: center;
     gap: 1px;
+    height: 28px;
     padding: 1px;
-    border-radius: 7px;
-    background: rgba(15, 23, 42, 0.05);
+    border-radius: var(--r-control);
+    background: var(--fill);
+    flex: 0 0 auto;
   }
 
   .ranges button {
+    appearance: none;
     border: 0;
     background: transparent;
-    color: var(--ink-3);
-    font-size: 10px;
-    line-height: 1.4;
-    padding: 1px 6px;
+    color: var(--ink-2);
+    font: inherit;
+    font-size: 11.5px;
+    line-height: 1;
+    height: 26px;
+    padding: 0 8px;
     border-radius: 6px;
     font-variant-numeric: tabular-nums;
+    cursor: default;
+    transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
   }
+
+  .ranges button:hover { color: var(--ink); }
 
   .ranges button.on {
-    background: var(--card);
+    background: var(--control);
     color: var(--ink);
-    font-weight: 650;
-    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.1);
+    font-weight: 600;
+    box-shadow:
+      var(--control-highlight),
+      0 0.5px 1.5px color-mix(in srgb, var(--ink) 16%, transparent);
   }
 
-  .tools { margin: -1px 0 2px; }
+  .tools {
+    display: flex;
+    justify-content: flex-end;
+    margin: 0 0 2px;
+  }
 
   .plot { position: relative; }
 
   .chart {
     width: 100%;
-    height: 88px;
+    height: 56px;
     display: block;
-    margin-top: 2px;
+    margin-top: 0;
   }
 
   .grid {
-    stroke: rgba(15, 23, 42, 0.06);
+    stroke: var(--track);
     stroke-width: 1;
     vector-effect: non-scaling-stroke;
   }
 
   .base {
-    stroke: rgba(15, 23, 42, 0.1);
+    stroke: var(--hairline-strong);
     stroke-width: 1;
     vector-effect: non-scaling-stroke;
   }
@@ -290,29 +311,31 @@
     position: absolute;
     top: 0;
     left: 1px;
-    font-size: 9px;
-    line-height: 1.2;
+    font-size: 11px;
+    line-height: 1;
     color: var(--ink-3);
     background: var(--card);
     padding: 0 2px;
     border-radius: 3px;
     pointer-events: none;
+    font-variant-numeric: tabular-nums;
   }
 
   .axis {
     display: flex;
     justify-content: space-between;
     align-items: baseline;
-    font-size: 9px;
+    font-size: 11px;
+    line-height: 1.25;
     color: var(--ink-3);
     font-variant-numeric: tabular-nums;
-    margin-top: 1px;
+    margin-top: 2px;
   }
 
   .hint { color: var(--ink-2); }
 
   .empty {
-    margin: 16px 0 14px;
+    margin: 14px 0 12px;
     text-align: center;
     font-size: 12px;
     color: var(--ink-3);

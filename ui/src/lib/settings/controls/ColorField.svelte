@@ -28,30 +28,31 @@
 </div>
 
 <style>
-  .color { display: inline-flex; align-items: center; gap: 7px; height: 22px; }
+  .color { display: inline-flex; align-items: center; gap: 8px; height: 28px; }
 
   .picker {
     position: relative;
-    width: 22px;
-    height: 22px;
+    width: 24px;
+    height: 24px;
     border-radius: 6px;
-    border: 1px solid var(--set-card-border);
+    border: 1px solid var(--hairline-strong);
+    box-shadow: var(--shadow-control);
     cursor: pointer;
     overflow: hidden;
   }
 
   .picker input { position: absolute; inset: 0; opacity: 0; cursor: pointer; border: 0; padding: 0; }
-  code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; color: var(--ink-2); }
+  code { font-family: var(--font-mono); font-size: 11px; color: var(--ink-2); }
   .presets { display: inline-flex; gap: 4px; }
 
   .dot {
-    width: 13px;
-    height: 13px;
+    width: 14px;
+    height: 14px;
     padding: 0;
     border-radius: 50%;
     border: 1px solid color-mix(in srgb, var(--ink) 18%, transparent);
     cursor: pointer;
   }
 
-  .dot.active { box-shadow: 0 0 0 2px var(--set-card), 0 0 0 3px var(--blue); }
+  .dot.active { box-shadow: 0 0 0 2px var(--card), 0 0 0 3px var(--accent); }
 </style>

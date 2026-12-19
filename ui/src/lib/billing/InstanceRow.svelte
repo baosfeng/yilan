@@ -57,7 +57,7 @@
     aria-label={`${item.title} ${item.enabled ? "已启用" : "已停用"}`}
     onclick={() => onenabled(item.id, !item.enabled)}
   ><i></i></button>
-  <span class="sym"><Icon name={item.symbol} size={12} /></span>
+  <span class="sym"><Icon name={item.symbol} size={14} /></span>
   {#if renaming}
     <div class="rename">
       <input
@@ -82,7 +82,7 @@
     <span class="status" class:on={item.configured}>{item.configured ? "已配置" : "未配置"}</span>
     <div class="ops">
       <button type="button" title="重命名" aria-label={`重命名 ${item.title}`} onclick={startRename}>
-        <Icon name="pencil" size={11} />
+        <Icon name="pencil" size={13} />
       </button>
       <button
         type="button"
@@ -91,11 +91,11 @@
         onclick={() => oncredential(item.id)}
         data-testid="credential-open"
       >
-        <Icon name="key" size={11} />
+        <Icon name="key" size={13} />
       </button>
       {#if item.configured}
         <button type="button" title="清除凭据" aria-label={`清除 ${item.title} 凭据`} onclick={() => onclear(item.id)}>
-          <Icon name="close" size={11} />
+          <Icon name="close" size={13} />
         </button>
       {/if}
       <button
@@ -106,7 +106,7 @@
         disabled={!item.id.includes("::")}
         onclick={() => (confirming = true)}
       >
-        <Icon name="trash" size={11} />
+        <Icon name="trash" size={13} />
       </button>
     </div>
   {/if}
@@ -125,11 +125,11 @@
     display: flex;
     align-items: center;
     gap: 6px;
-    height: 30px;
-    padding: 0 7px;
-    border-radius: 8px;
+    height: 40px;
+    padding: 0 8px;
+    border-radius: 10px;
     background: var(--card);
-    border: 1px solid var(--line);
+    border: 0.5px solid var(--hairline);
     min-width: 0;
   }
 
@@ -137,9 +137,9 @@
 
   .switch {
     appearance: none;
-    width: 24px;
-    height: 14px;
-    border-radius: 7px;
+    width: 28px;
+    height: 16px;
+    border-radius: 8px;
     border: 0;
     padding: 0;
     background: color-mix(in srgb, var(--ink-3) 38%, transparent);
@@ -152,18 +152,18 @@
     position: absolute;
     top: 2px;
     left: 2px;
-    width: 10px;
-    height: 10px;
+    width: 12px;
+    height: 12px;
     border-radius: 50%;
-    background: var(--card);
-    transition: transform 120ms ease;
+    background: var(--on-accent);
+    transition: transform var(--dur-fast) var(--ease);
   }
 
-  .switch.on { background: var(--blue); }
-  .switch.on i { transform: translateX(10px); }
+  .switch.on { background: var(--accent); }
+  .switch.on i { transform: translateX(12px); }
 
   .switch:focus-visible {
-    outline: 2px solid color-mix(in srgb, var(--blue) 55%, transparent);
+    outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent);
     outline-offset: 2px;
   }
 
@@ -178,7 +178,8 @@
   }
 
   .title {
-    font-size: 10.5px;
+    font-size: 12.5px;
+    line-height: 1.3;
     font-weight: 600;
     color: var(--ink);
     white-space: nowrap;
@@ -187,32 +188,34 @@
   }
 
   .sub {
-    font-size: 8px;
+    font-size: 11px;
+    line-height: 1.3;
     color: var(--ink-3);
-    font-family: ui-monospace, "SF Mono", Menlo, monospace;
+    font-family: var(--font-mono);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
 
   .status {
-    font-size: 8.5px;
-    padding: 1px 5px;
-    border-radius: 4px;
-    background: color-mix(in srgb, var(--ink-3) 14%, transparent);
+    font-size: 11px;
+    line-height: 1.3;
+    padding: 2px 6px;
+    border-radius: 5px;
+    background: var(--fill);
     color: var(--ink-3);
     white-space: nowrap;
   }
 
   .status.on {
-    background: color-mix(in srgb, var(--green) 12%, transparent);
-    color: color-mix(in srgb, var(--green) 68%, var(--ink));
+    background: var(--success-tint);
+    color: var(--success);
   }
 
   .ops {
     display: flex;
     align-items: center;
-    gap: 1px;
+    gap: 2px;
   }
 
   .ops button {
@@ -220,12 +223,12 @@
     border: 0;
     background: transparent;
     color: var(--ink-3);
-    width: 20px;
-    height: 20px;
+    width: 24px;
+    height: 24px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    border-radius: 5px;
+    border-radius: 6px;
     cursor: pointer;
     padding: 0;
   }
@@ -245,25 +248,25 @@
   .rename input {
     flex: 1 1 auto;
     min-width: 0;
-    height: 22px;
-    border: 1px solid var(--line);
-    border-radius: 5px;
-    background: var(--bg);
+    height: 26px;
+    border: 0.5px solid var(--hairline);
+    border-radius: 6px;
+    background: var(--control);
     font: inherit;
-    font-size: 10px;
-    padding: 0 6px;
+    font-size: 12px;
+    padding: 0 7px;
     color: var(--ink);
   }
 
   .mini {
     appearance: none;
     font: inherit;
-    font-size: 9px;
-    height: 22px;
-    padding: 0 8px;
-    border-radius: 5px;
-    border: 1px solid var(--line);
-    background: var(--card);
+    font-size: 11.5px;
+    height: 24px;
+    padding: 0 9px;
+    border-radius: 6px;
+    border: 0.5px solid var(--hairline);
+    background: var(--control);
     color: var(--ink-2);
     cursor: pointer;
     white-space: nowrap;
@@ -271,14 +274,14 @@
 
   .mini.primary {
     border: 0;
-    background: var(--blue);
+    background: var(--accent);
     color: var(--on-accent);
     font-weight: 600;
   }
 
   .mini.danger {
     border: 0;
-    background: var(--red);
+    background: var(--danger-fill);
     color: var(--on-accent);
     font-weight: 600;
   }
@@ -287,12 +290,13 @@
     display: flex;
     align-items: center;
     gap: 6px;
-    padding: 5px 8px;
-    border-radius: 7px;
-    border: 1px solid color-mix(in srgb, var(--red) 30%, var(--line));
-    background: color-mix(in srgb, var(--red) 7%, var(--card));
-    font-size: 9px;
-    color: color-mix(in srgb, var(--red) 78%, var(--ink));
+    padding: 6px 9px;
+    border-radius: 8px;
+    border: 0.5px solid color-mix(in srgb, var(--danger) 32%, var(--hairline));
+    background: var(--danger-tint);
+    font-size: 11.5px;
+    line-height: 1.4;
+    color: var(--danger);
   }
 
   .confirm span { flex: 1 1 auto; min-width: 0; }

@@ -39,7 +39,7 @@
       onchange={(sound) => emit({ sound })}
     />
     <Select
-      width={92}
+      width={96}
       label="{meta.label}提醒方式"
       value={meta.systemNotification ? config.presentation : "bannerSound"}
       options={meta.systemNotification ? PRESENTATIONS : [{ id: "bannerSound", title: "应用内" }]}
@@ -62,15 +62,15 @@
     display: flex;
     align-items: center;
     gap: 10px;
-    min-height: 38px;
-    padding: 4px 10px;
+    min-height: 44px;
+    padding: 6px 12px;
   }
 
-  .event + :global(.event) { box-shadow: inset 0 1px 0 var(--set-row-line); }
+  .event + :global(.event) { box-shadow: inset 0 1px 0 var(--hairline); }
   .event.muted .title { color: var(--ink-2); }
 
-  .name { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
-  .title { font-size: 12px; color: var(--ink); }
-  .source { font-size: 10px; color: var(--ink-3); }
+  .name { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .title { font-size: 12.5px; font-weight: 500; line-height: 1.3; color: var(--ink); }
+  .source { font-size: 11px; line-height: 1.3; color: var(--ink-3); }
   .ctrls { flex: 0 0 auto; display: flex; align-items: center; gap: 6px; }
 </style>

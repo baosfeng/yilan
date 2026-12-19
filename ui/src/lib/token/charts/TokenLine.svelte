@@ -9,10 +9,10 @@
     tone = "var(--violet)",
   }: { values: (number | null)[]; labels?: string[]; height?: number; tone?: string } = $props();
 
-  const PAD_L = 42;
+  const PAD_L = 44;
   const PAD_R = 8;
   const PAD_T = 6;
-  const PAD_B = 14;
+  const PAD_B = 16;
 
   let width = $state(0);
 
@@ -86,14 +86,14 @@
         />
         <text
           x={PAD_L - 5}
-          y={PAD_T + plotH - ratio * plotH + 3}
+          y={PAD_T + plotH - ratio * plotH + 4}
           text-anchor="end"
-          font-size="8.5"
+          font-size="11"
           fill="var(--ink-3)"
         >{formatRate(range.lo + (range.hi - range.lo) * ratio)}</text>
       {/each}
       {#if segments.length === 0}
-        <text x={PAD_L + plotW / 2} y={PAD_T + plotH / 2} text-anchor="middle" font-size="9.5" fill="var(--ink-3)">
+        <text x={PAD_L + plotW / 2} y={PAD_T + plotH / 2} text-anchor="middle" font-size="12" fill="var(--ink-3)">
           无有效桶 · {values.length} 桶
         </text>
       {:else}
@@ -109,9 +109,9 @@
         {#if labels[index]}
           <text
             x={index === 0 ? PAD_L : width - PAD_R}
-            y={height - 3}
+            y={height - 4}
             text-anchor={index === 0 ? "start" : "end"}
-            font-size="8"
+            font-size="11"
             fill="var(--ink-3)"
           >{labels[index]}</text>
         {/if}

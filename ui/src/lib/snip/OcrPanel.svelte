@@ -287,8 +287,8 @@
     box-shadow: 0 18px 44px rgba(0, 0, 0, 0.5);
     backdrop-filter: blur(18px) saturate(160%);
     color: #f5f5f7;
-    font-size: 11px;
-    line-height: 1.4;
+    font-size: 12px;
+    line-height: 1.45;
     cursor: default;
     user-select: text;
   }
@@ -304,7 +304,7 @@
     display: flex;
     align-items: center;
     gap: 6px;
-    font-size: 12px;
+    font-size: 13px;
     font-weight: 600;
   }
 
@@ -321,13 +321,13 @@
     border-radius: 999px;
     background: rgba(10, 132, 255, 0.18);
     color: #57b0ff;
-    font-size: 9px;
+    font-size: 11px;
     font-weight: 500;
   }
 
   .ocr-close {
-    width: 22px;
-    height: 22px;
+    width: 26px;
+    height: 26px;
     border: 0;
     border-radius: 6px;
     background: transparent;
@@ -344,7 +344,7 @@
     align-items: center;
     flex-wrap: wrap;
     gap: 6px;
-    font-size: 10px;
+    font-size: 11.5px;
   }
 
   .ocr-strong { font-weight: 600; }
@@ -371,14 +371,14 @@
   .ocr-seg { display: inline-flex; gap: 2px; }
 
   .ocr-chip {
-    height: 22px;
+    height: 24px;
     padding: 0 8px;
     border: 1px solid rgba(255, 255, 255, 0.1);
     border-radius: 6px;
     background: rgba(255, 255, 255, 0.06);
     color: rgba(245, 245, 247, 0.75);
     font: inherit;
-    font-size: 10px;
+    font-size: 11.5px;
     cursor: default;
   }
 
@@ -390,14 +390,14 @@
     font-weight: 600;
   }
 
-  .ocr-tip { color: rgba(245, 245, 247, 0.55); font-size: 10px; }
+  .ocr-tip { color: rgba(245, 245, 247, 0.55); font-size: 11.5px; }
 
   .ocr-reselect-hint {
     padding: 4px 7px;
     border-radius: 6px;
     background: rgba(48, 209, 88, 0.13);
     color: #30d158;
-    font-size: 10px;
+    font-size: 11.5px;
     font-weight: 600;
   }
 
@@ -407,7 +407,7 @@
     gap: 8px;
     padding: 10px 2px;
     color: rgba(245, 245, 247, 0.8);
-    font-size: 12px;
+    font-size: 13px;
   }
 
   .ocr-spinner {
@@ -426,7 +426,7 @@
     border-radius: 8px;
     background: rgba(255, 69, 58, 0.16);
     color: #ff8a80;
-    font-size: 11px;
+    font-size: 12px;
     word-break: break-word;
     user-select: text;
   }
@@ -438,14 +438,14 @@
   }
 
   .ocr-btn {
-    height: 24px;
+    height: 26px;
     padding: 0 10px;
     border: 0;
     border-radius: 6px;
     background: rgba(255, 255, 255, 0.12);
     color: #f5f5f7;
     font: inherit;
-    font-size: 11px;
+    font-size: 12px;
     cursor: default;
   }
 
@@ -472,7 +472,7 @@
     justify-content: space-between;
     gap: 6px;
     font-weight: 600;
-    font-size: 11px;
+    font-size: 12px;
   }
 
   .ocr-barcode {
@@ -490,12 +490,12 @@
     border-radius: 4px;
     background: rgba(48, 209, 88, 0.16);
     color: #30d158;
-    font-size: 9px;
+    font-size: 11px;
     font-weight: 600;
   }
 
   .ocr-barcode-payload {
-    font: 10px/1.5 "SF Mono", ui-monospace, Menlo, monospace;
+    font: 11px/1.5 "SF Mono", ui-monospace, Menlo, monospace;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -518,7 +518,7 @@
     justify-content: space-between;
     gap: 6px;
     font-weight: 600;
-    font-size: 11px;
+    font-size: 12px;
   }
 
   .ocr-cands { display: flex; flex-wrap: wrap; gap: 4px; }
@@ -528,7 +528,7 @@
     padding: 1px 6px;
     border-radius: 5px;
     background: rgba(255, 255, 255, 0.08);
-    font: 10px/1.5 "SF Mono", ui-monospace, Menlo, monospace;
+    font: 11px/1.5 "SF Mono", ui-monospace, Menlo, monospace;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -541,8 +541,8 @@
     gap: 5px;
   }
 
-  .ocr-warn { flex: 1 1 100%; color: #ffb340; font-size: 10px; }
-  .ocr-applied { color: #30d158; font-size: 10px; font-weight: 600; }
+  .ocr-warn { flex: 1 1 100%; color: #ffb340; font-size: 11.5px; }
+  .ocr-applied { color: #30d158; font-size: 11.5px; font-weight: 600; }
 
   .ocr-blocks {
     flex: 1 1 auto;
@@ -564,7 +564,7 @@
     align-items: center;
   }
 
-  .ocr-block-meta { display: flex; gap: 5px; align-items: center; font-size: 9px; }
+  .ocr-block-meta { display: flex; gap: 5px; align-items: center; font-size: 11px; }
   .ocr-line { color: #57b0ff; font-weight: 600; font-variant-numeric: tabular-nums; }
 
   .ocr-block-text {
@@ -577,14 +577,14 @@
   }
 
   .ocr-copy {
-    height: 22px;
+    height: 24px;
     padding: 0 8px;
     border: 0;
     border-radius: 5px;
     background: rgba(255, 255, 255, 0.1);
     color: #f5f5f7;
     font: inherit;
-    font-size: 10px;
+    font-size: 11.5px;
     cursor: default;
     align-self: center;
   }
@@ -615,7 +615,7 @@
     padding: 3px 6px;
     border-radius: 6px;
     background: rgba(255, 255, 255, 0.04);
-    font-size: 10px;
+    font-size: 11.5px;
   }
 
   .ocr-history-item.current { background: rgba(10, 132, 255, 0.14); }
@@ -626,12 +626,12 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .ocr-history-tag { color: #57b0ff; font-size: 9px; font-weight: 600; padding-right: 4px; }
+  .ocr-history-tag { color: #57b0ff; font-size: 11px; font-weight: 600; padding-right: 4px; }
 
   .ocr-empty {
     padding: 10px 2px;
     color: rgba(245, 245, 247, 0.55);
-    font-size: 11px;
+    font-size: 12px;
     text-align: center;
   }
 
@@ -642,6 +642,6 @@
     padding-top: 2px;
     border-top: 1px solid rgba(255, 255, 255, 0.08);
     color: rgba(245, 245, 247, 0.45);
-    font-size: 9px;
+    font-size: 11px;
   }
 </style>

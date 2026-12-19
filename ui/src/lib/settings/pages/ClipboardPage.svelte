@@ -440,71 +440,77 @@
   .pass-form {
     display: flex;
     flex-direction: column;
-    gap: 6px;
-    padding: 6px 14px 8px;
+    gap: 8px;
+    padding: 8px 12px 10px;
   }
 
   .pass-form input {
-    height: 26px;
+    height: 28px;
     box-sizing: border-box;
-    padding: 0 8px;
-    border: 1px solid var(--set-card-border);
-    border-radius: 6px;
-    background: var(--set-card);
+    padding: 0 9px;
+    border: 1px solid var(--hairline);
+    border-radius: var(--r-control);
+    background: var(--control);
+    box-shadow: var(--control-highlight);
     color: var(--ink);
     font: inherit;
-    font-size: 11px;
+    font-size: 12px;
   }
 
   .pass-form input:focus {
     outline: 0;
-    border-color: color-mix(in srgb, var(--blue) 50%, var(--set-card-border));
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
   }
 
   .pass-actions {
     display: flex;
-    gap: 6px;
+    gap: 8px;
     justify-content: flex-end;
   }
 
   .primary {
     appearance: none;
-    height: 22px;
-    padding: 0 9px;
-    border-radius: 6px;
-    border: 1px solid color-mix(in srgb, var(--blue) 36%, var(--set-card-border));
-    background: color-mix(in srgb, var(--blue) 10%, var(--set-card));
+    height: 26px;
+    padding: 0 12px;
+    border-radius: var(--r-control);
+    border: 1px solid transparent;
+    background: var(--accent);
+    box-shadow: var(--shadow-control);
     font: inherit;
-    font-size: 11px;
-    color: var(--blue);
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--on-accent);
     cursor: pointer;
   }
 
+  .primary:hover:not(:disabled) { background: var(--accent-hover); }
   .primary:disabled { opacity: 0.5; cursor: default; }
 
-  .pass-error { margin: 0 14px 6px; font-size: 10.5px; color: var(--red); }
+  .pass-error { margin: 0 12px 8px; font-size: 11.5px; color: var(--danger); }
 
-  .pass-notice { margin: 0 14px 6px; font-size: 10.5px; color: var(--blue); }
+  .pass-notice { margin: 0 12px 8px; font-size: 11.5px; color: var(--accent-ink); }
 
-  .pass-note { margin: 0 14px 6px; font-size: 10.5px; line-height: 1.45; color: var(--ink); opacity: 0.72; word-break: break-all; }
+  .pass-note { margin: 0 12px 8px; font-size: 11.5px; line-height: 1.5; color: var(--ink-3); word-break: break-all; }
 
-  .pass-note code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 10px; }
+  .pass-note code { font-family: var(--font-mono); font-size: 11px; color: var(--ink-2); }
 
   .plain,
   .danger {
     appearance: none;
-    height: 22px;
-    padding: 0 9px;
-    border-radius: 6px;
-    border: 1px solid var(--set-card-border);
-    background: var(--set-card);
+    height: 26px;
+    padding: 0 11px;
+    border-radius: var(--r-control);
+    border: 1px solid var(--hairline);
+    background: var(--control);
+    box-shadow: var(--control-highlight);
     font: inherit;
-    font-size: 11px;
+    font-size: 12px;
     color: var(--ink-2);
     cursor: pointer;
   }
 
-  .plain:hover { color: var(--ink); }
-  .danger { color: var(--red); border-color: color-mix(in srgb, var(--red) 35%, transparent); }
-  .danger:hover { background: color-mix(in srgb, var(--red) 9%, transparent); }
+  .plain:hover { color: var(--ink); border-color: var(--hairline-strong); }
+  .danger { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 35%, transparent); }
+  .danger:hover { background: var(--danger-tint); }
 </style>

@@ -13,7 +13,7 @@
   }: { snap: MetricsSnapshot | null; history?: number[]; onBack: () => void } = $props();
 
   const cores = $derived(snap?.cpu_per_core ?? []);
-  const historySeries = [{ key: "cpu" as const, label: "总利用率", color: "var(--blue)" }];
+  const historySeries = [{ key: "cpu" as const, label: "总利用率", color: "var(--accent)" }];
 </script>
 
 <DetailShell title="CPU 详情" subtitle={cores.length ? `${cores.length} 核` : "—"} {onBack}>
@@ -25,7 +25,7 @@
         <path
           d={sparklinePath(history, 300, 64)}
           fill="none"
-          stroke="var(--blue)"
+          stroke="var(--accent)"
           stroke-width="1.6"
           stroke-linejoin="round"
         />
@@ -54,7 +54,7 @@
 
 <style>
   .muted { color: var(--ink-3); font-size: 11px; }
-  .blue { color: var(--blue); }
+  .blue { color: var(--accent); }
 
   .hero-row {
     display: flex;
@@ -63,6 +63,7 @@
   }
 
   .hero {
+    font-family: var(--font-num);
     font-size: 28px;
     font-weight: 680;
     letter-spacing: -0.03em;
@@ -71,7 +72,7 @@
     min-width: 78px;
   }
 
-  .spark { flex: 1 1 auto; height: 64px; min-width: 0; }
+  .spark { flex: 1 1 auto; height: 56px; min-width: 0; }
 
   .heat {
     display: grid;
@@ -80,22 +81,24 @@
   }
 
   .tile {
-    border-radius: 9px;
+    border-radius: var(--r-control);
     padding: 6px 8px;
     display: flex;
     flex-direction: column;
     gap: 1px;
-    background: color-mix(in srgb, var(--blue) calc(var(--load) * 0.55), #fff);
-    border: 1px solid color-mix(in srgb, var(--blue) calc(var(--load) * 0.35), var(--line));
+    background: color-mix(in srgb, var(--accent) calc(var(--load) * 0.5), var(--card));
+    border: 1px solid color-mix(in srgb, var(--accent) calc(var(--load) * 0.35), var(--hairline));
   }
 
-  .tile-idx { font-size: 9px; color: var(--ink-2); }
+  .tile-idx { font-size: 11px; line-height: 1.25; color: var(--ink-2); }
 
   .tile-val {
-    font-size: 14px;
-    font-weight: 650;
+    font-family: var(--font-num);
+    font-size: 15px;
+    font-weight: 680;
     font-variant-numeric: tabular-nums;
     letter-spacing: -0.02em;
+    line-height: 1.2;
   }
 
   .empty { margin: 6px 0 2px; font-size: 12px; color: var(--ink-3); }

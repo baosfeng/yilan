@@ -67,20 +67,20 @@
 </div>
 
 <style>
-  .list { display: flex; flex-direction: column; gap: 6px; width: 100%; padding: 4px 0 2px; }
+  .list { display: flex; flex-direction: column; gap: 8px; width: 100%; padding: 4px 0 2px; }
   ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 
   li {
     display: flex;
     align-items: center;
     gap: 8px;
-    height: 24px;
-    padding: 0 7px;
-    border-radius: 5px;
-    background: color-mix(in srgb, var(--ink-3) 8%, transparent);
+    height: 28px;
+    padding: 0 8px;
+    border-radius: 6px;
+    background: var(--fill);
   }
 
-  .text { flex: 1 1 auto; min-width: 0; font-size: 11px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .text { flex: 1 1 auto; min-width: 0; font-size: 11.5px; font-family: var(--font-mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
   .del {
     appearance: none;
@@ -88,46 +88,49 @@
     background: transparent;
     color: var(--ink-3);
     font: inherit;
-    font-size: 10.5px;
+    font-size: 11.5px;
     cursor: pointer;
-    padding: 2px 4px;
-    border-radius: 4px;
+    padding: 3px 5px;
+    border-radius: 5px;
   }
 
-  .del:hover { color: var(--red); background: color-mix(in srgb, var(--red) 10%, transparent); }
+  .del:hover { color: var(--danger); background: var(--danger-tint); }
 
   .add { display: flex; gap: 6px; }
 
   .add input {
     flex: 1 1 auto;
     min-width: 0;
-    height: 22px;
-    padding: 0 7px;
-    border: 1px solid var(--set-card-border);
-    border-radius: 6px;
-    background: var(--set-card);
+    height: 28px;
+    padding: 0 9px;
+    border: 1px solid var(--hairline);
+    border-radius: var(--r-control);
+    background: var(--control);
+    box-shadow: var(--control-highlight);
     color: var(--ink);
     font: inherit;
-    font-size: 11px;
+    font-size: 12px;
   }
 
   .add input::placeholder { color: var(--ink-3); }
+  .add input:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 62%, transparent); outline-offset: 1px; }
 
   .add button {
     appearance: none;
-    height: 22px;
-    padding: 0 10px;
-    border: 1px solid var(--set-card-border);
-    border-radius: 6px;
-    background: var(--set-card);
+    height: 28px;
+    padding: 0 11px;
+    border: 1px solid var(--hairline);
+    border-radius: var(--r-control);
+    background: var(--control);
+    box-shadow: var(--control-highlight);
     color: var(--ink-2);
     font: inherit;
-    font-size: 11px;
+    font-size: 12px;
     cursor: pointer;
   }
 
   .add button:hover:not(:disabled) { color: var(--ink); }
   .add button:disabled { opacity: 0.4; cursor: default; }
-  .empty { margin: 0; font-size: 11px; color: var(--ink-3); }
-  .error { margin: 0; font-size: 10.5px; color: var(--red); }
+  .empty { margin: 0; font-size: 11.5px; color: var(--ink-3); }
+  .error { margin: 0; font-size: 11.5px; color: var(--danger); }
 </style>

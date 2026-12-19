@@ -147,7 +147,7 @@
         />
       </Row>
     {/each}
-    <p class="set-note">
+    <p class="set-note card-note">
       关闭某项后，系统页对应卡片与读数隐藏，采样本身不停止；归零或被隐藏的项不会伪造 0。
     </p>
   </Card>
@@ -160,3 +160,7 @@
     面板显示项写入 <code>systemMonitor.panel.*</code>，由面板系统页消费。
   </p>
 </div>
+
+<style>
+  .card-note { margin: 0; padding: 4px 12px 10px; }
+</style>

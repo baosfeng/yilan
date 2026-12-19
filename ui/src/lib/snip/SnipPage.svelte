@@ -56,6 +56,10 @@
   let scaleDrafts = $state<Record<string, string>>({});
 
   const selectedPreset = $derived(settings?.snip.outputPreset ?? "none");
+  /// 预设说明只显示当前选中项一行（全部 5 个说明仍在各自按钮 title 里），避免 520 宽下 5 列文字折三行。
+  const presetDesc = $derived(
+    PRESET_OPTIONS.find((option) => option.slug === selectedPreset)?.description ?? "",
+  );
   const templatePreview = $derived(previewTemplate(templateDraft));
   const visiblePins = $derived(pins.length);
   const orderedIds = $derived(entries.map((entry) => entry.id));
@@ -342,21 +346,24 @@
   {/if}
 
   <Card title="输出增强" accent="violet">
-    <div class="preset-grid" role="radiogroup" aria-label="默认输出增强预设">
-      {#each PRESET_OPTIONS as option (option.slug)}
-        <button
-          type="button"
-          class="preset-option"
-          class:active={selectedPreset === option.slug}
-          role="radio"
-          aria-checked={selectedPreset === option.slug}
-          disabled={!settings}
-          onclick={() => void applyPreset(option.slug)}
-        >
-          <span class="preset-name">{option.label}</span>
-          <span class="preset-desc">{option.description}</span>
-        </button>
-      {/each}
+    <div class="preset-row">
+      <div class="preset-grid" role="radiogroup" aria-label="默认输出增强预设">
+        {#each PRESET_OPTIONS as option (option.slug)}
+          <button
+            type="button"
+            class="preset-option"
+            class:active={selectedPreset === option.slug}
+            role="radio"
+            aria-checked={selectedPreset === option.slug}
+            disabled={!settings}
+            title={option.description}
+            onclick={() => void applyPreset(option.slug)}
+          >
+            <span class="preset-name">{option.label}</span>
+          </button>
+        {/each}
+      </div>
+      <span class="preset-desc" title={presetDesc}>{presetDesc}</span>
     </div>
     <div class="template-row">
       <label class="template-label" for="snip-naming-template">命名模板</label>
@@ -393,47 +400,51 @@
       </div>
     {:else}
       <div class="combine-bar" role="group" aria-label="多图合并">
-        <span class="combine-label">多选合并</span>
-        <span class="count-pill">已选 {selected.length} 张</span>
-        <select class="combine-select" aria-label="合并布局" bind:value={combineLayout}>
-          {#each COMBINE_LAYOUTS as option (option.slug)}
-            <option value={option.slug}>{option.label}</option>
-          {/each}
-        </select>
-        <label class="combine-field">
-          间距
-          <input
-            class="combine-input gap"
-            type="number"
-            min="0"
-            max={COMBINE_GAP_MAX}
-            step="1"
-            aria-label="合并间距（px）"
-            value={combineGap}
-            oninput={(event) => (combineGap = (event.currentTarget as HTMLInputElement).value)}
-          />
-          px
-        </label>
-        <label class="combine-field">
-          背景
-          <input
-            class="combine-input bg"
-            type="text"
-            spellcheck="false"
-            placeholder={settings?.snip.outputBackground ?? "#F2F2F7"}
-            title="留空沿用设置 snip.outputBackground"
-            aria-label="合并背景色（#RRGGBB）"
-            value={combineBackground}
-            oninput={(event) => (combineBackground = (event.currentTarget as HTMLInputElement).value)}
-          />
-        </label>
-        <button
-          type="button"
-          class="btn primary"
-          disabled={combining || selected.length < 2}
-          onclick={() => void combineSelected()}
-        >{combining ? "合并中…" : "合并为新条目"}</button>
-        <span class="combine-hint" class:bad={combinePreview.bad}>{combinePreview.text}</span>
+        <div class="combine-head">
+          <span class="combine-label">多选合并</span>
+          <span class="count-pill">已选 {selected.length} 张</span>
+          <span class="combine-hint" class:bad={combinePreview.bad}>{combinePreview.text}</span>
+        </div>
+        <div class="combine-row">
+          <select class="combine-select" aria-label="合并布局" bind:value={combineLayout}>
+            {#each COMBINE_LAYOUTS as option (option.slug)}
+              <option value={option.slug}>{option.label}</option>
+            {/each}
+          </select>
+          <label class="combine-field">
+            间距
+            <input
+              class="combine-input gap"
+              type="number"
+              min="0"
+              max={COMBINE_GAP_MAX}
+              step="1"
+              aria-label="合并间距（px）"
+              value={combineGap}
+              oninput={(event) => (combineGap = (event.currentTarget as HTMLInputElement).value)}
+            />
+            px
+          </label>
+          <label class="combine-field">
+            背景
+            <input
+              class="combine-input bg"
+              type="text"
+              spellcheck="false"
+              placeholder={settings?.snip.outputBackground ?? "#F2F2F7"}
+              title="留空沿用设置 snip.outputBackground"
+              aria-label="合并背景色（#RRGGBB）"
+              value={combineBackground}
+              oninput={(event) => (combineBackground = (event.currentTarget as HTMLInputElement).value)}
+            />
+          </label>
+          <button
+            type="button"
+            class="btn primary"
+            disabled={combining || selected.length < 2}
+            onclick={() => void combineSelected()}
+          >{combining ? "合并中…" : "合并为新条目"}</button>
+        </div>
       </div>
       <ul class="history-list">
         {#each entries as entry (entry.id)}
@@ -453,9 +464,6 @@
               {:else}
                 <div class="thumb thumb-empty">无缩略图</div>
               {/if}
-              {#if entry.annotationCount > 0}
-                <span class="anno-badge">{entry.annotationCount} 标注</span>
-              {/if}
             </div>
             <div class="meta">
               <div class="meta-top">
@@ -469,8 +477,32 @@
                 <span class="dot-sep">·</span>
                 <span class="mono">{entry.pixelWidth} × {entry.pixelHeight} px</span>
                 <span class="dot-sep">·</span>
-                <span class="tag">{modeLabel(entry.mode)}</span>
-                <span class="tag">{presetLabel(entry.preset)}</span>
+                <span class="meta-val">{modeLabel(entry.mode)}</span>
+                <span class="dot-sep">·</span>
+                <span class="meta-val">{presetLabel(entry.preset)}</span>
+                {#if entry.annotationCount > 0}
+                  <span class="tag anno">{entry.annotationCount} 标注</span>
+                {/if}
+              </div>
+            </div>
+            <div class="row-tools">
+              <div class="row-actions">
+                {#if confirming === entry.id}
+                  <span class="confirm-text">只删历史，成品保留</span>
+                  <button type="button" class="btn danger" disabled={busyId === entry.id} onclick={() => void removeEntry(entry)}>确认删除</button>
+                  <button type="button" class="btn" onclick={() => (confirming = null)}>取消</button>
+                {:else}
+                  <button
+                    type="button"
+                    class="btn primary"
+                    disabled={busyId === entry.id || !entry.originalExists}
+                    title={entry.originalExists ? "打开到标注窗，恢复原图与当时标注" : "原图缺失，无法重开"}
+                    onclick={() => void reopen(entry)}
+                  >继续标注</button>
+                  <button type="button" class="btn" disabled={!entry.exists} title="复制成品图到剪贴板" onclick={() => void copyEntry(entry)}>复制</button>
+                  <button type="button" class="btn" disabled={!entry.exists} title="在 Finder 显示成品" onclick={() => void revealEntry(entry)}>Finder</button>
+                  <button type="button" class="btn quiet" title="删除这条历史（不删成品文件）" onclick={() => (confirming = entry.id)}>删除</button>
+                {/if}
               </div>
               <div class="meta-tools">
                 <button
@@ -506,24 +538,6 @@
                   onclick={() => void scaleEntry(entry)}
                 >缩放另存</button>
               </div>
-            </div>
-            <div class="row-actions">
-              {#if confirming === entry.id}
-                <span class="confirm-text">只删历史，成品保留</span>
-                <button type="button" class="btn danger" disabled={busyId === entry.id} onclick={() => void removeEntry(entry)}>确认删除</button>
-                <button type="button" class="btn" onclick={() => (confirming = null)}>取消</button>
-              {:else}
-                <button
-                  type="button"
-                  class="btn primary"
-                  disabled={busyId === entry.id || !entry.originalExists}
-                  title={entry.originalExists ? "打开到标注窗，恢复原图与当时标注" : "原图缺失，无法重开"}
-                  onclick={() => void reopen(entry)}
-                >继续标注</button>
-                <button type="button" class="btn" disabled={!entry.exists} title="复制成品图到剪贴板" onclick={() => void copyEntry(entry)}>复制</button>
-                <button type="button" class="btn" disabled={!entry.exists} title="在 Finder 显示成品" onclick={() => void revealEntry(entry)}>Finder</button>
-                <button type="button" class="btn quiet" title="删除这条历史（不删成品文件）" onclick={() => (confirming = entry.id)}>删除</button>
-              {/if}
             </div>
           </li>
         {/each}
@@ -597,143 +611,310 @@
 {/if}
 
 <style>
-  .snip-page { display: flex; flex-direction: column; gap: 2px; }
-  .snip-head { display: flex; align-items: center; justify-content: space-between; padding: 2px 4px 8px; }
-  .snip-title { display: flex; align-items: baseline; gap: 10px; }
-  .snip-title h2 { margin: 0; font-size: 15px; font-weight: 650; letter-spacing: -0.01em; }
-  .snip-sub { font-size: 11px; color: var(--ink-3); }
-  .snip-head-actions { display: flex; align-items: center; gap: 8px; }
+  .snip-page { display: flex; flex-direction: column; gap: 0; }
+
+  /* Card.svelte 在截图页的节奏：8px 间隔、10px 内边距、13px 卡片标题。 */
+  .snip-page :global(.card) {
+    margin-bottom: 8px;
+    padding: 8px 10px 9px;
+    border: 1px solid var(--hairline);
+    border-radius: var(--r-card);
+    background: var(--card);
+    box-shadow: inset 0 0.5px 0 var(--card-highlight);
+  }
+
+  .snip-page :global(.card-head) { margin-bottom: 5px; }
+  .snip-page :global(.card-title) { font-size: 13px; font-weight: 600; gap: 6px; }
+
+  /* 页头：17px 标题 + 11.5px meta + 26px 刷新，与剪贴板页同一条节奏。 */
+  .snip-head { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 4px 2px 8px; }
+  .snip-title { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+  .snip-title h2 { margin: 0; font-size: 17px; font-weight: 700; letter-spacing: -0.01em; line-height: 22px; white-space: nowrap; }
+  .snip-sub { font-size: 11.5px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .snip-head-actions { margin-left: auto; display: flex; align-items: center; gap: 6px; flex: 0 0 auto; }
+
   .count-pill {
-    font-size: 10.5px; font-variant-numeric: tabular-nums; color: var(--ink-2);
-    padding: 2px 8px; border-radius: 999px; background: color-mix(in srgb, var(--ink-3) 10%, transparent);
+    font-size: 11.5px;
+    line-height: 18px;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink-2);
+    padding: 1px 8px;
+    border-radius: 999px;
+    background: var(--fill);
+    white-space: nowrap;
   }
+
   .ghost {
-    appearance: none; border: 1px solid var(--line); background: var(--card); color: var(--ink-2);
-    font: inherit; font-size: 11px; padding: 3px 9px; border-radius: 6px; cursor: pointer;
+    appearance: none;
+    height: 26px;
+    border: 1px solid var(--hairline);
+    background: var(--control);
+    box-shadow: var(--control-highlight), var(--shadow-control);
+    color: var(--ink-2);
+    font: inherit;
+    font-size: 12px;
+    line-height: 24px;
+    padding: 0 10px;
+    border-radius: var(--r-control);
+    cursor: pointer;
+    white-space: nowrap;
+    transition: color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease);
   }
-  .ghost:hover:not(:disabled) { color: var(--blue); border-color: color-mix(in srgb, var(--blue) 30%, var(--line)); }
-  .ghost:disabled { opacity: 0.45; }
-  .error-line { margin: 0 4px 8px; font-size: 11px; color: var(--red); }
 
-  .preset-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; margin: 4px 0 8px; }
+  .ghost:hover:not(:disabled) { color: var(--ink); border-color: var(--hairline-strong); }
+  .ghost:disabled { opacity: 0.45; cursor: default; }
+  .ghost:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: 1px; }
+  .error-line { margin: 0 4px 8px; font-size: 12px; color: var(--danger); }
+
+  /* 输出增强：5 个预设压成一条 macOS 分段控件，右侧只显示当前项说明（其余说明在各按钮 title）。 */
+  .preset-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .preset-grid {
+    flex: 0 0 auto;
+    display: inline-flex;
+    gap: 2px;
+    padding: 2px;
+    border-radius: 9px;
+    background: var(--fill);
+    box-shadow: inset 0 0.5px 0 color-mix(in srgb, var(--ink) 7%, transparent);
+  }
+
   .preset-option {
-    display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left;
-    appearance: none; border: 1px solid var(--line); background: color-mix(in srgb, var(--ink-3) 4%, var(--card));
-    border-radius: 8px; padding: 6px 8px; cursor: pointer; font: inherit; min-width: 0;
+    appearance: none;
+    height: 24px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--ink-2);
+    font: inherit;
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 24px;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
   }
-  .preset-option:hover:not(:disabled) { border-color: color-mix(in srgb, var(--blue) 35%, var(--line)); }
-  .preset-option.active { border-color: color-mix(in srgb, var(--blue) 55%, var(--line)); background: color-mix(in srgb, var(--blue) 9%, var(--card)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--blue) 24%, transparent); }
-  .preset-option:disabled { opacity: 0.55; }
-  .preset-name { font-size: 11.5px; font-weight: 600; color: var(--ink); }
-  .preset-option.active .preset-name { color: var(--blue); }
-  .preset-desc { font-size: 10px; color: var(--ink-3); line-height: 1.35; }
-  .template-row { display: flex; align-items: center; gap: 8px; padding: 2px 0 4px; }
-  .template-label { flex: 0 0 auto; font-size: 11.5px; color: var(--ink-2); }
+
+  .preset-option:hover:not(:disabled) { color: var(--ink); }
+  .preset-option.active {
+    background: var(--control);
+    color: var(--ink);
+    font-weight: 600;
+    box-shadow: var(--control-highlight), var(--shadow-control);
+  }
+  .preset-option:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: 1px; }
+  .preset-option:disabled { opacity: 0.55; cursor: default; }
+  .preset-name { font-size: 12px; font-weight: inherit; color: inherit; }
+  .preset-desc { flex: 1 1 auto; min-width: 0; font-size: 11.5px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .template-row { display: flex; align-items: center; gap: 8px; margin-top: 6px; min-width: 0; }
+  .template-label { flex: 0 0 auto; font-size: 11.5px; color: var(--ink-2); white-space: nowrap; }
   .template-input {
-    flex: 0 1 260px; min-width: 0; font: inherit; font-size: 11px; padding: 4px 8px;
-    border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--ink); outline: none;
+    flex: 0 1 190px;
+    min-width: 0;
+    height: 28px;
+    padding: 0 8px;
+    border: 1px solid var(--hairline);
+    border-radius: var(--r-control);
+    background: var(--control);
+    color: var(--ink);
+    font: inherit;
+    font-size: 12px;
+    outline: none;
   }
-  .template-input:focus { border-color: var(--blue); }
-  .template-preview { flex: 1 1 auto; font-size: 10.5px; color: var(--ink-3); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .hint-line { margin: 2px 0 0; font-size: 10.5px; line-height: 1.6; color: var(--ink-3); }
+  .template-input:focus { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 14%, transparent); }
+  .template-preview { flex: 1 1 auto; min-width: 0; font-size: 11px; color: var(--ink-3); font-family: var(--font-mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .hint-line { margin: 6px 0 0; font-size: 11.5px; line-height: 1.55; color: var(--ink-3); }
   .hint-line code, .foot-note code, .empty-copy kbd {
-    font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 10px;
-    padding: 1px 4px; border-radius: 4px; background: color-mix(in srgb, var(--ink-3) 12%, transparent); color: var(--ink-2);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    padding: 1px 4px;
+    border-radius: 4px;
+    background: var(--fill);
+    color: var(--ink-2);
   }
 
+  /* 多选合并：两行控制带（title+hint / 控件），去掉内层描边框。 */
   .combine-bar {
-    display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 8px; margin: 4px 0 8px;
-    border: 1px solid var(--line); border-radius: 8px; background: color-mix(in srgb, var(--ink-3) 3%, var(--card));
-    font-size: 10.5px; color: var(--ink-2);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin: 0 0 4px;
+    padding: 0 0 8px;
+    border-bottom: 1px solid var(--hairline);
+    font-size: 11.5px;
+    color: var(--ink-2);
   }
-  .combine-label { font-size: 11px; font-weight: 600; color: var(--ink-2); }
-  .combine-field { display: inline-flex; align-items: center; gap: 3px; font-size: 10px; color: var(--ink-3); }
+  .combine-head { display: flex; align-items: center; gap: 6px; min-width: 0; min-height: 20px; }
+  .combine-label { font-size: 12px; font-weight: 600; color: var(--ink); white-space: nowrap; }
+  .combine-hint { margin-left: auto; font-size: 11.5px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .combine-hint.bad { color: var(--danger); }
+  .combine-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .combine-field { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; color: var(--ink-3); white-space: nowrap; }
   .combine-select, .combine-input {
-    font: inherit; font-size: 10.5px; padding: 3px 6px; border: 1px solid var(--line);
-    border-radius: 6px; background: var(--card); color: var(--ink); outline: none;
+    height: 26px;
+    font: inherit;
+    font-size: 12px;
+    padding: 0 6px;
+    border: 1px solid var(--hairline);
+    border-radius: var(--r-control);
+    background: var(--control);
+    color: var(--ink);
+    outline: none;
   }
-  .combine-select:focus, .combine-input:focus, .scale-input:focus { border-color: var(--blue); }
-  .combine-input.gap { width: 52px; }
-  .combine-input.bg { width: 82px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
-  .combine-hint { margin-left: auto; font-size: 10px; color: var(--ink-3); white-space: nowrap; }
-  .combine-hint.bad { color: var(--red); }
+  .combine-select:focus, .combine-input:focus, .scale-input:focus { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 12%, transparent); }
+  .combine-input.gap { width: 54px; }
+  .combine-input.bg { width: 86px; font-family: var(--font-mono); }
 
-  .history-list, .pin-list { list-style: none; margin: 4px 0 2px; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-  .pick { flex: 0 0 auto; width: 14px; height: 14px; margin: 0; accent-color: var(--blue); cursor: pointer; }
+  /* 历史列表：融合成一张卡（行间 hairline），每条两行：名称/元信息 + 操作/工具。 */
+  .history-list, .pin-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+  .history-row {
+    display: grid;
+    grid-template-columns: 16px 56px minmax(0, 1fr);
+    column-gap: 7px;
+    row-gap: 5px;
+    align-items: center;
+    padding: 6px 2px;
+  }
+  .history-row + .history-row { border-top: 1px solid var(--hairline); }
+  .history-row.missing { opacity: 0.72; }
+  .pick { grid-column: 1; width: 15px; height: 15px; margin: 0; accent-color: var(--accent); cursor: pointer; }
   .pick:disabled { cursor: default; opacity: 0.4; }
-  .meta-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 2px; }
-  .scale-label { display: inline-flex; align-items: center; gap: 3px; font-size: 10px; color: var(--ink-3); }
+  .thumb-wrap { grid-column: 2; position: relative; flex: 0 0 auto; width: 56px; height: 38px; }
+  .thumb {
+    width: 56px;
+    height: 38px;
+    object-fit: cover;
+    border-radius: 6px;
+    border: 1px solid var(--hairline);
+    display: block;
+    background: var(--fill);
+  }
+  .thumb-empty { display: flex; align-items: center; justify-content: center; font-size: 11px; color: var(--ink-3); }
+  .meta { grid-column: 3; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .meta-top { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; min-width: 0; }
+  .file-name { font-size: 12.5px; font-weight: 600; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .meta-sub { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; font-size: 11.5px; line-height: 16px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+  .meta-val { color: var(--ink-2); }
+  .dot-sep { color: var(--ink-3); }
+  .mono { font-family: var(--font-mono); font-size: 11px; font-variant-numeric: tabular-nums; }
+  .tag { font-size: 11px; line-height: 16px; padding: 0 5px; border-radius: 4px; background: var(--fill); color: var(--ink-2); white-space: nowrap; }
+  .tag.warn { background: var(--warning-tint); color: var(--warning); }
+  .tag.danger { background: var(--danger-tint); color: var(--danger); }
+  .tag.anno { background: var(--accent-tint); color: var(--accent-ink); font-weight: 500; }
+
+  .row-tools { grid-column: 1 / -1; display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+  .row-actions { display: flex; align-items: center; gap: 4px; }
+  .meta-tools { display: flex; align-items: center; gap: 4px; margin-left: auto; }
+  .scale-label { display: inline-flex; align-items: center; gap: 3px; font-size: 11.5px; color: var(--ink-3); white-space: nowrap; }
   .scale-input {
-    width: 44px; font: inherit; font-size: 10.5px; padding: 2px 4px; border: 1px solid var(--line);
-    border-radius: 5px; background: var(--card); color: var(--ink); outline: none;
+    width: 46px;
+    height: 24px;
+    font: inherit;
+    font-size: 12px;
+    padding: 0 4px;
+    border: 1px solid var(--hairline);
+    border-radius: 6px;
+    background: var(--control);
+    color: var(--ink);
+    outline: none;
   }
   .scale-input:disabled { opacity: 0.45; }
-  .history-row {
-    display: flex; align-items: center; gap: 10px; padding: 6px; border-radius: 9px;
-    border: 1px solid var(--line); background: color-mix(in srgb, var(--ink-3) 2%, var(--card));
-  }
-  .history-row.missing { opacity: 0.72; }
-  .thumb-wrap { position: relative; flex: 0 0 auto; width: 88px; height: 54px; }
-  .thumb { width: 88px; height: 54px; object-fit: cover; border-radius: 6px; border: 1px solid var(--line); display: block; background: color-mix(in srgb, var(--ink-3) 12%, var(--card)); }
-  .thumb-empty { display: flex; align-items: center; justify-content: center; font-size: 10px; color: var(--ink-3); }
-  .anno-badge { position: absolute; right: 4px; bottom: 4px; font-size: 9px; padding: 1px 5px; border-radius: 999px; background: rgba(15, 23, 42, 0.72); color: #fff; }
-  .meta { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
-  .meta-top { display: flex; align-items: center; gap: 5px; min-width: 0; }
-  .file-name { font-size: 11.5px; font-weight: 600; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .meta-sub { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; font-size: 10.5px; color: var(--ink-3); }
-  .dot-sep { color: var(--ink-3); }
-  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-variant-numeric: tabular-nums; }
-  .tag { font-size: 9.5px; padding: 1px 5px; border-radius: 4px; background: color-mix(in srgb, var(--ink-3) 12%, transparent); color: var(--ink-2); white-space: nowrap; }
-  .tag.warn { background: color-mix(in srgb, var(--amber) 16%, transparent); color: color-mix(in srgb, var(--amber) 80%, var(--ink)); }
-  .tag.danger { background: color-mix(in srgb, var(--red) 14%, transparent); color: var(--red); }
-  .row-actions { flex: 0 0 auto; display: flex; align-items: center; gap: 4px; }
-  .confirm-text { font-size: 10px; color: var(--ink-3); margin-right: 2px; }
+  .confirm-text { font-size: 11.5px; color: var(--ink-3); margin-right: 2px; white-space: nowrap; }
+
   .btn {
-    appearance: none; border: 1px solid var(--line); background: var(--card); color: var(--ink-2);
-    font: inherit; font-size: 10.5px; padding: 3px 7px; border-radius: 6px; cursor: pointer; white-space: nowrap;
+    appearance: none;
+    height: 26px;
+    border: 1px solid var(--hairline);
+    background: var(--control);
+    color: var(--ink-2);
+    font: inherit;
+    font-size: 12px;
+    line-height: 24px;
+    padding: 0 8px;
+    border-radius: var(--r-control);
+    cursor: pointer;
+    white-space: nowrap;
+    transition: color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease);
   }
-  .btn:hover:not(:disabled) { border-color: color-mix(in srgb, var(--blue) 35%, var(--line)); color: var(--blue); }
+  .btn:hover:not(:disabled) { border-color: var(--hairline-strong); color: var(--ink); }
   .btn:disabled { opacity: 0.4; cursor: default; }
-  .btn.primary { background: var(--blue); border-color: var(--blue); color: var(--on-accent); font-weight: 600; }
-  .btn.primary:hover:not(:disabled) { color: var(--on-accent); filter: brightness(1.06); }
-  .btn.danger { background: var(--red); border-color: var(--red); color: #fff; font-weight: 600; }
-  .btn.quiet { color: var(--ink-3); }
-  .btn.quiet:hover:not(:disabled) { color: var(--red); border-color: color-mix(in srgb, var(--red) 35%, var(--line)); }
+  .btn:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: 1px; }
+  .btn.primary { background: var(--accent); border-color: transparent; color: var(--on-accent); font-weight: 600; box-shadow: var(--shadow-control); }
+  .btn.primary:hover:not(:disabled) { background: var(--accent-hover); color: var(--on-accent); border-color: transparent; }
+  .btn.danger { background: var(--danger-fill); border-color: transparent; color: var(--on-accent); font-weight: 600; }
+  /* 列表每行都有一个「继续标注」：用 accent 淡底（tint）而不是 6 个实心蓝块抢视觉。 */
+  .history-row .btn.primary { background: var(--accent-tint); color: var(--accent-ink); border-color: transparent; box-shadow: none; }
+  .history-row .btn.primary:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 20%, transparent); color: var(--accent-ink); border-color: transparent; }
+  .btn.quiet { color: var(--ink-3); background: transparent; }
+  .btn.quiet:hover:not(:disabled) { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 35%, var(--hairline)); }
 
   .empty { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 22px 12px; text-align: center; }
   .empty.compact { padding: 12px 10px; }
   .empty-icon { color: var(--ink-3); opacity: 0.8; }
-  .empty-title { font-size: 12.5px; font-weight: 600; color: var(--ink-2); }
-  .empty-copy { margin: 0; font-size: 11px; color: var(--ink-3); line-height: 1.6; }
+  .empty-title { font-size: 13px; font-weight: 600; color: var(--ink-2); }
+  .empty-copy { margin: 0; font-size: 11.5px; color: var(--ink-3); line-height: 1.6; }
 
-  .pin-head-actions { display: flex; align-items: center; gap: 6px; }
+  .pin-head-actions { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
+  .pin-list { gap: 0; }
   .pin-row {
-    display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 5px 8px; border-radius: 8px;
-    border: 1px solid var(--line); background: color-mix(in srgb, var(--ink-3) 2%, var(--card)); font-size: 10.5px; color: var(--ink-2);
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 5px;
+    padding: 6px 2px;
+    font-size: 11.5px;
+    color: var(--ink-2);
   }
+  .pin-row + .pin-row { border-top: 1px solid var(--hairline); }
   .pin-row.is-hidden { opacity: 0.66; }
-  .pin-id { font-weight: 700; color: var(--ink); font-size: 11px; }
+  .pin-id { font-weight: 700; color: var(--ink); font-size: 12px; font-variant-numeric: tabular-nums; }
   .pin-actions { margin-left: auto; display: flex; gap: 4px; }
-  .foot-note { margin: 4px 4px 0; font-size: 10.5px; line-height: 1.6; color: var(--ink-3); }
+  .foot-note { margin: 2px 4px 0; font-size: 11.5px; line-height: 1.6; color: var(--ink-3); }
 
   .preview-mask {
-    position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center;
-    background: rgba(15, 23, 42, 0.42); backdrop-filter: blur(2px); padding: 18px;
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--scrim);
+    padding: 18px;
   }
   .preview-card {
-    width: min(520px, 100%); max-height: 90vh; overflow: auto; background: var(--card); color: var(--ink);
-    border-radius: 14px; padding: 14px 16px 12px; box-shadow: 0 22px 60px rgba(15, 23, 42, 0.3); border: 1px solid var(--line);
+    width: min(520px, 100%);
+    max-height: 90vh;
+    overflow: auto;
+    background: linear-gradient(var(--raised), var(--raised)), var(--raised);
+    color: var(--ink);
+    border-radius: var(--r-card);
+    padding: 14px 16px 12px;
+    box-shadow: var(--shadow-pop);
+    border: 1px solid var(--hairline);
   }
   .preview-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
-  .preview-sub { font-size: 10.5px; color: var(--ink-3); }
-  .preview-image { width: 100%; max-height: 300px; object-fit: contain; border-radius: 8px; border: 1px solid var(--line); background: color-mix(in srgb, var(--ink-3) 10%, var(--card)); display: block; }
-  .preview-meta { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; font-size: 11px; color: var(--ink-2); }
-  .preview-note { margin: 6px 0 10px; font-size: 10.5px; line-height: 1.6; color: var(--ink-3); }
+  .preview-sub { font-size: 11.5px; color: var(--ink-3); }
+  .preview-image { width: 100%; max-height: 300px; object-fit: contain; border-radius: 8px; border: 1px solid var(--hairline); background: var(--fill); display: block; }
+  .preview-meta { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; font-size: 12px; color: var(--ink-2); }
+  .preview-note { margin: 6px 0 10px; font-size: 11.5px; line-height: 1.6; color: var(--ink-3); }
   .preview-actions { display: flex; justify-content: flex-end; }
 
   .toast {
-    position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 80;
-    background: rgba(15, 23, 42, 0.88); color: #fff; font-size: 11px; padding: 6px 14px; border-radius: 999px;
-    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.22); pointer-events: none; max-width: 90vw; text-align: center;
+    position: fixed;
+    left: 50%;
+    bottom: 18px;
+    transform: translateX(-50%);
+    z-index: 80;
+    background: var(--raised);
+    color: var(--ink);
+    border: 1px solid var(--hairline);
+    font-size: 12px;
+    padding: 6px 14px;
+    border-radius: 999px;
+    box-shadow: var(--shadow-pop);
+    pointer-events: none;
+    max-width: 90vw;
+    text-align: center;
   }
 </style>

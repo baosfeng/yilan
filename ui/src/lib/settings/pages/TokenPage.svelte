@@ -337,7 +337,7 @@
           onchange={(value) => void saveInterval(value)}
         />
       </Row>
-      <p class="set-note">
+      <p class="set-note card-note">
         键 <code>token.autoIndex.enabled</code>（默认 true）与 <code>token.autoIndex.interval</code>（毫秒，真实范围 60_000–3_600_000，默认 60_000 = 既有 60 秒行为）。
         开启后索引线程按间隔增量扫描；改设置即时唤醒线程重新计时，不忙轮询。
       </p>
@@ -399,7 +399,7 @@
           onchange={(event) => void saveHarnessRoot((event.currentTarget as HTMLInputElement).value)}
         />
       </Row>
-      <p class="set-note">
+      <p class="set-note card-note">
         来源默认：DSH / Claude Code / Codex / OpenCode 四类均开启（缺失条目按开启，取既有行为）；关闭的来源不发现、不扫描、不入库。
         根目录留空用默认目录；非空时替换默认根（OpenCode 填 storage 根，其下为 message/ 与 session/）。
         DSH 优先级：<code>token.source.dsh.rootPath</code> → <code>harness.sessionsRootPath</code> → <code>~/.dsh/sessions</code>。
@@ -482,7 +482,7 @@
     </Row>
     {#if pricingNote}
       <p
-        class="set-note pricing-note"
+        class="set-note card-note pricing-note"
         class:error={pricingNote.error}
         role="status"
         data-testid="token-pricing-note"
@@ -516,49 +516,53 @@
 
 <style>
   .absent { color: var(--ink-3); }
-  .error { color: var(--red); }
+  .error { color: var(--danger); }
+  .card-note { margin: 0; padding: 4px 12px 10px; }
   .plain {
     appearance: none;
-    height: 22px;
-    padding: 0 9px;
-    border-radius: 6px;
-    border: 1px solid var(--set-card-border);
-    background: var(--set-card);
+    height: 26px;
+    padding: 0 11px;
+    border-radius: var(--r-control);
+    border: 1px solid var(--hairline);
+    background: var(--control);
+    box-shadow: var(--control-highlight);
     font: inherit;
-    font-size: 11px;
+    font-size: 12px;
     color: var(--ink-2);
     cursor: pointer;
   }
-  .plain:hover { color: var(--ink); }
+  .plain:hover:not(:disabled) { color: var(--ink); border-color: var(--hairline-strong); }
   .plain:disabled { opacity: 0.45; cursor: default; }
   .set-note[role="status"] { color: var(--ink-2); }
-  .set-note.pricing-note { margin: 0; padding: 4px 10px 8px; }
-  .set-note.pricing-note.error { color: var(--red); }
+  .set-note.pricing-note { margin: 0; padding: 4px 12px 10px; }
+  .set-note.pricing-note.error { color: var(--danger); }
   .pricing-path {
-    max-width: 230px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    max-width: 260px;
     font-size: 11px;
+    font-family: var(--font-mono);
     font-variant-numeric: tabular-nums;
     color: var(--ink-2);
+    text-align: right;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
   }
   .text-input {
     width: 126px;
     min-width: 0;
-    height: 22px;
-    padding: 0 7px;
-    border: 1px solid var(--set-card-border);
-    border-radius: 6px;
-    background: var(--set-card);
+    height: 28px;
+    padding: 0 9px;
+    border: 1px solid var(--hairline);
+    border-radius: var(--r-control);
+    background: var(--control);
+    box-shadow: var(--control-highlight);
     color: var(--ink);
     font: inherit;
-    font-size: 11px;
+    font-size: 12px;
     text-align: left;
     text-overflow: ellipsis;
   }
   .text-input.wide { width: 200px; }
   .text-input::placeholder { color: var(--ink-3); }
-  .text-input:focus-visible { outline: 2px solid color-mix(in srgb, var(--blue) 45%, transparent); outline-offset: 1px; }
+  .text-input:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 62%, transparent); outline-offset: 1px; }
   .text-input:disabled { opacity: 0.45; }
 </style>

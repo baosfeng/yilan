@@ -36,46 +36,46 @@
     flex-direction: column;
     align-items: center;
     text-align: center;
-    padding: 34px 28px 30px;
-    border: 1px dashed var(--set-card-border);
-    border-radius: 9px;
-    background: color-mix(in srgb, var(--set-card) 62%, transparent);
+    padding: 36px 28px 32px;
+    border: 1px dashed var(--hairline-strong);
+    border-radius: var(--r-card);
+    background: color-mix(in srgb, var(--card) 70%, transparent);
   }
 
   .badge {
-    width: 44px;
-    height: 44px;
+    width: 48px;
+    height: 48px;
     border-radius: 12px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    background: color-mix(in srgb, var(--blue) 10%, transparent);
-    color: var(--blue);
-    margin-bottom: 12px;
+    background: var(--accent-tint);
+    color: var(--accent-ink);
+    margin-bottom: 14px;
   }
 
-  h2 { margin: 0; font-size: 13.5px; font-weight: 600; color: var(--ink); }
-  .desc { margin: 6px 0 0; font-size: 11.5px; color: var(--ink-2); line-height: 1.55; max-width: 380px; }
+  h2 { margin: 0; font-size: 14px; font-weight: 600; color: var(--ink); }
+  .desc { margin: 8px 0 0; font-size: 12px; color: var(--ink-2); line-height: 1.55; max-width: 380px; }
 
   .planned {
     list-style: none;
     display: flex;
     flex-wrap: wrap;
     justify-content: center;
-    gap: 5px;
-    margin: 14px 0 0;
+    gap: 6px;
+    margin: 16px 0 0;
     padding: 0;
     max-width: 420px;
   }
 
   .planned li {
-    font-size: 10.5px;
+    font-size: 11.5px;
     color: var(--ink-2);
-    padding: 3px 8px;
-    border-radius: 5px;
-    background: var(--set-band);
-    border: 1px solid var(--set-card-border);
+    padding: 4px 9px;
+    border-radius: 6px;
+    background: var(--fill);
+    border: 1px solid var(--hairline);
   }
 
-  .note { margin: 14px 0 0; font-size: 10.5px; color: var(--ink-3); }
+  .note { margin: 16px 0 0; font-size: 11.5px; color: var(--ink-3); line-height: 1.5; }
 </style>

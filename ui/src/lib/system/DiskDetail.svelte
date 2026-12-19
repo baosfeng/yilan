@@ -61,8 +61,8 @@
       </div>
     </div>
     <svg class="spark" viewBox="0 0 420 48" preserveAspectRatio="none" aria-hidden="true">
-      <path d={sparklinePath(readHistory, 420, 48, peak)} fill="none" stroke="var(--blue)" stroke-width="1.4" stroke-linejoin="round" />
-      <path d={sparklinePath(writeHistory, 420, 48, peak)} fill="none" stroke="var(--violet)" stroke-width="1.4" stroke-linejoin="round" opacity="0.75" />
+      <path d={sparklinePath(readHistory, 420, 48, peak)} fill="none" stroke="var(--accent)" stroke-width="1.4" stroke-linejoin="round" />
+      <path d={sparklinePath(writeHistory, 420, 48, peak)} fill="none" stroke="var(--purple-fill)" stroke-width="1.4" stroke-linejoin="round" opacity="0.75" />
     </svg>
   </Card>
 
@@ -123,39 +123,39 @@
 
 <style>
   .muted { color: var(--ink-3); font-size: 11px; }
-  .blue { color: var(--blue); }
-  .violet { color: var(--violet); }
-  .amber { color: var(--amber); }
+  .blue { color: var(--accent); }
+  .violet { color: var(--purple); }
+  .amber { color: var(--warning); }
 
-  .rates { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-bottom: 4px; }
+  .rates { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 4px; }
   .rate { display: flex; flex-direction: column; gap: 0; min-width: 0; }
-  .rate-label { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: var(--ink-2); }
+  .rate-label { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; color: var(--ink-2); }
   .rate-label i { font-style: normal; }
-  .rate-value { font-size: 19px; font-weight: 650; letter-spacing: -0.02em; line-height: 1.15; font-variant-numeric: tabular-nums; }
-  .spark { width: 100%; height: 62px; display: block; margin-top: 4px; }
+  .rate-value { font-family: var(--font-num); font-size: 20px; font-weight: 680; letter-spacing: -0.02em; line-height: 1.15; font-variant-numeric: tabular-nums; }
+  .spark { width: 100%; height: 56px; display: block; margin-top: 4px; }
   .caprow { display: flex; align-items: baseline; gap: 4px; margin-bottom: 6px; }
-  .cap-value { font-size: 20px; font-weight: 650; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+  .cap-value { font-family: var(--font-num); font-size: 22px; font-weight: 680; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
   .cap-free { margin-left: auto; }
-  .track { height: 10px; border-radius: 5px; background: rgba(15, 23, 42, 0.08); overflow: hidden; }
-  .fill { display: block; height: 100%; border-radius: 5px; background: var(--cyan); }
+  .track { height: 10px; border-radius: 5px; background: var(--track); overflow: hidden; }
+  .fill { display: block; height: 100%; border-radius: 5px; background: var(--teal-fill); }
 
   .vols { display: flex; flex-direction: column; gap: 6px; }
   .vol { display: flex; flex-direction: column; gap: 3px; }
-  .vol-head { display: flex; align-items: baseline; gap: 6px; font-size: 11px; }
+  .vol-head { display: flex; align-items: baseline; gap: 6px; font-size: 12px; }
   .vol-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .vol-type { color: var(--ink-3); font-size: 10px; text-transform: uppercase; }
-  .vol-size { margin-left: auto; color: var(--ink-2); font-variant-numeric: tabular-nums; font-size: 10px; }
-  .vol-track { height: 5px; border-radius: 3px; background: rgba(15, 23, 42, 0.08); overflow: hidden; }
-  .vol-fill { display: block; height: 100%; border-radius: 3px; background: var(--violet); }
-  .vol-mount { font-size: 10px; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .vol-type { color: var(--ink-3); font-size: 11px; text-transform: uppercase; }
+  .vol-size { margin-left: auto; color: var(--ink-2); font-variant-numeric: tabular-nums; font-size: 11px; }
+  .vol-track { height: 5px; border-radius: 3px; background: var(--track); overflow: hidden; }
+  .vol-fill { display: block; height: 100%; border-radius: 3px; background: var(--purple-fill); }
+  .vol-mount { font-size: 11px; font-family: var(--font-mono); color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
   .smart-row { display: flex; align-items: baseline; gap: 8px; }
   .smart-device { font-size: 14px; font-variant-numeric: tabular-nums; }
   .smart-note { margin: 4px 0 0; line-height: 1.45; }
-  .badge { font-size: 10px; line-height: 1.5; padding: 0 7px; border-radius: 999px; font-weight: 600; }
-  .badge.green { background: color-mix(in srgb, var(--green) 14%, transparent); color: var(--green); }
-  .badge.amber { background: color-mix(in srgb, var(--amber) 16%, transparent); color: var(--amber); }
-  .badge.red { background: color-mix(in srgb, var(--red) 14%, transparent); color: var(--red); }
-  .badge.neutral { background: rgba(15, 23, 42, 0.06); color: var(--ink-2); }
+  .badge { font-size: 11px; line-height: 1.4; padding: 1px 7px; border-radius: var(--r-pill); font-weight: 600; white-space: nowrap; }
+  .badge.green { background: var(--success-tint); color: var(--success); }
+  .badge.amber { background: var(--warning-tint); color: var(--warning); }
+  .badge.red { background: var(--danger-tint); color: var(--danger); }
+  .badge.neutral { background: var(--fill); color: var(--ink-2); }
   .empty { margin: 6px 0; font-size: 12px; color: var(--ink-3); }
 </style>

@@ -82,7 +82,9 @@
   }
 
   .item:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
-  .item.active { background: var(--selected); font-weight: 600; }
+  .item.active { background: var(--accent-solid); color: #fff; font-weight: 600; }
+  .item.active:hover { background: var(--accent-solid-hover); }
+  .item.active .phase { color: #fff; border-color: rgba(255, 255, 255, 0.45); }
 
   /* macOS 设置的彩色圆角图标块：白描边图标 + 渐变底。 */
   .tile {

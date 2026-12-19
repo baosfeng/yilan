@@ -66,7 +66,7 @@
     <span class="tsub">{detail.total_buckets} 桶 · 缺口断开</span>
   </div>
   <div class="line">
-    <TokenLine values={detail.series} labels={detail.labels} height={96} />
+    <TokenLine values={detail.series} labels={detail.labels} height={104} />
   </div>
 </div>
 
@@ -78,17 +78,17 @@
 <style>
   .card {
     background: var(--card);
-    border: 1px solid var(--line);
-    border-radius: 10px;
+    border: 0.5px solid var(--hairline);
+    border-radius: var(--r-card);
     flex: 0 0 auto;
   }
 
   .hero {
-    height: 88px;
+    min-height: 92px;
     display: flex;
     align-items: center;
-    gap: 10px;
-    padding: 8px 12px;
+    gap: 12px;
+    padding: 10px 12px;
   }
 
   .hero-text {
@@ -99,7 +99,8 @@
   }
 
   .rate {
-    font-size: 25px;
+    font-family: var(--font-num);
+    font-size: 26px;
     font-weight: 700;
     line-height: 1;
     letter-spacing: -0.4px;
@@ -107,7 +108,8 @@
   }
 
   .label {
-    font-size: 9px;
+    font-size: 11.5px;
+    line-height: 1.3;
     color: var(--ink-3);
   }
 
@@ -116,62 +118,64 @@
     display: flex;
     flex-direction: column;
     align-items: flex-end;
-    gap: 3px;
+    gap: 4px;
   }
 
-  .cmp { font-size: 9.5px; color: var(--ink-2); }
-  .delta { font-size: 10px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
-  .delta.up { color: var(--green); }
-  .delta.down { color: var(--amber); }
-  .total { font-size: 9.5px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+  .cmp { font-size: 11.5px; color: var(--ink-2); white-space: nowrap; }
+  .delta { font-size: 11.5px; color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .delta.up { color: var(--success); }
+  .delta.down { color: var(--warning); }
+  .total { font-size: 11px; color: var(--ink-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
 
   .split {
-    padding: 4px 12px;
+    padding: 6px 12px;
   }
 
   .srow {
     display: flex;
     align-items: center;
     gap: 6px;
-    height: 21px;
+    height: 26px;
   }
 
   .dot { width: 6px; height: 6px; border-radius: 2px; flex: 0 0 auto; }
-  .sname { font-size: 9.5px; color: var(--ink-2); flex: 0 0 62px; }
-  .sbar { flex: 1 1 auto; height: 4px; border-radius: 2px; background: color-mix(in srgb, var(--ink-3) 12%, transparent); overflow: hidden; }
+  .sname { font-size: 12px; color: var(--ink-2); flex: 0 0 76px; white-space: nowrap; }
+  .sbar { flex: 1 1 auto; height: 4px; border-radius: 2px; background: var(--track); overflow: hidden; }
   .sbar i { display: block; height: 100%; border-radius: 2px; }
-  .sshare { flex: 0 0 42px; text-align: right; font-size: 8.5px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
-  .svalue { flex: 0 0 58px; text-align: right; font-size: 10px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .sshare { flex: 0 0 46px; text-align: right; font-size: 11px; color: var(--ink-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .svalue { flex: 0 0 64px; text-align: right; font-family: var(--font-num); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
 
   .trend {
-    padding: 6px 8px 4px;
+    padding: 8px 10px 6px;
   }
 
   .thead {
     display: flex;
     align-items: baseline;
     gap: 6px;
-    padding: 0 2px 2px;
+    padding: 0 2px 4px;
+    min-width: 0;
   }
 
-  .ttitle { font-size: 10px; font-weight: 600; }
-  .tnote { font-size: 8.5px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
-  .tsub { margin-left: auto; font-size: 8.5px; color: var(--ink-3); }
+  .ttitle { font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+  .tnote { font-size: 11px; color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .tsub { margin-left: auto; font-size: 11px; color: var(--ink-3); white-space: nowrap; }
 
-  .line { height: 96px; }
+  .line { height: 104px; }
 
   .sample {
-    padding: 5px 12px;
+    padding: 7px 12px;
     display: flex;
     flex-direction: column;
-    gap: 3px;
+    gap: 4px;
   }
 
   .sline {
     display: flex;
     align-items: baseline;
-    gap: 5px;
-    font-size: 8.5px;
+    gap: 6px;
+    font-size: 11px;
+    line-height: 1.45;
     color: var(--ink-2);
     white-space: nowrap;
     overflow: hidden;

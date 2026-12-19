@@ -65,12 +65,12 @@
 <div class="page" data-testid="instances-screen">
   <header class="head">
     <button type="button" class="back" onclick={onback} data-testid="instances-back">
-      <Icon name="chevron-left" size={11} /><span>额度</span>
+      <Icon name="chevron-left" size={13} /><span>额度</span>
     </button>
     <h2>额度来源</h2>
     <span class="count">{configuredCount} / {instances.length} 已配置</span>
     <button type="button" class="refresh" aria-label="刷新额度" title="刷新额度" onclick={onrefresh}>
-      <Icon name="refresh" size={12} />
+      <Icon name="refresh" size={13} />
     </button>
   </header>
 
@@ -141,7 +141,7 @@
         </div>
       {:else}
         <button type="button" class="addbtn" onclick={() => { adding = true; addSlug = ""; addTitle = ""; }} data-testid="instance-add">
-          <Icon name="plus" size={11} />添加实例
+          <Icon name="plus" size={13} />添加实例
         </button>
       {/if}
     </section>
@@ -157,7 +157,7 @@
   }
 
   .head {
-    flex: 0 0 30px;
+    flex: 0 0 32px;
     display: flex;
     align-items: center;
     gap: 6px;
@@ -169,40 +169,44 @@
     background: transparent;
     color: var(--ink-2);
     font: inherit;
-    font-size: 10px;
+    font-size: 12px;
     display: inline-flex;
     align-items: center;
-    gap: 1px;
-    padding: 2px 4px 2px 0;
-    border-radius: 5px;
+    gap: 2px;
+    height: 24px;
+    padding: 0 6px 0 2px;
+    border-radius: 6px;
     cursor: pointer;
   }
 
-  .back:hover { color: var(--blue); }
+  .back:hover { color: var(--accent-ink); }
 
   .head h2 {
     margin: 0;
-    font-size: 12px;
-    font-weight: 650;
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
   }
 
   .count {
-    font-size: 9px;
+    font-size: 11px;
     color: var(--ink-3);
     font-variant-numeric: tabular-nums;
+    white-space: nowrap;
   }
 
   .refresh {
     margin-left: auto;
-    width: 22px;
-    height: 22px;
+    width: 26px;
+    height: 26px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    border: 1px solid var(--line);
-    border-radius: 6px;
-    background: var(--card);
+    border: 0.5px solid var(--hairline);
+    border-radius: var(--r-control);
+    background: var(--control);
     color: var(--ink-2);
+    box-shadow: var(--control-highlight);
     cursor: pointer;
     padding: 0;
   }
@@ -213,8 +217,8 @@
     overflow-y: auto;
     display: flex;
     flex-direction: column;
-    gap: 6px;
-    padding-bottom: 2px;
+    gap: 10px;
+    padding-bottom: 4px;
   }
 
   .body::-webkit-scrollbar { width: 0; }
@@ -222,7 +226,7 @@
   .group {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: 6px;
   }
 
   .ghead {
@@ -233,13 +237,14 @@
   }
 
   .gtitle {
-    font-size: 9.5px;
+    font-size: 12.5px;
     font-weight: 650;
-    color: var(--ink-2);
+    color: var(--ink);
+    white-space: nowrap;
   }
 
   .gsub {
-    font-size: 8.5px;
+    font-size: 11px;
     color: var(--ink-3);
     overflow: hidden;
     text-overflow: ellipsis;
@@ -249,59 +254,59 @@
   .prefs {
     display: flex;
     align-items: center;
-    gap: 4px;
+    gap: 5px;
     flex-wrap: wrap;
   }
 
-  .prefs-loading { font-size: 9px; color: var(--ink-3); }
+  .prefs-loading { font-size: 11.5px; color: var(--ink-3); }
 
   .prefs-error {
     display: flex;
     align-items: center;
     gap: 6px;
-    font-size: 9px;
-    color: var(--red);
+    font-size: 11.5px;
+    color: var(--danger);
   }
 
   .chip {
     appearance: none;
     font: inherit;
-    font-size: 9px;
-    height: 22px;
-    padding: 0 8px;
-    border-radius: 6px;
-    border: 1px solid var(--line);
-    background: var(--card);
+    font-size: 11.5px;
+    height: 24px;
+    padding: 0 9px;
+    border-radius: var(--r-control);
+    border: 0.5px solid var(--hairline);
+    background: var(--control);
     color: var(--ink-3);
     cursor: pointer;
   }
 
   .chip.on {
-    border-color: color-mix(in srgb, var(--blue) 34%, var(--line));
-    background: color-mix(in srgb, var(--blue) 10%, var(--card));
-    color: var(--blue);
+    border-color: color-mix(in srgb, var(--accent) 42%, var(--hairline));
+    background: var(--accent-tint);
+    color: var(--accent-ink);
     font-weight: 600;
   }
 
   .thr {
     display: inline-flex;
     align-items: center;
-    gap: 3px;
-    font-size: 8.5px;
-    color: var(--ink-3);
+    gap: 4px;
+    font-size: 11px;
+    color: var(--ink-2);
     margin-left: 4px;
   }
 
   .thr.off { opacity: 0.55; }
 
   .thr input {
-    width: 34px;
-    height: 20px;
-    border: 1px solid var(--line);
-    border-radius: 5px;
-    background: var(--card);
+    width: 40px;
+    height: 24px;
+    border: 0.5px solid var(--hairline);
+    border-radius: 6px;
+    background: var(--control);
     font: inherit;
-    font-size: 9px;
+    font-size: 11.5px;
     text-align: center;
     color: var(--ink-2);
     padding: 0 2px;
@@ -310,72 +315,72 @@
   .addbtn {
     appearance: none;
     font: inherit;
-    font-size: 9.5px;
-    height: 30px;
+    font-size: 12px;
+    height: 34px;
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 4px;
-    border: 1px dashed var(--line);
-    border-radius: 8px;
+    gap: 5px;
+    border: 1px dashed var(--hairline-strong);
+    border-radius: 10px;
     background: transparent;
     color: var(--ink-2);
     cursor: pointer;
   }
 
-  .addbtn:hover { color: var(--blue); border-color: color-mix(in srgb, var(--blue) 40%, var(--line)); }
+  .addbtn:hover { color: var(--accent-ink); border-color: color-mix(in srgb, var(--accent) 40%, var(--hairline)); }
 
   .addform {
     display: flex;
     flex-direction: column;
-    gap: 4px;
-    padding: 7px;
-    border: 1px solid var(--line);
-    border-radius: 8px;
+    gap: 6px;
+    padding: 8px;
+    border: 0.5px solid var(--hairline);
+    border-radius: 10px;
     background: var(--card);
   }
 
   .addrow {
     display: flex;
-    gap: 4px;
+    gap: 5px;
   }
 
   .addrow select,
   .addrow input {
-    height: 24px;
+    height: 26px;
     font: inherit;
-    font-size: 9px;
-    border: 1px solid var(--line);
-    border-radius: 5px;
-    background: var(--bg);
-    color: var(--ink-2);
-    padding: 0 5px;
+    font-size: 11.5px;
+    border: 0.5px solid var(--hairline);
+    border-radius: 6px;
+    background: var(--control);
+    color: var(--ink);
+    padding: 0 6px;
     min-width: 0;
   }
 
-  .addrow select { width: 108px; flex: 0 0 auto; }
+  .addrow select { width: 116px; flex: 0 0 auto; }
   .addrow input { flex: 1 1 auto; }
 
   .adderr {
-    font-size: 8.5px;
-    color: var(--red);
+    font-size: 11px;
+    color: var(--danger);
   }
 
   .addactions {
     display: flex;
-    gap: 4px;
+    gap: 5px;
     justify-content: flex-end;
   }
 
   .mini {
     appearance: none;
     font: inherit;
-    font-size: 9px;
-    height: 22px;
-    padding: 0 8px;
-    border-radius: 5px;
-    border: 1px solid var(--line);
-    background: var(--card);
+    font-size: 11.5px;
+    height: 24px;
+    padding: 0 10px;
+    border-radius: 6px;
+    border: 0.5px solid var(--hairline);
+    background: var(--control);
     color: var(--ink-2);
     cursor: pointer;
     white-space: nowrap;
@@ -383,7 +388,7 @@
 
   .mini.primary {
     border: 0;
-    background: var(--blue);
+    background: var(--accent);
     color: var(--on-accent);
     font-weight: 600;
   }
