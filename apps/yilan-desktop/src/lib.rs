@@ -1,4 +1,4 @@
-use tauri::Manager;
+use tauri::{Listener, Manager};
 
 mod billing;
 pub mod cli;
@@ -11,6 +11,7 @@ mod state;
 mod system_info;
 mod token;
 mod tray;
+mod window_effects;
 
 /// 进程入口：`--cli <cmd>` 走一次性命令行（不建窗口、不进事件循环），否则正常起 GUI。
 pub fn main_entry() {
@@ -186,6 +187,11 @@ pub fn run() {
             app.manage(std::sync::Arc::new(notify::Notifier::new()));
             panel::create(app)?;
             tray::install(app)?;
+            // 设置变更（settings:changed 广播）后同步原生窗口外观：主题是应用级 NSAppearance。
+            let theme_handle = app.handle().clone();
+            app.listen(settings::commands::SETTINGS_CHANGED_EVENT, move |_| {
+                window_effects::sync_theme(&theme_handle);
+            });
 
             // 开发/截图：YILAN_OPEN_SETTINGS=1 启动即打开设置窗口，免去点托盘菜单。
             if std::env::var("YILAN_OPEN_SETTINGS").is_ok() {

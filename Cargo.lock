@@ -5333,6 +5333,7 @@ dependencies = [
  "tauri-plugin-notification",
  "tokio",
  "url",
+ "window-vibrancy",
  "yilan-billing",
  "yilan-core",
  "yilan-metrics",

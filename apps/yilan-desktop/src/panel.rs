@@ -60,6 +60,11 @@ pub fn create(app: &App) -> tauri::Result<()> {
         .always_on_top(true)
         .build()?;
 
+    // 原生毛玻璃：前端 `.panel` 只需半透明叠色，壁纸模糊由 NSVisualEffectView 提供。
+    crate::window_effects::apply_panel_material(&win);
+    // 启动时按 appearance.theme 设定原生外观（system → 跟随系统）。
+    crate::window_effects::sync_theme(app.handle());
+
     // 面板失焦由 lib.rs 的窗口事件隐藏；这里监听同一窗口事件，同步可见性并投递「收起」。
     // 显式 hide（panel::hide）与前端 getCurrentWindow().hide() 也都会触发 Focused(false)。
     let handle = app.handle().clone();

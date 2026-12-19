@@ -235,14 +235,18 @@
   />
 {:else}
 <div class="panel">
-  <header class="tabs" role="toolbar" tabindex="-1" aria-label="面板页签（空白处可拖动面板）" onmousedown={startPanelDrag}>
-    {#each panelTabs as item (item.id)}
-      <button
-        class="tab"
-        class:active={tab === item.id}
-        onclick={() => (tab = item.id)}
-      >{item.label}</button>
-    {/each}
+  <header class="tabs" onmousedown={startPanelDrag}>
+    <div class="seg" role="tablist" aria-label="面板页签（空白处可拖动面板）">
+      {#each panelTabs as item (item.id)}
+        <button
+          class="tab"
+          role="tab"
+          aria-selected={tab === item.id}
+          class:active={tab === item.id}
+          onclick={() => (tab = item.id)}
+        >{item.label}</button>
+      {/each}
+    </div>
   </header>
 
   <main class="content" class:flush={tab === "clipboard"} bind:this={contentEl}>
@@ -280,51 +284,76 @@
 {/if}
 
 <style>
+  /* 面板：原生 Popover 毛玻璃（NSVisualEffectView）之上只叠一层薄 veil；
+     圆角、描边与阴影由这里自绘（窗口无边框）。不叠 backdrop-filter，模糊交给系统合成。 */
   .panel {
     height: 100vh;
     display: flex;
     flex-direction: column;
-    background: var(--bg);
-    border: 1px solid rgba(15, 23, 42, 0.08);
-    border-radius: 16px;
+    background: var(--window-veil);
+    border-radius: var(--r-window);
     overflow: hidden;
-    backdrop-filter: blur(24px) saturate(180%);
-    box-shadow: 0 18px 48px rgba(15, 23, 42, 0.18);
+    box-shadow:
+      inset 0 0 0 0.5px var(--window-bevel),
+      0 0 0 0.5px var(--window-edge),
+      var(--shadow-window);
   }
 
+  /* 顶部 chrome：macOS 分段控件（segmented control），整条可拖动面板。 */
   .tabs {
     flex: 0 0 auto;
     display: flex;
-    gap: 1px;
     align-items: center;
-    height: 38px;
-    padding: 0 8px;
-    border-bottom: 1px solid var(--line);
+    height: 44px;
+    padding: 8px 10px 6px;
+  }
+
+  .seg {
+    flex: 1 1 auto;
+    display: flex;
+    gap: 2px;
+    height: 30px;
+    padding: 2px;
+    border-radius: 9px;
+    background: var(--fill);
+    box-shadow: inset 0 0.5px 0 color-mix(in srgb, var(--ink) 7%, transparent);
   }
 
   .tab {
     appearance: none;
+    flex: 1 1 0;
+    min-width: 0;
+    height: 26px;
     border: 0;
+    padding: 0 4px;
+    border-radius: 7px;
     background: transparent;
     color: var(--ink-2);
     font: inherit;
     font-size: 12px;
-    padding: 4px 10px;
-    border-radius: 7px;
+    font-weight: 500;
+    white-space: nowrap;
     cursor: default;
+    transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
   }
 
+  .tab:hover { color: var(--ink); }
+
   .tab.active {
-    background: var(--card);
-    color: var(--blue);
+    background: var(--control);
+    color: var(--ink);
     font-weight: 600;
-    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+    box-shadow:
+      var(--control-highlight),
+      0 1px 2px rgba(0, 0, 0, 0.10),
+      0 0 0 0.5px color-mix(in srgb, var(--ink) 9%, transparent);
   }
 
   .content {
     flex: 1 1 auto;
     overflow-y: auto;
-    padding: 10px 14px 12px;
+    padding: 6px 12px 12px;
+    scrollbar-width: none;
   }
 
   .content::-webkit-scrollbar { width: 0; }
@@ -337,16 +366,18 @@
 
   .muted { color: var(--ink-3); font-size: 11px; }
 
+  /* 底部状态带：极薄（26px）、透出材质；深浅色都走 token（旧版深色下是硬编码白底）。 */
   .band {
     flex: 0 0 auto;
-    height: 36px;
+    height: 26px;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 0 14px;
-    border-top: 1px solid var(--line);
-    background: rgba(255, 255, 255, 0.5);
+    padding: 0 12px;
+    border-top: 0.5px solid var(--hairline);
+    background: transparent;
     font-size: 11px;
-    color: var(--ink-2);
+    font-variant-numeric: tabular-nums;
+    color: var(--ink-3);
   }
 </style>

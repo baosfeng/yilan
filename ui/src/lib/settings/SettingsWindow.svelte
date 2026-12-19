@@ -313,12 +313,8 @@
   <Sidebar current={tab} onselect={select} />
 
   <div class="main">
-    <div class="toolbar">
-      <span class="crumb">
-        <span class="group">{section?.group ?? "常规"}</span>
-        <span class="slash">/</span>
-        <span class="page">{section?.label ?? "通用"}</span>
-      </span>
+    <div class="toolbar" data-tauri-drag-region>
+      <span class="spring" data-tauri-drag-region></span>
       <SearchBox onselect={navigate} />
     </div>
 
@@ -387,36 +383,36 @@
 </div>
 
 <style>
+  /* 设置窗口：原生 UnderWindowBackground 毛玻璃（NSVisualEffectView）之上只叠薄 veil；
+     侧栏用 --sidebar、主区用 --pane；透明标题栏（Overlay）由原生保住红黄绿按钮。 */
   .settings {
     display: flex;
     height: 100vh;
     width: 100vw;
     overflow: hidden;
-    background: var(--set-surface);
+    background: var(--pane);
     color: var(--ink);
+    border-radius: 12px;
   }
 
   .main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
 
+  /* 顶部工具条：无面包屑（页面自己有标题），只留搜索与窗口拖动区。 */
   .toolbar {
     flex: 0 0 auto;
     display: flex;
     align-items: center;
     gap: 12px;
-    height: 42px;
-    padding: 0 18px;
-    border-bottom: 1px solid var(--set-row-line);
+    height: 48px;
+    padding: 10px 20px 4px 22px;
   }
 
-  .crumb { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 5px; font-size: 11px; }
-  .crumb .group { color: var(--ink-3); }
-  .crumb .slash { color: var(--ink-3); }
-  .crumb .page { color: var(--ink-2); font-weight: 600; }
+  .spring { flex: 1 1 auto; align-self: stretch; }
 
   .scroll {
     flex: 1 1 auto;
     overflow-y: auto;
-    padding: 16px 18px 22px;
+    padding: 4px 22px 24px;
     scrollbar-width: thin;
   }
 

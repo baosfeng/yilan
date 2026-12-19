@@ -1,22 +1,151 @@
+/* 一览 · M17 界面体系 tokens（与 docs/m17-design/Design-Spec.md 同步）
+   材质：原生 NSVisualEffectView 提供桌面模糊（面板 Popover / 设置 UnderWindowBackground）；
+   这里只叠半透明 veil 与表面，不再用 backdrop-filter 撑毛玻璃（性能）。
+   字体：SF Pro / PingFang SC；正文 12–13px，辅助信息不低于 11px。 */
 :root {
-  --bg: rgba(246, 247, 249, 0.975);
-  --card: #ffffff;
-  --line: rgba(15, 23, 42, 0.07);
-  --ink: #0f172a;
-  --ink-2: #475569;
-  --ink-3: #94a3b8;
-  --blue: #2f6bff;
-  --cyan: #06b6d4;
-  --green: #10b981;
-  --violet: #8b5cf6;
-  --amber: #f59e0b;
-  --red: #ef4444;
-  /* 强调色底上的文字色（蓝/红按钮），避免组件里硬编码 #fff。 */
+  color-scheme: light;
+  /* — 材质层 — */
+  --window-veil: rgba(246, 247, 250, 0.56);
+  --chrome: rgba(252, 252, 254, 0.34);
+  --card: rgba(255, 255, 255, 0.58);
+  --raised: rgba(255, 255, 255, 0.82);
+  --control: rgba(255, 255, 255, 0.70);
+  --fill: rgba(0, 0, 0, 0.052);
+  --fill-2: rgba(0, 0, 0, 0.085);
+  --track: rgba(0, 0, 0, 0.075);
+  --hairline: rgba(0, 0, 0, 0.085);
+  --hairline-strong: rgba(0, 0, 0, 0.16);
+  --window-bevel: rgba(255, 255, 255, 0.60);
+  --window-edge: rgba(0, 0, 0, 0.12);
+  --card-highlight: rgba(255, 255, 255, 0.55);
+  --selected: rgba(0, 122, 255, 0.13);
+  --selected-ink: #0060d0;
+  --sidebar: rgba(255, 255, 255, 0.16);
+  --pane: rgba(252, 252, 254, 0.36);
+  /* — 文字 — */
+  --ink: #1c1c1e;
+  --ink-2: #4b4b50;
+  --ink-3: #5f5f66;
+  --ink-disabled: #a1a1a6;
+  /* — 强调 / 语义 — */
+  --accent: #007aff;
+  --accent-hover: #0068db;
+  --accent-ink: #0062cc;
+  --accent-tint: rgba(0, 122, 255, 0.12);
   --on-accent: #ffffff;
-  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif;
+  --success: #248a3d;
+  --success-fill: #34c759;
+  --success-tint: rgba(52, 199, 89, 0.16);
+  --warning: #9a4c00;
+  --warning-fill: #ff9500;
+  --warning-tint: rgba(255, 149, 0, 0.16);
+  --danger: #c50012;
+  --danger-fill: #ff3b30;
+  --danger-tint: rgba(255, 59, 48, 0.14);
+  --purple: #8944ab;
+  --purple-fill: #af52de;
+  --teal: #0071a4;
+  --teal-fill: #32ade6;
+  --series-down: #007aff;
+  --series-up: #af52de;
+  /* — 阴影 — */
+  --shadow-window: 0 26px 70px rgba(0, 0, 0, 0.26), 0 3px 10px rgba(0, 0, 0, 0.12);
+  --shadow-pop: 0 12px 32px rgba(0, 0, 0, 0.16);
+  --shadow-control: 0 1px 1.5px rgba(0, 0, 0, 0.10);
+  --control-highlight: inset 0 0.5px 0 rgba(255, 255, 255, 0.65);
+  --scrim: rgba(0, 0, 0, 0.28);
+  /* — 几何 — */
+  --r-window: 16px;
+  --r-card: 12px;
+  --r-control: 7px;
+  --r-pill: 999px;
+  --sp-1: 2px; --sp-2: 4px; --sp-3: 6px; --sp-4: 8px; --sp-5: 12px; --sp-6: 16px; --sp-7: 20px; --sp-8: 24px;
+  /* — 字体 — */
+  --font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "PingFang SC", "Hiragino Sans GB", "Helvetica Neue", sans-serif;
+  --font-num: "SF Pro Display", -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif;
+  --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
+  /* — 动效（仅状态过渡；无常驻动画） — */
+  --dur-fast: 120ms;
+  --dur: 180ms;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  /* — 旧 token 兼容映射：既有组件里的 var(--xxx) 一并换成新材质 — */
+  --bg: var(--window-veil);
+  --line: var(--hairline);
+  --blue: var(--accent);
+  --cyan: var(--teal);
+  --green: var(--success);
+  --violet: var(--purple);
+  --amber: var(--warning);
+  --red: var(--danger);
+  --set-surface: var(--window-veil);
+  --set-sidebar: var(--sidebar);
+  --set-card: var(--card);
+  --set-card-border: var(--hairline);
+  --set-card-highlight: var(--card-highlight);
+  --set-row-line: var(--hairline);
+  --set-band: var(--fill);
+  --set-selected: var(--selected);
+  --set-raised: var(--raised);
+  --set-control: var(--control);
+  --set-fill: var(--fill);
+  --set-track: var(--track);
+
+  font-family: var(--font-ui);
   font-size: 13px;
   color: var(--ink);
   -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --window-veil: rgba(22, 23, 27, 0.58);
+  --chrome: rgba(255, 255, 255, 0.045);
+  --card: rgba(255, 255, 255, 0.07);
+  --raised: rgba(56, 57, 64, 0.82);
+  --control: rgba(255, 255, 255, 0.105);
+  --fill: rgba(255, 255, 255, 0.075);
+  --fill-2: rgba(255, 255, 255, 0.13);
+  --track: rgba(255, 255, 255, 0.10);
+  --hairline: rgba(255, 255, 255, 0.10);
+  --hairline-strong: rgba(255, 255, 255, 0.20);
+  --window-bevel: rgba(255, 255, 255, 0.16);
+  --window-edge: rgba(0, 0, 0, 0.55);
+  --card-highlight: rgba(255, 255, 255, 0.07);
+  --selected: rgba(10, 132, 255, 0.24);
+  --selected-ink: #7ab8ff;
+  --sidebar: rgba(255, 255, 255, 0.03);
+  --pane: rgba(36, 37, 43, 0.32);
+  --ink: #f2f2f7;
+  --ink-2: #b9b9c4;
+  --ink-3: #9696a2;
+  --ink-disabled: #5c5c66;
+  --accent: #0a84ff;
+  --accent-hover: #2894ff;
+  --accent-ink: #6fb2ff;
+  --accent-tint: rgba(10, 132, 255, 0.22);
+  --on-accent: #ffffff;
+  --success: #32d74b;
+  --success-fill: #30d158;
+  --success-tint: rgba(48, 209, 88, 0.18);
+  --warning: #ffb340;
+  --warning-fill: #ff9f0a;
+  --warning-tint: rgba(255, 159, 10, 0.18);
+  --danger: #ff6961;
+  --danger-fill: #ff453a;
+  --danger-tint: rgba(255, 69, 58, 0.20);
+  --purple: #d0a3ff;
+  --purple-fill: #bf5af2;
+  --teal: #70d7ff;
+  --teal-fill: #64d2ff;
+  --series-down: #0a84ff;
+  --series-up: #bf5af2;
+  --shadow-window: 0 30px 80px rgba(0, 0, 0, 0.55), 0 3px 12px rgba(0, 0, 0, 0.35);
+  --shadow-pop: 0 14px 36px rgba(0, 0, 0, 0.42);
+  --shadow-control: 0 1px 1.5px rgba(0, 0, 0, 0.35);
+  --control-highlight: inset 0 0.5px 0 rgba(255, 255, 255, 0.10);
+  --scrim: rgba(0, 0, 0, 0.55);
 }
 
 html, body {
@@ -31,25 +160,42 @@ html, body {
 #app { width: 100vw; height: 100vh; }
 
 * { box-sizing: border-box; }
-/* 设置窗口（760×540）。颜色只从这里取，页面/控件里不写死色值。
-   与面板同一套设计语言：卡底、hairline、bandFill、语义色；深色是同一套 token 的覆盖。 */
+
+/* 纯浏览器 mock 预览（Vite dev，无 Tauri）：用模拟桌面壁纸让半透明材质可读；
+   真实 app 里 body 透明，透出的是原生 NSVisualEffectView 的桌面模糊。 */
+html.is-mock body {
+  background:
+    radial-gradient(120% 90% at 12% 8%, #9ec5ff 0%, transparent 46%),
+    radial-gradient(100% 80% at 92% 18%, #d7b8ff 0%, transparent 48%),
+    radial-gradient(110% 100% at 70% 100%, #ffd9b8 0%, transparent 52%),
+    linear-gradient(160deg, #dfe9f8 0%, #c9d8ee 38%, #b8c6e2 66%, #a9b8d6 100%);
+}
+html.is-mock[data-theme="dark"] body {
+  background:
+    radial-gradient(120% 90% at 12% 8%, #1d3a66 0%, transparent 46%),
+    radial-gradient(100% 80% at 92% 18%, #452a66 0%, transparent 48%),
+    radial-gradient(110% 100% at 70% 100%, #5a3626 0%, transparent 52%),
+    linear-gradient(160deg, #12151c 0%, #171b25 42%, #10131a 100%);
+}
+
+/* 设置窗口通用排版（760×540）。 */
 .set-stack { display: flex; flex-direction: column; gap: 14px; }
 
 .set-note {
   margin: 2px 2px 0;
-  font-size: 10.5px;
-  line-height: 1.65;
+  font-size: 11.5px;
+  line-height: 1.6;
   color: var(--ink-3);
 }
 
 .set-note code {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 10px;
+  font-family: var(--font-mono);
+  font-size: 11px;
   color: var(--ink-2);
 }
 
 .set-pad { padding: 6px 10px 8px; }
-.set-rowvalue { font-size: 11.5px; font-variant-numeric: tabular-nums; color: var(--ink-2); }
+.set-rowvalue { font-size: 12px; font-variant-numeric: tabular-nums; color: var(--ink-2); }
 
 /* 搜索命中后跳到的行：一次性高亮（用属性而非类，避免和组件 scoped 样式打架）。 */
 #app .row[data-hit="1"] {
@@ -57,32 +203,9 @@ html, body {
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--blue) 34%, transparent);
 }
 
-:root {
-  --set-surface: #f5f6f8;
-  --set-sidebar: rgba(255, 255, 255, 0.66);
-  --set-card: #ffffff;
-  --set-card-border: rgba(15, 23, 42, 0.09);
-  --set-card-highlight: rgba(255, 255, 255, 0.9);
-  --set-row-line: rgba(15, 23, 42, 0.07);
-  --set-band: rgba(15, 23, 42, 0.045);
-  --set-selected: rgba(47, 107, 255, 0.12);
-}
+/* 键盘焦点：统一 macOS 聚焦环。 */
+:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 62%, transparent); outline-offset: 1px; }
 
-:root[data-theme="dark"] {
-  --bg: rgba(24, 26, 30, 0.985);
-  --card: #22252a;
-  --line: rgba(255, 255, 255, 0.08);
-  --ink: #e8eaee;
-  --ink-2: #b3b9c4;
-  --ink-3: #7c8491;
-  --blue: #5b8cff;
-  --on-accent: #0f1115;
-  --set-surface: #181b20;
-  --set-sidebar: rgba(30, 33, 38, 0.72);
-  --set-card: #22252a;
-  --set-card-border: rgba(255, 255, 255, 0.09);
-  --set-card-highlight: rgba(255, 255, 255, 0.06);
-  --set-row-line: rgba(255, 255, 255, 0.07);
-  --set-band: rgba(255, 255, 255, 0.06);
-  --set-selected: rgba(91, 140, 255, 0.2);
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }

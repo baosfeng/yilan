@@ -26,7 +26,7 @@
   }
 
   .text { flex: 1 1 auto; min-width: 0; }
-  h1 { margin: 0; font-size: 17px; font-weight: 700; letter-spacing: -0.01em; color: var(--ink); }
-  p { margin: 3px 0 0; font-size: 11.5px; color: var(--ink-2); line-height: 1.45; }
+  h1 { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.25; color: var(--ink); }
+  p { margin: 4px 0 0; font-size: 12px; color: var(--ink-2); line-height: 1.45; }
   .pill-slot { flex: 0 0 auto; padding-top: 2px; }
 </style>
