@@ -480,7 +480,7 @@
   <Card title="工具条动作与顺序" meta={`${toolbarOrder.length} / ${TOOLS.length}`}>
     <OrderedMetrics options={toolOptions} value={toolbarOrder} onchange={applyToolbarOrder} />
     <p class="set-note card-note">
-      勾选启用的工具，↑↓ 调整顺序；写回 snip.toolbar.actions / order（隐藏列表清空）。
+      勾选启用的工具，用 ↑↓ 调整顺序；未勾选的工具会从工具条隐藏。
     </p>
   </Card>
 
@@ -493,9 +493,7 @@
   </Card>
 
   <p class="set-note">
-    六个快捷键在 core 里存 accelerator 字符串（如 ctrl+shift+s），后端按同一份配置注册成全局热键；
-    改键即时生效（旧键立刻失效，无需重启）。被占用或非法的键会在上方标红且不注册。
-    已注册动作的落地状态以后端 HotkeyStatus.implemented / note 为准，不在前端写死占位文案。
+    快捷键改完立即生效，旧键随即失效，无需重启。被占用或非法的键会在上方标红且不注册。
   </p>
 </div>
 

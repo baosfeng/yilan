@@ -362,6 +362,8 @@
     position: relative;
   }
 
+  /* 内层滚动列表：底部 18px 渐隐提示还有内容（设计规格 §6.7）。
+     底部 padding 18px 让滚到底时最后一张卡完整露出，不被渐隐吃掉。 */
   .list {
     flex: 1 1 auto;
     min-height: 0;
@@ -371,6 +373,9 @@
     gap: 8px;
     margin-top: 6px;
     padding-right: 2px;
+    padding-bottom: 18px;
+    -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 18px), transparent 100%);
+    mask-image: linear-gradient(to bottom, #000 calc(100% - 18px), transparent 100%);
   }
 
   .list::-webkit-scrollbar { width: 0; }

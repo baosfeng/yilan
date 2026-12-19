@@ -195,7 +195,7 @@
     </div>
     <Row
       title="逐指标模板"
-      hint={`白名单占位符 {label} {labelShort} {value} {unit}；最多 ${MENU_TEMPLATE_MAX_CHARS} 字符，留空沿用全局模板；缺数据仍显示 —`}
+      hint={`可用占位符 {label} {labelShort} {value} {unit}；最多 ${MENU_TEMPLATE_MAX_CHARS} 字符，留空沿用全局模板；缺数据仍显示 —`}
       anchor="menubarMetricTemplates"
       value={templateCount > 0 ? `已自定义 ${templateCount} 项` : "未设置"}
     />
@@ -308,9 +308,6 @@
     />
   </Card>
 
-  <p class="set-note">
-    菜单栏超限告警列 P1，待 core 消费后再出控件。
-  </p>
 </div>
 
 <style>

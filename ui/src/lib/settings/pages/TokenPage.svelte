@@ -179,7 +179,7 @@
 
   async function saveInterval(seconds: number): Promise<void> {
     const ms = tokenIntervalMs(seconds);
-    await save({ token: { autoIndex: { interval: ms } } }, `监控间隔已设为 ${tokenIntervalSeconds(ms)} 秒（${ms} ms）`);
+    await save({ token: { autoIndex: { interval: ms } } }, `监控间隔已设为 ${tokenIntervalSeconds(ms)} 秒`);
   }
 
   async function toggleSource(id: string, label: string, value: boolean): Promise<void> {
@@ -197,7 +197,7 @@
     const sessionsRootPath = raw.trim();
     await save(
       { harness: { sessionsRootPath } },
-      sessionsRootPath ? `harness.sessionsRootPath 已设为 ${sessionsRootPath}` : "harness.sessionsRootPath 已清空",
+      sessionsRootPath ? `DSH 兼容根目录已设为 ${sessionsRootPath}` : "DSH 兼容根目录已恢复默认",
     );
   }
 
@@ -322,7 +322,7 @@
       </Row>
       <Row
         title="监控间隔"
-        hint={`60–3600 秒；写回毫秒（当前 ${settings.token.autoIndex.interval} ms）`}
+        hint="60–3600 秒；默认 60 秒，修改后立即按新间隔扫描"
         anchor="tokenAutoIndexInterval"
       >
         <Stepper
@@ -338,8 +338,7 @@
         />
       </Row>
       <p class="set-note card-note">
-        键 <code>token.autoIndex.enabled</code>（默认 true）与 <code>token.autoIndex.interval</code>（毫秒，真实范围 60_000–3_600_000，默认 60_000 = 既有 60 秒行为）。
-        开启后索引线程按间隔增量扫描；改设置即时唤醒线程重新计时，不忙轮询。
+        开启后按设定间隔增量扫描；关闭则仅在启动时扫描一次。修改间隔立即生效。
       </p>
     {:else}
       <Row title="后台自动监控" anchor="tokenAutoIndex"><span class="set-rowvalue">—</span></Row>
@@ -385,7 +384,7 @@
       {/each}
       <Row
         title="DSH 兼容根目录"
-        hint="顶层键 harness.sessionsRootPath；dsh.rootPath 非空时优先"
+        hint="留空使用默认目录；上方 DSH 根目录非空时优先"
         anchor="harnessSessionsRoot"
       >
         <input
@@ -400,9 +399,7 @@
         />
       </Row>
       <p class="set-note card-note">
-        来源默认：DSH / Claude Code / Codex / OpenCode 四类均开启（缺失条目按开启，取既有行为）；关闭的来源不发现、不扫描、不入库。
-        根目录留空用默认目录；非空时替换默认根（OpenCode 填 storage 根，其下为 message/ 与 session/）。
-        DSH 优先级：<code>token.source.dsh.rootPath</code> → <code>harness.sessionsRootPath</code> → <code>~/.dsh/sessions</code>。
+        关闭的来源不再发现、扫描或入库。根目录留空使用默认目录；非空时替换默认根目录。
       </p>
     {:else}
       <Row title="DSH 会话目录" anchor="sessionsDir"><span class="set-rowvalue">—</span></Row>
@@ -460,14 +457,14 @@
         {pricing ? `钉值 ${pricing.pinnedCount} · 覆盖 ${pricing.overrideCount}` : "—"}
       </span>
     </Row>
-    <Row title="缓存文件" hint="联网刷新成功后原子写入；失败保留旧文件">
+    <Row title="缓存文件" hint="联网刷新成功后写入缓存；失败保留旧文件">
       <span class="pricing-path" title={pricing?.cachePath ?? ""} data-testid="token-pricing-cache">
         {pricing?.cachePath ?? "—"}
       </span>
     </Row>
     <Row
       title="立即刷新"
-      hint="忽略 24h TTL，立即联网拉取 LiteLLM 价目快照；失败保留现有缓存 / 内嵌并给出原因"
+      hint="忽略 24 小时缓存期，立即联网拉取价目快照；失败保留现有缓存并给出原因"
       anchor="tokenPricing"
     >
       <button
@@ -509,8 +506,8 @@
   </Card>
 
   <p class="set-note">
-    Token 索引读取本机四类 agent 会话目录（DSH / Claude Code / Codex / OpenCode）；解码器内嵌在应用里，不需要另装 zstd / tar。
-    事件数与最近扫描来自后台索引线程；重建只重算索引，不会删除会话文件。
+    Token 索引读取本机四类会话目录（DSH / Claude Code / Codex / OpenCode）；解压工具已内嵌，无需另装。
+    重建索引只重算索引，不会删除会话文件。
   </p>
 </div>
 

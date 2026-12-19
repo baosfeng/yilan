@@ -361,13 +361,13 @@
     width: 100%;
     break-inside: avoid;
     font-size: 12px;
-    line-height: 1.25;
+    line-height: 1.2;
     color: inherit;
     text-align: left;
     font-family: inherit;
     border: 0;
     background: transparent;
-    padding: 1px 4px 1px 2px;
+    padding: 0 4px 0 2px;
     border-radius: 6px;
     cursor: pointer;
     min-width: 0;
@@ -407,7 +407,7 @@
     gap: 6px;
     margin-left: auto;
     font-size: 11.5px;
-    line-height: 1.25;
+    line-height: 1.2;
     color: var(--ink-3);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;

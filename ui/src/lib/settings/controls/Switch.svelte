@@ -1,5 +1,5 @@
 <script lang="ts">
-  /// 开关：命中区 38×28，轨道 34×20，钮 16（macOS 绿色胶囊：关 --fill-2 / 开 --success-fill，白钮带阴影）。
+  /// 开关：命中区 38×28，轨道 34×20，钮 16（macOS 蓝色胶囊：关 --fill-2 / 开 --accent，白钮带阴影）。
   /// aria-checked 与键盘空格由原生 button 提供。
   let {
     checked,
@@ -53,8 +53,8 @@
   }
 
   .switch.on::before {
-    background: var(--success-fill);
-    box-shadow: inset 0 0 0 0.5px color-mix(in srgb, var(--success) 30%, transparent);
+    background: var(--accent);
+    box-shadow: inset 0 0 0 0.5px color-mix(in srgb, var(--accent-hover) 55%, transparent);
   }
 
   .knob {

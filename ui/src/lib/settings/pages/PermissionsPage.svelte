@@ -44,7 +44,7 @@
     },
     autostart: {
       title: "开机自启",
-      hint: "系统登录项登记态；开关在「通用」页（LaunchAgent）",
+      hint: "系统登录项登记状态；开关在「通用」页",
       granted: "已开启",
       denied: "未开启",
     },
@@ -135,16 +135,14 @@
         {/if}
       </Row>
     {/each}
-    <Row title="刷新状态" hint="重新读取 TCC / 通知插件 / 登录项登记态">
+    <Row title="刷新状态" hint="重新读取系统授权与登录项状态">
       <button type="button" class="plain" onclick={refresh} disabled={refreshing}>刷新快照</button>
     </Row>
     {#if message}<p class="set-note card-note" role="status">{message}</p>{/if}
   </Card>
 
   <p class="set-note">
-    状态来源：屏幕录制 / 辅助功能来自系统 TCC 查询，通知来自通知插件授权态，
-    开机自启来自 LaunchAgent 登记态；读不到的值一律显示「—」，不猜。
-    重签名或更换构建后 macOS 可能要求重新授权（TCC 按签名身份记录）。
+    授权状态实时读取自系统，读不到时显示「—」。重新安装或更换签名后，macOS 可能要求重新授权。
   </p>
 </div>
 

@@ -290,7 +290,7 @@
 
   .chart {
     width: 100%;
-    height: 56px;
+    height: 50px;
     display: block;
     margin-top: 0;
   }

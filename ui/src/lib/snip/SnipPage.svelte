@@ -54,6 +54,43 @@
   let combineBackground = $state("");
   let combining = $state(false);
   let scaleDrafts = $state<Record<string, string>>({});
+  /// 行内只留「继续标注 + ⋯」：⋯ 菜单同一时刻只开一个；展开方向按所在位置自动向上/向下。
+  let openMenu = $state<string | null>(null);
+  let menuUp = $state(false);
+  /// 多选合并的控制条默认折叠；点开或选够 2 张才展开。
+  let combineOpen = $state(false);
+  const combineExpanded = $derived(combineOpen || selected.length >= 2);
+
+  function toggleMenu(id: string, event: MouseEvent): void {
+    if (openMenu === id) {
+      openMenu = null;
+      confirming = null;
+      return;
+    }
+    confirming = null;
+    const trigger = event.currentTarget as HTMLElement | null;
+    if (trigger) {
+      const rect = trigger.getBoundingClientRect();
+      const bottom = document.querySelector("main.content")?.getBoundingClientRect().bottom ?? window.innerHeight;
+      menuUp = rect.bottom + 236 > bottom;
+    }
+    openMenu = id;
+    // 键盘打开（Enter/Space 的 click detail=0）把焦点送进菜单；鼠标打开则留在触发器上，不画焦点环。
+    if (event.detail === 0) {
+      queueMicrotask(() => {
+        document.querySelector<HTMLElement>(`[data-snip-menu="${id}"] button`)?.focus();
+      });
+    }
+  }
+
+  function closeMenu(refocus = false): void {
+    const id = openMenu;
+    openMenu = null;
+    confirming = null;
+    if (refocus && id) {
+      document.querySelector<HTMLElement>(`[data-snip-menu-trigger="${id}"]`)?.focus();
+    }
+  }
 
   const selectedPreset = $derived(settings?.snip.outputPreset ?? "none");
   /// 预设说明只显示当前选中项一行（全部 5 个说明仍在各自按钮 title 里），避免 520 宽下 5 列文字折三行。
@@ -329,6 +366,15 @@
   }
 </script>
 
+<svelte:window
+  onkeydown={(event) => {
+    if (event.key === "Escape" && openMenu) {
+      event.stopPropagation();
+      closeMenu(true);
+    }
+  }}
+/>
+
 <div class="snip-page">
   <header class="snip-head">
     <div class="snip-title">
@@ -345,8 +391,10 @@
     <p class="error-line">加载失败：{error}</p>
   {/if}
 
+  <div class="cfg-card">
   <Card title="输出增强" accent="violet">
     <div class="preset-row">
+      <span class="cfg-cap">输出增强</span>
       <div class="preset-grid" role="radiogroup" aria-label="默认输出增强预设">
         {#each PRESET_OPTIONS as option (option.slug)}
           <button
@@ -383,6 +431,7 @@
       <code>{'{timestamp}'}</code> <code>{'{seq}'}</code>；同秒冲突自动追加 _2。默认「无」保持原图字节不变。
     </p>
   </Card>
+  </div>
 
   <Card title="最近截图" accent="blue">
     {#if loading}
@@ -399,53 +448,67 @@
         <div class="empty-copy">按 <kbd>⌃⇧S</kbd> 框选区域，保存后会出现在这里（最多保留 {limit} 条）。</div>
       </div>
     {:else}
-      <div class="combine-bar" role="group" aria-label="多图合并">
-        <div class="combine-head">
+      <div class="list-bar">
+        <button
+          type="button"
+          class="combine-toggle"
+          class:open={combineExpanded}
+          aria-expanded={combineExpanded}
+          aria-controls={combineExpanded ? "snip-combine" : undefined}
+          onclick={() => (combineOpen = !combineExpanded)}
+        >
           <span class="combine-label">多选合并</span>
-          <span class="count-pill">已选 {selected.length} 张</span>
-          <span class="combine-hint" class:bad={combinePreview.bad}>{combinePreview.text}</span>
-        </div>
-        <div class="combine-row">
-          <select class="combine-select" aria-label="合并布局" bind:value={combineLayout}>
-            {#each COMBINE_LAYOUTS as option (option.slug)}
-              <option value={option.slug}>{option.label}</option>
-            {/each}
-          </select>
-          <label class="combine-field">
-            间距
-            <input
-              class="combine-input gap"
-              type="number"
-              min="0"
-              max={COMBINE_GAP_MAX}
-              step="1"
-              aria-label="合并间距（px）"
-              value={combineGap}
-              oninput={(event) => (combineGap = (event.currentTarget as HTMLInputElement).value)}
-            />
-            px
-          </label>
-          <label class="combine-field">
-            背景
-            <input
-              class="combine-input bg"
-              type="text"
-              spellcheck="false"
-              placeholder={settings?.snip.outputBackground ?? "#F2F2F7"}
-              title="留空沿用设置 snip.outputBackground"
-              aria-label="合并背景色（#RRGGBB）"
-              value={combineBackground}
-              oninput={(event) => (combineBackground = (event.currentTarget as HTMLInputElement).value)}
-            />
-          </label>
-          <button
-            type="button"
-            class="btn primary"
-            disabled={combining || selected.length < 2}
-            onclick={() => void combineSelected()}
-          >{combining ? "合并中…" : "合并为新条目"}</button>
-        </div>
+          {#if selected.length > 0}<span class="count-pill">已选 {selected.length} 张</span>{/if}
+          <svg class="chev" viewBox="0 0 10 10" aria-hidden="true">
+            <path d="M2 3.5 5 6.5 8 3.5" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+        </button>
+        <span class="combine-hint" class:bad={combinePreview.bad}>{combinePreview.text}</span>
       </div>
+      {#if combineExpanded}
+        <div class="combine-bar" id="snip-combine" role="group" aria-label="多图合并">
+          <div class="combine-row">
+            <select class="combine-select" aria-label="合并布局" bind:value={combineLayout}>
+              {#each COMBINE_LAYOUTS as option (option.slug)}
+                <option value={option.slug}>{option.label}</option>
+              {/each}
+            </select>
+            <label class="combine-field">
+              间距
+              <input
+                class="combine-input gap"
+                type="number"
+                min="0"
+                max={COMBINE_GAP_MAX}
+                step="1"
+                aria-label="合并间距（px）"
+                value={combineGap}
+                oninput={(event) => (combineGap = (event.currentTarget as HTMLInputElement).value)}
+              />
+              px
+            </label>
+            <label class="combine-field">
+              背景
+              <input
+                class="combine-input bg"
+                type="text"
+                spellcheck="false"
+                placeholder={settings?.snip.outputBackground ?? "#F2F2F7"}
+                title="留空沿用设置 snip.outputBackground"
+                aria-label="合并背景色（#RRGGBB）"
+                value={combineBackground}
+                oninput={(event) => (combineBackground = (event.currentTarget as HTMLInputElement).value)}
+              />
+            </label>
+            <button
+              type="button"
+              class="btn primary"
+              disabled={combining || selected.length < 2}
+              onclick={() => void combineSelected()}
+            >{combining ? "合并中…" : "合并为新条目"}</button>
+          </div>
+        </div>
+      {/if}
       <ul class="history-list">
         {#each entries as entry (entry.id)}
           <li class="history-row" class:missing={!entry.exists}>
@@ -468,76 +531,88 @@
             <div class="meta">
               <div class="meta-top">
                 <span class="file-name" title={entry.outputPath}>{baseName(entry.outputPath)}</span>
-                {#if !entry.exists}<span class="tag danger">成品缺失</span>{/if}
-                {#if !entry.originalExists}<span class="tag warn">原图缺失</span>{/if}
-                {#if !entry.sidecarExists}<span class="tag warn">无标注文件</span>{/if}
               </div>
               <div class="meta-sub">
-                <span title={formatSnipTime(entry.createdAt)}>{relativeSnipTime(entry.createdAt)} · {formatSnipTime(entry.createdAt).slice(5, 16)}</span>
+                <span title={formatSnipTime(entry.createdAt)}>{relativeSnipTime(entry.createdAt)}</span>
                 <span class="dot-sep">·</span>
                 <span class="mono">{entry.pixelWidth} × {entry.pixelHeight} px</span>
                 <span class="dot-sep">·</span>
                 <span class="meta-val">{modeLabel(entry.mode)}</span>
                 <span class="dot-sep">·</span>
                 <span class="meta-val">{presetLabel(entry.preset)}</span>
+                {#if !entry.exists}<span class="tag danger">成品缺失</span>{/if}
+                {#if !entry.originalExists}<span class="tag warn">原图缺失</span>{/if}
+                {#if !entry.sidecarExists}<span class="tag warn">无标注文件</span>{/if}
                 {#if entry.annotationCount > 0}
                   <span class="tag anno">{entry.annotationCount} 标注</span>
                 {/if}
               </div>
             </div>
-            <div class="row-tools">
-              <div class="row-actions">
-                {#if confirming === entry.id}
-                  <span class="confirm-text">只删历史，成品保留</span>
-                  <button type="button" class="btn danger" disabled={busyId === entry.id} onclick={() => void removeEntry(entry)}>确认删除</button>
-                  <button type="button" class="btn" onclick={() => (confirming = null)}>取消</button>
-                {:else}
-                  <button
-                    type="button"
-                    class="btn primary"
-                    disabled={busyId === entry.id || !entry.originalExists}
-                    title={entry.originalExists ? "打开到标注窗，恢复原图与当时标注" : "原图缺失，无法重开"}
-                    onclick={() => void reopen(entry)}
-                  >继续标注</button>
-                  <button type="button" class="btn" disabled={!entry.exists} title="复制成品图到剪贴板" onclick={() => void copyEntry(entry)}>复制</button>
-                  <button type="button" class="btn" disabled={!entry.exists} title="在 Finder 显示成品" onclick={() => void revealEntry(entry)}>Finder</button>
-                  <button type="button" class="btn quiet" title="删除这条历史（不删成品文件）" onclick={() => (confirming = entry.id)}>删除</button>
-                {/if}
-              </div>
-              <div class="meta-tools">
-                <button
-                  type="button"
-                  class="btn"
-                  disabled={busyId === entry.id || !entry.originalExists}
-                  title="顺时针旋转 90° 并另存为新条目"
-                  onclick={() => void rotateEntry(entry)}
-                >旋转 90°</button>
-                <label class="scale-label">
-                  缩放
-                  <input
-                    class="scale-input"
-                    type="number"
-                    min={SCALE_PERCENT_MIN}
-                    max={SCALE_PERCENT_MAX}
-                    step="10"
-                    aria-label="缩放比例（%）"
-                    disabled={!entry.originalExists}
-                    value={scaleDraft(entry.id)}
-                    oninput={(event) =>
-                      (scaleDrafts = {
-                        ...scaleDrafts,
-                        [entry.id]: (event.currentTarget as HTMLInputElement).value,
-                      })}
-                  />%
-                </label>
-                <button
-                  type="button"
-                  class="btn"
-                  disabled={busyId === entry.id || !entry.originalExists}
-                  title="按比例缩放并另存为新条目（10–400%）"
-                  onclick={() => void scaleEntry(entry)}
-                >缩放另存</button>
-              </div>
+            <div class="row-actions">
+              <button
+                type="button"
+                class="btn primary"
+                disabled={busyId === entry.id || !entry.originalExists}
+                title={entry.originalExists ? "打开到标注窗，恢复原图与当时标注" : "原图缺失，无法重开"}
+                onclick={() => void reopen(entry)}
+              >继续标注</button>
+              <button
+                type="button"
+                class="icon-more"
+                class:open={openMenu === entry.id}
+                aria-label={`更多操作：${baseName(entry.outputPath)}`}
+                aria-haspopup="menu"
+                aria-expanded={openMenu === entry.id}
+                title="更多操作：复制 / Finder / 旋转 90° / 缩放另存 / 删除"
+                data-snip-menu-trigger={entry.id}
+                onclick={(event) => toggleMenu(entry.id, event)}
+              >⋯</button>
+              {#if openMenu === entry.id}
+                <div class="menu-mask" role="presentation" onclick={() => closeMenu()}></div>
+                <div
+                  class="row-menu"
+                  class:up={menuUp}
+                  role="menu"
+                  aria-label={`${baseName(entry.outputPath)} 的更多操作`}
+                  data-snip-menu={entry.id}
+                >
+                  {#if confirming === entry.id}
+                    <p class="menu-note">只删历史，成品保留</p>
+                    <div class="menu-confirm">
+                      <button type="button" class="btn danger" disabled={busyId === entry.id} onclick={() => { void removeEntry(entry); closeMenu(true); }}>确认删除</button>
+                      <button type="button" class="btn" onclick={() => (confirming = null)}>取消</button>
+                    </div>
+                  {:else}
+                    <button type="button" role="menuitem" class="menu-item" disabled={!entry.exists} title="复制成品图到剪贴板" onclick={() => { void copyEntry(entry); closeMenu(true); }}>复制</button>
+                    <button type="button" role="menuitem" class="menu-item" disabled={!entry.exists} title="在 Finder 显示成品" onclick={() => { void revealEntry(entry); closeMenu(true); }}>Finder</button>
+                    <div class="menu-sep" role="separator"></div>
+                    <button type="button" role="menuitem" class="menu-item" disabled={busyId === entry.id || !entry.originalExists} title="顺时针旋转 90° 并另存为新条目" onclick={() => { void rotateEntry(entry); closeMenu(true); }}>旋转 90°</button>
+                    <div class="menu-scale">
+                      <label class="scale-label">
+                        缩放
+                        <input
+                          class="scale-input"
+                          type="number"
+                          min={SCALE_PERCENT_MIN}
+                          max={SCALE_PERCENT_MAX}
+                          step="10"
+                          aria-label="缩放比例（%）"
+                          disabled={!entry.originalExists}
+                          value={scaleDraft(entry.id)}
+                          oninput={(event) =>
+                            (scaleDrafts = {
+                              ...scaleDrafts,
+                              [entry.id]: (event.currentTarget as HTMLInputElement).value,
+                            })}
+                        />%
+                      </label>
+                      <button type="button" role="menuitem" class="btn small" disabled={busyId === entry.id || !entry.originalExists} title="按比例缩放并另存为新条目（10–400%）" onclick={() => { void scaleEntry(entry); closeMenu(true); }}>缩放另存</button>
+                    </div>
+                    <div class="menu-sep" role="separator"></div>
+                    <button type="button" role="menuitem" class="menu-item danger" disabled={busyId === entry.id} title="删除这条历史（不删成品文件）" onclick={() => (confirming = entry.id)}>删除</button>
+                  {/if}
+                </div>
+              {/if}
             </div>
           </li>
         {/each}
@@ -615,19 +690,23 @@
 
   /* Card.svelte 在截图页的节奏：8px 间隔、10px 内边距、13px 卡片标题。 */
   .snip-page :global(.card) {
-    margin-bottom: 8px;
-    padding: 8px 10px 9px;
+    margin-bottom: 6px;
+    padding: 7px 10px 8px;
     border: 1px solid var(--hairline);
     border-radius: var(--r-card);
     background: var(--card);
     box-shadow: inset 0 0.5px 0 var(--card-highlight);
   }
 
-  .snip-page :global(.card-head) { margin-bottom: 5px; }
+  .snip-page :global(.card-head) { margin-bottom: 4px; }
   .snip-page :global(.card-title) { font-size: 13px; font-weight: 600; gap: 6px; }
 
+  /* 输出增强卡：标题并入首行标签（与设计稿 .cfg 的「输出增强 | sseg」一行一致），省掉一行卡片头。 */
+  .cfg-card :global(.card-head) { display: none; }
+  .cfg-cap { flex: 0 0 auto; font-size: 11.5px; font-weight: 600; color: var(--ink-2); white-space: nowrap; }
+
   /* 页头：17px 标题 + 11.5px meta + 26px 刷新，与剪贴板页同一条节奏。 */
-  .snip-head { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 4px 2px 8px; }
+  .snip-head { display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 3px 2px 6px; }
   .snip-title { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
   .snip-title h2 { margin: 0; font-size: 17px; font-weight: 700; letter-spacing: -0.01em; line-height: 22px; white-space: nowrap; }
   .snip-sub { font-size: 11.5px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
@@ -708,7 +787,7 @@
   .preset-desc { flex: 1 1 auto; min-width: 0; font-size: 11.5px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
   .template-row { display: flex; align-items: center; gap: 8px; margin-top: 6px; min-width: 0; }
-  .template-label { flex: 0 0 auto; font-size: 11.5px; color: var(--ink-2); white-space: nowrap; }
+  .template-label { flex: 0 0 auto; font-size: 11.5px; font-weight: 600; color: var(--ink-2); white-space: nowrap; }
   .template-input {
     flex: 0 1 190px;
     min-width: 0;
@@ -724,7 +803,7 @@
   }
   .template-input:focus { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 14%, transparent); }
   .template-preview { flex: 1 1 auto; min-width: 0; font-size: 11px; color: var(--ink-3); font-family: var(--font-mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .hint-line { margin: 6px 0 0; font-size: 11.5px; line-height: 1.55; color: var(--ink-3); }
+  .hint-line { margin: 4px 0 0; font-size: 11.5px; line-height: 1.45; color: var(--ink-3); }
   .hint-line code, .foot-note code, .empty-copy kbd {
     font-family: var(--font-mono);
     font-size: 11px;
@@ -734,21 +813,47 @@
     color: var(--ink-2);
   }
 
-  /* 多选合并：两行控制带（title+hint / 控件），去掉内层描边框。 */
-  .combine-bar {
+  /* 多选合并：默认收成一行入口（「多选合并」+ 状态），选≥2 张或点开后才展开控制条。 */
+  .list-bar {
     display: flex;
-    flex-direction: column;
+    align-items: center;
     gap: 6px;
-    margin: 0 0 4px;
+    min-height: 28px;
+    margin: 0 0 2px;
+    padding: 0 0 4px;
+    border-bottom: 1px solid var(--hairline);
+  }
+  .combine-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 26px;
+    padding: 0 8px 0 6px;
+    border: 1px solid var(--hairline);
+    border-radius: var(--r-control);
+    background: var(--control);
+    color: var(--ink-2);
+    font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease);
+  }
+  .combine-toggle:hover { color: var(--ink); border-color: var(--hairline-strong); }
+  .combine-toggle.open { color: var(--accent-ink); border-color: color-mix(in srgb, var(--accent) 38%, var(--hairline)); }
+  .combine-toggle:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: 1px; }
+  .combine-toggle .chev { width: 10px; height: 10px; display: block; transition: transform var(--dur-fast) var(--ease); }
+  .combine-toggle.open .chev { transform: rotate(180deg); }
+  .combine-label { font-size: 12px; font-weight: 600; color: inherit; white-space: nowrap; }
+  .combine-hint { margin-left: auto; font-size: 11.5px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .combine-hint.bad { color: var(--danger); }
+  .combine-bar {
+    margin: 0 0 6px;
     padding: 0 0 8px;
     border-bottom: 1px solid var(--hairline);
     font-size: 11.5px;
     color: var(--ink-2);
   }
-  .combine-head { display: flex; align-items: center; gap: 6px; min-width: 0; min-height: 20px; }
-  .combine-label { font-size: 12px; font-weight: 600; color: var(--ink); white-space: nowrap; }
-  .combine-hint { margin-left: auto; font-size: 11.5px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-  .combine-hint.bad { color: var(--danger); }
   .combine-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
   .combine-field { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; color: var(--ink-3); white-space: nowrap; }
   .combine-select, .combine-input {
@@ -766,34 +871,32 @@
   .combine-input.gap { width: 54px; }
   .combine-input.bg { width: 86px; font-family: var(--font-mono); }
 
-  /* 历史列表：融合成一张卡（行间 hairline），每条两行：名称/元信息 + 操作/工具。 */
+  /* 历史列表：融合成一张卡；每条一行：勾选 / 46×30 缩略图 / 文件名+元信息 / 继续标注 + ⋯ 菜单。 */
   .history-list, .pin-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
   .history-row {
-    display: grid;
-    grid-template-columns: 16px 56px minmax(0, 1fr);
-    column-gap: 7px;
-    row-gap: 5px;
+    display: flex;
     align-items: center;
-    padding: 6px 2px;
+    gap: 7px;
+    padding: 4px 2px;
   }
   .history-row + .history-row { border-top: 1px solid var(--hairline); }
   .history-row.missing { opacity: 0.72; }
-  .pick { grid-column: 1; width: 15px; height: 15px; margin: 0; accent-color: var(--accent); cursor: pointer; }
+  .pick { flex: 0 0 auto; width: 15px; height: 15px; margin: 0; accent-color: var(--accent); cursor: pointer; }
   .pick:disabled { cursor: default; opacity: 0.4; }
-  .thumb-wrap { grid-column: 2; position: relative; flex: 0 0 auto; width: 56px; height: 38px; }
+  .thumb-wrap { position: relative; flex: 0 0 46px; width: 46px; height: 30px; }
   .thumb {
-    width: 56px;
-    height: 38px;
+    width: 46px;
+    height: 30px;
     object-fit: cover;
-    border-radius: 6px;
+    border-radius: 5px;
     border: 1px solid var(--hairline);
     display: block;
     background: var(--fill);
   }
   .thumb-empty { display: flex; align-items: center; justify-content: center; font-size: 11px; color: var(--ink-3); }
-  .meta { grid-column: 3; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-  .meta-top { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; min-width: 0; }
-  .file-name { font-size: 12.5px; font-weight: 600; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .meta { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+  .meta-top { display: flex; align-items: center; gap: 4px; min-width: 0; }
+  .file-name { font-size: 12.5px; font-weight: 600; line-height: 17px; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
   .meta-sub { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; font-size: 11.5px; line-height: 16px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
   .meta-val { color: var(--ink-2); }
   .dot-sep { color: var(--ink-3); }
@@ -803,9 +906,76 @@
   .tag.danger { background: var(--danger-tint); color: var(--danger); }
   .tag.anno { background: var(--accent-tint); color: var(--accent-ink); font-weight: 500; }
 
-  .row-tools { grid-column: 1 / -1; display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
-  .row-actions { display: flex; align-items: center; gap: 4px; }
-  .meta-tools { display: flex; align-items: center; gap: 4px; margin-left: auto; }
+  .row-actions { position: relative; flex: 0 0 auto; display: flex; align-items: center; gap: 4px; }
+  .history-row .btn.primary { height: 26px; padding: 0 8px; font-size: 12px; }
+  .icon-more {
+    appearance: none;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid var(--hairline);
+    border-radius: var(--r-control);
+    background: var(--control);
+    color: var(--ink-2);
+    font: inherit;
+    font-size: 15px;
+    line-height: 1;
+    cursor: pointer;
+    transition: color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease);
+  }
+  .icon-more:hover { color: var(--ink); border-color: var(--hairline-strong); }
+  .icon-more.open { background: var(--selected); border-color: color-mix(in srgb, var(--accent) 38%, var(--hairline)); color: var(--accent-ink); }
+  .icon-more:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: 1px; }
+
+  /* ⋯ 行菜单：复制 / Finder / 旋转 90° / 缩放另存 / 删除（危险动作二次确认）。 */
+  .menu-mask { position: fixed; inset: 0; z-index: 40; }
+  .row-menu {
+    position: absolute;
+    right: 0;
+    top: calc(100% + 4px);
+    z-index: 41;
+    width: 208px;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    padding: 4px;
+    border: 1px solid var(--hairline);
+    border-radius: 10px;
+    background:
+      linear-gradient(var(--raised), var(--raised)),
+      linear-gradient(var(--raised), var(--raised)),
+      linear-gradient(var(--raised), var(--raised)),
+      linear-gradient(var(--raised), var(--raised)),
+      var(--raised);
+    box-shadow: var(--shadow-pop);
+    text-align: left;
+  }
+  .row-menu.up { top: auto; bottom: calc(100% + 4px); }
+  .menu-item {
+    appearance: none;
+    width: 100%;
+    height: 26px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--ink);
+    font: inherit;
+    font-size: 12px;
+    text-align: left;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .menu-item:hover:not(:disabled) { background: var(--fill); }
+  .menu-item:disabled { opacity: 0.4; cursor: default; }
+  .menu-item.danger { color: var(--danger); }
+  .menu-item.danger:hover:not(:disabled) { background: var(--danger-tint); }
+  .menu-item:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: -1px; }
+  .menu-sep { height: 1px; margin: 3px 4px; background: var(--hairline); }
+  .menu-scale { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 2px 4px 2px 8px; font-size: 11.5px; color: var(--ink-2); }
   .scale-label { display: inline-flex; align-items: center; gap: 3px; font-size: 11.5px; color: var(--ink-3); white-space: nowrap; }
   .scale-input {
     width: 46px;
@@ -820,7 +990,9 @@
     outline: none;
   }
   .scale-input:disabled { opacity: 0.45; }
-  .confirm-text { font-size: 11.5px; color: var(--ink-3); margin-right: 2px; white-space: nowrap; }
+  .menu-note { margin: 4px 8px 2px; font-size: 11.5px; line-height: 1.45; color: var(--ink-3); }
+  .menu-confirm { display: flex; justify-content: flex-end; gap: 5px; padding: 4px 4px 2px; }
+  .btn.small { height: 24px; line-height: 22px; padding: 0 8px; font-size: 11.5px; }
 
   .btn {
     appearance: none;

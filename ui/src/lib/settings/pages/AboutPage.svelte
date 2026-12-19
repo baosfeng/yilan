@@ -50,7 +50,7 @@
     {#if migration?.error}
       <Row title="最近一次错误" hint={migration.error}><span class="set-rowvalue error">查看日志</span></Row>
     {/if}
-    <Row title="从备份恢复" hint="读 settings.json.bak 上一版，失败不改内存">
+    <Row title="从备份恢复" hint="读取上一版设置备份；失败时保持当前设置不变">
       <button type="button" class="plain" onclick={onRestore}>恢复备份</button>
     </Row>
   </Card>
@@ -62,7 +62,7 @@
   </Card>
 
   <p class="set-note">
-    迁移失败不阻断启动：只记一条可复制的错误串，设置页在此展示。项目按功能与契约重写，不复用 Swift 代码。
+    迁移失败不会阻止启动，错误信息会显示在上方。
   </p>
 </div>
 

@@ -80,7 +80,7 @@
         onchange={setInterval}
       />
     </Row>
-    <Row title="历史保留期" hint="7 / 14 / 30 天；默认 7 天，读取时 clamp 到 7–30 天" anchor="historyRetentionDays">
+    <Row title="历史保留期" hint="7 / 14 / 30 天；默认 7 天，超出范围自动夹紧到 7–30 天" anchor="historyRetentionDays">
       <Segmented
         label="历史保留期"
         options={retentionOptions}
@@ -90,7 +90,7 @@
     </Row>
     <Row
       title="传感器历史"
-      hint="每 10 秒记录白名单温度 / 风扇（CPU×2、GPU、SSD、风扇×4），保留 24h；关闭后停止采样"
+      hint="每 10 秒记录温度与风扇转速（CPU、GPU、SSD 与风扇），保留 24 小时；关闭后停止采样"
       anchor="sensorHistoryEnabled"
     >
       <Switch
@@ -104,7 +104,7 @@
   <Card title="进程网络历史" meta={settings.systemMonitor.processNet.enabled ? "采集中" : "已关闭"}>
     <Row
       title="进程级网络历史"
-      hint="每拍 nettop 差分写入 network_history，保留 1 小时；关闭后不再起 nettop 子进程、不写历史"
+      hint="每 5 秒记录一次进程网络流量，保留 1 小时；关闭后不再采集，也不写入历史"
       anchor="processNetEnabled"
     >
       <Switch
@@ -115,7 +115,7 @@
     </Row>
     <Row
       title="进程网络采样间隔"
-      hint="3–60 秒；默认 5 秒，读取时 clamp 到 3–60 秒"
+      hint="3–60 秒；默认 5 秒，超出范围自动夹紧"
       anchor="processNetInterval"
     >
       <Segmented
@@ -153,11 +153,7 @@
   </Card>
 
   <p class="set-note">
-    采样周期写入 <code>systemMonitor.sampleInterval</code>，由桌面端采样线程消费；
-    传感器历史写入 <code>systemMonitor.sensorHistoryEnabled</code>，每 10 秒节流采样白名单温度 / 风扇；
-    进程网络历史写入 <code>systemMonitor.processNet.enabled / intervalSecs</code>，由进程探针线程消费；
-    菜单栏 CPU 写入 <code>systemMonitor.menuBar.showsCPU</code>，已在勾选 CPU 时不重复；
-    面板显示项写入 <code>systemMonitor.panel.*</code>，由面板系统页消费。
+    采样周期与历史保留期修改后立即生效；关闭传感器历史或进程网络历史后，对应的采集会停止。
   </p>
 </div>
 

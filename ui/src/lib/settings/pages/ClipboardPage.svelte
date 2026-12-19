@@ -305,7 +305,7 @@
   </Card>
 
   <Card title="口令锁屏" meta={lockStatus?.encrypted ? "静态加密已启用" : lockStatus?.has_passcode ? "已设置口令" : "未设置口令"}>
-    <Row title="口令" hint="PBKDF2 哈希 + 随机盐存独立 0600 文件；口令派生数据库/图片密钥，忘记口令无法解密（靠启用前明文备份恢复）。" anchor="clipLock">
+    <Row title="口令" hint="口令只以不可逆哈希保存在本机，并用于派生加密密钥；忘记口令将无法解密，可用启用前的明文备份恢复。" anchor="clipLock">
       {#if lockStatus?.has_passcode}
         <button type="button" class="plain" onclick={() => { passNotice = null; passError = null; clearing = false; passFormOpen = !passFormOpen; }}>修改口令…</button>
         <button type="button" class="danger" onclick={() => { passNotice = null; passError = null; passFormOpen = false; clearing = !clearing; }}>清除口令…</button>
@@ -336,7 +336,7 @@
       </div>
     {/if}
     {#if lockStatus?.encrypted}
-      <p class="pass-note" role="status">静态加密已启用：clipboard.db 由 SQLCipher 整库加密，原图与缩略图为 AES-256-GCM 密文；锁定或退出后内存不留密钥，锁定时暂停采集。</p>
+      <p class="pass-note" role="status">静态加密已启用：剪贴板数据库与图片均以密文保存；锁定或退出后不保留密钥，锁定时暂停采集。</p>
       {#if lockStatus?.backup_path}
         <p class="pass-note">启用前的明文库备份：<code>{lockStatus.backup_path}</code>（确认数据无误后可自行删除）</p>
       {/if}
@@ -430,9 +430,8 @@
   </Card>
 
   <p class="set-note">
-    暂停到期时间（pausedUntil）是运行态，不进设置文件；剪贴板动作事件行在「通知与音效」页统一维护。
     面板位置与高度在下次打开面板时生效；高度只作用于剪贴板页，其它页保持 620pt。
-    生效高度 = 基准 panelHeight + 档位偏移（紧凑 −100 / 标准 0 / 加高 +100），夹紧到 420–900；默认 620 → 620 / 520 / 720。
+    生效高度 = 基准高度 + 档位偏移（紧凑 −100 / 标准 0 / 加高 +100），范围 420–900。
   </p>
 </div>
 

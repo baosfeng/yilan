@@ -160,7 +160,7 @@
     align-items: baseline;
     justify-content: space-between;
     gap: 8px;
-    margin: 0 0 6px;
+    margin: 0 0 5px;
   }
 
   .pagehead h1 {
@@ -189,7 +189,7 @@
   .rate {
     display: flex;
     flex-direction: column;
-    gap: 1px;
+    gap: 0;
     min-width: 0;
   }
 
@@ -199,7 +199,7 @@
     gap: 4px;
     font-size: 11.5px;
     font-weight: 500;
-    line-height: 1.2;
+    line-height: 1.15;
     color: var(--ink-2);
   }
 
@@ -250,7 +250,7 @@
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 16px;
-    margin-bottom: 4px;
+    margin-bottom: 3px;
   }
 
   .today-cell {
@@ -285,7 +285,7 @@
     font-size: 19px;
     font-weight: 680;
     letter-spacing: -0.02em;
-    line-height: 1.1;
+    line-height: 1.05;
     font-variant-numeric: tabular-nums;
   }
 
