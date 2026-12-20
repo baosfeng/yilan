@@ -255,6 +255,9 @@ impl SnipState {
         if delay_ms == 0 {
             self.capture_and_present(id.clone(), displays.clone(), mode)?;
         } else {
+            // 倒计时 HUD 不抢焦点：主面板留在屏上会被到点后的抓屏截进去。
+            // 托盘与截图页两个延时入口都汇聚到这里，统一先收起面板。
+            crate::panel::hide(&self.app);
             self.start_countdown(id.clone(), displays.clone(), delay_ms, mode)?;
         }
         Ok((id, displays))

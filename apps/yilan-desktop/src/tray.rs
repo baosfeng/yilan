@@ -9,6 +9,10 @@ pub const TRAY_ID: &str = "main";
 
 /// 右键菜单项 id：菜单构建与事件分发共用这一套常量，改名只改一处。
 pub const MENU_SNIP: &str = "snip";
+pub const MENU_SNIP_DELAY: &str = "snip-delay";
+pub const MENU_SNIP_DELAY_3: &str = "snip-delay-3s";
+pub const MENU_SNIP_DELAY_5: &str = "snip-delay-5s";
+pub const MENU_SNIP_DELAY_10: &str = "snip-delay-10s";
 pub const MENU_CLIPBOARD: &str = "clipboard";
 pub const MENU_SETTINGS: &str = "settings";
 pub const MENU_QUIT: &str = "quit";
@@ -17,6 +21,8 @@ pub const MENU_QUIT: &str = "quit";
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TrayAction {
     Snip,
+    /// 延时截图：值 = 倒计时毫秒数（3 / 5 / 10 秒）。
+    SnipDelay(u64),
     Clipboard,
     Settings,
     Quit,
@@ -27,6 +33,9 @@ impl TrayAction {
     pub fn parse(id: &str) -> Option<Self> {
         match id {
             MENU_SNIP => Some(Self::Snip),
+            MENU_SNIP_DELAY_3 => Some(Self::SnipDelay(3_000)),
+            MENU_SNIP_DELAY_5 => Some(Self::SnipDelay(5_000)),
+            MENU_SNIP_DELAY_10 => Some(Self::SnipDelay(10_000)),
             MENU_CLIPBOARD => Some(Self::Clipboard),
             MENU_SETTINGS => Some(Self::Settings),
             MENU_QUIT => Some(Self::Quit),
@@ -68,12 +77,27 @@ pub fn install(app: &App) -> tauri::Result<()> {
     // 右键菜单：左键仍走「开关面板」，菜单只在右键出现（show_menu_on_left_click(false)），
     // 否则 macOS 上左键会被菜单接管，M1 的托盘交互会失效。
     let snip_item = tauri::menu::MenuItemBuilder::with_id(MENU_SNIP, "截图…").build(app)?;
+    let delay_3s_item =
+        tauri::menu::MenuItemBuilder::with_id(MENU_SNIP_DELAY_3, "3 秒").build(app)?;
+    let delay_5s_item =
+        tauri::menu::MenuItemBuilder::with_id(MENU_SNIP_DELAY_5, "5 秒").build(app)?;
+    let delay_10s_item =
+        tauri::menu::MenuItemBuilder::with_id(MENU_SNIP_DELAY_10, "10 秒").build(app)?;
+    let delay_menu = tauri::menu::SubmenuBuilder::with_id(app, MENU_SNIP_DELAY, "延时截图")
+        .items(&[&delay_3s_item, &delay_5s_item, &delay_10s_item])
+        .build()?;
     let clipboard_item =
         tauri::menu::MenuItemBuilder::with_id(MENU_CLIPBOARD, "剪贴板…").build(app)?;
     let settings_item = tauri::menu::MenuItemBuilder::with_id(MENU_SETTINGS, "设置…").build(app)?;
     let quit_item = tauri::menu::MenuItemBuilder::with_id(MENU_QUIT, "退出").build(app)?;
     let menu = tauri::menu::MenuBuilder::new(app)
-        .items(&[&snip_item, &clipboard_item, &settings_item, &quit_item])
+        .items(&[
+            &snip_item,
+            &delay_menu,
+            &clipboard_item,
+            &settings_item,
+            &quit_item,
+        ])
         .build()?;
 
     builder
@@ -82,6 +106,7 @@ pub fn install(app: &App) -> tauri::Result<()> {
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match TrayAction::parse(event.id().as_ref()) {
             Some(TrayAction::Snip) => start_snip(app),
+            Some(TrayAction::SnipDelay(delay_ms)) => start_snip_delay(app, delay_ms),
             Some(TrayAction::Clipboard) => open_clipboard_panel(app),
             Some(TrayAction::Settings) => {
                 let _ = crate::settings::window::open(app);
@@ -89,7 +114,7 @@ pub fn install(app: &App) -> tauri::Result<()> {
             Some(TrayAction::Quit) => app.exit(0),
             None => {}
         })
-        .title("--")
+        .title("")
         .on_tray_icon_event(|tray, event| {
             if let TrayIconEvent::Click {
                 button: MouseButton::Left,
@@ -120,6 +145,15 @@ fn open_clipboard_panel(app: &AppHandle) {
     crate::panel::show(app, None, Some("clipboard"));
 }
 
+/// 「延时截图」子菜单：复用热键的权限检查与延时启动入口（后端延时分支会先收起面板）。
+fn start_snip_delay(app: &AppHandle, delay_ms: u64) {
+    let Some(state) = app.try_state::<Arc<crate::snip::SnipState>>() else {
+        return;
+    };
+    let state = Arc::clone(state.inner());
+    crate::snip::hotkey::start_delay(&state, delay_ms);
+}
+
 fn toggle_panel(app: &AppHandle, rect: tauri::Rect) {
     let Some(win) = app.get_webview_window(crate::panel::PANEL_LABEL) else {
         return;
@@ -145,6 +179,18 @@ mod tests {
     fn menu_ids_map_to_actions() {
         assert_eq!(TrayAction::parse(MENU_SNIP), Some(TrayAction::Snip));
         assert_eq!(
+            TrayAction::parse(MENU_SNIP_DELAY_3),
+            Some(TrayAction::SnipDelay(3_000))
+        );
+        assert_eq!(
+            TrayAction::parse(MENU_SNIP_DELAY_5),
+            Some(TrayAction::SnipDelay(5_000))
+        );
+        assert_eq!(
+            TrayAction::parse(MENU_SNIP_DELAY_10),
+            Some(TrayAction::SnipDelay(10_000))
+        );
+        assert_eq!(
             TrayAction::parse(MENU_CLIPBOARD),
             Some(TrayAction::Clipboard)
         );
@@ -158,5 +204,8 @@ mod tests {
         assert_eq!(TrayAction::parse(""), None);
         assert_eq!(TrayAction::parse("transfer"), None);
         assert_eq!(TrayAction::parse("Snip"), None);
+        // 子菜单容器本身不触发动作，只有三个延时档位是可执行项。
+        assert_eq!(TrayAction::parse(MENU_SNIP_DELAY), None);
+        assert_eq!(TrayAction::parse("snip-delay-7s"), None);
     }
 }

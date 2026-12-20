@@ -17,6 +17,66 @@ pub const LABEL_PREFIX: &str = "snip-overlay-";
 /// 倒计时 HUD 用独立前缀：到点重建覆盖层时不会和旧标签撞车。
 pub const COUNTDOWN_PREFIX: &str = "snip-countdown-";
 
+/// 把原生窗口抬到屏幕保护程序层级（NSScreenSaverWindowLevel=1000），高于菜单栏（24/25）
+/// 与系统展开的菜单（101）。必须在主线程调用；拿不到 NSWindow 只记日志，不阻断上屏。
+#[cfg(target_os = "macos")]
+fn raise_window_level(window: &tauri::WebviewWindow, label: &str) {
+    use objc2_app_kit::{NSScreenSaverWindowLevel, NSWindow, NSWindowCollectionBehavior};
+    let pointer = match window.ns_window() {
+        Ok(pointer) => pointer.cast::<NSWindow>(),
+        Err(error) => {
+            eprintln!("yilan: 窗口层级设置失败（{label} 拿不到 NSWindow）：{error}");
+            return;
+        }
+    };
+    // SAFETY: `ns_window` 返回该 Tauri 窗口存活的原生 NSWindow；本函数只在主线程执行，
+    // 且只调用 setLevel / setCollectionBehavior。
+    unsafe {
+        let native = &*pointer;
+        native.setLevel(NSScreenSaverWindowLevel);
+        native.setCollectionBehavior(
+            NSWindowCollectionBehavior::CanJoinAllSpaces
+                | NSWindowCollectionBehavior::FullScreenAuxiliary
+                | NSWindowCollectionBehavior::Stationary,
+        );
+    }
+}
+
+/// 在主线程里先设原生层级再 `show`（show 之前生效，避免首帧被菜单栏压住）。
+/// 层级设置失败只记日志；显示 / 聚焦失败原样返回给调用方记录。
+fn reveal(
+    app: &AppHandle,
+    window: &tauri::WebviewWindow,
+    label: &str,
+    focus: bool,
+) -> Result<(), String> {
+    let window = window.clone();
+    let label = label.to_string();
+    let thread_label = label.clone();
+    let (sender, receiver) = std::sync::mpsc::sync_channel::<Result<(), String>>(1);
+    app.run_on_main_thread(move || {
+        #[cfg(target_os = "macos")]
+        raise_window_level(&window, &thread_label);
+        let outcome = window
+            .show()
+            .map_err(|error| format!("窗口显示失败（{thread_label}）：{error}"));
+        let outcome = outcome.and_then(|()| {
+            if focus {
+                window
+                    .set_focus()
+                    .map_err(|error| format!("窗口聚焦失败（{thread_label}）：{error}"))
+            } else {
+                Ok(())
+            }
+        });
+        let _ = sender.send(outcome);
+    })
+    .map_err(|error| format!("主线程派发失败（{label}）：{error}"))?;
+    receiver
+        .recv()
+        .map_err(|_| format!("主线程未返回显示结果（{label}）"))?
+}
+
 pub fn label(display_id: u32) -> String {
     format!("{LABEL_PREFIX}{display_id}")
 }
@@ -48,7 +108,7 @@ fn build(
     display: &DisplayInfo,
     autotest: bool,
     mode: &str,
-) -> tauri::Result<()> {
+) -> Result<(), String> {
     let scale = display.scale();
     let mut url = format!(
         "index.html?overlay={session_id}&display={}&scale={scale}",
@@ -95,10 +155,10 @@ fn build(
         .background_color(Color(0, 0, 0, 0))
         .visible(false)
         .focused(true)
-        .build()?;
-    // 先建后显示：少一帧白底（webview 首帧要等前端挂载，窗口本身透明）。
-    window.show()?;
-    window.set_focus()?;
+        .build()
+        .map_err(|error| format!("覆盖层窗口创建失败（屏 {}）：{error}", display.id))?;
+    // 先设层级再显示：少一帧白底（webview 首帧要等前端挂载，窗口本身透明）。
+    reveal(app, &window, &format!("覆盖层 {}", display.id), true)?;
     Ok(())
 }
 
@@ -129,7 +189,7 @@ fn build_countdown(
     session_id: &str,
     display: &DisplayInfo,
     delay_ms: u64,
-) -> tauri::Result<()> {
+) -> Result<(), String> {
     let scale = display.scale();
     let url = format!(
         "index.html?overlay={session_id}&display={}&scale={scale}&countdown={delay_ms}",
@@ -150,10 +210,13 @@ fn build_countdown(
         .background_color(Color(0, 0, 0, 0))
         .visible(false)
         .focused(false)
-        .build()?;
+        .build()
+        .map_err(|error| format!("倒计时窗口创建失败（屏 {}）：{error}", display.id))?;
     // 鼠标穿透：用户可继续开菜单 / 点应用，倒计时只是看得见。
-    window.set_ignore_cursor_events(true)?;
-    window.show()?;
+    window
+        .set_ignore_cursor_events(true)
+        .map_err(|error| format!("倒计时鼠标穿透设置失败（屏 {}）：{error}", display.id))?;
+    reveal(app, &window, &format!("倒计时 HUD {}", display.id), false)?;
     Ok(())
 }
 
