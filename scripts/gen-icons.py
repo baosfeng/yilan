@@ -1,53 +1,77 @@
-
 #!/usr/bin/env python3
-"""生成应用图标：1024 画布，macOS 规范圆角（824pt 内容区），三条读数条。"""
-import os, subprocess, shutil
-from PIL import Image, ImageDraw
+"""生成一览应用图标全套（方案 B「三流归一」）。
 
-OUT = os.path.join(os.path.dirname(__file__), "..", "apps", "yilan-desktop", "icons")
-os.makedirs(OUT, exist_ok=True)
+源：design/icon/render_icon.py。运行：python3 scripts/gen-icons.py
+- 母版 icon.png：1024×1024 满幅不透明方形（四角 alpha=255），不预烘焙圆角——macOS 26+ 由系统
+  squircle 遮罩 + 玻璃高光覆盖整块 Dock tile；macOS 26 以下系统会显示为满幅方形（本轮以本机 macOS 27 为准）。
+- 16 / 32px 使用小尺寸特化渲染（加粗 / 简化），其余尺寸由母版 LANCZOS 下采样。
+- icon.icns：iconutil 打包 10 个表示（16/16@2x/32/32@2x/128/128@2x/256/256@2x/512/512@2x）；
+  icon.ico：16/32/48/64/128/256 六帧。同尺寸产物共用同一份渲染结果。
+- 顺带写出 design/icon/logo.svg 与 ui/public/favicon.svg（同一份 SVG 字符串）。
+"""
+from __future__ import annotations
 
-S = 1024
-img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
-d = ImageDraw.Draw(img)
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
 
-# macOS 图标内容区：824x824，居中，圆角 185
-pad = (S - 824) // 2
-r = 185
-d.rounded_rectangle([pad, pad, pad + 824, pad + 824], radius=r, fill=(17, 19, 24, 255))
+from PIL import Image
 
-# 内层描边，模拟玻璃高光
-d.rounded_rectangle([pad + 3, pad + 3, pad + 821, pad + 821], radius=r - 3, outline=(255, 255, 255, 38), width=3)
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "design" / "icon"))
+import render_icon as icons  # noqa: E402
 
-# 三条读数条：蓝 / 青 / 绿，底部对齐，高度递增
-bars = [(0.34, (59, 130, 246, 255)), (0.52, (34, 211, 238, 255)), (0.72, (52, 211, 153, 255))]
-base_y = pad + 824 - 210
-bar_w = 96
-gap = 62
-total_w = len(bars) * bar_w + (len(bars) - 1) * gap
-x = pad + (824 - total_w) // 2
-for h_ratio, color in bars:
-    h = int(300 * h_ratio)
-    d.rounded_rectangle([x, base_y - h, x + bar_w, base_y], radius=bar_w // 2, fill=color)
-    x += bar_w + gap
+OUT = ROOT / "apps" / "yilan-desktop" / "icons"
+ICNS_LAYERS = (
+    ("icon_16x16.png", 16), ("icon_16x16@2x.png", 32),
+    ("icon_32x32.png", 32), ("icon_32x32@2x.png", 64),
+    ("icon_128x128.png", 128), ("icon_128x128@2x.png", 256),
+    ("icon_256x256.png", 256), ("icon_256x256@2x.png", 512),
+    ("icon_512x512.png", 512), ("icon_512x512@2x.png", 1024),
+)
+ICO_SIZES = (16, 32, 48, 64, 128, 256)
 
-# 基线
-d.rounded_rectangle([pad + 180, base_y + 46, pad + 824 - 180, base_y + 58], radius=6, fill=(255, 255, 255, 90))
 
-img.save(os.path.join(OUT, "icon.png"))
-for size, name in [(32, "32x32.png"), (128, "128x128.png"), (256, "128x128@2x.png"), (512, "icon-512.png")]:
-    img.resize((size, size), Image.LANCZOS).save(os.path.join(OUT, name))
+def build_layers():
+    master = icons.render_master()
+    if master.size != (1024, 1024):
+        raise RuntimeError(f"master must be 1024x1024, got {master.size}")
+    layers = {16: icons.render_compact(16), 32: icons.render_compact(32)}
+    for size in (48, 64, 128, 256, 512, 1024):
+        layers[size] = master if size == 1024 else master.resize((size, size), Image.LANCZOS)
+    return master, layers
 
-# .ico（Windows）
-img.resize((256, 256), Image.LANCZOS).save(os.path.join(OUT, "icon.ico"), sizes=[(16,16),(32,32),(48,48),(64,64),(128,128),(256,256)])
 
-# .icns（macOS）—— iconutil 需要 iconset 目录
-iconset = os.path.join(OUT, "icon.iconset")
-shutil.rmtree(iconset, ignore_errors=True)
-os.makedirs(iconset)
-for s in (16, 32, 128, 256, 512):
-    img.resize((s, s), Image.LANCZOS).save(os.path.join(iconset, f"icon_{s}x{s}.png"))
-    img.resize((s * 2, s * 2), Image.LANCZOS).save(os.path.join(iconset, f"icon_{s}x{s}@2x.png"))
-subprocess.run(["iconutil", "-c", "icns", iconset, "-o", os.path.join(OUT, "icon.icns")], check=True)
-shutil.rmtree(iconset)
-print("icons written:", sorted(os.listdir(OUT)))
+def build_icns(layers, out):
+    with tempfile.TemporaryDirectory(prefix="yilan-iconset-") as tmp:
+        iconset = Path(tmp) / "icon.iconset"
+        iconset.mkdir()
+        for name, size in ICNS_LAYERS:
+            layers[size].save(iconset / name, format="PNG")
+        subprocess.run(["iconutil", "-c", "icns", str(iconset), "-o", str(out)], check=True)
+
+
+def build_ico(layers, out):
+    frames = [layers[size] for size in ICO_SIZES]
+    frames[-1].save(out, format="ICO", sizes=[(s, s) for s in ICO_SIZES], append_images=frames[:-1])
+
+
+def main():
+    OUT.mkdir(parents=True, exist_ok=True)
+    _, layers = build_layers()
+    for size, name in ((1024, "icon.png"), (32, "32x32.png"), (128, "128x128.png"),
+                       (256, "128x128@2x.png"), (512, "icon-512.png")):
+        layers[size].save(OUT / name, format="PNG")
+    build_icns(layers, OUT / "icon.icns")
+    build_ico(layers, OUT / "icon.ico")
+    svg = icons.logo_svg()
+    (ROOT / "design" / "icon" / "logo.svg").write_text(svg, encoding="utf-8")
+    (ROOT / "ui" / "public").mkdir(parents=True, exist_ok=True)
+    (ROOT / "ui" / "public" / "favicon.svg").write_text(svg, encoding="utf-8")
+    print("icons written:", sorted(p.name for p in OUT.iterdir()))
+    print("logo + favicon written (svg)")
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="一览 Yilan">
+  <defs>
+    <linearGradient id="yl-bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#18223c"/><stop offset=".5" stop-color="#0b1120"/><stop offset="1" stop-color="#050912"/></linearGradient>
+    <radialGradient id="yl-blue" cx=".254" cy=".225" r=".55"><stop offset="0" stop-color="#3b82f6" stop-opacity=".34"/><stop offset="1" stop-color="#3b82f6" stop-opacity="0"/></radialGradient>
+    <radialGradient id="yl-cyan" cx=".771" cy=".215" r=".48"><stop offset="0" stop-color="#22d3ee" stop-opacity=".24"/><stop offset="1" stop-color="#22d3ee" stop-opacity="0"/></radialGradient>
+    <radialGradient id="yl-green" cx=".547" cy=".859" r=".52"><stop offset="0" stop-color="#34d399" stop-opacity=".3"/><stop offset="1" stop-color="#34d399" stop-opacity="0"/></radialGradient>
+    <linearGradient id="yl-arm-l" gradientUnits="userSpaceOnUse" x1="17.15" y1="17.59" x2="32" y2="30.375"><stop offset="0" stop-color="#76a8f9"/><stop offset=".5" stop-color="#3b82f6"/><stop offset="1" stop-color="#349af4"/></linearGradient>
+    <linearGradient id="yl-arm-r" gradientUnits="userSpaceOnUse" x1="46.85" y1="17.59" x2="32" y2="30.375"><stop offset="0" stop-color="#6de2f4"/><stop offset=".5" stop-color="#22d3ee"/><stop offset="1" stop-color="#25d3e0"/></linearGradient>
+    <linearGradient id="yl-stem" gradientUnits="userSpaceOnUse" x1="32" y1="30.375" x2="32" y2="48.39"><stop offset="0" stop-color="#22d3ee"/><stop offset=".45" stop-color="#28d3d0"/><stop offset="1" stop-color="#34d399"/></linearGradient>
+    <radialGradient id="yl-node" cx=".38" cy=".36" r=".7"><stop offset="0" stop-color="#ffffff"/><stop offset=".62" stop-color="#e8fcff"/><stop offset="1" stop-color="#a6f0ff"/></radialGradient>
+  </defs>
+  <rect width="64" height="64" rx="14.3" fill="url(#yl-bg)"/>
+  <rect width="64" height="64" rx="14.3" fill="url(#yl-blue)"/>
+  <rect width="64" height="64" rx="14.3" fill="url(#yl-cyan)"/>
+  <rect width="64" height="64" rx="14.3" fill="url(#yl-green)"/>
+  <circle cx="32" cy="30.38" r="12.9" fill="none" stroke="#aad2ff" stroke-opacity=".2" stroke-width=".16"/>
+  <g fill="none" stroke-width="7.8" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M17.15 17.59 32 30.375" stroke="url(#yl-arm-l)"/>
+    <path d="M46.85 17.59 32 30.375" stroke="url(#yl-arm-r)"/>
+    <path d="M32 30.375v18.015" stroke="url(#yl-stem)"/>
+  </g>
+  <circle cx="32" cy="30.38" r="5.5" fill="url(#yl-node)"/>
+  <circle cx="30.55" cy="28.92" r="1.25" fill="#fff" fill-opacity=".92"/>
+</svg>

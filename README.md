@@ -1,3 +1,5 @@
+<img src="design/icon/logo.svg" alt="一览 Yilan 图标" width="72" height="72" />
+
 # 一览 · Yilan
 
 跨平台菜单栏工作台：网速、额度、Token、剪贴板、截图贴图、局域网互传、系统监控，同一个面板。
