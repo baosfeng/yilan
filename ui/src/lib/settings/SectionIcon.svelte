@@ -35,7 +35,7 @@
   {:else if section === "notifications"}
     <path d="M3.9 9.6V6.2a3.1 3.1 0 0 1 6.2 0v3.4l1 1.1H2.9z" /><path d="M5.9 12.1a1.1 1.1 0 0 0 2.2 0" />
   {:else if section === "token"}
-    <rect x="1.9" y="8.1" width="2.5" height="4" rx="0.6" /><rect x="5.75" y="5.2" width="2.5" height="6.9" rx="0.6" /><rect x="9.6" y="2.1" width="2.5" height="10" rx="0.6" />
+    <path d="M2.6 2.6 7 7l4.4-4.4" /><path d="M7 7v4.4" />
   {:else if section === "system"}
     <rect x="1.5" y="2.3" width="11" height="7.6" rx="1.5" /><line x1="4.9" y1="12.2" x2="9.1" y2="12.2" /><line x1="7" y1="9.9" x2="7" y2="12.2" />
   {:else if section === "permissions"}

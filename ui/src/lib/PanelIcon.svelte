@@ -14,7 +14,7 @@
   {:else if id === "billing"}
     <path d="M2.4 11.6a5.8 5.8 0 1 1 11.2 0" /><path d="M8 11.4l2.7-3.3" /><circle cx="8" cy="11.5" r=".6" fill="currentColor" stroke="none" />
   {:else if id === "token"}
-    <rect x="2.4" y="8.6" width="2.8" height="4.8" rx=".7" /><rect x="6.6" y="5.4" width="2.8" height="8" rx=".7" /><rect x="10.8" y="2.4" width="2.8" height="11" rx=".7" />
+    <path d="M3 3 8 8l5-5" /><path d="M8 8v5" />
   {:else if id === "system"}
     <rect x="1.8" y="2.6" width="12.4" height="8.4" rx="1.8" /><path d="M5.2 13.4h5.6M8 11v2.4" />
   {/if}

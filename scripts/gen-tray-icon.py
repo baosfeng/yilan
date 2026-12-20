@@ -1,24 +1,27 @@
+#!/usr/bin/env python3
+"""生成菜单栏模板图标 tray.png（18×18）与 tray@2x.png（36×36）。
 
-from PIL import Image, ImageDraw
+源：design/icon/render_icon.py::render_tray。透明底 + 纯黑 / alpha 的 Y 形（方案 B 同源），
+由 macOS 按明暗菜单栏自动重着色；不做反白渐变。运行：python3 scripts/gen-tray-icon.py
+"""
+from __future__ import annotations
 
-# 菜单栏模板图标：透明底 + 纯黑形状，macOS 会按明暗模式重新着色。
-def draw(size):
-    s = size
-    img = Image.new("RGBA", (s, s), (0, 0, 0, 0))
-    d = ImageDraw.Draw(img)
-    unit = s / 18.0
-    bar_w = max(1, round(2.5 * unit))
-    gap = round(3.0 * unit)
-    base_y = round(15.0 * unit)
-    total = bar_w * 3 + gap * 2
-    x = (s - total) / 2
-    heights = [5, 8.5, 11.5]
-    for h in heights:
-        top = base_y - h * unit
-        d.rounded_rectangle([x, top, x + bar_w, base_y], radius=bar_w / 2, fill=(0, 0, 0, 255))
-        x += bar_w + gap
-    return img
+import sys
+from pathlib import Path
 
-draw(18).save("/Users/bsfeng/IdeaProjects/look/apps/yilan-desktop/icons/tray.png")
-draw(36).save("/Users/bsfeng/IdeaProjects/look/apps/yilan-desktop/icons/tray@2x.png")
-print("tray icons written")
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "design" / "icon"))
+import render_icon as icons  # noqa: E402
+
+OUT = ROOT / "apps" / "yilan-desktop" / "icons"
+
+
+def main():
+    OUT.mkdir(parents=True, exist_ok=True)
+    icons.render_tray(18).save(OUT / "tray.png")
+    icons.render_tray(36).save(OUT / "tray@2x.png")
+    print("tray icons written:", OUT / "tray.png", OUT / "tray@2x.png")
+
+
+if __name__ == "__main__":
+    main()
