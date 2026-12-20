@@ -1,0 +1,9 @@
+/* M18.5 · 系统二级详情页紧凑化（全部 detail 页共用，由 DetailShell import）。
+   - 只动详情页内的卡片内距 / 间距 / 曲线高度；字号不缩，可点区不缩。
+   - 选择器提高一点优先级覆盖 Svelte 作用域样式（.detail .card.card）。 */
+.detail .dhead { margin-bottom: 3px; }
+.detail .card.card { padding: 3px 9px 4px; margin-bottom: 4px; }
+.detail .card .card-head { margin-bottom: 0; }
+.detail .chart.chart { height: 26px; }
+.detail .axis { margin-top: 0; }
+.detail .plot .ymax { top: 0; }

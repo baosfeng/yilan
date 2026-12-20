@@ -6,7 +6,7 @@
   import HistoryCurve from "./HistoryCurve.svelte";
   import { historySegments } from "./history";
   import { systemSensorHistory, type SensorHistory, type SensorHistorySeries } from "./api";
-  import { fanSummary, groupSensors, sensorValueText } from "./shared";
+  import { groupSensors, sensorValueText } from "./shared";
 
   let { snap, onBack }: { snap: MetricsSnapshot | null; onBack: () => void } = $props();
 
@@ -21,6 +21,8 @@
   /// 默认全部折叠（64 路温度 + 100 路电源轨一次铺开没法看），点分类展开。
   let expanded = $state<Set<SensorCategory>>(new Set());
   let copiedKey = $state<string | null>(null);
+  /// 精简：温度历史与风扇历史量纲不同、不同时展示，切页签看（高度 −1 张曲线卡）。
+  let historyKind = $state<"temp" | "fan">("temp");
 
   /// 白名单传感器 / 风扇的 24h 历史（M16.4 · S7）：进入页面且传感器快照可用后拉一次；
   /// 当前值仍走 live snap 逐拍刷新。
@@ -103,32 +105,7 @@
   }
 </script>
 
-<DetailShell title="传感器" subtitle={sensorSnap ? `IOHID · ${totalCount} 路` : "—"} {onBack}>
-  <Card title="风扇" accent="cyan">
-    {#snippet right()}
-      <span class="muted">{fans.length > 0 ? `${fans.length} 个` : "—"}</span>
-    {/snippet}
-    {#if fans.length === 0}
-      <div class="fan-empty">
-        <strong class="fan-value muted-strong">—</strong>
-        <span class="muted">本机未暴露风扇转速（无风扇机型，或 SMC 没有可读的 FNum / F0Ac 键）</span>
-      </div>
-    {:else}
-      <div class="fans">
-        {#each fans as fan (fan.index)}
-          <div class="fan">
-            <span class="muted">风扇 {fan.index + 1}</span>
-            <strong class="fan-value">{fan.rpm !== null ? `${Math.round(fan.rpm)} RPM` : "—"}</strong>
-            <span class="fan-range">
-              {fan.min_rpm !== null ? Math.round(fan.min_rpm) : "—"} – {fan.max_rpm !== null ? Math.round(fan.max_rpm) : "—"} RPM
-            </span>
-          </div>
-        {/each}
-      </div>
-    {/if}
-    <span class="muted">{fanSummary(fans)}</span>
-  </Card>
-
+<DetailShell title="传感器" subtitle={sensorSnap ? `IOHID · ${totalCount} 路${fans.length ? ` · ${fans.length} 风扇` : ""}` : "—"} {onBack}>
   <Card title="重点传感器历史" accent="violet">
     {#snippet right()}
       <span class="muted">{historySeries.length > 0 ? `${historySeries.length} 路 · 10s 采样 · 24h` : "—"}</span>
@@ -166,11 +143,19 @@
     {/if}
   </Card>
 
-  {#if tempSeries.length > 0}
-    <HistoryCurve title="温度历史" accent="amber" unit="celsius" series={tempSeries} mode="sensors" />
-  {/if}
-  {#if fanSeries.length > 0}
-    <HistoryCurve title="风扇历史" accent="cyan" unit="rpm" series={fanSeries} mode="sensors" />
+  {#if tempSeries.length > 0 || fanSeries.length > 0}
+    <div class="hist-switch">
+      <span class="hist-label">历史</span>
+      <div class="hist-tabs" role="group" aria-label="传感器历史类型">
+        <button type="button" class:on={historyKind === "temp"} aria-pressed={historyKind === "temp"} onclick={() => (historyKind = "temp")}>温度</button>
+        <button type="button" class:on={historyKind === "fan"} aria-pressed={historyKind === "fan"} onclick={() => (historyKind = "fan")}>风扇</button>
+      </div>
+    </div>
+    {#if historyKind === "temp" && tempSeries.length > 0}
+      <HistoryCurve title="温度历史" accent="amber" unit="celsius" series={tempSeries} mode="sensors" />
+    {:else}
+      <HistoryCurve title="风扇历史" accent="cyan" unit="rpm" series={fanSeries} mode="sensors" />
+    {/if}
   {/if}
 
   <Card title="逐路读数" accent="blue">
@@ -219,43 +204,48 @@
 
 <style>
   .muted { color: var(--ink-3); font-size: 11px; line-height: 1.4; }
-  .muted-strong { color: var(--ink-3); }
-
-  .fans {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
-    gap: 6px;
-    margin-bottom: 3px;
+  .hist-switch {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin: 0 0 2px;
   }
 
-  .fan {
-    background: var(--fill);
-    border-radius: var(--r-control);
-    padding: 4px 8px;
-    display: flex;
-    flex-direction: column;
+  .hist-label { font-size: 12px; font-weight: 600; color: var(--ink); }
+
+  .hist-tabs {
+    display: inline-flex;
+    align-items: center;
     gap: 1px;
+    height: 28px;
+    padding: 1px;
+    border-radius: var(--r-control);
+    background: var(--fill);
   }
 
-  .fan-value {
-    font-family: var(--font-num);
-    font-size: 16px;
-    font-weight: 680;
-    letter-spacing: -0.02em;
-    font-variant-numeric: tabular-nums;
-    line-height: 1.2;
+  .hist-tabs button {
+    appearance: none;
+    border: 0;
+    background: transparent;
+    color: var(--ink-2);
+    font: inherit;
+    font-size: 11px;
+    line-height: 1;
+    height: 24px;
+    padding: 0 10px;
+    border-radius: 6px;
+    cursor: default;
+    transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
   }
 
-  .fan-range { font-size: 11px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
-
-  .fan-empty {
-    display: flex;
-    align-items: baseline;
-    gap: 8px;
-    margin-bottom: 2px;
+  .hist-tabs button.on {
+    background: var(--control);
+    color: var(--ink);
+    font-weight: 600;
+    box-shadow:
+      var(--control-highlight),
+      0 0.5px 1.5px color-mix(in srgb, var(--ink) 16%, transparent);
   }
-
-  .fan-empty .muted { flex: 1 1 auto; line-height: 1.4; }
 
   .groups { display: flex; flex-direction: column; gap: 2px; }
 

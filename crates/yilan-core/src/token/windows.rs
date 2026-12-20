@@ -106,6 +106,28 @@ pub fn load_start_ms(now_ms: i64) -> i64 {
     day_start_ms(now_ms) - LOAD_DAYS * DAY_MS
 }
 
+/// 「Token 快照」在给定范围下需要的最早事件时间：
+/// 当前窗口 + 上一周期 + 14 天 sparkline，取最早。
+pub fn snapshot_load_start_ms(range: crate::token::TokenRange, now_ms: i64) -> i64 {
+    let current = window(range, now_ms).start_ms;
+    let previous = previous_window(range, now_ms).start_ms;
+    let sparkline = day_start_ms(now_ms) - (SPARKLINE_DAYS - 1) * DAY_MS;
+    current.min(previous).min(sparkline)
+}
+
+/// 「Token 二级详情」在给定 kind / 范围下需要的最早事件时间。
+/// 趋势页固定 33 天（与 range 无关）；其余只需当前 + 上一周期。
+pub fn detail_load_start_ms(trend: bool, range: crate::token::TokenRange, now_ms: i64) -> i64 {
+    let current = window(range, now_ms).start_ms;
+    let previous = previous_window(range, now_ms).start_ms;
+    let base = current.min(previous);
+    if trend {
+        base.min(day_start_ms(now_ms) - (TREND_DAYS - 1) * DAY_MS)
+    } else {
+        base
+    }
+}
+
 /// 分桶网格：今日 24 个小时桶；7 / 30 天天桶。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Grid {
@@ -316,6 +338,38 @@ mod tests {
     fn load_start_covers_thirty_day_window_plus_previous() {
         let start = load_start_ms(NOW);
         assert!(start <= previous_window(TokenRange::Days30, NOW).start_ms);
+    }
+
+    #[test]
+    fn snapshot_load_start_is_scoped_by_range_not_always_sixty_days() {
+        let today = snapshot_load_start_ms(TokenRange::Today, NOW);
+        let week = snapshot_load_start_ms(TokenRange::Days7, NOW);
+        let month = snapshot_load_start_ms(TokenRange::Days30, NOW);
+        // 今日 / 7 天都只需要 14 天 sparkline；30 天要 30+30 天。
+        assert_eq!(today, day_start_ms(NOW) - (SPARKLINE_DAYS - 1) * DAY_MS);
+        assert_eq!(week, today);
+        assert!(month <= previous_window(TokenRange::Days30, NOW).start_ms);
+        assert!(month < week);
+        assert!(today > load_start_ms(NOW), "今日不该再加载 60 天");
+    }
+
+    #[test]
+    fn detail_load_start_only_uses_trend_window_for_trend() {
+        let today_cache = detail_load_start_ms(false, TokenRange::Today, NOW);
+        assert_eq!(
+            today_cache,
+            previous_window(TokenRange::Today, NOW).start_ms
+        );
+        let today_trend = detail_load_start_ms(true, TokenRange::Today, NOW);
+        assert_eq!(today_trend, day_start_ms(NOW) - (TREND_DAYS - 1) * DAY_MS);
+        let week_cache = detail_load_start_ms(false, TokenRange::Days7, NOW);
+        assert_eq!(week_cache, previous_window(TokenRange::Days7, NOW).start_ms);
+        let month_cache = detail_load_start_ms(false, TokenRange::Days30, NOW);
+        assert_eq!(
+            month_cache,
+            previous_window(TokenRange::Days30, NOW).start_ms
+        );
+        assert!(today_cache > today_trend);
     }
 
     #[test]

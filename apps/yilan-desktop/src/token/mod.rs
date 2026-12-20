@@ -16,9 +16,10 @@ use tauri::{AppHandle, Emitter, Listener, Manager};
 use yilan_core::settings2::SettingsV2;
 #[cfg(test)]
 use yilan_core::token::cost::PriceTable;
+use yilan_core::token::windows::{detail_load_start_ms, snapshot_load_start_ms};
 use yilan_core::token::{
-    source_of, TokenDetail, TokenDimension, TokenEvent, TokenRange, TokenSnapshot, TokenSource,
-    TokenStatus,
+    source_of, DetailKind, TokenDetail, TokenDimension, TokenEvent, TokenRange, TokenSnapshot,
+    TokenSource, TokenStatus,
 };
 use yilan_store::Store;
 use yilan_token::{scan_sources_chunk, SourceRoots};
@@ -43,6 +44,12 @@ struct ScanConfig {
     roots: SourceRoots,
 }
 
+/// 一次按需加载的事件窗口；`since_ms` 是 SQLite 查询起点。
+struct LoadedEvents {
+    since_ms: i64,
+    events: Arc<Vec<TokenEvent>>,
+}
+
 pub struct TokenState {
     app: AppHandle,
     store: Option<Arc<Store>>,
@@ -51,7 +58,8 @@ pub struct TokenState {
     /// 与设置页同一份进程内设置；拿不到时按默认设置（四类来源开、autoIndex 开/60s，取既有行为）。
     settings: Option<Arc<SettingsStore>>,
     status: Mutex<TokenStatus>,
-    events: RwLock<Arc<Vec<TokenEvent>>>,
+    /// 按需加载的事件窗口：`None` = 尚未请求过 Token 数据（启动不再常驻 60 天全量）。
+    events: RwLock<Option<LoadedEvents>>,
     /// 定价表：内嵌 / 远端缓存快照 + 本地覆盖；后台刷新成功后替换并发事件。
     pricing: pricing::PricingState,
     request: Sender<IndexRequest>,
@@ -99,11 +107,35 @@ impl TokenState {
         let _ = self.app.emit(TOKEN_EVENT, self.status());
     }
 
-    fn events_snapshot(&self) -> Arc<Vec<TokenEvent>> {
-        self.events
-            .read()
-            .map(|slot| Arc::clone(&slot))
-            .unwrap_or_else(|_| Arc::new(Vec::new()))
+    /// 取覆盖 `since_ms` 起的事件；缓存已覆盖时直接复用，否则按需从 SQLite 重载该窗口。
+    /// 窗口由调用方按 range 算最小起点（`snapshot_load_start_ms` / `detail_load_start_ms`）。
+    fn events_for(&self, since_ms: i64) -> Arc<Vec<TokenEvent>> {
+        if let Ok(slot) = self.events.read() {
+            if let Some(cached) = slot.as_ref() {
+                if cached.since_ms <= since_ms {
+                    return Arc::clone(&cached.events);
+                }
+            }
+        }
+        let Some(store) = self.store.as_deref() else {
+            return Arc::new(Vec::new());
+        };
+        match store.token_events_since(since_ms) {
+            Ok(events) => {
+                let events = Arc::new(events);
+                if let Ok(mut slot) = self.events.write() {
+                    *slot = Some(LoadedEvents {
+                        since_ms,
+                        events: Arc::clone(&events),
+                    });
+                }
+                events
+            }
+            Err(err) => {
+                eprintln!("yilan: token 读取事件失败 {err}");
+                Arc::new(Vec::new())
+            }
+        }
     }
 
     pub fn snapshot(
@@ -112,13 +144,15 @@ impl TokenState {
         dimension: Option<&str>,
         source: Option<&str>,
     ) -> TokenSnapshot {
-        let events = self.events_snapshot();
+        let range_value = TokenRange::parse(range.unwrap_or("today"));
+        let now = now_ms();
+        let events = self.events_for(snapshot_load_start_ms(range_value, now));
         let pricing = self.pricing.table();
         // 显式传定价表：让「覆盖表 / 快照缓存」在面板里真的生效（不依赖进程内全局表）。
         yilan_core::token::aggregate::snapshot_with_source(
-            TokenRange::parse(range.unwrap_or("today")),
+            range_value,
             TokenDimension::parse(dimension),
-            now_ms(),
+            now,
             &events,
             &pricing,
             TokenSource::parse_filter(source),
@@ -132,7 +166,14 @@ impl TokenState {
         bucket: Option<i64>,
         source: Option<&str>,
     ) -> TokenDetail {
-        let events = self.events_snapshot();
+        let detail_kind = DetailKind::parse(kind);
+        let range_value = TokenRange::parse(range.unwrap_or("today"));
+        let now = now_ms();
+        let events = self.events_for(detail_load_start_ms(
+            detail_kind == DetailKind::Trend,
+            range_value,
+            now,
+        ));
         // 二级页与主屏共用同一来源筛选；"all" / 未知值 = 不过滤。
         let filtered: Vec<TokenEvent> = match TokenSource::parse_filter(source) {
             Some(wanted) => events
@@ -142,13 +183,7 @@ impl TokenState {
                 .collect(),
             None => (*events).clone(),
         };
-        yilan_core::token::detail(
-            yilan_core::token::DetailKind::parse(kind),
-            TokenRange::parse(range.unwrap_or("today")),
-            now_ms(),
-            &filtered,
-            bucket,
-        )
+        yilan_core::token::detail(detail_kind, range_value, now, &filtered, bucket)
     }
 
     /// 请求立即重扫；返回「已进入索引」的状态，真实进度由事件推进。
@@ -220,7 +255,7 @@ pub fn init(app: &AppHandle, store: Option<Arc<Store>>) -> Arc<TokenState> {
         base_roots,
         settings,
         status: Mutex::new(initial),
-        events: RwLock::new(Arc::new(Vec::new())),
+        events: RwLock::new(None),
         pricing: pricing::PricingState::new(pricing::load_cached(
             pricing::now_ms(),
             pricing::override_path().as_deref(),
@@ -374,8 +409,8 @@ fn scan_once(state: &TokenState, rebuild: bool, roots: &SourceRoots) {
     }
 
     let changed = !changes.is_empty() || rebuild;
-    if changed || state.events_snapshot().is_empty() {
-        reload(state, store);
+    if changed {
+        reload_loaded(state, store);
     }
     status.indexing = false;
     status.indexed_files = total_files;
@@ -386,12 +421,22 @@ fn scan_once(state: &TokenState, rebuild: bool, roots: &SourceRoots) {
     state.emit();
 }
 
-fn reload(state: &TokenState, store: &Store) {
-    let since = yilan_core::token::windows::load_start_ms(now_ms());
+/// 扫描到变化后，只刷新「已经加载过」的窗口；没加载过不读（保持低常驻内存）。
+fn reload_loaded(state: &TokenState, store: &Store) {
+    let since = match state.events.read() {
+        Ok(slot) => slot.as_ref().map(|cached| cached.since_ms),
+        Err(_) => None,
+    };
+    let Some(since) = since else {
+        return;
+    };
     match store.token_events_since(since) {
         Ok(events) => {
             if let Ok(mut slot) = state.events.write() {
-                *slot = Arc::new(events);
+                *slot = Some(LoadedEvents {
+                    since_ms: since,
+                    events: Arc::new(events),
+                });
             }
         }
         Err(err) => eprintln!("yilan: token 读取事件失败 {err}"),
@@ -400,7 +445,7 @@ fn reload(state: &TokenState, store: &Store) {
 
 fn invalidate(state: &TokenState) {
     if let Ok(mut slot) = state.events.write() {
-        *slot = Arc::new(Vec::new());
+        *slot = None;
     }
 }
 
