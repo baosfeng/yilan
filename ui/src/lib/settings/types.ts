@@ -50,7 +50,7 @@ export interface MenuBarSettings {
   customLabels: Record<string, string>;
   /// M16.4 · S8：每指标模板（metricId -> 白名单占位符模板串）；空串/未知/超长由 core 归一化丢弃。
   metricTemplates: Record<string, string>;
-  /// M16.4 · S8：托盘 sparkline 指标（`auto` 或 17 指标 id）。
+  /// M16.4 · S8 / M19：托盘 sparkline 指标（`none` 不叠加，或 17 指标 id；旧值 `auto` 加载归一为 `none`）。
   sparklineMetric: string;
   metrics: string[];
 }

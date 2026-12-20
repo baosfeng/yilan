@@ -27,9 +27,9 @@ export const METRICS = [
 /// 每指标模板上限：与 core `menubar::METRIC_TEMPLATE_MAX_CHARS` 一致（64 个 Unicode 字符）；超长 core 整条丢弃。
 export const MENU_TEMPLATE_MAX_CHARS = 64;
 
-/// sparkline 指标选择：`auto` = core 旧逻辑（CPU → 内存 → 下载），其余 17 项按指标 id。
+/// sparkline 指标选择：`none` = 不叠加火花线（默认）；其余 17 项按指标 id 画真实序列。
 export const SPARKLINE_OPTIONS = [
-  { id: "auto", title: "自动（按旧逻辑）" },
+  { id: "none", title: "关（不叠加）" },
   ...METRICS.map((metric) => ({ id: metric.id, title: metric.label })),
 ];
 
@@ -124,7 +124,7 @@ export function defaultSettings(): Settings {
       layout: "singleLine",
       customLabels: {},
       metricTemplates: {},
-      sparklineMetric: "auto",
+      sparklineMetric: "none",
       metrics: ["downlink", "uplink", "todayTotal", "weekTotal"],
     },
     display: { numberUnitStyle: "automatic" },

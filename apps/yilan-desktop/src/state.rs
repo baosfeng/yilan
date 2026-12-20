@@ -83,6 +83,10 @@ pub fn start_sampling(app: AppHandle, settings: Arc<SettingsState>) {
     );
     // 温度由独立线程 5s 刷新（IOHID 单次约 20ms），1s 节拍只读缓存。
     let thermal = yilan_metrics::spawn_thermal_probe();
+    // 菜单栏 Token 三项：TokenState 在 start_sampling 之前已 manage；缺失时按 None 渲染 —。
+    let token_state = app
+        .try_state::<Arc<crate::token::TokenState>>()
+        .map(|state| state.inner().clone());
 
     // 设置变更即时唤醒：改密度 / 布局 / 采样周期后不等本次 sleep 结束。
     // 只关心采样与菜单栏相关的段，剪贴板等高频 patch 不打断节拍。
@@ -122,7 +126,8 @@ pub fn start_sampling(app: AppHandle, settings: Arc<SettingsState>) {
             while wake_rx.try_recv().is_ok() {}
             let snap = sampler.snapshot();
             let current = settings.current();
-            histories.record(&snap);
+            let token = token_state.as_ref().and_then(|state| state.menubar_token());
+            histories.record(&snap, token.as_ref());
             // M13.9：每个 tick 落库（INSERT OR REPLACE + 保留期裁剪）；失败只记一次日志，不影响面板 / 菜单栏。
             match history_store.as_deref() {
                 Some(store) => {
@@ -178,7 +183,6 @@ pub fn start_sampling(app: AppHandle, settings: Arc<SettingsState>) {
                 }
             }
             let config = settings.menubar_config();
-            let shows_cpu = current.system_monitor.menu_bar.shows_cpu;
             let options = yilan_core::menubar::RenderOptions {
                 density: &current.menu_bar.density,
                 layout: &current.menu_bar.layout,
@@ -187,9 +191,15 @@ pub fn start_sampling(app: AppHandle, settings: Arc<SettingsState>) {
                 custom_labels: &current.menu_bar.custom_labels,
                 metric_templates: &current.menu_bar.metric_templates,
                 sparkline_metric: &current.menu_bar.sparkline_metric,
-                shows_cpu,
+                // M19：showsCPU 已并入 menuBar.metrics（加载时归一），渲染层恒传 false。
+                shows_cpu: false,
             };
-            let mut title = yilan_core::menubar::render_title_with(&config, &options, &snap);
+            let mut title = yilan_core::menubar::render_title_with_token(
+                &config,
+                &options,
+                &snap,
+                token.as_ref(),
+            );
             // 托盘 sparkline：有历史就按配置选指标生成 RGBA 模板图标；
             // 系统 / Tauri 拒绝时退化为标题里的趋势箭头（只退化一次，不反复尝试）。
             let spark = yilan_core::menubar::sparkline_metric_for(&config, &options)
@@ -307,10 +317,14 @@ struct Histories {
 }
 
 impl Histories {
-    fn record(&mut self, snap: &MetricsSnapshot) {
+    fn record(
+        &mut self,
+        snap: &MetricsSnapshot,
+        token: Option<&yilan_core::menubar::MenubarToken>,
+    ) {
         // 每个指标独立记录 core 给出的可得值；None（尚未采集）不写假 0。
         for id in MetricId::ALL {
-            if let Some(value) = yilan_core::menubar::sparkline_value(id, snap) {
+            if let Some(value) = yilan_core::menubar::sparkline_value_with_token(id, snap, token) {
                 push_capped(self.series.entry(id).or_default(), value);
             }
         }
@@ -333,7 +347,7 @@ fn push_capped(samples: &mut Vec<f32>, value: f32) {
 
 /// 原托盘模板图标的 RGBA + 尺寸；读不到则不显示火花线（标题趋势箭头仍可用）。
 fn tray_icon_rgba() -> Option<(Vec<u8>, u32, u32)> {
-    let image = tauri::image::Image::from_bytes(include_bytes!("../icons/tray@2x.png")).ok()?;
+    let image = tauri::image::Image::from_bytes(include_bytes!("../icons/tray.png")).ok()?;
     Some((image.rgba().to_vec(), image.width(), image.height()))
 }
 

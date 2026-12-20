@@ -67,8 +67,20 @@
     downlink: "↓",
     uplink: "↑",
     todayTotal: "Σ",
+    weekTotal: "本周",
     cpu: "CPU",
+    gpu: "GPU",
     memory: "MEM",
+    pressure: "压力",
+    disk: "磁盘",
+    temp: "温度",
+    power: "功耗",
+    wifi: "Wi‑Fi",
+    battery: "电池",
+    load: "负载",
+    tokenToday: "Token",
+    token7d: "7天",
+    cacheHitRate: "命中",
   };
 
   /// 自定义前缀只对当前勾选的指标开放输入（顺序与菜单栏一致）。
@@ -82,6 +94,19 @@
   const customCount = $derived(
     settings.menuBar.metrics.filter((id) => (settings.menuBar.customLabels[id] ?? "").trim() !== "").length,
   );
+
+  /// M19：「显示 CPU」并入 menuBar.metrics，开启即追加 cpu（等价于在指标列表勾选 CPU）。
+  const cpuEnabled = $derived(settings.menuBar.metrics.includes("cpu"));
+
+  const enabledSummary = $derived(
+    selectedMetrics.length === 0 ? "未启用（只显示托盘图标）" : selectedMetrics.map((metric) => metric.label).join("、"),
+  );
+
+  function setShowsCpu(value: boolean) {
+    const metrics = settings.menuBar.metrics.filter((id) => id !== "cpu");
+    if (value) metrics.push("cpu");
+    patch({ menuBar: { metrics } });
+  }
 
   /// 已设置逐指标模板的勾选指标数（与 core 归一化同口径：trim 后非空）。
   const templateCount = $derived(
@@ -132,7 +157,7 @@
     </Row>
   </Card>
 
-  <Card title="菜单栏" meta={`${settings.menuBar.metrics.length} 项`}>
+  <Card title="菜单栏" meta={settings.menuBar.metrics.length === 0 ? "仅图标" : `${settings.menuBar.metrics.length} 项`}>
     <Row title="快捷模板" hint="默认按下列样式；极简单行紧凑只留数值；自定义只看已填前缀" anchor="menubarTemplate">
       <Segmented
         label="菜单栏快捷模板"
@@ -216,19 +241,22 @@
     </div>
     <Row
       title="sparkline 指标"
-      hint="托盘火花线取哪个指标的趋势；自动 = 已勾选里 CPU → 内存 → 下载，未采集的指标不画（不伪造）"
+      hint="托盘火花线取哪个指标的趋势；关 = 不叠加火花线（默认）；选中的指标画真实趋势，未采集的指标不画（不伪造）"
       anchor="menubarSparkline"
     >
       <Select
         label="菜单栏 sparkline 指标"
-        width={156}
+        width={172}
         options={SPARKLINE_OPTIONS}
         value={settings.menuBar.sparklineMetric}
         onchange={(value) => patch({ menuBar: { sparklineMetric: value } })}
       />
     </Row>
-    <Row title="菜单栏指标" hint="勾选即显示，序号即排列顺序" anchor="menubarMetrics">
-      <span class="value">前 {settings.menuBar.metrics.length} 项</span>
+    <Row title="显示 CPU" hint="开启即把 CPU 加入菜单栏指标（与下方勾选 CPU 等价，已勾选不重复）" anchor="menubarShowsCPU">
+      <Switch checked={cpuEnabled} label="菜单栏显示 CPU" onchange={setShowsCpu} />
+    </Row>
+    <Row title="菜单栏指标" hint="勾选即显示，序号即排列顺序；全部取消只保留托盘图标" anchor="menubarMetrics">
+      <span class="value">{enabledSummary}</span>
     </Row>
     <OrderedMetrics
       options={METRICS}

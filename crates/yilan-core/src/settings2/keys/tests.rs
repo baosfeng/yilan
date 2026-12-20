@@ -238,11 +238,13 @@ fn menu_bar_metric_templates_and_sparkline_metric_keys_follow_core_whitelists() 
     match sparkline.kind {
         KeyKind::Enum(allowed) => {
             assert_eq!(allowed, crate::menubar::SPARKLINE_SELECTIONS.as_slice());
-            assert_eq!(allowed.len(), 18, "auto + 17 指标");
+            assert_eq!(allowed.len(), 18, "none + 17 指标");
+            assert_eq!(allowed[0], "none");
+            assert!(!allowed.contains(&"auto"));
         }
         other => panic!("menuBar.sparklineMetric 应为枚举，实际 {other:?}"),
     }
-    assert_eq!(sparkline.default, KeyDefault::Text("auto"));
+    assert_eq!(sparkline.default, KeyDefault::Text("none"));
     assert_eq!(sparkline.section, Section::General);
     assert_eq!(sparkline.row, 85);
 }

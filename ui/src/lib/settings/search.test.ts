@@ -74,7 +74,11 @@ test("三页新增搜索锚点能命中真实页面行", () => {
   has("快捷模板", "general", "menubarTemplate");
   has("菜单栏标签档", "general", "menubarLabelStyle");
   has("逐项自定义前缀", "general", "menubarCustomLabels");
-  has("菜单栏显示 CPU", "system", "menubarShowsCPU");
+  has("菜单栏显示 CPU", "general", "menubarShowsCPU");
+  assert.ok(
+    !ITEMS.some((item) => item.section === "system" && item.key === "menubarShowsCPU"),
+    "系统页不再保留菜单栏显示 CPU 行",
+  );
   has("面板分页顺序", "general", "panelTabs");
   has("数值单位", "general", "numberUnit");
   has("进程网络", "system", "processNetEnabled");
