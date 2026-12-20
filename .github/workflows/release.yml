@@ -25,20 +25,10 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - name: 版本清单一致性
-        shell: bash
-        run: bash scripts/sync-version.sh --check
-      - name: 校验 tag 与 version.env
+      - name: 发版前置（版本清单 + tag 匹配）
         id: version
         shell: bash
-        run: |
-          VERSION="$(grep -E '^YILAN_VERSION=' version.env | cut -d= -f2)"
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          if [ "${GITHUB_REF_TYPE}" = "tag" ] && [ "${GITHUB_REF_NAME}" != "v$VERSION" ]; then
-            echo "tag ${GITHUB_REF_NAME} 与 version.env（v$VERSION）不一致" >&2
-            exit 1
-          fi
-          echo "release 版本：v$VERSION"
+        run: echo "version=$(bash scripts/release-check.sh)" >> "$GITHUB_OUTPUT"
       - name: 生成 release 说明
         id: notes
         shell: bash

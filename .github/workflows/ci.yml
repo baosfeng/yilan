@@ -63,28 +63,9 @@ jobs:
       - uses: swatinem/rust-cache@v2
         with:
           workspaces: ". -> target"
-      - name: 版本清单一致性
+      - name: 门禁（rust：版本 + fmt + clippy + test + CLI 冒烟）
         shell: bash
-        run: bash scripts/sync-version.sh --check
-      - name: fmt
-        run: cargo fmt --all -- --check
-      - name: clippy
-        run: cargo clippy --workspace --all-targets -- -D warnings
-      - name: test
-        run: cargo test --workspace
-      - name: CLI 冒烟（--cli version / status）
-        shell: bash
-        run: |
-          cargo build -p yilan-desktop --bin yilan-desktop
-          BIN="target/debug/yilan-desktop"
-          if [ -f "$BIN.exe" ]; then BIN="$BIN.exe"; fi
-          VERSION="$(grep -E '^YILAN_VERSION=' version.env | cut -d= -f2)"
-          OUT="$("$BIN" --cli version)"
-          echo "$OUT"
-          echo "$OUT" | grep -q "\"version\": \"$VERSION\""
-          "$BIN" --cli status > /dev/null
-          "$BIN" --cli billing > /dev/null
-          "$BIN" --cli token > /dev/null
+        run: bash scripts/gate.sh --rust
 
   ui:
     name: ui
@@ -100,7 +81,8 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm --dir ui check
+      - name: 门禁（ui：check + test）
+        run: bash scripts/gate.sh --ui
       - run: pnpm --dir ui build
 
   # 打包 smoke：PR / push main / 手动触发时在 3 个桌面系统真出安装包并自检，提前暴露打包配置问题。

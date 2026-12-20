@@ -25,11 +25,15 @@ M18（反馈修复，0.2.0）已合入：主面板 520×620 → 432×560（hero 
 ```bash
 pnpm install                 # 一次性：前端 + Tauri CLI
 pnpm dev                     # 本地开发：Vite HMR + debug 应用
-cargo ck                     # 快速类型检查（不产出二进制）
-cargo t                      # 跑测试
-cargo lint                   # clippy（-D warnings）
-pnpm package                 # 本机打包（当前平台；自动选 --bundles + 产物自检）
+pnpm gate                    # 全量门禁：版本 + fmt + clippy + test + CLI 冒烟 + ui check/test
+pnpm package                 # 本机打包（当前平台；自动选 --bundles + 产物自检 + 签名校验）
+pnpm package:install         # macOS：自动签名打包 → 自检 → 备份旧版 → 安装 /Applications → 启动
+pnpm smoke                   # macOS 真机冒烟：版本/签名/进程/菜单栏文本；--snip 追加覆盖层校验
+pnpm icons                   # 重新生成应用图标与菜单栏模板（design/icon 源）
+pnpm version:sync 0.4.0     # 版本号唯一真源 → 同步四处清单；version:check 只校验
 ```
+
+细粒度命令仍在 `package.json`（`ui:check` / `cli:smoke` / `release:notes` 等）；CI 与本机共用 `scripts/gate.sh`。
 
 ## 命令行
 
@@ -53,10 +57,10 @@ yilan-desktop --cli autostart   # 开机自启登记态（enabled / reason）；
 `apps/yilan-desktop/tauri.conf.json`、`package.json`、`ui/package.json` 并回读校验：
 
 ```bash
-bash scripts/sync-version.sh 0.2.0    # 改一处，四处同步
-bash scripts/sync-version.sh --check  # 只校验（CI / 打包前置）
-bash scripts/package.sh               # 当前平台打包 + 产物自检（macOS app+dmg / Windows msi+exe / Linux deb+AppImage）
-bash scripts/release-notes.sh         # 本版 release 说明（自上个 tag 的提交要点）
+pnpm version:sync 0.4.0     # 改一处，四处同步（= scripts/sync-version.sh）
+pnpm version:check          # 只校验（CI / 打包前置）
+pnpm package                # 当前平台打包 + 产物自检 + 签名校验（macOS app+dmg / Windows msi+exe / Linux deb+AppImage）
+pnpm release:notes          # 本版 release 说明（自上个 tag 的提交要点）
 ```
 
 ## 多平台打包
@@ -81,8 +85,9 @@ identifier 不变（`com.baosfeng.yilan`）。macOS 保持「一览」。Windows
 - **Release**（push tag `v*` / `workflow_dispatch`）：`preflight` 校验版本与 tag → 5 平台矩阵由 `tauri-action` 建 draft release
   并上传全部安装包，上传后再用 `scripts/package.sh --check-only <target>` 复核。
 - **Linux 构建依赖**（Ubuntu 24.04，Tauri v2）：`libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf`。
-- **签名**：macOS 本机用 `APPLE_SIGNING_IDENTITY='NetworkMonitor Local Signing'`，CI 用 `APPLE_*` secrets 导入证书；
-  未做公证（no notarization）；Windows 未配置 Authenticode 证书时产出未签名 msi/exe。
+- **签名**：macOS 本机 `pnpm package:install` 自动用钥匙串中的 `NetworkMonitor Local Signing` 签名（也可显式设 `APPLE_SIGNING_IDENTITY`），
+  产物自检强制 `codesign --verify --deep --strict`；CI 用 `APPLE_*` secrets 导入证书；未做公证（no notarization）；
+  Windows 未配置 Authenticode 证书时产出未签名 msi/exe。真机复核 `pnpm smoke`（`bash scripts/smoke-macos.sh --snip` 校验覆盖层与 TCC 授权匹配）。
 - 详见 [docs/02-构建与签名.md](docs/02-构建与签名.md) 与 [docs/34-M18多平台打包.md](docs/34-M18多平台打包.md)。
 
 ## 目录

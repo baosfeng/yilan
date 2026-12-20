@@ -13,7 +13,15 @@
     "test:rust": "cargo t",
     "tauri": "tauri",
     "package": "bash scripts/package.sh",
-    "package:install": "bash scripts/package.sh --install"
+    "package:install": "bash scripts/package.sh --install",
+    "gate": "bash scripts/gate.sh",
+    "cli:smoke": "bash scripts/cli-smoke.sh",
+    "smoke": "bash scripts/smoke-macos.sh",
+    "icons": "python3 scripts/gen-icons.py && python3 scripts/gen-tray-icon.py",
+    "version:check": "bash scripts/sync-version.sh --check",
+    "release:notes": "bash scripts/release-notes.sh",
+    "version:sync": "bash scripts/sync-version.sh",
+    "release:check": "bash scripts/release-check.sh"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.13.1"

@@ -16,10 +16,10 @@ Rust + Tauri 2 重写原 Swift 版「一览」。**不复用旧代码**，只按
 
 ```bash
 pnpm dev            # Vite HMR + debug 应用
-cargo ck            # 类型检查（秒级）
-cargo t             # 测试
-cargo lint          # clippy -D warnings
-pnpm package        # 本机打包当前架构
+pnpm gate           # 全量门禁：版本 + fmt + clippy + test + CLI 冒烟 + ui check/test
+pnpm package        # 本机打包当前架构（签名校验）
+pnpm package:install # macOS：自动签名打包 → 备份旧版 → 安装 /Applications → 启动
+pnpm smoke          # macOS 真机冒烟（签名/菜单栏；--snip 校验覆盖层与 TCC）
 ```
 
 ## 约定
@@ -31,6 +31,7 @@ pnpm package        # 本机打包当前架构
 - 测试只覆盖核心流程与关键分支；样式与纯展示不写测试。
 - 提交按可独立验收的粒度；一个里程碑一个提交，消息写清范围与验收命令。
 - release 只在打包 / CI 跑；本地默认 debug（编译 2–4s）。
+- 可自动化的流程一律落 `scripts/` 并在 `package.json` 暴露入口；文档只写怎么调用，不靠上下文记忆手工步骤。
 
 ## 文档
 
