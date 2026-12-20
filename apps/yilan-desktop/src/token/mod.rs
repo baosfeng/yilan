@@ -13,6 +13,7 @@ use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant, SystemTime};
 
 use tauri::{AppHandle, Emitter, Listener, Manager};
+use yilan_core::menubar::MenubarToken;
 use yilan_core::settings2::SettingsV2;
 #[cfg(test)]
 use yilan_core::token::cost::PriceTable;
@@ -28,6 +29,15 @@ use crate::settings::commands::SETTINGS_CHANGED_EVENT;
 use crate::settings::SettingsStore;
 
 pub const TOKEN_EVENT: &str = "yilan://token-updated";
+
+/// 菜单栏 Token 三项的聚合缓存：每 tick 读取，≥10s 才重新聚合事件。
+const MENUBAR_TOKEN_TTL: Duration = Duration::from_secs(10);
+
+#[derive(Clone, Copy)]
+struct MenubarTokenCache {
+    at: Instant,
+    token: Option<MenubarToken>,
+}
 
 #[derive(Clone, Copy, Debug)]
 pub enum IndexRequest {
@@ -60,6 +70,8 @@ pub struct TokenState {
     status: Mutex<TokenStatus>,
     /// 按需加载的事件窗口：`None` = 尚未请求过 Token 数据（启动不再常驻 60 天全量）。
     events: RwLock<Option<LoadedEvents>>,
+    /// 菜单栏 Token 三项缓存：索引状态变化（set_status / invalidate / reload）时失效。
+    menubar_cache: Mutex<Option<MenubarTokenCache>>,
     /// 定价表：内嵌 / 远端缓存快照 + 本地覆盖；后台刷新成功后替换并发事件。
     pricing: pricing::PricingState,
     request: Sender<IndexRequest>,
@@ -98,9 +110,53 @@ impl TokenState {
     }
 
     fn set_status(&self, next: TokenStatus) {
-        if let Ok(mut slot) = self.status.lock() {
-            *slot = next;
+        let changed = match self.status.lock() {
+            Ok(mut slot) => {
+                let changed = *slot != next;
+                *slot = next;
+                changed
+            }
+            Err(_) => false,
+        };
+        if changed {
+            self.invalidate_menubar_cache();
         }
+    }
+
+    fn invalidate_menubar_cache(&self) {
+        if let Ok(mut slot) = self.menubar_cache.lock() {
+            *slot = None;
+        }
+    }
+
+    /// 菜单栏 Token 三项：带缓存（≤1 次/10s，索引状态变化时失效）；尚未就绪返回 `None`（渲染 `—`）。
+    pub fn menubar_token(&self) -> Option<MenubarToken> {
+        if let Ok(slot) = self.menubar_cache.lock() {
+            if let Some(cached) = slot.as_ref() {
+                if cached.at.elapsed() < MENUBAR_TOKEN_TTL {
+                    return cached.token;
+                }
+            }
+        }
+        let token = self.load_menubar_token();
+        if let Ok(mut slot) = self.menubar_cache.lock() {
+            *slot = Some(MenubarTokenCache {
+                at: Instant::now(),
+                token,
+            });
+        }
+        token
+    }
+
+    fn load_menubar_token(&self) -> Option<MenubarToken> {
+        let status = self.status();
+        // 首扫完成前不把空库报成 0；数据源不可用 / 无存储同样视为未取到。
+        if !status.available || status.last_scan_ms.is_none() || self.store.is_none() {
+            return None;
+        }
+        let today = self.snapshot(Some("today"), None, None);
+        let week = self.snapshot(Some("7d"), None, None);
+        Some(menubar_token_from(&today, &week))
     }
 
     fn emit(&self) {
@@ -256,6 +312,7 @@ pub fn init(app: &AppHandle, store: Option<Arc<Store>>) -> Arc<TokenState> {
         settings,
         status: Mutex::new(initial),
         events: RwLock::new(None),
+        menubar_cache: Mutex::new(None),
         pricing: pricing::PricingState::new(pricing::load_cached(
             pricing::now_ms(),
             pricing::override_path().as_deref(),
@@ -438,6 +495,7 @@ fn reload_loaded(state: &TokenState, store: &Store) {
                     events: Arc::new(events),
                 });
             }
+            state.invalidate_menubar_cache();
         }
         Err(err) => eprintln!("yilan: token 读取事件失败 {err}"),
     }
@@ -446,6 +504,19 @@ fn reload_loaded(state: &TokenState, store: &Store) {
 fn invalidate(state: &TokenState) {
     if let Ok(mut slot) = state.events.write() {
         *slot = None;
+    }
+    state.invalidate_menubar_cache();
+}
+
+/// 今日 / 7 天快照 → 菜单栏 Token 三项；命中率缺失保持 `None`（渲染 `—`，不伪造 0%）。
+fn menubar_token_from(today: &TokenSnapshot, week: &TokenSnapshot) -> MenubarToken {
+    MenubarToken {
+        today: Some(today.totals.usage.total()),
+        week: Some(week.totals.usage.total()),
+        cache_hit_rate: today
+            .cache_hit_rate
+            .filter(|rate| rate.is_finite())
+            .map(|rate| rate as f32),
     }
 }
 
@@ -674,5 +745,50 @@ mod tests {
         assert!(defaults.token.auto_index.enabled);
         assert_eq!(defaults.token.auto_index.interval, 60_000);
         let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn menubar_token_from_snapshots_uses_today_and_week_totals() {
+        let events = one_million_input();
+        let pricing = load_pricing_from(None);
+        let today = snapshot_with(
+            TokenRange::Today,
+            TokenDimension::Project,
+            NOW,
+            &events,
+            &pricing,
+        );
+        let week = snapshot_with(
+            TokenRange::Days7,
+            TokenDimension::Project,
+            NOW,
+            &events,
+            &pricing,
+        );
+        let token = menubar_token_from(&today, &week);
+        assert_eq!(token.today, Some(1_000_000));
+        assert_eq!(token.week, Some(1_000_000));
+        // 只有未缓存输入（cache_read = 0），分母非 0 → 真实命中率 0%。
+        assert_eq!(token.cache_hit_rate, Some(0.0));
+
+        // 空事件：真实总量 0；命中率分母为 0 → None（渲染 —，不伪造 0%）。
+        let empty_today = snapshot_with(
+            TokenRange::Today,
+            TokenDimension::Project,
+            NOW,
+            &[],
+            &pricing,
+        );
+        let empty_week = snapshot_with(
+            TokenRange::Days7,
+            TokenDimension::Project,
+            NOW,
+            &[],
+            &pricing,
+        );
+        let empty = menubar_token_from(&empty_today, &empty_week);
+        assert_eq!(empty.today, Some(0));
+        assert_eq!(empty.week, Some(0));
+        assert_eq!(empty.cache_hit_rate, None);
     }
 }

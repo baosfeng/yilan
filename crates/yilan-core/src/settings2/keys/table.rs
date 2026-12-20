@@ -62,11 +62,11 @@ pub const KEYS: &[KeyDef] = &[
     e("menuBar.layout", LAYOUTS, "singleLine", GEN, 8),
     m("menuBar.customLabels", GEN, 9),
     m("menuBar.metricTemplates", GEN, 9),
-    // 85 菜单栏 sparkline 指标（M16.4）：auto + 17 指标，默认 auto = 旧逻辑
+    // 85 菜单栏 sparkline 指标（M16.4 / M19）：none + 17 指标，默认 none = 不叠加火花线
     e(
         "menuBar.sparklineMetric",
         SPARKLINE_METRICS,
-        "auto",
+        "none",
         GEN,
         85,
     ),

@@ -127,16 +127,6 @@
     </Row>
   </Card>
 
-  <Card title="菜单栏" meta={settings.systemMonitor.menuBar.showsCPU ? "CPU 已强制" : "未强制"}>
-    <Row title="菜单栏显示 CPU" hint="开启后强制把 CPU 使用率追加进菜单栏；已勾选 CPU 时不重复" anchor="menubarShowsCPU">
-      <Switch
-        checked={settings.systemMonitor.menuBar.showsCPU}
-        label="菜单栏显示 CPU"
-        onchange={(value) => patch({ systemMonitor: { menuBar: { showsCPU: value } } })}
-      />
-    </Row>
-  </Card>
-
   <Card title="面板显示项" meta={`${PANEL_ITEMS.filter((item) => settings.systemMonitor.panel[item.id]).length} / 5 开`}>
     {#each PANEL_ITEMS as item (item.id)}
       <Row title={item.label} hint={item.hint} anchor={item.anchor}>

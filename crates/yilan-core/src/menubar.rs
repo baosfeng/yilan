@@ -25,11 +25,13 @@ pub const SPARKLINE_WIDTH: u32 = 24;
 pub const SPARKLINE_HEIGHT: u32 = 18;
 /// 每指标模板的长度上限（Unicode 字符数）；超长的模板在归一化时整条丢弃（不截断）。
 pub const METRIC_TEMPLATE_MAX_CHARS: usize = 64;
-/// sparkline 指标选择：自动（沿用旧逻辑 CPU → 内存 → 下载）。
+/// 旧版 sparkline 自动选择值；加载归一化时映射为 [`SPARKLINE_NONE`]（不再自动叠加）。
 pub const SPARKLINE_AUTO: &str = "auto";
-/// sparkline 指标选择的全部合法值：`auto` + 17 指标（顺序同 `MetricId::ALL`）。
+/// sparkline 指标选择：不叠加火花线（默认）。
+pub const SPARKLINE_NONE: &str = "none";
+/// sparkline 指标选择的全部合法值：`none` + 17 指标（顺序同 `MetricId::ALL`）。
 pub const SPARKLINE_SELECTIONS: [&str; 18] = [
-    "auto",
+    "none",
     "downlink",
     "uplink",
     "todayTotal",
@@ -198,6 +200,17 @@ pub struct RenderOptions<'a> {
     pub shows_cpu: bool,
 }
 
+/// Token 三项指标的渲染输入；`None` = 尚未取到（渲染为 `—`，不塞假 0）。
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct MenubarToken {
+    /// 今日区间 `totals.usage.total()`。
+    pub today: Option<u64>,
+    /// 近 7 天区间 `totals.usage.total()`。
+    pub week: Option<u64>,
+    /// 今日缓存命中率，0..=1；非有限或越界视为缺失。
+    pub cache_hit_rate: Option<f32>,
+}
+
 /// 有效指标列表：`metrics` 原顺序 + `showsCPU` 强制注入 CPU（仅当未勾选时追加到末尾）。
 pub fn effective_enabled(config: &MenubarConfig, shows_cpu: bool) -> Vec<MetricId> {
     let mut ids = config.enabled.clone();
@@ -209,8 +222,18 @@ pub fn effective_enabled(config: &MenubarConfig, shows_cpu: bool) -> Vec<MetricI
 
 /// 单项指标的显示文本；数据缺失返回 `—`。
 pub fn format_metric(id: MetricId, snap: &MetricsSnapshot, unit_compact: bool) -> String {
+    format_metric_with_token(id, snap, unit_compact, None)
+}
+
+/// 带 Token 数据的单项指标显示文本；`token = None` 等价于旧入口。
+pub fn format_metric_with_token(
+    id: MetricId,
+    snap: &MetricsSnapshot,
+    unit_compact: bool,
+    token: Option<&MenubarToken>,
+) -> String {
     let empty = BTreeMap::new();
-    format_metric_styled(id, snap, unit_compact, "full", &empty)
+    format_metric_styled_with_token(id, snap, unit_compact, "full", &empty, token)
 }
 
 /// 按标签档 / 自定义前缀渲染单项。标签档非法回落 `full`；空/全空白自定义前缀回落内置标签。
@@ -222,13 +245,25 @@ pub fn format_metric_styled(
     label_style: &str,
     custom_labels: &BTreeMap<String, String>,
 ) -> String {
+    format_metric_styled_with_token(id, snap, unit_compact, label_style, custom_labels, None)
+}
+
+/// 按标签档 / 自定义前缀 + Token 数据渲染单项；口径同 [`format_metric_styled`]。
+pub fn format_metric_styled_with_token(
+    id: MetricId,
+    snap: &MetricsSnapshot,
+    unit_compact: bool,
+    label_style: &str,
+    custom_labels: &BTreeMap<String, String>,
+    token: Option<&MenubarToken>,
+) -> String {
     let style = match label_style {
         "compact" => "compact",
         "hidden" => "hidden",
         "custom" => "custom",
         _ => "full",
     };
-    let value = metric_value(id, snap, unit_compact);
+    let value = metric_value(id, snap, unit_compact, token);
     if style == "hidden" {
         return value;
     }
@@ -250,8 +285,13 @@ pub fn format_metric_styled(
 }
 
 /// 指标数值部分（不含标签）：网络带 `/s`，今日总量只给字节文本。
-fn metric_value(id: MetricId, snap: &MetricsSnapshot, unit_compact: bool) -> String {
-    let parts = metric_parts(id, snap, unit_compact);
+fn metric_value(
+    id: MetricId,
+    snap: &MetricsSnapshot,
+    unit_compact: bool,
+    token: Option<&MenubarToken>,
+) -> String {
+    let parts = metric_parts(id, snap, unit_compact, token);
     format!("{}{}", parts.value, parts.unit)
 }
 
@@ -311,7 +351,45 @@ fn rate_parts(rate: Option<f64>, unit_compact: bool) -> MetricParts {
     }
 }
 
-fn metric_parts(id: MetricId, snap: &MetricsSnapshot, unit_compact: bool) -> MetricParts {
+/// Token 量级：1000 进制 K/M/B；<1000 整数，≥1000 保留 1 位小数（如 `1.2 M`）。
+/// Token 没有字节的全称单位（KB/MB），`unit_compact` 短/完整两档统一用 K/M/B。
+fn token_count_parts(count: Option<u64>, _unit_compact: bool) -> MetricParts {
+    let Some(count) = count else {
+        return missing_parts();
+    };
+    if count < 1000 {
+        return MetricParts {
+            value: count.to_string(),
+            unit: String::new(),
+        };
+    }
+    let units = ["", "K", "M", "B"];
+    let mut value = count as f64;
+    let mut unit = 0;
+    // 999_950 四舍五入到 1 位小数会变成 1000.0 K，提前进位到下一档。
+    while value >= 999.95 && unit < units.len() - 1 {
+        value /= 1000.0;
+        unit += 1;
+    }
+    MetricParts {
+        value: format!("{value:.1}"),
+        unit: format!(" {}", units[unit]),
+    }
+}
+
+fn cache_hit_parts(rate: Option<f32>) -> MetricParts {
+    match rate.filter(|value| value.is_finite()) {
+        Some(rate) => percent_parts(rate.clamp(0.0, 1.0)),
+        None => missing_parts(),
+    }
+}
+
+fn metric_parts(
+    id: MetricId,
+    snap: &MetricsSnapshot,
+    unit_compact: bool,
+    token: Option<&MenubarToken>,
+) -> MetricParts {
     let network = snap.network.as_ref();
     match id {
         MetricId::Downlink => rate_parts(network.map(|n| n.rx_rate), unit_compact),
@@ -325,6 +403,9 @@ fn metric_parts(id: MetricId, snap: &MetricsSnapshot, unit_compact: bool) -> Met
         },
         MetricId::Cpu => percent_parts(snap.cpu),
         MetricId::Memory => percent_parts(snap.mem_ratio()),
+        MetricId::TokenToday => token_count_parts(token.and_then(|t| t.today), unit_compact),
+        MetricId::Token7d => token_count_parts(token.and_then(|t| t.week), unit_compact),
+        MetricId::CacheHitRate => cache_hit_parts(token.and_then(|t| t.cache_hit_rate)),
         // M1 未采集的指标：整项保留，值显示占位。
         MetricId::WeekTotal
         | MetricId::Gpu
@@ -334,10 +415,7 @@ fn metric_parts(id: MetricId, snap: &MetricsSnapshot, unit_compact: bool) -> Met
         | MetricId::Power
         | MetricId::Wifi
         | MetricId::Battery
-        | MetricId::Load
-        | MetricId::TokenToday
-        | MetricId::Token7d
-        | MetricId::CacheHitRate => missing_parts(),
+        | MetricId::Load => missing_parts(),
     }
 }
 
@@ -405,8 +483,9 @@ fn format_metric_template(
     unit_compact: bool,
     template: &str,
     custom_labels: &BTreeMap<String, String>,
+    token: Option<&MenubarToken>,
 ) -> String {
-    let parts = metric_parts(id, snap, unit_compact);
+    let parts = metric_parts(id, snap, unit_compact, token);
     if parts.value == MISSING {
         return MISSING.to_string();
     }
@@ -430,9 +509,20 @@ fn builtin_label(id: MetricId, label_style: &str) -> Option<(&'static str, bool)
         MetricId::Downlink => Some(("↓", false)),
         MetricId::Uplink => Some(("↑", false)),
         MetricId::TodayTotal => Some(("Σ", false)),
+        MetricId::WeekTotal => Some((if compact { "周" } else { "本周" }, true)),
         MetricId::Cpu => Some((if compact { "C" } else { "CPU" }, true)),
+        MetricId::Gpu => Some((if compact { "G" } else { "GPU" }, true)),
         MetricId::Memory => Some((if compact { "M" } else { "MEM" }, true)),
-        _ => None,
+        MetricId::Pressure => Some((if compact { "压" } else { "压力" }, true)),
+        MetricId::Disk => Some((if compact { "盘" } else { "磁盘" }, true)),
+        MetricId::Temp => Some((if compact { "温" } else { "温度" }, true)),
+        MetricId::Power => Some((if compact { "功" } else { "功耗" }, true)),
+        MetricId::Wifi => Some(("Wi‑Fi", true)),
+        MetricId::Battery => Some((if compact { "电" } else { "电池" }, true)),
+        MetricId::Load => Some((if compact { "负" } else { "负载" }, true)),
+        MetricId::TokenToday => Some((if compact { "T" } else { "Token" }, true)),
+        MetricId::Token7d => Some((if compact { "T7" } else { "7天" }, true)),
+        MetricId::CacheHitRate => Some((if compact { "命" } else { "命中" }, true)),
     }
 }
 
@@ -484,6 +574,16 @@ pub fn render_title_with(
     options: &RenderOptions,
     snap: &MetricsSnapshot,
 ) -> String {
+    render_title_with_token(config, options, snap, None)
+}
+
+/// 带 Token 数据的全量渲染；`token = None` 等同于旧 [`render_title_with`]（Token 三项显示 `—`）。
+pub fn render_title_with_token(
+    config: &MenubarConfig,
+    options: &RenderOptions,
+    snap: &MetricsSnapshot,
+    token: Option<&MenubarToken>,
+) -> String {
     let template = match options.template {
         "minimal" => "minimal",
         "custom" => "custom",
@@ -522,10 +622,16 @@ pub fn render_title_with(
                     config.unit_compact,
                     &template,
                     options.custom_labels,
+                    token,
                 ),
-                None => {
-                    format_metric_styled(*id, snap, config.unit_compact, label_style, custom_labels)
-                }
+                None => format_metric_styled_with_token(
+                    *id,
+                    snap,
+                    config.unit_compact,
+                    label_style,
+                    custom_labels,
+                    token,
+                ),
             }
         })
         .collect();
@@ -556,17 +662,23 @@ pub fn sparkline_metric_with(config: &MenubarConfig, shows_cpu: bool) -> Option<
 }
 
 /// 按 `menuBar.sparklineMetric` 选择：显式指标 id 直接用（不受 `menuBar.metrics` / showsCPU 限制）；
-/// `auto` / 未知 / 空 → 旧逻辑（有效启用指标里 CPU → 内存 → 下载）。
-pub fn sparkline_metric_for(config: &MenubarConfig, options: &RenderOptions) -> Option<MetricId> {
-    match MetricId::parse(options.sparkline_metric.trim()) {
-        Some(id) => Some(id),
-        None => sparkline_metric_with(config, options.shows_cpu),
-    }
+/// `none` / 旧值 `auto` / 未知 / 空 → 不叠加火花线（`None`）。
+pub fn sparkline_metric_for(_config: &MenubarConfig, options: &RenderOptions) -> Option<MetricId> {
+    MetricId::parse(options.sparkline_metric.trim())
 }
 
 /// 桌面端 Histories 每 tick 记录的 sparkline 当前值；`None` = 没有可画的数据（不写假 0）。
 /// 只用于趋势（尺度无关）：disk 取磁盘空闲百分比（与「磁盘空闲」同向），wifi 取 RSSI。
 pub fn sparkline_value(id: MetricId, snap: &MetricsSnapshot) -> Option<f32> {
+    sparkline_value_with_token(id, snap, None)
+}
+
+/// 带 Token 数据的 sparkline 取值；Token 三项的真实序列来自 `MenubarToken`，缺失返回 `None`。
+pub fn sparkline_value_with_token(
+    id: MetricId,
+    snap: &MetricsSnapshot,
+    token: Option<&MenubarToken>,
+) -> Option<f32> {
     let network = snap.network.as_ref();
     let value = match id {
         MetricId::Downlink => network.map(|n| n.rx_rate as f32),
@@ -588,7 +700,9 @@ pub fn sparkline_value(id: MetricId, snap: &MetricsSnapshot) -> Option<f32> {
             .map(|wifi| wifi.rssi as f32),
         MetricId::Battery => snap.battery.map(|battery| battery.percent as f32),
         MetricId::Load => Some(snap.load.one),
-        MetricId::TokenToday | MetricId::Token7d | MetricId::CacheHitRate => None,
+        MetricId::TokenToday => token.and_then(|t| t.today).map(|v| v as f32),
+        MetricId::Token7d => token.and_then(|t| t.week).map(|v| v as f32),
+        MetricId::CacheHitRate => token.and_then(|t| t.cache_hit_rate),
     };
     value.filter(|value| value.is_finite())
 }
@@ -967,7 +1081,7 @@ mod tests {
             label_style: "full",
             custom_labels,
             metric_templates: &EMPTY_TEMPLATES,
-            sparkline_metric: SPARKLINE_AUTO,
+            sparkline_metric: SPARKLINE_NONE,
             shows_cpu: false,
         }
     }
@@ -1248,39 +1362,42 @@ mod tests {
     }
 
     #[test]
-    fn sparkline_selections_are_auto_plus_every_metric_id() {
+    fn sparkline_selections_are_none_plus_every_metric_id() {
         assert_eq!(SPARKLINE_SELECTIONS.len(), MetricId::ALL.len() + 1);
-        assert_eq!(SPARKLINE_SELECTIONS[0], SPARKLINE_AUTO);
+        assert_eq!(SPARKLINE_SELECTIONS[0], SPARKLINE_NONE);
+        assert!(!SPARKLINE_SELECTIONS.contains(&SPARKLINE_AUTO));
         let ids: Vec<&str> = MetricId::ALL.iter().map(|id| id.as_str()).collect();
         assert_eq!(&SPARKLINE_SELECTIONS[1..], ids.as_slice());
     }
 
     #[test]
-    fn sparkline_metric_for_uses_explicit_selection_and_falls_back_to_auto() {
+    fn sparkline_metric_for_uses_explicit_selection_and_none_disables_overlay() {
         let config = config_with(&[MetricId::Downlink]);
         let empty = BTreeMap::new();
         let mut options = base_options(&empty);
-        assert_eq!(
-            sparkline_metric_for(&config, &options),
-            Some(MetricId::Downlink)
-        );
+        // 默认 none：即便勾选了可画指标也不叠加火花线。
+        assert_eq!(sparkline_metric_for(&config, &options), None);
+        assert_eq!(options.sparkline_metric, SPARKLINE_NONE);
         // 显式选择不要求该指标在 enabled 里
         options.sparkline_metric = "gpu";
         assert_eq!(sparkline_metric_for(&config, &options), Some(MetricId::Gpu));
         options.sparkline_metric = "cpu";
         assert_eq!(sparkline_metric_for(&config, &options), Some(MetricId::Cpu));
-        // auto / 未知 / 空 → 旧逻辑
-        for selection in ["auto", "AUTO", "bogus", ""] {
+        options.sparkline_metric = "tokenToday";
+        assert_eq!(
+            sparkline_metric_for(&config, &options),
+            Some(MetricId::TokenToday)
+        );
+        // none / 旧值 auto / 未知 / 空 → 不叠加
+        for selection in ["none", "auto", "AUTO", "bogus", ""] {
             options.sparkline_metric = selection;
+            options.shows_cpu = true;
             assert_eq!(
                 sparkline_metric_for(&config, &options),
-                Some(MetricId::Downlink),
-                "选择 {selection:?} 应回落 auto"
+                None,
+                "选择 {selection:?} 不应自动叠加火花线"
             );
         }
-        options.sparkline_metric = "auto";
-        options.shows_cpu = true;
-        assert_eq!(sparkline_metric_for(&config, &options), Some(MetricId::Cpu));
     }
 
     #[test]
@@ -1393,5 +1510,191 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(sparkline_value(MetricId::Disk, &no_disk), None);
+    }
+
+    fn token_fixture() -> MenubarToken {
+        MenubarToken {
+            today: Some(12_400_000),
+            week: Some(1_200_000_000),
+            cache_hit_rate: Some(0.93),
+        }
+    }
+
+    #[test]
+    fn token_metrics_render_real_values_and_missing_placeholder() {
+        let snap = snapshot_with_network();
+        let config = config_with(&[MetricId::Downlink, MetricId::TokenToday]);
+        let empty = BTreeMap::new();
+        let options = base_options(&empty);
+        let token = token_fixture();
+        let with_token = render_title_with_token(&config, &options, &snap, Some(&token));
+        assert_eq!(with_token, "↓12.5 K/s Token 12.4 M");
+        assert!(!with_token.contains(MISSING));
+        // 旧入口 / token=None：真实缺失显示 —，不显示假 0
+        assert_eq!(render_title_with(&config, &options, &snap), "↓12.5 K/s —");
+        assert_eq!(
+            render_title_with_token(&config, &options, &snap, None),
+            "↓12.5 K/s —"
+        );
+
+        let all = config_with(&[MetricId::Token7d, MetricId::CacheHitRate]);
+        assert_eq!(
+            render_title_with_token(&all, &options, &snap, Some(&token)),
+            "7天 1.2 B 命中 93%"
+        );
+        let mut compact = base_options(&empty);
+        compact.label_style = "compact";
+        assert_eq!(
+            render_title_with_token(&all, &compact, &snap, Some(&token)),
+            "T7 1.2 B 命 93%"
+        );
+        let mut hidden = base_options(&empty);
+        hidden.label_style = "hidden";
+        assert_eq!(
+            render_title_with_token(&all, &hidden, &snap, Some(&token)),
+            "1.2 B 93%"
+        );
+        // cache_hit_rate 缺失 / 非有限 → —（不伪造 0%）
+        let no_rate = MenubarToken {
+            cache_hit_rate: None,
+            ..token
+        };
+        assert_eq!(
+            render_title_with_token(&all, &options, &snap, Some(&no_rate)),
+            "7天 1.2 B —"
+        );
+        let nan_rate = MenubarToken {
+            cache_hit_rate: Some(f32::NAN),
+            ..token
+        };
+        assert_eq!(
+            render_title_with_token(&all, &options, &snap, Some(&nan_rate)),
+            "7天 1.2 B —"
+        );
+    }
+
+    #[test]
+    fn token_formats_decimal_k_m_b() {
+        let snap = MetricsSnapshot::default();
+        let render = |today: Option<u64>| {
+            let token = MenubarToken {
+                today,
+                ..Default::default()
+            };
+            format_metric_with_token(MetricId::TokenToday, &snap, true, Some(&token))
+        };
+        assert_eq!(render(None), MISSING);
+        assert_eq!(render(Some(0)), "Token 0");
+        assert_eq!(render(Some(999)), "Token 999");
+        assert_eq!(render(Some(1_000)), "Token 1.0 K");
+        assert_eq!(render(Some(12_400)), "Token 12.4 K");
+        assert_eq!(render(Some(999_949)), "Token 999.9 K");
+        assert_eq!(render(Some(999_950)), "Token 1.0 M");
+        assert_eq!(render(Some(12_400_000)), "Token 12.4 M");
+        assert_eq!(render(Some(1_200_000_000)), "Token 1.2 B");
+        // 旧入口保持兼容：token=None 恒 —
+        assert_eq!(format_metric(MetricId::TokenToday, &snap, true), MISSING);
+    }
+
+    #[test]
+    fn token_template_placeholders_receive_value_and_unit() {
+        let snap = MetricsSnapshot::default();
+        let token = token_fixture();
+        let config = config_with(&[
+            MetricId::TokenToday,
+            MetricId::Token7d,
+            MetricId::CacheHitRate,
+        ]);
+        let custom = templates(&[("cpu", "芯片")]);
+        let metric_templates = templates(&[
+            ("tokenToday", "{labelShort}:{value}{unit}"),
+            ("token7d", "{label}={value}{unit}"),
+            ("cacheHitRate", "{label}:{value}{unit}"),
+        ]);
+        let mut options = base_options(&custom);
+        options.metric_templates = &metric_templates;
+        assert_eq!(
+            render_title_with_token(&config, &options, &snap, Some(&token)),
+            "T:12.4 M 7天=1.2 B 命中:93%"
+        );
+        // 缺 Token 数据时固定 —，不套模板
+        assert_eq!(
+            render_title_with_token(&config, &options, &snap, None),
+            "— — —"
+        );
+    }
+
+    #[test]
+    fn every_metric_has_full_and_compact_builtin_labels() {
+        let expected = [
+            (MetricId::Downlink, "↓", "↓", false),
+            (MetricId::Uplink, "↑", "↑", false),
+            (MetricId::TodayTotal, "Σ", "Σ", false),
+            (MetricId::WeekTotal, "本周", "周", true),
+            (MetricId::Cpu, "CPU", "C", true),
+            (MetricId::Gpu, "GPU", "G", true),
+            (MetricId::Memory, "MEM", "M", true),
+            (MetricId::Pressure, "压力", "压", true),
+            (MetricId::Disk, "磁盘", "盘", true),
+            (MetricId::Temp, "温度", "温", true),
+            (MetricId::Power, "功耗", "功", true),
+            (MetricId::Wifi, "Wi‑Fi", "Wi‑Fi", true),
+            (MetricId::Battery, "电池", "电", true),
+            (MetricId::Load, "负载", "负", true),
+            (MetricId::TokenToday, "Token", "T", true),
+            (MetricId::Token7d, "7天", "T7", true),
+            (MetricId::CacheHitRate, "命中", "命", true),
+        ];
+        assert_eq!(expected.len(), MetricId::ALL.len());
+        for id in MetricId::ALL {
+            let row = expected
+                .iter()
+                .find(|(metric, ..)| *metric == id)
+                .unwrap_or_else(|| panic!("{} 缺少标签", id.as_str()));
+            assert_eq!(builtin_label(id, "full"), Some((row.1, row.3)));
+            assert_eq!(builtin_label(id, "compact"), Some((row.2, row.3)));
+        }
+    }
+
+    #[test]
+    fn sparkline_value_with_token_uses_real_token_series_and_never_fabricates() {
+        let snap = MetricsSnapshot::default();
+        let token = MenubarToken {
+            today: Some(0),
+            week: Some(1_200_000),
+            cache_hit_rate: Some(0.93),
+        };
+        assert_eq!(
+            sparkline_value_with_token(MetricId::TokenToday, &snap, Some(&token)),
+            Some(0.0)
+        );
+        assert_eq!(
+            sparkline_value_with_token(MetricId::Token7d, &snap, Some(&token)),
+            Some(1_200_000.0)
+        );
+        assert_eq!(
+            sparkline_value_with_token(MetricId::CacheHitRate, &snap, Some(&token)),
+            Some(0.93)
+        );
+        for id in [
+            MetricId::TokenToday,
+            MetricId::Token7d,
+            MetricId::CacheHitRate,
+        ] {
+            assert_eq!(sparkline_value(id, &snap), None, "旧入口不伪造 Token 序列");
+            assert_eq!(sparkline_value_with_token(id, &snap, None), None);
+            assert_eq!(
+                sparkline_value_with_token(id, &snap, Some(&MenubarToken::default())),
+                None
+            );
+        }
+        let nan_rate = MenubarToken {
+            cache_hit_rate: Some(f32::NAN),
+            ..token
+        };
+        assert_eq!(
+            sparkline_value_with_token(MetricId::CacheHitRate, &snap, Some(&nan_rate)),
+            None
+        );
     }
 }

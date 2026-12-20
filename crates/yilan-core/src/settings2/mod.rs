@@ -200,6 +200,20 @@ impl Normalize for SettingsV2 {
         self.system_monitor.normalize();
         self.update.normalize();
         self.migration.normalize();
+        // M19：旧 `showsCPU` 不再隐式注入——加载时若为 true 且 metrics 无 cpu 则追加一次，随后恒置 false。
+        if self.system_monitor.menu_bar.shows_cpu {
+            if !self
+                .menu_bar
+                .metrics
+                .iter()
+                .any(|id| id == MetricId::Cpu.as_str())
+            {
+                self.menu_bar
+                    .metrics
+                    .push(MetricId::Cpu.as_str().to_string());
+            }
+            self.system_monitor.menu_bar.shows_cpu = false;
+        }
         // 契约第 10 行：勾选与排序是同一份有序数组，两把键必须镜像。
         self.settings.order.menu_bar.metrics = self.menu_bar.metrics.clone();
     }
@@ -365,5 +379,51 @@ mod tests {
             normalized.settings.order.menu_bar.metrics,
             normalized.menu_bar.metrics
         );
+    }
+
+    #[test]
+    fn shows_cpu_is_merged_into_metrics_once_and_always_cleared() {
+        let mut settings = SettingsV2::default();
+        settings.menu_bar.metrics = vec!["downlink".into(), "uplink".into()];
+        settings.system_monitor.menu_bar.shows_cpu = true;
+        let first = settings.normalized();
+        assert_eq!(first.menu_bar.metrics, vec!["downlink", "uplink", "cpu"]);
+        assert!(!first.system_monitor.menu_bar.shows_cpu);
+        assert_eq!(
+            first.settings.order.menu_bar.metrics,
+            first.menu_bar.metrics
+        );
+        // 幂等：再次归一化不重复追加
+        let second = first.normalized();
+        assert_eq!(second.menu_bar.metrics, vec!["downlink", "uplink", "cpu"]);
+        assert!(!second.system_monitor.menu_bar.shows_cpu);
+
+        // 已勾选 cpu：保持原位、不重复
+        let mut with_cpu = SettingsV2::default();
+        with_cpu.menu_bar.metrics = vec!["cpu".into(), "downlink".into()];
+        with_cpu.system_monitor.menu_bar.shows_cpu = true;
+        let merged = with_cpu.normalized();
+        assert_eq!(merged.menu_bar.metrics, vec!["cpu", "downlink"]);
+        assert!(!merged.system_monitor.menu_bar.shows_cpu);
+
+        // metrics 空数组合法：showsCPU=false 保持空；true 只追加一次 cpu。
+        let mut empty = SettingsV2::default();
+        empty.menu_bar.metrics.clear();
+        let kept = empty.normalized();
+        assert!(kept.menu_bar.metrics.is_empty());
+        assert!(kept.settings.order.menu_bar.metrics.is_empty());
+        empty.system_monitor.menu_bar.shows_cpu = true;
+        assert_eq!(empty.normalized().menu_bar.metrics, vec!["cpu"]);
+    }
+
+    #[test]
+    fn legacy_auto_sparkline_and_empty_metrics_normalize_on_load() {
+        let parsed = SettingsV2::from_value(&serde_json::json!({
+            "menuBar": { "sparklineMetric": "auto", "metrics": [] }
+        }));
+        let normalized = parsed.normalized();
+        assert_eq!(normalized.menu_bar.sparkline_metric, "none");
+        assert!(normalized.menu_bar.metrics.is_empty());
+        assert!(normalized.settings.order.menu_bar.metrics.is_empty());
     }
 }

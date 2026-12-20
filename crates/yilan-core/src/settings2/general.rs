@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::menubar::{normalize_metric_templates, SPARKLINE_SELECTIONS};
+use crate::menubar::{normalize_metric_templates, SPARKLINE_NONE, SPARKLINE_SELECTIONS};
 
 use super::{clamp_f64, clamp_i64, dedupe_trim, metric_ids, one_of, Normalize};
 
@@ -71,7 +71,7 @@ pub struct MenuBarSettings {
     pub custom_labels: BTreeMap<String, String>,
     /// 每指标模板：metricId -> 白名单占位符模板串；空 map = 全部回退全局模板。
     pub metric_templates: BTreeMap<String, String>,
-    /// 托盘 sparkline 指标：`auto`（旧逻辑）或 17 指标 id 之一。
+    /// 托盘 sparkline 指标：`none`（不叠加，默认）或 17 指标 id 之一；旧值 `auto` 加载归一为 `none`。
     pub sparkline_metric: String,
     /// 勾选 + 顺序（有序数组）；与 `settings.order.menuBar.metrics` 镜像。
     pub metrics: Vec<String>,
@@ -97,7 +97,7 @@ impl Default for MenuBarSettings {
             layout: "singleLine".to_string(),
             custom_labels: BTreeMap::new(),
             metric_templates: BTreeMap::new(),
-            sparkline_metric: "auto".to_string(),
+            sparkline_metric: SPARKLINE_NONE.to_string(),
             metrics: default_menu_bar_metrics(),
         }
     }
@@ -110,17 +110,19 @@ impl Normalize for MenuBarSettings {
         one_of(&mut self.unit_style, &UNIT_STYLES, "short");
         one_of(&mut self.label_style, &LABEL_STYLES, "full");
         one_of(&mut self.layout, &LAYOUTS, "singleLine");
+        // M19：空 metrics 合法（= 只显示托盘图标），不再回落默认 4 项。
         metric_ids(&mut self.metrics);
-        if self.metrics.is_empty() {
-            self.metrics = default_menu_bar_metrics();
-        }
         self.custom_labels
             .retain(|key, value| !key.trim().is_empty() && !value.trim().is_empty());
         for value in self.custom_labels.values_mut() {
             *value = value.trim().to_string();
         }
         self.metric_templates = normalize_metric_templates(&self.metric_templates);
-        one_of(&mut self.sparkline_metric, &SPARKLINE_SELECTIONS, "auto");
+        one_of(
+            &mut self.sparkline_metric,
+            &SPARKLINE_SELECTIONS,
+            SPARKLINE_NONE,
+        );
     }
 }
 
@@ -333,7 +335,7 @@ mod tests {
     }
 
     #[test]
-    fn menu_bar_metrics_drop_unknown_and_empty_falls_back() {
+    fn menu_bar_metrics_drop_unknown_and_allow_empty() {
         let mut menu_bar = MenuBarSettings {
             metrics: vec!["gpu".into(), "nope".into(), "gpu".into()],
             ..MenuBarSettings::default()
@@ -341,9 +343,17 @@ mod tests {
         menu_bar.normalize();
         assert_eq!(menu_bar.metrics, vec!["gpu"]);
 
+        // M19：空数组合法（= 只显示托盘图标），归一化不得回落默认 4 项。
         menu_bar.metrics.clear();
         menu_bar.normalize();
-        assert_eq!(menu_bar.metrics, default_menu_bar_metrics());
+        assert!(menu_bar.metrics.is_empty());
+
+        let mut unknown_only = MenuBarSettings {
+            metrics: vec!["nope".into(), "  ".into()],
+            ..MenuBarSettings::default()
+        };
+        unknown_only.normalize();
+        assert!(unknown_only.metrics.is_empty());
     }
 
     #[test]
@@ -378,19 +388,29 @@ mod tests {
     }
 
     #[test]
-    fn sparkline_metric_accepts_whitelist_and_unknown_falls_back_to_auto() {
+    fn sparkline_metric_accepts_whitelist_and_auto_or_unknown_falls_back_to_none() {
         let mut menu_bar = MenuBarSettings {
             sparkline_metric: " GPU ".into(),
             ..MenuBarSettings::default()
         };
         menu_bar.normalize();
         assert_eq!(menu_bar.sparkline_metric, "gpu");
-        menu_bar.sparkline_metric = "nope".into();
+        menu_bar.sparkline_metric = "none".into();
         menu_bar.normalize();
-        assert_eq!(menu_bar.sparkline_metric, "auto");
+        assert_eq!(menu_bar.sparkline_metric, "none");
+        for legacy in ["auto", "AUTO", "nope", ""] {
+            menu_bar.sparkline_metric = legacy.into();
+            menu_bar.normalize();
+            assert_eq!(
+                menu_bar.sparkline_metric, "none",
+                "{legacy:?} 应归一为 none"
+            );
+        }
         let defaults = MenuBarSettings::default();
-        assert_eq!(defaults.sparkline_metric, "auto");
+        assert_eq!(defaults.sparkline_metric, "none");
         assert!(defaults.metric_templates.is_empty());
+        assert!(!SPARKLINE_SELECTIONS.contains(&"auto"));
+        assert_eq!(SPARKLINE_SELECTIONS[0], "none");
     }
 
     #[test]
