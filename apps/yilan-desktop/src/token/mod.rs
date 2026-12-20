@@ -154,8 +154,14 @@ impl TokenState {
         if !status.available || status.last_scan_ms.is_none() || self.store.is_none() {
             return None;
         }
-        let today = self.snapshot(Some("today"), None, None);
-        let week = self.snapshot(Some("7d"), None, None);
+        // 读库失败不能退化成“空事件 = 0 tokens”：按未取到（None → —）处理。
+        let now = now_ms();
+        let today = self
+            .snapshot_for_window(TokenRange::Today, None, None, now)
+            .ok()?;
+        let week = self
+            .snapshot_for_window(TokenRange::Days7, None, None, now)
+            .ok()?;
         Some(menubar_token_from(&today, &week))
     }
 
@@ -165,16 +171,16 @@ impl TokenState {
 
     /// 取覆盖 `since_ms` 起的事件；缓存已覆盖时直接复用，否则按需从 SQLite 重载该窗口。
     /// 窗口由调用方按 range 算最小起点（`snapshot_load_start_ms` / `detail_load_start_ms`）。
-    fn events_for(&self, since_ms: i64) -> Arc<Vec<TokenEvent>> {
+    fn events_for(&self, since_ms: i64) -> Result<Arc<Vec<TokenEvent>>, String> {
         if let Ok(slot) = self.events.read() {
             if let Some(cached) = slot.as_ref() {
                 if cached.since_ms <= since_ms {
-                    return Arc::clone(&cached.events);
+                    return Ok(Arc::clone(&cached.events));
                 }
             }
         }
         let Some(store) = self.store.as_deref() else {
-            return Arc::new(Vec::new());
+            return Ok(Arc::new(Vec::new()));
         };
         match store.token_events_since(since_ms) {
             Ok(events) => {
@@ -185,13 +191,31 @@ impl TokenState {
                         events: Arc::clone(&events),
                     });
                 }
-                events
+                Ok(events)
             }
-            Err(err) => {
-                eprintln!("yilan: token 读取事件失败 {err}");
-                Arc::new(Vec::new())
-            }
+            Err(err) => Err(err.to_string()),
         }
+    }
+
+    /// 读取指定窗口的聚合结果；事件读取失败返回 Err（调用方决定降级方式）。
+    fn snapshot_for_window(
+        &self,
+        range_value: TokenRange,
+        dimension: Option<&str>,
+        source: Option<&str>,
+        now: i64,
+    ) -> Result<TokenSnapshot, String> {
+        let events = self.events_for(snapshot_load_start_ms(range_value, now))?;
+        let pricing = self.pricing.table();
+        // 显式传定价表：让「覆盖表 / 快照缓存」在面板里真的生效（不依赖进程内全局表）。
+        Ok(yilan_core::token::aggregate::snapshot_with_source(
+            range_value,
+            TokenDimension::parse(dimension),
+            now,
+            &events,
+            &pricing,
+            TokenSource::parse_filter(source),
+        ))
     }
 
     pub fn snapshot(
@@ -202,17 +226,19 @@ impl TokenState {
     ) -> TokenSnapshot {
         let range_value = TokenRange::parse(range.unwrap_or("today"));
         let now = now_ms();
-        let events = self.events_for(snapshot_load_start_ms(range_value, now));
-        let pricing = self.pricing.table();
-        // 显式传定价表：让「覆盖表 / 快照缓存」在面板里真的生效（不依赖进程内全局表）。
-        yilan_core::token::aggregate::snapshot_with_source(
-            range_value,
-            TokenDimension::parse(dimension),
-            now,
-            &events,
-            &pricing,
-            TokenSource::parse_filter(source),
-        )
+        self.snapshot_for_window(range_value, dimension, source, now)
+            .unwrap_or_else(|err| {
+                eprintln!("yilan: token 读取事件失败 {err}");
+                let pricing = self.pricing.table();
+                yilan_core::token::aggregate::snapshot_with_source(
+                    range_value,
+                    TokenDimension::parse(dimension),
+                    now,
+                    &[],
+                    &pricing,
+                    TokenSource::parse_filter(source),
+                )
+            })
     }
 
     pub fn detail(
@@ -225,11 +251,16 @@ impl TokenState {
         let detail_kind = DetailKind::parse(kind);
         let range_value = TokenRange::parse(range.unwrap_or("today"));
         let now = now_ms();
-        let events = self.events_for(detail_load_start_ms(
-            detail_kind == DetailKind::Trend,
-            range_value,
-            now,
-        ));
+        let events = self
+            .events_for(detail_load_start_ms(
+                detail_kind == DetailKind::Trend,
+                range_value,
+                now,
+            ))
+            .unwrap_or_else(|err| {
+                eprintln!("yilan: token 读取事件失败 {err}");
+                Arc::new(Vec::new())
+            });
         // 二级页与主屏共用同一来源筛选；"all" / 未知值 = 不过滤。
         let filtered: Vec<TokenEvent> = match TokenSource::parse_filter(source) {
             Some(wanted) => events
