@@ -1,7 +1,7 @@
 {
   "name": "yilan",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "一览：跨平台菜单栏工作台",
   "scripts": {
     "ui:dev": "pnpm --dir ui dev",
