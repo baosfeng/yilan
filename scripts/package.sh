@@ -134,6 +134,18 @@ if [ "$PLATFORM" = "darwin" ]; then
     else
       check 0 "Info.plist" "缺失 $PLIST"
     fi
+    # 本地 macOS 包必须带证书签名：ad-hoc / linker-signed 包的 CDHash 每次重打包都变，
+    # TCC 的屏幕录制、辅助功能授权随之失效并再次索权（M19.1 复审）。仅显式 YILAN_ALLOW_ADHOC=1 放行。
+    if command -v codesign >/dev/null 2>&1; then
+      if codesign --verify --deep --strict "$APP_DIR" >/dev/null 2>&1; then
+        AUTHORITY="$(codesign -dv --verbose=2 "$APP_DIR" 2>&1 | grep -m1 '^Authority=' | cut -d= -f2- || true)"
+        check 1 "代码签名" "valid${AUTHORITY:+（${AUTHORITY}）}"
+      elif [ "${YILAN_ALLOW_ADHOC:-0}" = "1" ]; then
+        echo "  ! 代码签名                    ad-hoc（YILAN_ALLOW_ADHOC=1，仅供验证，会丢 TCC 授权）"
+      else
+        check 0 "代码签名" "codesign --verify 失败；请用 APPLE_SIGNING_IDENTITY='NetworkMonitor Local Signing' 重打"
+      fi
+    fi
   else
     check 0 "app 存在" "未找到 $BUNDLE/macos/*.app"
   fi
