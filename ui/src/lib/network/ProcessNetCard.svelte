@@ -1,5 +1,4 @@
 <script lang="ts">
-  import Card from "../Card.svelte";
   import { formatBytesShort, formatRate } from "../format";
   import { networkProcessHistory, type NetworkProcessHistory } from "../system/api";
   import type { ProcessTraffic } from "../types";
@@ -169,12 +168,13 @@
   }
 </script>
 
-<Card title="进程流量" accent="cyan">
-  {#snippet right()}
-    <span class="muted">{enabled ? "按实时速率 · Top 10" : "采集已关闭"}</span>
-  {/snippet}
-  <div class="toolbar">
-    <div class="modes" role="group" aria-label="进程流量聚合方式">
+<section class="n2-card n2-proc" aria-label="进程流量">
+  <div class="n2-card-head">
+    <span class="n2-block-title">进程流量</span>
+    <span class="n2-meta">{enabled ? "按实时速率 · Top 10" : "采集已关闭"}</span>
+  </div>
+  <div class="n2-proc-ctl">
+    <div class="n2-modes" role="group" aria-label="进程流量聚合方式">
       <button
         type="button"
         class:on={mode === "app"}
@@ -188,31 +188,46 @@
         onclick={() => switchMode("process")}
       >按进程</button>
     </div>
-    <input
-      class="search"
-      type="search"
-      placeholder="搜索进程名或 PID"
-      aria-label="搜索进程流量"
-      bind:value={query}
-    />
+    <label class="n2-search">
+      <svg
+        class="ic"
+        viewBox="0 0 16 16"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.5"
+        stroke-linecap="round"
+        aria-hidden="true"
+      >
+        <circle cx="7" cy="7" r="4.2" />
+        <path d="m10.2 10.2 3 3" />
+      </svg>
+      <input
+        type="search"
+        placeholder="搜索进程名或 PID"
+        aria-label="搜索进程流量"
+        bind:value={query}
+      />
+    </label>
   </div>
   {#if rows.length === 0}
-    <p class="empty">{emptyText}</p>
+    <p class="n2-proc-empty">{emptyText}</p>
   {:else}
-    <div class="toplist">
+    <div class="n2-toplist">
       {#each rows as row, i (row.key)}
         <button
           type="button"
-          class="toprow"
+          class="n2-toprow"
           class:selected={selected?.key === row.key}
           aria-pressed={selected?.key === row.key}
+          title={row.name}
           onclick={() => open(row)}
         >
-          <span class="rank">{i + 1}</span>
-          <span class="pname" title={row.name}>
-            {row.name}{#if row.mode === "process"}<em class="pid">#{row.pid}</em>{/if}
+          <span class="n2-rank">{i + 1}</span>
+          <span class="n2-pname" title={row.mode === "process" ? `${row.name} · PID ${row.pid}` : row.name}>
+            <span class="n2-pname-text">{row.name}</span>
+            {#if row.mode === "process"}<em class="n2-pid">#{row.pid}</em>{/if}
           </span>
-          <span class="pval">
+          <span class="n2-pval">
             <span class="rx">↓{formatBytesShort(row.rx_bps)}</span>
             <span class="tx">↑{formatBytesShort(row.tx_bps)}</span>
           </span>
@@ -221,37 +236,37 @@
     </div>
   {/if}
   {#if selected}
-    <div class="detail">
-      <div class="detail-head">
-        <div class="detail-title">
+    <div class="n2-detail">
+      <div class="n2-detail-head">
+        <div class="n2-detail-title">
           <strong>{selected.name}</strong>
           {#if selected.mode === "process" && selected.pid !== undefined}
-            <span class="muted">PID {selected.pid}</span>
+            <span class="n2-meta">PID {selected.pid}</span>
           {:else if selected.mode === "app"}
-            <span class="muted">同名合并{selected.processCount ? ` · ${selected.processCount} 个进程` : ""}</span>
+            <span class="n2-meta">同名合并{selected.processCount ? ` · ${selected.processCount} 个进程` : ""}</span>
           {/if}
         </div>
-        <button type="button" class="close" aria-label="关闭进程详情" onclick={closeDetail}>×</button>
+        <button type="button" class="n2-detail-close" aria-label="关闭进程详情" onclick={closeDetail}>×</button>
       </div>
-      <div class="detail-metrics">
-        <div class="metric">
-          <span class="muted">当前下行</span>
-          <strong class="blue">{formatRate(detailSummary?.rx_bps ?? selected.rx_bps)}</strong>
+      <div class="n2-detail-metrics">
+        <div class="n2-metric">
+          <span class="n2-meta">当前下行</span>
+          <strong class="rx">{formatRate(detailSummary?.rx_bps ?? selected.rx_bps)}</strong>
         </div>
-        <div class="metric">
-          <span class="muted">当前上行</span>
-          <strong class="violet">{formatRate(detailSummary?.tx_bps ?? selected.tx_bps)}</strong>
+        <div class="n2-metric">
+          <span class="n2-meta">当前上行</span>
+          <strong class="tx">{formatRate(detailSummary?.tx_bps ?? selected.tx_bps)}</strong>
         </div>
-        <div class="metric">
-          <span class="muted">近 5 分钟 ↓</span>
+        <div class="n2-metric">
+          <span class="n2-meta">近 5 分钟 ↓</span>
           <strong>
             {detailSummary && detailSummary.rx_bytes !== null && detailSummary.rx_bytes !== undefined
               ? formatBytesShort(detailSummary.rx_bytes)
               : "—"}
           </strong>
         </div>
-        <div class="metric">
-          <span class="muted">近 5 分钟 ↑</span>
+        <div class="n2-metric">
+          <span class="n2-meta">近 5 分钟 ↑</span>
           <strong>
             {detailSummary && detailSummary.tx_bytes !== null && detailSummary.tx_bytes !== undefined
               ? formatBytesShort(detailSummary.tx_bytes)
@@ -267,215 +282,4 @@
       />
     </div>
   {/if}
-</Card>
-
-<style>
-  .muted {
-    color: var(--ink-3);
-    font-size: 11px;
-    font-variant-numeric: tabular-nums;
-  }
-
-  .toolbar {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 6px;
-    margin: 0 0 3px;
-  }
-
-  .modes {
-    display: inline-flex;
-    align-items: center;
-    gap: 1px;
-    height: 24px;
-    padding: 1px;
-    border-radius: var(--r-control);
-    background: var(--fill);
-    flex: 0 0 auto;
-  }
-
-  .modes button {
-    border: 0;
-    background: transparent;
-    color: var(--ink-2);
-    font: inherit;
-    font-size: 11px;
-    line-height: 1;
-    height: 22px;
-    padding: 0 7px;
-    border-radius: 6px;
-    cursor: default;
-    transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
-  }
-
-  .modes button:hover { color: var(--ink); }
-
-  .modes button.on {
-    background: var(--control);
-    color: var(--ink);
-    font-weight: 600;
-    box-shadow:
-      var(--control-highlight),
-      0 0.5px 1.5px color-mix(in srgb, var(--ink) 16%, transparent);
-  }
-
-  .search {
-    flex: 1 1 auto;
-    min-width: 96px;
-    max-width: 180px;
-    height: 24px;
-    padding: 0 7px;
-    border: 1px solid var(--hairline);
-    border-radius: var(--r-control);
-    background: var(--control);
-    color: var(--ink);
-    font: inherit;
-    font-size: 11px;
-    outline: none;
-  }
-
-  .search:focus {
-    border-color: var(--accent);
-    box-shadow: 0 0 0 2px var(--accent-tint);
-  }
-
-  .search::placeholder { color: var(--ink-3); }
-
-  .blue { color: var(--series-down); }
-  .violet { color: var(--series-up); }
-
-  .empty { margin: 8px 0; font-size: 12px; color: var(--ink-3); }
-
-  /* 两列流式：名称给足宽度，长名自动折到第二行，值行右对齐；短名仍是一行。 */
-  .toplist {
-    columns: 2;
-    column-gap: 12px;
-  }
-
-  .toprow {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    column-gap: 5px;
-    width: 100%;
-    break-inside: avoid;
-    font-size: 11.5px;
-    line-height: 1.2;
-    color: inherit;
-    text-align: left;
-    font-family: inherit;
-    border: 0;
-    background: transparent;
-    padding: 0 4px 0 2px;
-    border-radius: 6px;
-    cursor: pointer;
-    min-width: 0;
-    transition: background var(--dur-fast) var(--ease);
-  }
-
-  .toprow:hover { background: var(--fill); }
-  .toprow.selected { background: var(--selected); }
-
-  .rank {
-    flex: 0 0 12px;
-    color: var(--ink-3);
-    font-size: 11px;
-    line-height: 1.45;
-    font-variant-numeric: tabular-nums;
-    text-align: right;
-  }
-
-  .pname {
-    flex: 1 1 auto;
-    min-width: 0;
-    color: var(--ink);
-    overflow-wrap: anywhere;
-  }
-
-  .pid {
-    font-style: normal;
-    color: var(--ink-3);
-    font-size: 11px;
-    margin-left: 4px;
-    font-variant-numeric: tabular-nums;
-  }
-
-  .pval {
-    flex: 0 0 auto;
-    display: inline-flex;
-    gap: 5px;
-    margin-left: auto;
-    font-size: 11px;
-    line-height: 1.2;
-    color: var(--ink-3);
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-  }
-
-  .pval .rx { color: var(--series-down); }
-  .pval .tx { color: var(--series-up); }
-
-  .detail {
-    margin-top: 6px;
-    padding-top: 6px;
-    border-top: 1px solid var(--hairline);
-  }
-
-  .detail-head {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 8px;
-  }
-
-  .detail-title {
-    display: inline-flex;
-    align-items: baseline;
-    gap: 7px;
-    min-width: 0;
-  }
-
-  .detail-title strong {
-    font-size: 12px;
-    font-weight: 650;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .close {
-    border: 0;
-    background: transparent;
-    color: var(--ink-3);
-    font-size: 16px;
-    line-height: 1;
-    padding: 0 3px;
-    cursor: pointer;
-  }
-
-  .close:hover { color: var(--ink); }
-
-  .detail-metrics {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 2px 10px;
-    margin: 4px 0 4px;
-  }
-
-  .metric {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 6px;
-    min-width: 0;
-  }
-
-  .metric strong {
-    font-size: 11.5px;
-    font-weight: 650;
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-  }
-</style>
-
+</section>
