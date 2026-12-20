@@ -40,6 +40,9 @@ impl MockServer {
             }
             match listener.accept() {
                 Ok((mut stream, _)) => {
+                    // macOS 上 accept 会继承监听 socket 的非阻塞标志；不关掉会在 body 分包到达时读到 WouldBlock 提前 break，
+                    // 记录到不完整请求导致 auth/body 断言偶发失败（Linux 不继承所以 CI 不暴露）。
+                    let _ = stream.set_nonblocking(false);
                     let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
                     let mut buffer = Vec::new();
                     let mut chunk = [0u8; 1024];
