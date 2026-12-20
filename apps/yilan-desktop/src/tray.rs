@@ -65,9 +65,9 @@ fn now_ms() -> u64 {
 }
 
 pub fn install(app: &App) -> tauri::Result<()> {
-    // 菜单栏用专用的模板图标（透明底 + 纯 alpha 形状），
-    // 应用图标的实心底会被 template 渲染成一整块白。
-    let icon = tauri::image::Image::from_bytes(include_bytes!("../icons/tray@2x.png"))?;
+    // 菜单栏用 18pt 模板图标（透明底 + 纯 alpha 形状，M19 三流归一 glyph）。
+    // Tauri 按 1x 像素绘制自选图标；`tray@2x.png` 只作设计源，传 36px 会被系统压到 22pt 变虚。
+    let icon = tauri::image::Image::from_bytes(include_bytes!("../icons/tray.png"))?;
 
     #[cfg(target_os = "macos")]
     let builder = TrayIconBuilder::with_id(TRAY_ID).icon_templated(icon);
