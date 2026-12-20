@@ -1,12 +1,12 @@
 <script lang="ts">
   /// M14.3 面板「截图」页：最近截图历史（缩略图 / 时间 / 尺寸 / 操作）+ 贴图管理入口。
   /// 数据走 page_api（离屏 mock 用合成数据，真实 Tauri 走历史/贴图命令）。
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import Card from "../Card.svelte";
   import { isMockMode } from "../mock";
   import { settingsGet, settingsPatch } from "../settings/api";
   import type { Settings, OutputPreset } from "../settings/types";
-  import type { HistoryView, PinView } from "./api";
+  import { beginSnip, type HistoryView, type PinView } from "./api";
   import * as backend from "./page_api";
   import {
     buildCombineRequest,
@@ -54,31 +54,37 @@
   let combineBackground = $state("");
   let combining = $state(false);
   let scaleDrafts = $state<Record<string, string>>({});
-  /// 行内只留「继续标注 + ⋯」：⋯ 菜单同一时刻只开一个；展开方向按所在位置自动向上/向下。
+  /// 行内只留「继续标注 + ⋯」：⋯ 菜单同一时刻只开一个，portal 到 body 的 fixed 浮层。
   let openMenu = $state<string | null>(null);
-  let menuUp = $state(false);
+  let menuAnchor = $state<MenuAnchor | null>(null);
+  const openEntry = $derived(entries.find((entry) => entry.id === openMenu) ?? null);
+  const DELAY_SECONDS = [3, 5, 10] as const;
+  let delayBusy = $state(false);
   /// 多选合并的控制条默认折叠；点开或选够 2 张才展开。
   let combineOpen = $state(false);
   const combineExpanded = $derived(combineOpen || selected.length >= 2);
 
+  interface MenuAnchor {
+    top: number;
+    bottom: number;
+    right: number;
+  }
+
   function toggleMenu(id: string, event: MouseEvent): void {
     if (openMenu === id) {
-      openMenu = null;
-      confirming = null;
+      closeMenu();
       return;
     }
     confirming = null;
     const trigger = event.currentTarget as HTMLElement | null;
-    if (trigger) {
-      const rect = trigger.getBoundingClientRect();
-      const bottom = document.querySelector("main.content")?.getBoundingClientRect().bottom ?? window.innerHeight;
-      menuUp = rect.bottom + 236 > bottom;
-    }
+    if (!trigger) return;
+    const rect = trigger.getBoundingClientRect();
+    menuAnchor = { top: rect.top, bottom: rect.bottom, right: rect.right };
     openMenu = id;
     // 键盘打开（Enter/Space 的 click detail=0）把焦点送进菜单；鼠标打开则留在触发器上，不画焦点环。
     if (event.detail === 0) {
-      queueMicrotask(() => {
-        document.querySelector<HTMLElement>(`[data-snip-menu="${id}"] button`)?.focus();
+      void tick().then(() => {
+        document.querySelector<HTMLElement>(`[data-snip-menu="${id}"] button:not(:disabled)`)?.focus();
       });
     }
   }
@@ -86,9 +92,104 @@
   function closeMenu(refocus = false): void {
     const id = openMenu;
     openMenu = null;
+    menuAnchor = null;
     confirming = null;
     if (refocus && id) {
       document.querySelector<HTMLElement>(`[data-snip-menu-trigger="${id}"]`)?.focus();
+    }
+  }
+
+  /// 菜单打开期间：列表 / 页面滚动或窗口 resize 都收起（菜单自身内部滚动不算）。
+  $effect(() => {
+    if (!openMenu) return;
+    const onScroll = (event: Event) => {
+      const target = event.target;
+      if (target instanceof Element && target.closest(".row-menu")) return;
+      closeMenu();
+    };
+    const onResize = () => closeMenu();
+    window.addEventListener("scroll", onScroll, true);
+    window.addEventListener("resize", onResize);
+    return () => {
+      window.removeEventListener("scroll", onScroll, true);
+      window.removeEventListener("resize", onResize);
+    };
+  });
+
+  /// portal 到 body：fixed 浮层不受列表滚动容器裁剪。
+  function portal(node: HTMLElement) {
+    document.body.appendChild(node);
+    return {
+      destroy() {
+        node.remove();
+      },
+    };
+  }
+
+  /// 行菜单定位：按渲染后的真实高度与视口算；下方放得下优先下方，否则向上，再不行夹在视口内并内部滚动。
+  function portalMenu(node: HTMLElement, anchor: MenuAnchor) {
+    document.body.appendChild(node);
+    const place = () => {
+      const gap = 4;
+      const margin = 8;
+      const border = node.offsetHeight - node.clientHeight;
+      const naturalHeight = node.scrollHeight + border;
+      const width = node.offsetWidth;
+      const viewportW = window.innerWidth;
+      const viewportH = window.innerHeight;
+      const left = Math.min(Math.max(margin, anchor.right - width), Math.max(margin, viewportW - width - margin));
+      const below = viewportH - anchor.bottom - gap - margin;
+      const above = anchor.top - gap - margin;
+      let top: number;
+      let maxHeight: number;
+      if (naturalHeight <= below) {
+        top = anchor.bottom + gap;
+        maxHeight = naturalHeight;
+      } else if (naturalHeight <= above) {
+        top = anchor.top - gap - naturalHeight;
+        maxHeight = naturalHeight;
+      } else if (below >= above) {
+        top = anchor.bottom + gap;
+        maxHeight = Math.max(0, below);
+      } else {
+        maxHeight = Math.max(0, above);
+        top = margin;
+      }
+      node.style.top = `${Math.round(top)}px`;
+      node.style.left = `${Math.round(left)}px`;
+      node.style.maxHeight = `${Math.round(maxHeight)}px`;
+    };
+    place();
+    // 删除二次确认会换一份更矮的内容：高度变了重新定位。
+    const observer = new ResizeObserver(place);
+    observer.observe(node);
+    return {
+      update(next: MenuAnchor) {
+        anchor = next;
+        place();
+      },
+      destroy() {
+        observer.disconnect();
+        node.remove();
+      },
+    };
+  }
+
+  async function startDelayed(delayMs: number) {
+    if (delayBusy) return;
+    if (isMockMode) {
+      notify(`延时 ${delayMs / 1000} 秒截图：真实应用会先收起面板，倒计时结束后进入选区`);
+      return;
+    }
+    delayBusy = true;
+    try {
+      await beginSnip(delayMs, "region");
+      notify(`延时截图已启动：${delayMs / 1000} 秒后进入选区`);
+    } catch (cause) {
+      const reason = String(cause);
+      notify(reason === "permission_denied" ? "延时截图需要屏幕录制权限（见设置页）" : `延时截图启动失败：${reason}`);
+    } finally {
+      delayBusy = false;
     }
   }
 
@@ -387,6 +488,22 @@
     </div>
   </header>
 
+  <div class="delay-row" role="group" aria-label="延时截图">
+    <span class="cfg-cap">延时截图</span>
+    <div class="preset-grid">
+      {#each DELAY_SECONDS as seconds (seconds)}
+        <button
+          type="button"
+          class="preset-option delay-option"
+          disabled={delayBusy}
+          title={`${seconds} 秒后抓取全屏（含菜单栏与已展开菜单）并进入选区`}
+          onclick={() => void startDelayed(seconds * 1000)}
+        >{seconds} 秒</button>
+      {/each}
+    </div>
+    <span class="delay-hint">倒计时后可打开菜单</span>
+  </div>
+
   {#if error}
     <p class="error-line">加载失败：{error}</p>
   {/if}
@@ -567,52 +684,6 @@
                 data-snip-menu-trigger={entry.id}
                 onclick={(event) => toggleMenu(entry.id, event)}
               >⋯</button>
-              {#if openMenu === entry.id}
-                <div class="menu-mask" role="presentation" onclick={() => closeMenu()}></div>
-                <div
-                  class="row-menu"
-                  class:up={menuUp}
-                  role="menu"
-                  aria-label={`${baseName(entry.outputPath)} 的更多操作`}
-                  data-snip-menu={entry.id}
-                >
-                  {#if confirming === entry.id}
-                    <p class="menu-note">只删历史，成品保留</p>
-                    <div class="menu-confirm">
-                      <button type="button" class="btn danger" disabled={busyId === entry.id} onclick={() => { void removeEntry(entry); closeMenu(true); }}>确认删除</button>
-                      <button type="button" class="btn" onclick={() => (confirming = null)}>取消</button>
-                    </div>
-                  {:else}
-                    <button type="button" role="menuitem" class="menu-item" disabled={!entry.exists} title="复制成品图到剪贴板" onclick={() => { void copyEntry(entry); closeMenu(true); }}>复制</button>
-                    <button type="button" role="menuitem" class="menu-item" disabled={!entry.exists} title="在 Finder 显示成品" onclick={() => { void revealEntry(entry); closeMenu(true); }}>Finder</button>
-                    <div class="menu-sep" role="separator"></div>
-                    <button type="button" role="menuitem" class="menu-item" disabled={busyId === entry.id || !entry.originalExists} title="顺时针旋转 90° 并另存为新条目" onclick={() => { void rotateEntry(entry); closeMenu(true); }}>旋转 90°</button>
-                    <div class="menu-scale">
-                      <label class="scale-label">
-                        缩放
-                        <input
-                          class="scale-input"
-                          type="number"
-                          min={SCALE_PERCENT_MIN}
-                          max={SCALE_PERCENT_MAX}
-                          step="10"
-                          aria-label="缩放比例（%）"
-                          disabled={!entry.originalExists}
-                          value={scaleDraft(entry.id)}
-                          oninput={(event) =>
-                            (scaleDrafts = {
-                              ...scaleDrafts,
-                              [entry.id]: (event.currentTarget as HTMLInputElement).value,
-                            })}
-                        />%
-                      </label>
-                      <button type="button" role="menuitem" class="btn small" disabled={busyId === entry.id || !entry.originalExists} title="按比例缩放并另存为新条目（10–400%）" onclick={() => { void scaleEntry(entry); closeMenu(true); }}>缩放另存</button>
-                    </div>
-                    <div class="menu-sep" role="separator"></div>
-                    <button type="button" role="menuitem" class="menu-item danger" disabled={busyId === entry.id} title="删除这条历史（不删成品文件）" onclick={() => (confirming = entry.id)}>删除</button>
-                  {/if}
-                </div>
-              {/if}
             </div>
           </li>
         {/each}
@@ -657,6 +728,54 @@
 
   <p class="foot-note">历史原图 / 标注 sidecar 存在 <code>&lt;config_dir&gt;/yilan/snips/</code>；最多 20 条，超出自动清理最旧条目（不删你的成品文件）。</p>
 </div>
+
+{#if openEntry && menuAnchor}
+  {@const entry = openEntry}
+  <div class="menu-mask" role="presentation" onclick={() => closeMenu()} use:portal></div>
+  <div
+    class="row-menu"
+    role="menu"
+    aria-label={`${baseName(entry.outputPath)} 的更多操作`}
+    data-snip-menu={entry.id}
+    use:portalMenu={menuAnchor}
+  >
+    {#if confirming === entry.id}
+      <p class="menu-note">只删历史，成品保留</p>
+      <div class="menu-confirm">
+        <button type="button" class="btn danger" disabled={busyId === entry.id} onclick={() => { void removeEntry(entry); closeMenu(true); }}>确认删除</button>
+        <button type="button" class="btn" onclick={() => (confirming = null)}>取消</button>
+      </div>
+    {:else}
+      <button type="button" role="menuitem" class="menu-item" disabled={!entry.exists} title="复制成品图到剪贴板" onclick={() => { void copyEntry(entry); closeMenu(true); }}>复制</button>
+      <button type="button" role="menuitem" class="menu-item" disabled={!entry.exists} title="在 Finder 显示成品" onclick={() => { void revealEntry(entry); closeMenu(true); }}>Finder</button>
+      <div class="menu-sep" role="separator"></div>
+      <button type="button" role="menuitem" class="menu-item" disabled={busyId === entry.id || !entry.originalExists} title="顺时针旋转 90° 并另存为新条目" onclick={() => { void rotateEntry(entry); closeMenu(true); }}>旋转 90°</button>
+      <div class="menu-scale">
+        <label class="scale-label">
+          缩放
+          <input
+            class="scale-input"
+            type="number"
+            min={SCALE_PERCENT_MIN}
+            max={SCALE_PERCENT_MAX}
+            step="10"
+            aria-label="缩放比例（%）"
+            disabled={!entry.originalExists}
+            value={scaleDraft(entry.id)}
+            oninput={(event) =>
+              (scaleDrafts = {
+                ...scaleDrafts,
+                [entry.id]: (event.currentTarget as HTMLInputElement).value,
+              })}
+          />%
+        </label>
+        <button type="button" role="menuitem" class="btn small" disabled={busyId === entry.id || !entry.originalExists} title="按比例缩放并另存为新条目（10–400%）" onclick={() => { void scaleEntry(entry); closeMenu(true); }}>缩放另存</button>
+      </div>
+      <div class="menu-sep" role="separator"></div>
+      <button type="button" role="menuitem" class="menu-item danger" disabled={busyId === entry.id} title="删除这条历史（不删成品文件）" onclick={() => (confirming = entry.id)}>删除</button>
+    {/if}
+  </div>
+{/if}
 
 {#if mockPreview}
   <div class="preview-mask" role="dialog" aria-label="历史重开预览">
@@ -785,6 +904,12 @@
   .preset-option:disabled { opacity: 0.55; cursor: default; }
   .preset-name { font-size: 12px; font-weight: inherit; color: inherit; }
   .preset-desc { flex: 1 1 auto; min-width: 0; font-size: 11.5px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  /* 延时截图：顶部一行 3 / 5 / 10 秒三档，形状沿用输出增强的分段控件。 */
+  .delay-row { display: flex; align-items: center; gap: 8px; min-width: 0; margin: 0 0 6px; padding: 0 2px; }
+  .delay-row :global(.preset-grid) { flex: 0 0 auto; }
+  .delay-option:hover:not(:disabled) { background: var(--control); }
+  .delay-hint { flex: 1 1 auto; min-width: 0; font-size: 11.5px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
   .template-row { display: flex; align-items: center; gap: 8px; margin-top: 6px; min-width: 0; }
   .template-label { flex: 0 0 auto; font-size: 11.5px; font-weight: 600; color: var(--ink-2); white-space: nowrap; }
@@ -933,11 +1058,10 @@
   /* ⋯ 行菜单：复制 / Finder / 旋转 90° / 缩放另存 / 删除（危险动作二次确认）。 */
   .menu-mask { position: fixed; inset: 0; z-index: 40; }
   .row-menu {
-    position: absolute;
-    right: 0;
-    top: calc(100% + 4px);
+    position: fixed;
     z-index: 41;
     width: 208px;
+    overflow-y: auto;
     display: flex;
     flex-direction: column;
     gap: 1px;
@@ -953,7 +1077,7 @@
     box-shadow: var(--shadow-pop);
     text-align: left;
   }
-  .row-menu.up { top: auto; bottom: calc(100% + 4px); }
+  .row-menu > * { flex: 0 0 auto; }
   .menu-item {
     appearance: none;
     width: 100%;

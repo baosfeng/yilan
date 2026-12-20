@@ -26,6 +26,11 @@ export interface OverlayBackdrop {
   windows: WindowView[];
 }
 
+/** 启动截图会话：`delayMs` > 0 时先挂倒计时 HUD（后端同时收起主面板），到点抓屏进覆盖层。 */
+export function beginSnip(delayMs: number, mode = "region"): Promise<unknown> {
+  return invoke("snip_begin", { delayMs, mode });
+}
+
 export function fetchBackdrop(
   sessionId: string,
   displayId: number,

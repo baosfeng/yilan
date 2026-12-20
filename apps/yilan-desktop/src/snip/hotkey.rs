@@ -362,16 +362,31 @@ pub fn start(state: &Arc<SnipState>) {
 
 /// 按入口模式拉起覆盖层：滚动模式框选后自动开始滚动截图；OCR 模式框选后自动识别。
 pub fn start_mode(state: &Arc<SnipState>, mode: SnipMode) {
+    start_with(state, mode, 0);
+}
+
+/// 延时截图（托盘「延时截图」3 / 5 / 10 秒）：权限检查同热键，延时分支由后端先收起面板。
+pub fn start_delay(state: &Arc<SnipState>, delay_ms: u64) {
+    start_with(state, SnipMode::Region, delay_ms);
+}
+
+fn start_with(state: &Arc<SnipState>, mode: SnipMode, delay_ms: u64) {
     if !state.permission_granted() {
         eprintln!("yilan: 截图需要屏幕录制权限，正在打开系统设置");
         yilan_platform::snip::permission::open_screen_recording_settings();
         return;
     }
-    if let Err(error) = state.begin_with_mode(mode) {
+    let begun = if delay_ms == 0 {
+        state.begin_with_mode(mode)
+    } else {
+        state.begin_mode_with_delay(mode, delay_ms)
+    };
+    if let Err(error) = begun {
         eprintln!(
-            "yilan: 开始截图会话失败（{}，mode={}）",
+            "yilan: 开始截图会话失败（{}，mode={}，delay_ms={}）",
             error.code(),
-            mode.as_str()
+            mode.as_str(),
+            delay_ms
         );
     }
 }
