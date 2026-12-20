@@ -149,17 +149,20 @@ def build_setting_plan(old, new):
     if ordered:
         change('settings.order.menuBar.metrics', ordered, 'settings.order.menuBar.metrics')
 
-    # 面板页签顺序：旧版只看 visible，credits → billing
-    visible = split_list(old.get('settings.order.panelTabs.visible', ''))
+    # 面板页签顺序：旧版 orderedVisibleTabs = tabOrder.filter(visible)（PanelTabPreferences.swift:82）
+    visible = set(split_list(old.get('settings.order.panelTabs.visible', '')))
+    tab_order = split_list(old.get('settings.order.panelTabs', ''))
     tabs = []
-    for tab in visible:
+    for tab in tab_order or list(visible):
+        if visible and tab not in visible:
+            continue
         mapped = PANEL_MAP.get(tab, tab)
         if mapped in VALID_TABS and mapped not in tabs:
             tabs.append(mapped)
     for tab in VALID_TABS:
         if tab not in tabs:
             tabs.append(tab)
-    change('settings.order.panelTabs', tabs, 'settings.order.panelTabs.visible')
+    change('settings.order.panelTabs', tabs, 'settings.order.panelTabs ∩ visible')
 
     # 通知开关（旧版只存了 enabled / haptic / sound）
     for event in ('clipboardAction', 'panelToggle', 'snipCaptured'):
@@ -200,10 +203,13 @@ def build_setting_plan(old, new):
         if path in old:
             change(path, old[path], path)
 
-    # 旧版 snip.annotation.*（blurRadius/mosaicBlock）与新键同名
-    for path in ('snip.annotation.blurRadius', 'snip.annotation.mosaicBlock'):
-        if path in old:
-            change(path, old[path], path)
+    # 旧版 snip.annotation.*（blurRadius/mosaicBlock）与新键同名。
+    # 注意：mosaicBlock 在 Rust 是 i64 —— 旧 plist 给的是 float 14.0，直接写 float 会让整份
+    # SettingsV2 反序列化失败、启动时被回写默认（2026-12-20 实测过一次），必须转 int。
+    if 'snip.annotation.blurRadius' in old:
+        change('snip.annotation.blurRadius', float(old['snip.annotation.blurRadius']), 'snip.annotation.blurRadius')
+    if 'snip.annotation.mosaicBlock' in old:
+        change('snip.annotation.mosaicBlock', int(old['snip.annotation.mosaicBlock']), 'snip.annotation.mosaicBlock')
 
     # 旧版颜色 / 线宽 / 字号字段名不同，但语义可一一对应；数值量纲不同 → 不迁，只记录
     for name in ('annotationColor', 'annotationLineWidth', 'annotationDashed',
