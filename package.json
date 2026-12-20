@@ -12,7 +12,8 @@
     "lint:rust": "cargo fmt --all -- --check && cargo lint",
     "test:rust": "cargo t",
     "tauri": "tauri",
-    "package": "bash scripts/package.sh"
+    "package": "bash scripts/package.sh",
+    "package:install": "bash scripts/package.sh --install"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.13.1"

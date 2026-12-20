@@ -1,27 +1,28 @@
 #!/usr/bin/env bash
 # 本机打包（当前平台 / 当前架构）。多架构与发版由 CI 的 release.yml 负责。
-# 用法：scripts/package.sh [target-triple | --check-only]
+# 用法：scripts/package.sh [target-triple] [--check-only] [--install]
 # 平台按 uname 自动识别，--bundles 显式指定（Tauri 2：逗号分隔）：
 #   macOS -> app,dmg    Linux -> deb,appimage    Windows -> msi,nsis
 # 末尾做产物自检：版本号 / 大小 / 本平台安装包齐全且命名含版本，任一不过即非零退出。
+# macOS 打包自动使用本机证书（未设 APPLE_SIGNING_IDENTITY 时探测 NetworkMonitor Local Signing），
+# 自检会校验 codesign；--install 在自检通过后备份旧 app、安装到 /Applications 并启动。
 # YILAN_BUNDLE_DIR 可覆盖自检目录；YILAN_PLATFORM=darwin|linux|windows 可覆盖平台识别；
 # --check-only 只跑自检不打包（用于本地验证三平台命名与失败路径）。
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 CHECK_ONLY=0
+INSTALL=0
 TARGET=""
-case "${1:-}" in
-  --check-only) CHECK_ONLY=1 ;;
-  -h|--help) sed -n '2,8p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
-  "") ;;
-  -*) echo "未知参数：$1" >&2; exit 2 ;;
-  *) TARGET="$1" ;;
-esac
-if [ "$#" -gt 1 ]; then
-  echo "参数过多：$*" >&2
-  exit 2
-fi
+for arg in "$@"; do
+  case "$arg" in
+    --check-only) CHECK_ONLY=1 ;;
+    --install) INSTALL=1 ;;
+    -h|--help) sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -*) echo "未知参数：$arg" >&2; exit 2 ;;
+    *) if [ -n "$TARGET" ]; then echo "参数过多：$*" >&2; exit 2; fi; TARGET="$arg" ;;
+  esac
+done
 
 VERSION="$(grep -E '^YILAN_VERSION=' version.env | cut -d= -f2)"
 if [ -z "$VERSION" ]; then
@@ -41,6 +42,20 @@ detect_platform() {
   esac
 }
 PLATFORM="$(detect_platform)"
+
+# macOS：未显式指定签名证书时自动探测本机证书，避免回落 ad-hoc（TCC 授权会因 CDHash 变化失效）。
+if [ "$PLATFORM" = "darwin" ] && [ "$CHECK_ONLY" -eq 0 ] && [ -z "${APPLE_SIGNING_IDENTITY:-}" ]; then
+  LOCAL_IDENTITY="NetworkMonitor Local Signing"
+  if security find-identity -v -p codesigning 2>/dev/null | grep -qF "\"$LOCAL_IDENTITY\""; then
+    export APPLE_SIGNING_IDENTITY="$LOCAL_IDENTITY"
+    echo "==> 使用本机签名证书：$LOCAL_IDENTITY"
+  elif [ "${YILAN_ALLOW_ADHOC:-0}" = "1" ]; then
+    echo "==> 未找到签名证书：按 YILAN_ALLOW_ADHOC=1 打 ad-hoc 验证包（会丢 TCC 授权）"
+  else
+    echo "未找到代码签名证书：请设置 APPLE_SIGNING_IDENTITY，或安装 '$LOCAL_IDENTITY' 证书" >&2
+    exit 1
+  fi
+fi
 
 case "$PLATFORM" in
   darwin) BUNDLES=(app dmg) ;;
@@ -163,3 +178,37 @@ if [ "$FAIL" -ne 0 ]; then
   exit 1
 fi
 echo "自检通过：版本 $VERSION"
+
+install_macos_app() {
+  local src="$1" dest="/Applications/一览.app"
+  local backup_root="${YILAN_INSTALL_BACKUP_DIR:-$HOME/Library/Application Support/yilan/install-backups}"
+  local stamp backup
+  stamp="$(date +%Y%m%d-%H%M%S)"
+  backup="$backup_root/一览-旧版-$stamp.app"
+  mkdir -p "$backup_root"
+  if [ -d "$dest" ]; then
+    osascript -e 'tell application id "com.baosfeng.yilan" to quit' >/dev/null 2>&1 || true
+    sleep 1
+    pkill -f "/Applications/一览.app/Contents/MacOS/yilan-desktop" >/dev/null 2>&1 || true
+    sleep 1
+    mv "$dest" "$backup"
+    echo "  ✓ 已备份旧版 → $backup"
+  fi
+  ditto "$src" "$dest"
+  codesign --verify --deep --strict "$dest"
+  open -a "$dest"
+  local installed_version
+  installed_version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$dest/Contents/Info.plist" 2>/dev/null || echo '?')"
+  echo "  ✓ 已安装并启动 ${dest}（${installed_version}）"
+}
+
+if [ "$INSTALL" = "1" ]; then
+  if [ "$PLATFORM" = "darwin" ]; then
+    APP_SRC="$(find "$BUNDLE/macos" -maxdepth 1 -name '*.app' -type d 2>/dev/null | head -1 || true)"
+    if [ -z "$APP_SRC" ]; then echo "安装失败：未找到 $BUNDLE/macos/*.app" >&2; exit 1; fi
+    echo "==> 安装到 /Applications"
+    install_macos_app "$APP_SRC"
+  else
+    echo "  ! --install 仅支持 macOS" >&2
+  fi
+fi
