@@ -46,6 +46,7 @@
   import TrashDialog from "./TrashDialog.svelte";
   import { isMockMode } from "../mock";
   import { pickDirectory, settingsPatch } from "../settings/api";
+  import { formatHotkey } from "../settings/hotkey";
 
   /// 视图状态。列表、栈、状态全部来自命令层；mock 与真实后端同一条路径。
   let items = $state<ClipItem[]>([]);
@@ -597,6 +598,16 @@
     void reload();
   }
 
+  /// 无结果时按 Esc：清空筛选条件（filtering 为空态时），让「按 Esc 清空」提示与实际行为一致。
+  function resetFilters(): void {
+    query = "";
+    filter = "all";
+    source = null;
+    tagFilter = null;
+    collectionFilter = null;
+    void reload();
+  }
+
   /// 搜索模式：混合（默认）→ 精确 → 模糊 → 正则，循环切换；改模式立即重查。
   const MODE_ORDER: SearchMode[] = ["mixed", "exact", "fuzzy", "regex"];
 
@@ -744,7 +755,7 @@
   async function copyItem(item: ClipItem): Promise<void> {
     try {
       const result = await api.clipboardPaste(item.id, "copy");
-      showToast(result.message || "已复制");
+      showToast(result.message || "已复制，可在目标处粘贴");
     } catch {
       showToast("复制失败");
     }
@@ -755,7 +766,7 @@
     try {
       const result = await api.clipboardPaste(item.id, "paste", plainText);
       if (result.outcome === "pasted") {
-        showToast(result.message || (plainText ? "已粘贴为纯文本" : "已粘贴"));
+        showToast(result.message || (plainText ? "已粘贴为纯文本" : "已粘贴到当前应用"));
         return;
       }
       showToast(result.message || (result.outcome === "copied_only" ? "内容已复制，请手动粘贴" : "粘贴失败"));
@@ -811,7 +822,7 @@
     try {
       await api.clipboardSetPinned(item.id, !item.is_pinned);
       await Promise.all([reload(), refreshMeta()]);
-      showToast(item.is_pinned ? "已取消收藏" : "已收藏");
+      showToast(item.is_pinned ? "已取消收藏" : "已收藏，可在「收藏」筛选里找到");
     } catch {
       showToast("收藏失败");
     }
@@ -845,7 +856,7 @@
     try {
       stack = await api.clipboardStackPush(item.id);
       await reload();
-      showToast(item.stack_position ? "已在粘贴栈中" : "已加入粘贴栈");
+      showToast(item.stack_position ? "已在粘贴栈中" : "已加入粘贴栈，可连续粘贴多条");
     } catch {
       showToast("入栈失败");
     }
@@ -907,7 +918,9 @@
       else if (trashOpen) trashOpen = false;
       else if (importPreview) cancelImport();
       else if (menuOpen) menuOpen = false;
+      else if (query) clearQuery();
       else if (searchOpen) closeSearch();
+      else if (!loading && !failed && items.length === 0 && filtering) resetFilters();
       else void api.closePanel();
       return;
     }
@@ -1249,7 +1262,25 @@
           <path d="M12 14h8M12 19h8M12 24h5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
         </svg>
         <p>{emptyText}</p>
-        {#if failed}<p class="empty-sub">数据库不可用时历史列表为空，不显示假数据。</p>{/if}
+        {#if failed || status?.db_ready === false}
+          <p class="empty-sub">数据库不可用时历史列表为空，不显示假数据。</p>
+        {:else if filtering}
+          <p class="empty-sub" data-testid="empty-filter-hint">
+            {query.trim() ? "按 Esc 清空搜索词，或换个关键词再试。" : "按 Esc 清空筛选条件，找回全部记录。"}
+          </p>
+        {:else}
+          <p class="empty-sub">复制任意文本或图片，它会出现在这里。</p>
+          {#if settings?.hotkey?.key}
+            <p class="empty-hotkey">呼出面板 <kbd>{formatHotkey(settings.hotkey)}</kbd></p>
+          {/if}
+          <button
+            type="button"
+            class="empty-action"
+            data-testid="empty-capture-now"
+            disabled={capturing}
+            onclick={() => void captureNow()}
+          >{capturing ? "采集中…" : "立即采集"}</button>
+        {/if}
       </div>
     {:else}
       {#each items as item (item.id)}
@@ -1718,7 +1749,7 @@
     align-items: center;
     justify-content: center;
     gap: 7px;
-    padding: 44px 16px;
+    padding: 28px 16px;
     color: var(--ink-3);
     text-align: center;
   }
@@ -1726,7 +1757,38 @@
   .empty-icon { width: 30px; height: 30px; color: color-mix(in srgb, var(--ink-3) 45%, transparent); }
 
   .empty p { margin: 0; font-size: 12.5px; }
-  .empty-sub { font-size: 11.5px; color: var(--ink-3); }
+  .empty-sub { font-size: 11.5px; line-height: 1.5; color: var(--ink-3); }
+  .empty-hotkey { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; color: var(--ink-2); }
+  .empty kbd {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    line-height: 1.35;
+    padding: 1px 5px;
+    border-radius: 5px;
+    border: 1px solid var(--hairline);
+    background: var(--control);
+    box-shadow: var(--control-highlight);
+    color: var(--ink);
+    white-space: nowrap;
+  }
+  .empty-action {
+    appearance: none;
+    margin-top: 3px;
+    height: 28px;
+    padding: 0 14px;
+    border: 0;
+    border-radius: var(--r-control);
+    background: var(--accent-solid);
+    color: var(--on-accent);
+    font: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    box-shadow: var(--shadow-control);
+  }
+  .empty-action:hover:not(:disabled) { background: var(--accent-solid-hover); }
+  .empty-action:disabled { opacity: 0.5; cursor: default; }
+  .empty-action:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 62%, transparent); outline-offset: 1px; }
 
   .toast {
     position: absolute;

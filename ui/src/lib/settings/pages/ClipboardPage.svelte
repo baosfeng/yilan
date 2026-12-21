@@ -12,6 +12,7 @@
   import StatePill from "../StatePill.svelte";
   import { onMount } from "svelte";
   import { formatBytesShort } from "../../format";
+  import { findHotkeyConflict, formatHotkey } from "../hotkey";
   import * as clipApi from "../../clipboard/api";
   import type { ClipLockStatus, ClipSortMode } from "../../clipboard/types";
   import type { CaptureMode, ClipStorage, DeepPartial, Hotkey, PanelHeightLayout, PanelPosition, Settings } from "../types";
@@ -63,6 +64,18 @@
   const HEIGHT_DELTAS: Record<PanelHeightLayout, number> = { compact: -100, standard: 0, tall: 100 };
 
   let confirming = $state(false);
+  /// 跨组冲突提示（INT-03）：呼出热键与截图六键撞键时不保存，指出撞到的截图动作。
+  let hotkeyConflict = $state("");
+
+  function setClipboardHotkey(hotkey: Hotkey): void {
+    const hit = findHotkeyConflict(hotkey, settings.snip.hotkey);
+    if (hit) {
+      hotkeyConflict = `未保存：${formatHotkey(hotkey)} 已被截图「${hit.label}」使用，请换一个组合键（或先在截图设置里修改「${hit.label}」）。`;
+      return;
+    }
+    hotkeyConflict = "";
+    patch({ clipboard: { hotkey } });
+  }
 
   const accessTone = $derived(storage?.clipboardAccess === "ok" ? "ok" : "warn");
   const accessText = $derived(
@@ -162,8 +175,11 @@
 <div class="set-stack">
   <Card title="面板">
     <Row title="呼出面板快捷键" hint="全局热键，至少配一个修饰键" anchor="clipHotkey">
-      <HotkeyRecorder value={settings.clipboard.hotkey} onchange={(hotkey: Hotkey) => patch({ clipboard: { hotkey } })} />
+      <HotkeyRecorder value={settings.clipboard.hotkey} onchange={setClipboardHotkey} />
     </Row>
+    {#if hotkeyConflict}
+      <p class="pass-error" role="alert" data-testid="clip-hotkey-conflict">{hotkeyConflict}</p>
+    {/if}
     <Row title="面板位置" hint="鼠标所在屏 / 主屏 / 前台窗口所在屏 / 上次拖动位置" anchor="clipPanelPosition">
       <Select
         label="面板位置"
@@ -365,7 +381,7 @@
   </Card>
 
   <Card title="忽略的应用" meta={`${settings.clipboard.ignoredBundleIDs.length} 个`}>
-    <div class="set-pad">
+    <div class="row set-pad" id="row-ignoredApps">
       <ListEditor
         items={settings.clipboard.ignoredBundleIDs}
         placeholder="com.apple.Safari"
@@ -400,7 +416,7 @@
   </Card>
 
   <Card title="存储" meta={storage ? formatBytesShort(storage.usedBytes) : "—"}>
-    <Row title="已用 / 上限">
+    <Row title="已用 / 上限" anchor="clipStorage">
       <span class="set-rowvalue">
         {storage
           ? formatBytesShort(storage.usedBytes) + " / " + formatBytesShort(storage.capacityBytes)
@@ -486,7 +502,8 @@
   .primary:hover:not(:disabled) { background: var(--accent-hover); }
   .primary:disabled { opacity: 0.5; cursor: default; }
 
-  .pass-error { margin: 0 12px 8px; font-size: 11.5px; color: var(--danger); }
+  .pass-error { margin: 0 12px 8px; font-size: 11.5px; line-height: 1.5; color: var(--danger); }
+  .row.set-pad { scroll-margin: 80px; }
 
   .pass-notice { margin: 0 12px 8px; font-size: 11.5px; color: var(--accent-ink); }
 
