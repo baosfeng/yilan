@@ -143,6 +143,7 @@
   let busy = $state(false);
   let lastUndo = $state("");
   let countdownLeft = $state(countdownTotal);
+  const countdownDigit = $derived(Math.max(1, Math.ceil(countdownLeft / 1000)));
 
   let windows = $state<WindowView[]>([]);
   let selection = $state<Rect | null>(null);
@@ -216,6 +217,7 @@
   let multiPending = false;
   let windowIndex = $state<number | null>(null);
   let pickToast = $state<string | null>(null);
+  let pickToastLeaving = $state(false);
   let copyPath = $state("");
   let clickCandidate: Rect | null = null;
   /** OCR 结果面板状态（非 null 时面板打开，画布选区锁定）。 */
@@ -1267,12 +1269,19 @@
 
   /** 覆盖层底部 toast（取色 / OCR / 上传 / 贴图结果共用；长文案可换行）。 */
   function notify(message: string, ms = 6000) {
+    pickToastLeaving = false;
     pickToast = message;
     if (toastTimer) window.clearTimeout(toastTimer);
     toastTimer = window.setTimeout(() => {
-      pickToast = null;
       toastTimer = undefined;
+      pickToastLeaving = true;
     }, ms);
+  }
+
+  /// 到期先播 100ms 淡出（.pick-toast.leaving），animationend 再卸载；新 toast 取消退场并重计时。
+  function finishPickToast() {
+    pickToast = null;
+    pickToastLeaving = false;
   }
 
   /** 取色写剪贴板：优先后端 write_text（覆盖层 webview 实测拿不到 key 状态），
@@ -1899,7 +1908,9 @@
 {#if isCountdown}
   <div class="snip-overlay overlay countdown">
     <div class="countdown-card">
-      <div class="countdown-number">{Math.max(1, Math.ceil(countdownLeft / 1000))}</div>
+      {#key countdownDigit}
+        <div class="countdown-number">{countdownDigit}</div>
+      {/key}
       <div class="countdown-copy">延时截图 · 现在可以打开菜单 / 悬浮层</div>
       <div class="countdown-hint">倒计时结束后自动抓屏</div>
     </div>
@@ -2108,7 +2119,7 @@
     {/if}
 
     {#if pickToast && !scroll}
-      <div class="pick-toast" class:with-multi={multiRegions.length >= 2 && !scroll && !ocr.open && !quickActions}>{pickToast}</div>
+      <div class="pick-toast" class:with-multi={multiRegions.length >= 2 && !scroll && !ocr.open && !quickActions} class:leaving={pickToastLeaving} onanimationend={() => { if (pickToastLeaving) finishPickToast(); }}>{pickToast}</div>
     {/if}
 
     {#if ocr.open}

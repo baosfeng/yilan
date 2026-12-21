@@ -70,15 +70,23 @@
   let migration = $state<{ version: number; report: unknown; error?: string | null } | null>(null);
   let loading = $state(true);
   let error = $state("");
+  let errorLeaving = $state(false);
   let seq = 0;
   let errorTimer: ReturnType<typeof setTimeout> | undefined;
 
   const notificationPermission = $derived(permissions.find((item) => item.kind === "notifications") ?? null);
 
   function notify(message: string) {
+    errorLeaving = false;
     error = message;
     clearTimeout(errorTimer);
-    errorTimer = setTimeout(() => (error = ""), 4200);
+    errorTimer = setTimeout(() => (errorLeaving = true), 4200);
+  }
+
+  /// 到期先播 100ms 淡出（.toast.leaving），animationend 再卸载；新 toast 取消退场并重计时。
+  function finishToastExit() {
+    error = "";
+    errorLeaving = false;
   }
 
   function patch(value: DeepPartial<Settings>) {
@@ -100,6 +108,7 @@
 
   async function bootstrap() {
     loading = true;
+    errorLeaving = false;
     error = "";
     try {
       const [next, auto, store, billing, perms, info, migrationInfo] = await Promise.all([
@@ -120,6 +129,7 @@
       migration = migrationInfo;
       await loadSounds();
     } catch (reason) {
+      errorLeaving = false;
       error = `读取设置失败：${reason}`;
     } finally {
       loading = false;
@@ -376,7 +386,7 @@
     </div>
 
     {#if error}
-      <div class="toast" role="status">{error}</div>
+      <div class="toast" class:leaving={errorLeaving} role="status" onanimationend={() => { if (errorLeaving) finishToastExit(); }}>{error}</div>
     {/if}
   </div>
 </div>
@@ -453,5 +463,11 @@
     font-size: 12px;
     box-shadow: var(--shadow-pop);
     z-index: 30;
+    animation: yilan-toast-in 160ms var(--ease);
+  }
+
+  /* 退出仅淡出（100ms），动画结束由 onanimationend 卸载。 */
+  .toast.leaving {
+    animation: yilan-toast-out var(--dur-exit) var(--ease) forwards;
   }
 </style>

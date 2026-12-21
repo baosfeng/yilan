@@ -75,6 +75,7 @@
   let loading = $state(true);
   let failed = $state(false);
   let toast = $state<string | null>(null);
+  let toastLeaving = $state(false);
   /// 搜索模式（M12.2）：默认混合，与老行为一致；不持久化（与类型过滤同口径）。
   let mode = $state<SearchMode>("mixed");
   let searchError = $state<string | null>(null);
@@ -558,11 +559,18 @@
   });
 
   function showToast(message: string): void {
+    toastLeaving = false;
     toast = message;
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => {
-      toast = null;
+      toastLeaving = true;
     }, 2400);
+  }
+
+  /// 到期先播 100ms 淡出（.toast.leaving），animationend 再卸载；新 toast 取消退场并重计时。
+  function finishToastExit(): void {
+    toast = null;
+    toastLeaving = false;
   }
 
   /// 立即采集当前剪贴板（手动触发；按需模式下也可用）；空 / 被忽略 / 失败都给明确反馈。
@@ -1351,7 +1359,7 @@
     />
   {/if}
 
-  {#if toast}<div class="toast" role="status" aria-live="polite">{toast}</div>{/if}
+  {#if toast}<div class="toast" class:leaving={toastLeaving} role="status" aria-live="polite" onanimationend={() => { if (toastLeaving) finishToastExit(); }}>{toast}</div>{/if}
   {/if}
 </div>
 
@@ -1738,6 +1746,12 @@
     pointer-events: none;
     box-shadow: var(--shadow-pop);
     z-index: 10;
+    animation: yilan-toast-in 160ms var(--ease);
+  }
+
+  /* 退出仅淡出（100ms），动画结束由 onanimationend 卸载；期间不可见且不拦截点击。 */
+  .toast.leaving {
+    animation: yilan-toast-out var(--dur-exit) var(--ease) forwards;
   }
 
   .lock-screen {

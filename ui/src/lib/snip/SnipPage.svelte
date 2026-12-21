@@ -40,6 +40,7 @@
   let loading = $state(true);
   let error = $state<string | null>(null);
   let toast = $state("");
+  let toastLeaving = $state(false);
   let toastTimer: ReturnType<typeof setTimeout> | undefined;
   let confirming = $state<string | null>(null);
   let busyId = $state<string | null>(null);
@@ -224,9 +225,16 @@
   });
 
   function notify(message: string) {
+    toastLeaving = false;
     toast = message;
     if (toastTimer) clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => (toast = ""), 3200);
+    toastTimer = setTimeout(() => (toastLeaving = true), 3200);
+  }
+
+  /// 到期先播 100ms 淡出（.toast.leaving），animationend 再卸载；新 toast 取消退场并重计时。
+  function finishToastExit() {
+    toast = "";
+    toastLeaving = false;
   }
 
   async function load() {
@@ -801,7 +809,7 @@
 {/if}
 
 {#if toast}
-  <div class="toast" role="status">{toast}</div>
+  <div class="toast" class:leaving={toastLeaving} role="status" onanimationend={() => { if (toastLeaving) finishToastExit(); }}>{toast}</div>
 {/if}
 
 <style>
@@ -1212,5 +1220,11 @@
     pointer-events: none;
     max-width: 90vw;
     text-align: center;
+    animation: yilan-toast-in 160ms var(--ease);
+  }
+
+  /* 退出仅淡出（100ms），动画结束由 onanimationend 卸载。 */
+  .toast.leaving {
+    animation: yilan-toast-out var(--dur-exit) var(--ease) forwards;
   }
 </style>

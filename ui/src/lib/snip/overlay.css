@@ -127,6 +127,8 @@
     font: 600 46px/1 -apple-system, "SF Pro Display", "PingFang SC", sans-serif;
     font-variant-numeric: tabular-nums;
     color: #0a84ff;
+    /* M20：每秒换数字只淡入（{#key countdownDigit} 重建节点），不缩放不弹跳。 */
+    animation: yilan-countdown-in var(--dur-exit) var(--ease);
   }
 
   .snip-overlay .countdown-copy {
@@ -152,6 +154,12 @@
     font: 11px/1.3 "SF Mono", ui-monospace, Menlo, monospace;
     pointer-events: none;
     white-space: nowrap;
+    animation: yilan-pick-toast-in 160ms var(--ease);
+  }
+
+  /* M20：退出仅淡出 100ms，动画结束由 onanimationend 卸载（水平居中由 translate(-50%,0) 保持）。 */
+  .snip-overlay .pick-toast.leaving {
+    animation: yilan-pick-toast-out var(--dur-exit) var(--ease) forwards;
   }
 
   /* M16.4：多选条（Shift+click 累加 ≥2 个区域时的数量 / 拼合 / 清空）。 */
@@ -373,3 +381,22 @@
 .snip-overlay .quick-error { color: #ff9f0a; overflow-wrap: anywhere; }
 .snip-overlay .quick-notice { color: #30d158; }
 .snip-overlay .quick-hint { color: rgba(245, 245, 247, 0.4); font-size: 10px; }
+
+/* M20 覆盖层状态过渡（均受 app.css 的 prefers-reduced-motion 0.01ms 全局规则约束）：
+   工具栏入场 140ms opacity + translateY 4px；倒计时数字 100ms 仅淡入；pick-toast 160ms 进 / 100ms 出。 */
+@keyframes yilan-toolbar-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes yilan-countdown-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes yilan-pick-toast-in {
+  from { opacity: 0; transform: translate(-50%, 4px); }
+  to { opacity: 1; transform: translate(-50%, 0); }
+}
+@keyframes yilan-pick-toast-out {
+  from { opacity: 1; transform: translate(-50%, 0); }
+  to { opacity: 0; transform: translate(-50%, 0); }
+}

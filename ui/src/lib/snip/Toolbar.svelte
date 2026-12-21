@@ -332,6 +332,8 @@
     backdrop-filter: blur(18px) saturate(160%);
     user-select: none;
     width: max-content;
+    /* M20 入场：140ms opacity + translateY(4px)，无弹跳；keyframes 在 overlay.css（全局，仅覆盖层加载）。 */
+    animation: yilan-toolbar-in var(--dur-quick) var(--ease);
   }
 
   .row {
