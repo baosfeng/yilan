@@ -53,7 +53,7 @@ export const DEFAULT_SNIP_UI_PREFS: SnipUiPrefs = {
   scrollMode: "auto",
   scrollMaxHeight: 32768,
   ocrPinResult: false,
-  toolbar: { showHints: true, position: "top", pinned: false, actions: [], order: [], hidden: [] },
+  toolbar: { showHints: true, position: "bottom", pinned: false, actions: [], order: [], hidden: [] },
 };
 
 const DEFAULT_FONT_STACK = '-apple-system, \"PingFang SC\", sans-serif';
@@ -123,7 +123,7 @@ export function prefsFromSnip(snip: {
     ocrPinResult: snip.ocrPinResult === true,
     toolbar: {
       showHints: snip.toolbar?.showHints !== false,
-      position: POSITIONS.includes(positionRaw) ? positionRaw : "top",
+      position: POSITIONS.includes(positionRaw) ? positionRaw : "bottom",
       pinned: snip.toolbar?.pinned === true,
       actions: cleanList(snip.toolbar?.actions),
       order: cleanList(snip.toolbar?.order),

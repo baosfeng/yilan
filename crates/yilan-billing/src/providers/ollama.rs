@@ -239,11 +239,12 @@ pub fn decode_usage(body: &str, requested_range: &str) -> Result<Usage, DecodeEr
         let (Some(bucket_from), Some(bucket_until)) = (bucket_from, bucket_until) else {
             continue;
         };
-        let (metrics, bucket_groups) = bucket
+        let had_metrics = bucket.metrics.is_some();
+        let (mut metrics, metric_groups) = bucket
             .metrics
             .map(MetricsDto::into_metrics)
             .unwrap_or_default();
-        let bucket_groups = if bucket_groups.is_empty() {
+        let bucket_groups: Vec<UsageGroup> = if metric_groups.is_empty() {
             bucket
                 .groups
                 .unwrap_or_default()
@@ -251,8 +252,9 @@ pub fn decode_usage(body: &str, requested_range: &str) -> Result<Usage, DecodeEr
                 .map(GroupDto::into_group)
                 .collect()
         } else {
-            bucket_groups
+            metric_groups
         };
+        fill_bucket_metrics(&mut metrics, had_metrics, &bucket_groups);
         buckets.push(UsageBucket {
             from_ms: bucket_from,
             until_ms: bucket_until,
@@ -271,6 +273,41 @@ pub fn decode_usage(body: &str, requested_range: &str) -> Result<Usage, DecodeEr
         groups,
         buckets,
     })
+}
+
+/// 真机响应样本里 bucket.metrics.request_count 为 0，计数只在 bucket.groups 里。
+/// metrics 缺失，或 metrics 计数为 0 而 groups 合计 > 0 时，用 groups 汇总补齐分桶指标；
+/// 正常带回计数的 metrics 保持原样，不改字段名与结构。
+fn fill_bucket_metrics(metrics: &mut UsageMetrics, had_metrics: bool, groups: &[UsageGroup]) {
+    let requests: u64 = groups.iter().map(|group| group.request_count).sum();
+    if had_metrics && (metrics.request_count != 0 || requests == 0) {
+        return;
+    }
+    metrics.request_count = requests;
+    metrics.usage_usd = sum_usd(groups);
+    metrics.input_tokens = sum_tokens(groups, |group| group.input_tokens);
+    metrics.cached_input_tokens = sum_tokens(groups, |group| group.cached_input_tokens);
+    metrics.output_tokens = sum_tokens(groups, |group| group.output_tokens);
+}
+
+fn sum_usd(groups: &[UsageGroup]) -> Option<f64> {
+    let mut total: Option<f64> = None;
+    for group in groups {
+        if let Some(value) = group.usage_usd {
+            total = Some(total.unwrap_or(0.0) + value);
+        }
+    }
+    total
+}
+
+fn sum_tokens(groups: &[UsageGroup], field: impl Fn(&UsageGroup) -> Option<u64>) -> Option<u64> {
+    let mut total: Option<u64> = None;
+    for group in groups {
+        if let Some(value) = field(group) {
+            total = Some(total.unwrap_or(0).saturating_add(value));
+        }
+    }
+    total
 }
 
 #[cfg(test)]
@@ -374,5 +411,98 @@ mod tests {
             decode_usage("{oops", "24h").unwrap_err().kind_str(),
             "invalid"
         );
+    }
+
+    /// 真机响应形状：metrics.request_count 全是 0，计数只在 groups 里。
+    const REAL_USAGE_ZERO_METRICS: &str = r#"
+    {
+      "range": "24h",
+      "granularity": "hour",
+      "from": "2026-12-20T18:00:00Z",
+      "until": "2026-12-21T18:44:10Z",
+      "totals": { "request_count": 1631, "usage_usd": null, "input_tokens": 0,
+                  "cached_input_tokens": 0, "output_tokens": 0,
+                  "groups": [{ "model": "deepseek-v4.1-flash:1214", "request_count": 1631 }] },
+      "buckets": [
+        { "from": "2026-12-20T18:00:00Z", "until": "2026-12-20T19:00:00Z", "partial": false,
+          "metrics": { "request_count": 0, "usage_usd": null, "input_tokens": 0,
+                       "cached_input_tokens": 0, "output_tokens": 0 },
+          "groups": [{ "model": "deepseek-v4.1-flash:1214", "request_count": 590,
+                       "usage_usd": null, "input_tokens": 0, "cached_input_tokens": 0, "output_tokens": 0 }] },
+        { "from": "2026-12-20T19:00:00Z", "until": "2026-12-20T20:00:00Z", "partial": false,
+          "metrics": { "request_count": 0, "usage_usd": null, "input_tokens": 0,
+                       "cached_input_tokens": 0, "output_tokens": 0 },
+          "groups": [{ "model": "deepseek-v4.1-flash:1214", "request_count": 262,
+                       "usage_usd": null, "input_tokens": 0, "cached_input_tokens": 0, "output_tokens": 0 }] },
+        { "from": "2026-12-20T20:00:00Z", "until": "2026-12-20T21:00:00Z", "partial": false,
+          "metrics": { "request_count": 0, "usage_usd": null, "input_tokens": 0,
+                       "cached_input_tokens": 0, "output_tokens": 0 },
+          "groups": [] }
+      ]
+    }"#;
+
+    #[test]
+    fn zero_bucket_metrics_are_filled_from_groups() {
+        let usage = decode_usage(REAL_USAGE_ZERO_METRICS, "24h").unwrap();
+        assert_eq!(usage.buckets.len(), 3);
+        assert_eq!(usage.buckets[0].metrics.request_count, 590);
+        assert_eq!(usage.buckets[1].metrics.request_count, 262);
+        assert_eq!(
+            usage.buckets[2].metrics.request_count, 0,
+            "无 group 的空桶保持 0"
+        );
+        // 空桶不再从 groups 凑出金额 / token
+        assert_eq!(usage.buckets[0].metrics.usage_usd, None);
+        assert_eq!(usage.buckets[0].metrics.input_tokens, Some(0));
+    }
+
+    #[test]
+    fn missing_bucket_metrics_are_summed_from_groups() {
+        let body = r#"
+        {
+          "range": "7d",
+          "granularity": "day",
+          "from": "2026-12-14T00:00:00Z",
+          "until": "2026-12-21T00:00:00Z",
+          "totals": { "request_count": 12, "usage_usd": 0.5 },
+          "buckets": [
+            { "from": "2026-12-20T00:00:00Z", "until": "2026-12-21T00:00:00Z", "partial": false,
+              "groups": [
+                { "model": "llama3", "request_count": 7, "usage_usd": 0.2,
+                  "input_tokens": 100, "cached_input_tokens": 10, "output_tokens": 20 },
+                { "model": "qwen3", "request_count": 5, "usage_usd": null,
+                  "input_tokens": 40, "cached_input_tokens": 2, "output_tokens": 3 }
+              ] }
+          ]
+        }"#;
+        let usage = decode_usage(body, "7d").unwrap();
+        let metrics = &usage.buckets[0].metrics;
+        assert_eq!(metrics.request_count, 12);
+        assert_eq!(metrics.input_tokens, Some(140));
+        assert_eq!(metrics.cached_input_tokens, Some(12));
+        assert_eq!(metrics.output_tokens, Some(23));
+        assert_eq!(metrics.usage_usd, Some(0.2), "只有部分 group 有金额时求和");
+    }
+
+    #[test]
+    fn normal_bucket_metrics_are_not_overwritten_by_groups() {
+        let body = r#"
+        {
+          "range": "7d",
+          "granularity": "day",
+          "from": "2026-12-14T00:00:00Z",
+          "until": "2026-12-21T00:00:00Z",
+          "totals": { "request_count": 99 },
+          "buckets": [
+            { "from": "2026-12-20T00:00:00Z", "until": "2026-12-21T00:00:00Z",
+              "metrics": { "request_count": 9, "usage_usd": 0.75, "input_tokens": 50 },
+              "groups": [{ "model": "llama3", "request_count": 1, "usage_usd": 0.01, "input_tokens": 1 }] }
+          ]
+        }"#;
+        let usage = decode_usage(body, "7d").unwrap();
+        let metrics = &usage.buckets[0].metrics;
+        assert_eq!(metrics.request_count, 9);
+        assert_eq!(metrics.usage_usd, Some(0.75));
+        assert_eq!(metrics.input_tokens, Some(50));
     }
 }

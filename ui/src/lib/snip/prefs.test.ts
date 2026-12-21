@@ -67,7 +67,7 @@ test("prefsFromSnip: 标注初始样式默认值与钳制/回落", () => {
   assert.equal(prefsFromSnip({ scrollMaxHeight: 999_999 }).scrollMaxHeight, 400_000);
   assert.equal(prefs.ocrPinResult, true);
   assert.deepEqual(prefs.toolbar, { showHints: false, position: "left", pinned: true, actions: ["rectangle"], order: ["text"], hidden: ["mosaic"] });
-  assert.equal(prefsFromSnip({ toolbar: { position: "diagonal" } }).toolbar.position, "top");
+  assert.equal(prefsFromSnip({ toolbar: { position: "diagonal" } }).toolbar.position, "bottom");
   assert.equal(prefsFromSnip({ annotation: { color: "#112233FF", lineWidth: 0 } }).annotation.lineWidth, 1);
 });
 
