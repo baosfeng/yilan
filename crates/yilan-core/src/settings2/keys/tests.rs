@@ -15,10 +15,10 @@ fn covers(pattern: &str, path: &str) -> bool {
 
 #[test]
 fn key_table_size_is_stable() {
-    // 契约 §2 的 122 键 - M16.2 删除 3 个旧菜单栏告警键 + 系统告警 45 键 + M11.5 4 键 + M16.2 体验包 4 键 + M16.3 保留期 1 键 + M16.4 提交后动作 3 键 + 长截图 2 键 + 链接预览/口令锁 3 键 + 传感器历史 1 键 + 进程网络 2 键 + 菜单栏每指标模板 1 键 + sparkline 指标 1 键 + 告警 4 指标 20 键 + 置顶项位置 / 面板最后位置 2 键。
+    // 契约 §2 的 122 键 - M16.2 删除 3 个旧菜单栏告警键 + 系统告警 45 键 + M11.5 4 键 + M16.2 体验包 4 键 + M16.3 保留期 1 键 + M16.4 提交后动作 3 键 + 长截图 2 键 + 链接预览/口令锁 3 键 + 传感器历史 1 键 + 进程网络 2 键 + 菜单栏每指标模板 1 键 + sparkline 指标 1 键 + 告警 4 指标 20 键 + 置顶项位置 / 面板最后位置 2 键 + M20 音效音色 2 键。
     assert_eq!(
         KEYS.len(),
-        208,
+        210,
         "契约 §2 + M13.5/M16.2 + M11.5 + 体验包展开后的具体键数"
     );
     assert_eq!(all_keys().len(), KEYS.len());
@@ -94,8 +94,8 @@ fn wildcard_keys_are_only_dynamic_maps() {
 
 #[test]
 fn every_contract_row_one_to_seventy_eight_is_present() {
-    // 第 77 行 M13.5 系统告警；第 78 行 M11.5 输出增强/命名/历史；第 79 行 M16.2 剪贴板；第 80 行 M16.3 历史保留期；第 81 行 M16.4 提交后动作；第 82 行 M16.4 长截图；第 83 行 M16.4 链接预览/口令锁；第 84 行 M16.4 传感器历史；第 85 行 M16.4 进程网络历史；第 86 行 M16.4 菜单栏 sparkline 指标；第 87 行 M16.4 置顶项位置 / 面板最后位置。
-    assert_eq!(CONTRACT_ROWS.len(), 87);
+    // 第 77 行 M13.5 系统告警；第 78 行 M11.5 输出增强/命名/历史；第 79 行 M16.2 剪贴板；第 80 行 M16.3 历史保留期；第 81 行 M16.4 提交后动作；第 82 行 M16.4 长截图；第 83 行 M16.4 链接预览/口令锁；第 84 行 M16.4 传感器历史；第 85 行 M16.4 进程网络历史；第 86 行 M16.4 菜单栏 sparkline 指标；第 87 行 M16.4 置顶项位置 / 面板最后位置；第 88 行 M20 音效音色。
+    assert_eq!(CONTRACT_ROWS.len(), 88);
     for (index, row) in CONTRACT_ROWS.iter().enumerate() {
         assert_eq!(row.row as usize, index + 1);
         assert!(!row.title.is_empty());
@@ -247,6 +247,33 @@ fn menu_bar_metric_templates_and_sparkline_metric_keys_follow_core_whitelists() 
     assert_eq!(sparkline.default, KeyDefault::Text("none"));
     assert_eq!(sparkline.section, Section::General);
     assert_eq!(sparkline.row, 85);
+}
+
+#[test]
+fn sound_keys_defaults_and_whitelist_follow_core_sound_table() {
+    let builtin = key_by_path("notify.builtinSound").expect("notify.builtinSound 应在键表");
+    assert_eq!(builtin.section, Section::Notify);
+    assert_eq!(builtin.row, 88);
+    match builtin.kind {
+        KeyKind::Enum(allowed) => {
+            assert_eq!(allowed, crate::sound::SYSTEM_SOUND_IDS.as_slice());
+            assert_eq!(allowed.len(), 14);
+            assert!(allowed.contains(&"tink"));
+        }
+        other => panic!("notify.builtinSound 应为枚举，实际 {other:?}"),
+    }
+    assert_eq!(builtin.default, KeyDefault::Text("tink"));
+    let custom = key_by_path("notify.customSoundId").expect("notify.customSoundId 应在键表");
+    assert_eq!(custom.section, Section::Notify);
+    assert_eq!(custom.row, 88);
+    assert_eq!(custom.kind, KeyKind::Text);
+    assert_eq!(custom.default, KeyDefault::Text(""));
+    let row = CONTRACT_ROWS
+        .iter()
+        .find(|row| row.row == 88)
+        .expect("第 88 行应在契约行表");
+    assert_eq!(row.section, Section::Notify);
+    assert_eq!(row.keys, &["notify.builtinSound", "notify.customSoundId"]);
 }
 
 #[test]

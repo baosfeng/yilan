@@ -1,10 +1,10 @@
 <script lang="ts">
   /// 事件行（core notify.EventConfig）：开关 + 声音 + 提醒方式 + 触觉。
-  /// 声音/方式/触觉取 core 白名单；「提醒方式」只对会投系统通知的 4 类可用，其余置灰。
+  /// 声音/方式/触觉取 core 白名单；系统通知事件保留四档方式，应用内事件只给「提示音 / 静默」。
   import Select from "./Select.svelte";
   import Switch from "./Switch.svelte";
   import type { EventDefaults, EventMeta } from "../events";
-  import { HAPTICS, PRESENTATIONS, SOUND_OPTIONS } from "../events";
+  import { APP_PRESENTATIONS, HAPTICS, PRESENTATIONS, SOUND_OPTIONS } from "../events";
   import type { NotifyEventConfig } from "../types";
 
   let {
@@ -16,6 +16,12 @@
     config: EventDefaults;
     onchange: (next: NotifyEventConfig) => void;
   } = $props();
+
+  const silent = $derived(!meta.systemNotification && config.presentation === "none");
+  const presentationOptions = $derived(meta.systemNotification ? PRESENTATIONS : APP_PRESENTATIONS);
+  const presentationValue = $derived(
+    meta.systemNotification ? config.presentation : silent ? "none" : "bannerSound",
+  );
 
   function emit(patch: Partial<NotifyEventConfig>) {
     onchange({ enabled: config.enabled, sound: config.sound, presentation: config.presentation, haptic: config.haptic, ...patch });
@@ -35,15 +41,15 @@
       label="{meta.label}声音"
       value={config.sound}
       options={SOUND_OPTIONS}
-      disabled={!config.enabled}
+      disabled={!config.enabled || silent}
       onchange={(sound) => emit({ sound })}
     />
     <Select
       width={96}
       label="{meta.label}提醒方式"
-      value={meta.systemNotification ? config.presentation : "bannerSound"}
-      options={meta.systemNotification ? PRESENTATIONS : [{ id: "bannerSound", title: "应用内" }]}
-      disabled={!config.enabled || !meta.systemNotification}
+      value={presentationValue}
+      options={presentationOptions}
+      disabled={!config.enabled}
       onchange={(presentation) => emit({ presentation })}
     />
     <Select

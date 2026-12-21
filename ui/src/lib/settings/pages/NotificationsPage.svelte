@@ -1,6 +1,7 @@
 <script lang="ts">
   /// 通知与音效：系统权限、应用内音量、音效库、八类事件行、系统告警阈值、恢复默认。
   /// 事件默认与白名单来自 core notify 模块，UI 只做合并展示。
+  import { onMount } from "svelte";
   import Card from "../Card.svelte";
   import EventRow from "../controls/EventRow.svelte";
   import Slider from "../controls/Slider.svelte";
@@ -11,8 +12,8 @@
   import Switch from "../controls/Switch.svelte";
   import { ALERT_GROUPS, ALERT_RULES, type AlertRuleId } from "../alertRules";
   import { EVENTS, eventPatch, resolveEvent } from "../events";
-  import { systemPermissionOpen } from "../api";
-  import type { DeepPartial, NotifyEventConfig, NotifyEventId, PermissionState, Settings, SoundEntry } from "../types";
+  import { notifySoundCatalog, systemPermissionOpen } from "../api";
+  import type { DeepPartial, NotifyEventConfig, NotifyEventId, PermissionState, Settings, SoundCatalog, SoundEntry } from "../types";
 
   let {
     settings,
@@ -41,6 +42,58 @@
   const volume = $derived(Math.round(settings.notify.inAppVolume * 100));
   const authorized = $derived(permission?.state === "granted");
   const pillText = $derived((authorized ? "已授权" : "未授权") + " · 音量 " + volume + "%");
+  const connectedEvents = EVENTS.filter((meta) => meta.connected);
+  const builtinSound = $derived(settings.notify.builtinSound);
+  const customSoundId = $derived(settings.notify.customSoundId);
+
+  let catalog = $state<SoundCatalog | null>(null);
+  let catalogError = $state("");
+  const systemSounds = $derived(catalog?.system ?? []);
+  const customSounds = $derived(catalog?.custom ?? sounds.filter((item) => !item.builtin));
+  const libraryError = $derived(catalogError || soundsError);
+
+  async function loadCatalog(): Promise<void> {
+    try {
+      catalog = await notifySoundCatalog();
+      catalogError = "";
+    } catch (reason) {
+      catalogError = String(reason);
+    }
+  }
+
+  onMount(() => {
+    void loadCatalog();
+  });
+
+  /// 系统音条目的 id 带 `sys:` 前缀，设置里存的是裸 id（tink / pop …）。
+  function soundIdOf(entry: SoundEntry): string {
+    return entry.id.startsWith("sys:") ? entry.id.slice(4) : entry.id;
+  }
+
+  function selectBuiltin(id: string): void {
+    if (id !== settings.notify.builtinSound) patch({ notify: { builtinSound: id } });
+    void loadCatalog();
+  }
+
+  function selectCustom(id: string): void {
+    if (id !== settings.notify.customSoundId) patch({ notify: { customSoundId: id } });
+    void loadCatalog();
+  }
+
+  async function pickSound(): Promise<void> {
+    await onPickSound();
+    await loadCatalog();
+  }
+
+  async function removeSound(id: string): Promise<void> {
+    await onDeleteSound(id);
+    await loadCatalog();
+    const stillListed = catalog?.custom.some((item) => item.id === id) ?? true;
+    if (!stillListed && settings.notify.customSoundId === id) {
+      patch({ notify: { customSoundId: "" } });
+      void loadCatalog();
+    }
+  }
 
 
   /// 12 条规则的展示元数据在 alertRules.ts（纯逻辑、可单测）；阈值 / 开关 / 持续 / 回差的真值
@@ -89,7 +142,7 @@
 
 <div class="set-stack">
   <Card title="系统通知权限">
-    <Row title="允许一览发送通知" hint="未授权时不弹横幅，只记一条日志" anchor="notifyPermission">
+    <Row title="允许一览发送通知" hint="未授权时不发系统通知；声音与触觉仍按事件行设置生效" anchor="notifyPermission">
       <span class="set-rowvalue">{permission?.state === "granted" ? "已允许" : permission ? "未允许" : "—"}</span>
       <button type="button" class="plain" onclick={() => void openPermission()}>打开系统设置</button>
     </Row>
@@ -115,25 +168,68 @@
     </Row>
   </Card>
 
-  <Card title="音效库" meta={`${Math.max(sounds.length - 1, 0)} 个自定义`}>
-    {#if soundsError}
-      <p class="sound-error" role="alert">音效库读取失败：{soundsError}</p>
+  <Card title="音效库" meta={`${systemSounds.length} 个系统音 · ${customSounds.length} 个自定义`}>
+    {#if libraryError}
+      <p class="sound-error" role="alert">音效库读取失败：{libraryError}</p>
     {/if}
-    <Row title="内建音效" hint="随应用内置，不可删除">
-      <span class="set-rowvalue">内建（咔哒）</span>
+    <div class="sound-section">系统音（事件声音选「内建」时使用）</div>
+    <div class="sound-grid">
+      {#each systemSounds as sound (sound.id)}
+        <div class="sound-item" class:selected={builtinSound === soundIdOf(sound)}>
+          <label class="sound-pick">
+            <input
+              type="radio"
+              name="notify-builtin-sound"
+              checked={builtinSound === soundIdOf(sound)}
+              onchange={() => selectBuiltin(soundIdOf(sound))}
+            />
+            <span>{sound.title}</span>
+          </label>
+          <button
+            type="button"
+            class="plain"
+            aria-label={`试听 ${sound.title}`}
+            onclick={() => void onPreviewSound(sound.id)}
+          >试听</button>
+        </div>
+      {/each}
+    </div>
+    {#if systemSounds.length === 0 && !libraryError}
+      <p class="sound-loading">正在读取系统音效…</p>
+    {/if}
+    <div class="sound-section">自定义（事件声音选「自定义」时使用）</div>
+    <Row title="自动（库内第一个）" hint="未指定时使用音效库排序后的第一个自定义文件">
+      <label class="sound-radio">
+        <input
+          type="radio"
+          name="notify-custom-sound"
+          checked={customSoundId === ""}
+          onchange={() => selectCustom("")}
+        />
+        <span>选用</span>
+      </label>
     </Row>
-    {#each sounds.filter((item) => !item.builtin) as sound (sound.id)}
+    {#each customSounds as sound (sound.id)}
       <Row title={sound.title} hint="自定义音效">
-        <button type="button" class="plain" onclick={() => onPreviewSound(sound.id)}>试听</button>
-        <button type="button" class="danger" onclick={() => onDeleteSound(sound.id)}>删除</button>
+        <label class="sound-radio">
+          <input
+            type="radio"
+            name="notify-custom-sound"
+            checked={customSoundId === sound.id}
+            onchange={() => selectCustom(sound.id)}
+          />
+          <span>选用</span>
+        </label>
+        <button type="button" class="plain" onclick={() => void onPreviewSound(sound.id)}>试听</button>
+        <button type="button" class="danger" onclick={() => void removeSound(sound.id)}>删除</button>
       </Row>
     {/each}
     <Row title="上传自定义音效" hint="wav / aiff / aif / mp3 / m4a / caf，存进 …/yilan/sounds">
-      <button type="button" class="plain" onclick={() => onPickSound()}>选择文件…</button>
+      <button type="button" class="plain" onclick={() => void pickSound()}>选择文件…</button>
     </Row>
   </Card>
 
-  <Card title="事件" meta={`${EVENTS.length} 类`}>
+  <Card title="事件" meta={`${connectedEvents.length} 类`}>
     <div class="event-head">
       <span class="col-name">事件</span>
       <span class="col">开关</span>
@@ -141,7 +237,7 @@
       <span class="col">方式</span>
       <span class="col">触觉</span>
     </div>
-    {#each EVENTS as meta (meta.id)}
+    {#each connectedEvents as meta (meta.id)}
       <EventRow
         {meta}
         config={resolveEvent(settings.notify, meta.id)}
@@ -228,14 +324,14 @@
   </Card>
 
   <Card title="恢复默认">
-    <Row title="恢复八类事件与音量" hint="保留自定义音效文件，只重置偏好">
+    <Row title="恢复八类事件、音量与音色" hint="保留自定义音效文件，只重置偏好">
       <button type="button" class="plain" onclick={onReset}>恢复默认</button>
     </Row>
   </Card>
 
   <p class="set-note">
-    「提醒方式」只对会投系统通知的事件可用，其余只走应用内；「仅声音」不发系统通知，未授权时仍可播放音效。
-    「自定义」使用音效库中第一个自定义文件，库为空时回落内建音。
+    「提醒方式」只对会投系统通知的事件提供完整四档；应用内事件可选「提示音」或「静默」，静默时不发声。
+    事件声音选「内建」使用上方选中的系统音，选「自定义」使用选中的自定义文件（未指定时取库内第一个，库空回落内建）。
   </p>
 </div>
 
@@ -307,6 +403,60 @@
     padding: 8px 12px 2px;
     font-size: 11.5px;
     color: var(--danger);
+  }
+
+  .sound-section {
+    padding: 10px 12px 4px;
+    font-size: 11.5px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    color: var(--ink-3);
+  }
+
+  .sound-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px 8px;
+    padding: 4px 12px 10px;
+  }
+
+  .sound-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    min-height: 30px;
+    padding: 0 6px 0 8px;
+    border: 1px solid transparent;
+    border-radius: var(--r-control);
+  }
+
+  .sound-item.selected {
+    border-color: var(--hairline-strong);
+    background: var(--control);
+  }
+
+  .sound-pick,
+  .sound-radio {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--ink);
+    cursor: pointer;
+  }
+
+  .sound-pick input,
+  .sound-radio input {
+    margin: 0;
+    accent-color: var(--accent);
+  }
+
+  .sound-loading {
+    margin: 0;
+    padding: 4px 12px 10px;
+    font-size: 11.5px;
+    color: var(--ink-3);
   }
 
   .permission-error {

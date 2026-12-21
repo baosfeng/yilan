@@ -159,16 +159,24 @@ fn collapse_group(bucket: &[&AlertEvent]) -> Notice {
     }
 }
 
-fn resolved<R: Runtime>(
-    app: &AppHandle<R>,
-    event: NotificationEvent,
-) -> Option<(ResolvedEventConfig, f64)> {
+/// 合并后的投递参数：事件偏好 + 音量 + 当前音色设置（`builtinSound` / `customSoundId`）。
+#[derive(Clone, Debug, PartialEq)]
+struct ResolvedDelivery {
+    config: ResolvedEventConfig,
+    volume: f64,
+    builtin_sound: String,
+    custom_sound_id: String,
+}
+
+fn resolved<R: Runtime>(app: &AppHandle<R>, event: NotificationEvent) -> Option<ResolvedDelivery> {
     let store = app.try_state::<Arc<SettingsStore>>()?;
     let settings = store.current();
-    Some((
-        settings.notify.resolved(event),
-        settings.notify.in_app_volume,
-    ))
+    Some(ResolvedDelivery {
+        config: settings.notify.resolved(event),
+        volume: settings.notify.in_app_volume,
+        builtin_sound: settings.notify.builtin_sound,
+        custom_sound_id: settings.notify.custom_sound_id,
+    })
 }
 
 /// 先算出需要哪些系统能力：只有计划里真的要发系统通知时才查询权限（避免仅声音的配置弹授权框）。
@@ -183,7 +191,7 @@ fn execute_plan<R: Runtime>(
     app: &AppHandle<R>,
     event: NotificationEvent,
     plan: DeliveryPlan,
-    volume: f64,
+    delivery: &ResolvedDelivery,
     title: &str,
     body: &str,
 ) -> bool {
@@ -192,7 +200,12 @@ fn execute_plan<R: Runtime>(
         delivered |= post(app, title, body);
     }
     if let Some(kind) = plan.sound {
-        match sounds::play_event_sound(kind, volume) {
+        match sounds::play_event_sound(
+            kind,
+            &delivery.builtin_sound,
+            &delivery.custom_sound_id,
+            delivery.volume,
+        ) {
             Ok(()) => delivered = true,
             Err(err) => eprintln!("yilan: {} 音效播放失败：{err}", event.as_str()),
         }
@@ -214,18 +227,25 @@ fn execute_plan<R: Runtime>(
 /// 预览投递：读取该事件合并后的偏好（不写偏好、不记账，契约 §7），走与真实投递同一计划。
 /// 未授权系统通知时：sound / bannerSound 仍播声音；纯 banner 没有任何通道可执行，返回 false。
 pub fn deliver_preview<R: Runtime>(app: &AppHandle<R>, event: NotificationEvent) -> bool {
-    let Some((config, volume)) = resolved(app, event) else {
+    let Some(current) = resolved(app, event) else {
         eprintln!("yilan: 设置状态未就绪，预览已跳过");
         return false;
     };
-    let (authorized, plan) = plan_for(app, &config);
+    let (authorized, plan) = plan_for(app, &current.config);
     if plan.is_empty() {
-        if config.enabled && !authorized && config.presentation == "banner" {
+        if current.config.enabled && !authorized && current.config.presentation == "banner" {
             eprintln!("yilan: 系统通知未授权，{} 预览无可执行通道", event.as_str());
         }
         return false;
     }
-    execute_plan(app, event, plan, volume, "一览 · 通知预览", event.as_str())
+    execute_plan(
+        app,
+        event,
+        plan,
+        &current,
+        "一览 · 通知预览",
+        event.as_str(),
+    )
 }
 
 /// 系统指标阈值告警投递（M13.5）：与额度提醒共用同一条通道（偏好合并 + 节流 + 未授权日志）。
@@ -304,17 +324,17 @@ fn deliver_keyed<R: Runtime>(
     title: &str,
     body: &str,
 ) -> bool {
-    let Some((config, volume)) = resolved(app, event) else {
+    let Some(current) = resolved(app, event) else {
         eprintln!("yilan: 设置状态未就绪，通知已跳过");
         return false;
     };
-    if !config.enabled {
+    if !current.config.enabled {
         return false;
     }
-    let (authorized, plan) = plan_for(app, &config);
+    let (authorized, plan) = plan_for(app, &current.config);
     if plan.is_empty() {
         // banner / bannerSound 在未授权时仍可能走声音或触觉；走到这里说明三通道都空。
-        if !authorized && matches!(config.presentation, "banner" | "bannerSound") {
+        if !authorized && matches!(current.config.presentation, "banner" | "bannerSound") {
             eprintln!("yilan: 系统通知未授权，{} 已跳过", event.as_str());
         }
         return false;
@@ -324,7 +344,7 @@ fn deliver_keyed<R: Runtime>(
             return false;
         }
     }
-    execute_plan(app, event, plan, volume, title, body)
+    execute_plan(app, event, plan, &current, title, body)
 }
 
 fn post<R: Runtime>(app: &AppHandle<R>, title: &str, body: &str) -> bool {

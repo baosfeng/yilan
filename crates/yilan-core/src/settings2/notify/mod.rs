@@ -98,7 +98,6 @@ impl NotificationEvent {
             NotificationEvent::BillingAlert
                 | NotificationEvent::BillingWindowReset
                 | NotificationEvent::BillingRecovery
-                | NotificationEvent::TransferFinished
         );
         EventConfig {
             enabled: Some(enabled),
@@ -224,6 +223,10 @@ pub struct ResolvedEventConfig {
 #[serde(rename_all = "camelCase", default)]
 pub struct NotifySettings {
     pub in_app_volume: f64,
+    /// `notify.builtinSound`：系统音 id，白名单 [`crate::sound::SYSTEM_SOUND_IDS`]，默认 `tink`。
+    pub builtin_sound: String,
+    /// `notify.customSoundId`：音效库自定义文件名；空 = 自动取库内第一个。
+    pub custom_sound_id: String,
     /// 事件 rawValue -> 配置；`flatten` 让 JSON 路径就是 `notify.<event>.<field>`。
     #[serde(flatten)]
     pub events: BTreeMap<String, EventConfig>,
@@ -239,9 +242,40 @@ impl Default for NotifySettings {
         }
         Self {
             in_app_volume: 1.0,
+            builtin_sound: "tink".to_string(),
+            custom_sound_id: String::new(),
             events,
             system_alert_rules: SystemAlertRules::default(),
         }
+    }
+}
+
+fn presentation_or(value: &str, fallback: Option<&str>) -> &'static str {
+    match value {
+        "banner" => "banner",
+        "bannerSound" => "bannerSound",
+        "sound" => "sound",
+        "none" => "none",
+        _ => match fallback {
+            Some("banner") => "banner",
+            Some("sound") => "sound",
+            Some("none") => "none",
+            _ => "bannerSound",
+        },
+    }
+}
+
+fn sound_or(fallback: Option<&str>) -> &'static str {
+    match fallback {
+        Some("custom") => "custom",
+        _ => "builtin",
+    }
+}
+
+fn haptic_or(fallback: Option<&str>) -> &'static str {
+    match fallback {
+        Some("standard") => "standard",
+        _ => "off",
     }
 }
 
@@ -249,36 +283,26 @@ impl NotifySettings {
     /// 事件偏好合并：缺失事件 / 缺失字段逐个回落事件默认。
     pub fn resolved(&self, event: NotificationEvent) -> ResolvedEventConfig {
         let raw = self.events.get(event.as_str());
-        let default_haptic = match event {
-            NotificationEvent::SnipCaptured | NotificationEvent::ClipboardAction => "standard",
-            _ => "off",
-        };
+        let defaults = event.default_config();
         ResolvedEventConfig {
-            enabled: raw.and_then(|config| config.enabled).unwrap_or({
-                matches!(
-                    event,
-                    NotificationEvent::BillingAlert
-                        | NotificationEvent::BillingWindowReset
-                        | NotificationEvent::BillingRecovery
-                        | NotificationEvent::TransferFinished
-                )
-            }),
+            enabled: raw
+                .and_then(|config| config.enabled)
+                .or(defaults.enabled)
+                .unwrap_or(false),
             sound: match raw.and_then(|config| config.sound.as_deref()) {
                 Some("custom") => "custom",
-                _ => "builtin",
+                Some("builtin") => "builtin",
+                _ => sound_or(defaults.sound.as_deref()),
             },
-            presentation: match raw.and_then(|config| config.presentation.as_deref()) {
-                Some(value) if PRESENTATIONS.contains(&value) => match value {
-                    "banner" => "banner",
-                    "sound" => "sound",
-                    "none" => "none",
-                    _ => "bannerSound",
-                },
-                _ => "bannerSound",
-            },
+            presentation: presentation_or(
+                raw.and_then(|config| config.presentation.as_deref())
+                    .unwrap_or(""),
+                defaults.presentation.as_deref(),
+            ),
             haptic: match raw.and_then(|config| config.haptic.as_deref()) {
                 Some("standard") => "standard",
-                _ => default_haptic,
+                Some("off") => "off",
+                _ => haptic_or(defaults.haptic.as_deref()),
             },
             system_notification: event.posts_system_notification(),
         }
@@ -293,6 +317,16 @@ impl NotifySettings {
 impl Normalize for NotifySettings {
     fn normalize(&mut self) {
         self.in_app_volume = clamp_f64(self.in_app_volume, 0.0, 1.0, 1.0);
+        one_of(
+            &mut self.builtin_sound,
+            &crate::sound::SYSTEM_SOUND_IDS,
+            "tink",
+        );
+        if !self.custom_sound_id.is_empty()
+            && crate::sound::validate_sound_id(&self.custom_sound_id).is_err()
+        {
+            self.custom_sound_id.clear();
+        }
         self.system_alert_rules.normalize();
         // 事件表是唯一真源：已知事件即使文件里缺，也补回默认条目。
         for event in NotificationEvent::ALL {

@@ -20,7 +20,6 @@ fn default_switches_match_contract_table() {
         NotificationEvent::BillingAlert,
         NotificationEvent::BillingWindowReset,
         NotificationEvent::BillingRecovery,
-        NotificationEvent::TransferFinished,
     ];
     for event in NotificationEvent::ALL {
         let config = event.default_config();
@@ -28,6 +27,11 @@ fn default_switches_match_contract_table() {
         assert_eq!(config.sound.as_deref(), Some("builtin"));
         assert_eq!(config.presentation.as_deref(), Some("bannerSound"));
     }
+    assert_eq!(
+        NotificationEvent::TransferFinished.default_config().enabled,
+        Some(false),
+        "M7 已取消互传，传输完成默认关"
+    );
 }
 
 #[test]
@@ -126,6 +130,140 @@ fn flatten_round_trip_keeps_contract_paths() {
     assert_eq!(value["billingAlert"]["enabled"], true);
     let parsed: NotifySettings = serde_json::from_value(value).unwrap();
     assert_eq!(parsed, settings);
+}
+
+#[test]
+fn sound_keys_default_and_use_camel_case_paths() {
+    let settings = NotifySettings::default();
+    assert_eq!(settings.builtin_sound, "tink");
+    assert_eq!(settings.custom_sound_id, "");
+    let value = serde_json::to_value(&settings).unwrap();
+    assert_eq!(value["builtinSound"], "tink");
+    assert_eq!(value["customSoundId"], "");
+    assert!(value.get("builtin_sound").is_none());
+    let mut missing: NotifySettings = serde_json::from_value(serde_json::json!({})).unwrap();
+    missing.normalize();
+    assert_eq!(missing, settings, "缺失音色键时回落默认");
+    let parsed: NotifySettings = serde_json::from_value(serde_json::json!({
+        "builtinSound": "pop",
+        "customSoundId": "click.wav"
+    }))
+    .unwrap();
+    assert_eq!(parsed.builtin_sound, "pop");
+    assert_eq!(parsed.custom_sound_id, "click.wav");
+}
+
+#[test]
+fn sound_keys_normalize_whitelist_and_clear_invalid_custom_id() {
+    let mut settings = NotifySettings {
+        builtin_sound: "sosumi".into(),
+        custom_sound_id: "click.wav".into(),
+        ..NotifySettings::default()
+    };
+    settings.normalize();
+    assert_eq!(settings.builtin_sound, "sosumi");
+    assert_eq!(
+        settings.custom_sound_id, "click.wav",
+        "合法自定义文件名保留"
+    );
+
+    for (input, expected) in [(" Pop ", "pop"), ("AIRHORN", "tink"), ("", "tink")] {
+        settings.builtin_sound = input.into();
+        settings.normalize();
+        assert_eq!(settings.builtin_sound, expected, "{input:?} 归一化");
+    }
+    for bad in [
+        "../click.wav",
+        "sub/click.wav",
+        "builtin",
+        "note.txt",
+        ".hidden.wav",
+    ] {
+        settings.custom_sound_id = bad.into();
+        settings.normalize();
+        assert_eq!(settings.custom_sound_id, "", "{bad} 非法应清空");
+    }
+    settings.custom_sound_id.clear();
+    settings.normalize();
+    assert_eq!(settings.custom_sound_id, "", "空串保持自动");
+}
+
+#[test]
+fn resolved_falls_back_to_event_defaults_when_event_missing() {
+    let mut settings = NotifySettings::default();
+    settings.events.clear();
+    settings.normalize();
+    for event in NotificationEvent::ALL {
+        let defaults = event.default_config();
+        let got = settings.resolved(event);
+        assert_eq!(
+            Some(got.enabled),
+            defaults.enabled,
+            "{} enabled",
+            event.as_str()
+        );
+        assert_eq!(
+            Some(got.sound),
+            defaults.sound.as_deref(),
+            "{} sound",
+            event.as_str()
+        );
+        assert_eq!(
+            Some(got.presentation),
+            defaults.presentation.as_deref(),
+            "{} presentation",
+            event.as_str()
+        );
+        assert_eq!(
+            Some(got.haptic),
+            defaults.haptic.as_deref(),
+            "{} haptic",
+            event.as_str()
+        );
+    }
+    assert!(
+        !settings
+            .resolved(NotificationEvent::TransferFinished)
+            .enabled
+    );
+}
+
+#[test]
+fn explicit_values_override_defaults_and_none_is_kept_for_app_events() {
+    let mut settings = NotifySettings::default();
+    settings.events.insert(
+        "snipCaptured".into(),
+        EventConfig {
+            enabled: Some(true),
+            sound: Some("builtin".into()),
+            presentation: Some("none".into()),
+            haptic: Some("off".into()),
+        },
+    );
+    settings.normalize();
+    let snip = settings.resolved(NotificationEvent::SnipCaptured);
+    assert!(snip.enabled);
+    assert_eq!(
+        snip.presentation, "none",
+        "非系统通知事件的 none 归一化保留"
+    );
+    assert_eq!(snip.haptic, "off", "显式 off 不被默认 standard 覆盖");
+
+    settings.events.insert(
+        "snipCaptured".into(),
+        EventConfig {
+            presentation: Some("banner".into()),
+            ..EventConfig::default()
+        },
+    );
+    settings.normalize();
+    assert_eq!(
+        settings
+            .resolved(NotificationEvent::SnipCaptured)
+            .presentation,
+        "bannerSound",
+        "非系统通知事件的 banner 仍归并为 bannerSound"
+    );
 }
 
 #[test]

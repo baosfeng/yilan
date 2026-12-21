@@ -13,6 +13,7 @@ import type {
   ProviderRow,
   SectionId,
   Settings,
+  SoundCatalog,
   SoundEntry,
   TokenSettingsOverview,
 } from "./types";
@@ -56,7 +57,27 @@ const runtime = new Map<string, ProviderRuntime>(
 
 const sounds: SoundEntry[] = [
   { id: "builtin", title: "内建（咔哒）", builtin: true },
+  { id: "mock-ding.wav", title: "mock-ding", builtin: false },
+  { id: "mock-pop.mp3", title: "mock-pop", builtin: false },
 ];
+
+/// 与 core `SYSTEM_SOUNDS` 同序的 14 个 macOS 系统音（mock 用）。
+const SYSTEM_SOUNDS: SoundEntry[] = [
+  ["tink", "Tink"],
+  ["pop", "Pop"],
+  ["glass", "Glass"],
+  ["ping", "Ping"],
+  ["morse", "Morse"],
+  ["hero", "Hero"],
+  ["submarine", "Submarine"],
+  ["blow", "Blow"],
+  ["bottle", "Bottle"],
+  ["frog", "Frog"],
+  ["funk", "Funk"],
+  ["purr", "Purr"],
+  ["basso", "Basso"],
+  ["sosumi", "Sosumi"],
+].map(([id, title]) => ({ id: `sys:${id}`, title, builtin: true }));
 
 const permissions: PermissionState[] = [
   { kind: "screen_recording", state: "granted", actionable: true, deepLink: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture", detail: null },
@@ -190,8 +211,24 @@ export const mockSettings = {
   },
   tokenStatus: () => ({ sources: 1, sessions: 128, lastIndexAt: Date.now() - 600_000 }),
   sounds: (): SoundEntry[] => sounds.map((item) => ({ ...item })),
+  soundCatalog: (): SoundCatalog => ({
+    builtinSound: state.notify.builtinSound,
+    customSoundId: state.notify.customSoundId,
+    system: SYSTEM_SOUNDS.map((item) => ({ ...item })),
+    custom: sounds.filter((item) => !item.builtin).map((item) => ({ ...item })),
+  }),
   addSound(name: string): SoundEntry[] {
-    sounds.push({ id: `custom-${sounds.length}`, title: name, builtin: false });
+    const base = name.split(/[\\/]/).pop() || "mock-sound.wav";
+    const dot = base.lastIndexOf(".");
+    const stem = dot > 0 ? base.slice(0, dot) : base;
+    const ext = dot > 0 ? base.slice(dot) : "";
+    let id = base;
+    let index = 2;
+    while (sounds.some((item) => item.id === id)) {
+      id = `${stem}-${index}${ext}`;
+      index += 1;
+    }
+    sounds.push({ id, title: stem, builtin: false });
     return this.sounds();
   },
   deleteSound(id: string): SoundEntry[] {
