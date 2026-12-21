@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "一览",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "identifier": "com.baosfeng.yilan",
   "build": {
     "frontendDist": "../../ui/dist",

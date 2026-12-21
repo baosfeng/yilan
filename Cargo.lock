@@ -5306,7 +5306,7 @@ checksum = "b9cc00251562a284751c9973bace760d86c0276c471b4be569fe6b068ee97a56"
 
 [[package]]
 name = "yilan-billing"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "reqwest",
  "serde",
@@ -5318,7 +5318,7 @@ dependencies = [
 
 [[package]]
 name = "yilan-core"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "flate2",
  "memchr",
@@ -5332,7 +5332,7 @@ dependencies = [
 
 [[package]]
 name = "yilan-desktop"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "base64 0.22.1",
  "dirs",
@@ -5361,7 +5361,7 @@ dependencies = [
 
 [[package]]
 name = "yilan-metrics"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "serde_json",
  "sysinfo",
@@ -5371,7 +5371,7 @@ dependencies = [
 
 [[package]]
 name = "yilan-platform"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "arboard",
  "dirs",
@@ -5388,7 +5388,7 @@ dependencies = [
 
 [[package]]
 name = "yilan-store"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "aes-gcm",
  "base64 0.22.1",
@@ -5405,7 +5405,7 @@ dependencies = [
 
 [[package]]
 name = "yilan-token"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "serde_json",
  "yilan-core",
