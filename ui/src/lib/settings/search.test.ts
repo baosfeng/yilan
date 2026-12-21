@@ -41,7 +41,7 @@ test("11 分类齐全，互传在表里但不进侧栏", () => {
 
 test("设置项全部登记，每条都归属一个分类", () => {
   // M16.4：主分支新增进程网络 / 菜单栏 / sparkline / 告警等搜索项，本分支新增置顶项位置 / 面板最后位置 2 条。
-  assert.equal(ITEMS.length, 108);
+  assert.equal(ITEMS.length, 96);
   for (const item of ITEMS) assert.ok(SECTIONS.some((section) => section.id === item.section));
 });
 

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { untrack } from "svelte";
+  import { onMount, untrack } from "svelte";
   import * as api from "./api";
   import { parseTags } from "./organize";
   import type { ClipCollection, ClipItem, ClipTag } from "./types";
@@ -28,6 +28,30 @@
   let error = $state<string | null>(null);
   let notice = $state<string | null>(null);
   let busy = $state(false);
+  let dialogEl: HTMLElement | undefined = $state();
+  let returnFocus: HTMLElement | null = null;
+
+  /// 只在最内层弹层处理 Esc：捕获阶段拦截并关闭，不影响输入框里的其它按键。
+  function onWindowKeydown(event: KeyboardEvent): void {
+    if (event.key !== "Escape" || event.defaultPrevented) return;
+    const target = event.target instanceof Element ? event.target : null;
+    const owner = target?.closest('[role="dialog"]');
+    if (owner && dialogEl && owner !== dialogEl) return;
+    event.preventDefault();
+    event.stopPropagation();
+    onclose();
+  }
+
+  onMount(() => {
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && active !== document.body && active.isConnected) returnFocus = active;
+    dialogEl?.focus();
+    window.addEventListener("keydown", onWindowKeydown, true);
+    return () => {
+      window.removeEventListener("keydown", onWindowKeydown, true);
+      if (returnFocus?.isConnected) returnFocus.focus();
+    };
+  });
 
   const pendingTags = $derived(parseTags(tagInput));
   const suggestions = $derived(
@@ -113,7 +137,7 @@
   }
 </script>
 
-<div class="mask" role="dialog" aria-modal="true" aria-label="整理条目" data-testid="organize-dialog">
+<div class="mask" role="dialog" aria-modal="true" aria-label="整理条目" data-testid="organize-dialog" bind:this={dialogEl} tabindex="-1">
   <div class="sheet">
     <header>
       <h2>整理条目</h2>
@@ -211,6 +235,8 @@
     padding: 18px;
     background: var(--scrim);
   }
+
+  .mask:focus { outline: none; }
 
   .sheet {
     width: 100%;

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onMount } from "svelte";
   import type { ClipImportPreview } from "./types";
 
   /// 面板内浮层（不用原生 alert）：确认「哪个包 / 多少条 / 备份落哪」后才写库。
@@ -13,9 +14,40 @@
     onconfirm: () => void;
     oncancel: () => void;
   } = $props();
+
+  let dialogEl: HTMLElement | undefined = $state();
+  let returnFocus: HTMLElement | null = null;
+
+  /// 打开前的焦点元素。从菜单项打开时菜单随状态关闭、焦点落回 body，退回菜单触发按钮。
+  function captureReturnFocus(): HTMLElement | null {
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && active !== document.body && active.isConnected) return active;
+    return document.querySelector<HTMLElement>('[aria-haspopup="menu"]');
+  }
+
+  /// 只在最内层弹层处理 Esc：捕获阶段拦截并取消（取消按钮在 busy 时也可点）。
+  function onWindowKeydown(event: KeyboardEvent): void {
+    if (event.key !== "Escape" || event.defaultPrevented) return;
+    const target = event.target instanceof Element ? event.target : null;
+    const owner = target?.closest('[role="dialog"]');
+    if (owner && dialogEl && owner !== dialogEl) return;
+    event.preventDefault();
+    event.stopPropagation();
+    oncancel();
+  }
+
+  onMount(() => {
+    returnFocus = captureReturnFocus();
+    dialogEl?.focus();
+    window.addEventListener("keydown", onWindowKeydown, true);
+    return () => {
+      window.removeEventListener("keydown", onWindowKeydown, true);
+      if (returnFocus?.isConnected) returnFocus.focus();
+    };
+  });
 </script>
 
-<div class="mask" role="dialog" aria-modal="true" aria-label="确认导入备份" data-testid="import-confirm">
+<div class="mask" role="dialog" aria-modal="true" aria-label="确认导入备份" data-testid="import-confirm" bind:this={dialogEl} tabindex="-1">
   <div class="sheet">
     <h2>导入备份</h2>
     <p class="lead">合并导入：同内容按哈希跳过，不会覆盖已有条目；导入前自动备份现有库。</p>
@@ -54,6 +86,8 @@
     padding: 18px;
     background: var(--scrim);
   }
+
+  .mask:focus { outline: none; }
 
   .sheet {
     width: 100%;

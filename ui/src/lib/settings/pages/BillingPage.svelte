@@ -29,7 +29,12 @@
     onClearCredential: (id: string) => Promise<boolean>;
   } = $props();
 
-  const NOTIFY_EVENTS: NotifyEventId[] = ["billingAlert", "billingWindowReset", "billingRecovery"];
+  /// 事件行 + 搜索锚点（catalog key → row-<anchor> DOM id，INT-04）。
+  const NOTIFY_EVENTS: { id: NotifyEventId; anchor: string }[] = [
+    { id: "billingAlert", anchor: "billingAlertEvent" },
+    { id: "billingWindowReset", anchor: "billingResetEvent" },
+    { id: "billingRecovery", anchor: "billingRecoveryEvent" },
+  ];
 
   let editing = $state<string | null>(null);
   let secret = $state("");
@@ -113,13 +118,15 @@
   </Card>
 
   <Card title="额度通知" meta="8 类事件中的 3 类">
-    {#each NOTIFY_EVENTS as id (id)}
-      {#if eventById(id)}
-        <EventRow
-          meta={eventById(id)!}
-          config={resolveEvent(settings.notify, id)}
-          onchange={(next) => onEventChange(id, next)}
-        />
+    {#each NOTIFY_EVENTS as entry (entry.id)}
+      {#if eventById(entry.id)}
+        <div class="event-anchor" id={`row-${entry.anchor}`}>
+          <EventRow
+            meta={eventById(entry.id)!}
+            config={resolveEvent(settings.notify, entry.id)}
+            onchange={(next) => onEventChange(entry.id, next)}
+          />
+        </div>
       {/if}
     {/each}
     <Row title="回升最小百分点" hint="额度从低点回升超过该百分点才提醒（1–50）" anchor="recoveryMinPercent">
@@ -171,6 +178,9 @@
   }
 
   .state.on { color: var(--success); background: var(--success-tint); }
+
+  /* 事件行外包锚点后，兄弟分隔线从 .event + .event 转到包裹层。 */
+  .event-anchor + .event-anchor { box-shadow: inset 0 1px 0 var(--hairline); }
 
   .cred {
     display: flex;
