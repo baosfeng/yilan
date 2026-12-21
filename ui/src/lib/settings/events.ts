@@ -27,14 +27,14 @@ const base = (enabled: boolean, haptic: "off" | "standard" = "off"): EventDefaul
 });
 
 export const EVENTS: EventMeta[] = [
-  { id: "billingAlert", label: "额度提醒", source: "M5 已接", connected: true, systemNotification: true, defaults: base(true) },
-  { id: "billingWindowReset", label: "额度恢复", source: "M5 已接", connected: true, systemNotification: true, defaults: base(true) },
-  { id: "billingRecovery", label: "额度回升", source: "M5 已接", connected: true, systemNotification: true, defaults: base(true) },
-  { id: "snipCaptured", label: "截图完成", source: "等 M6 收尾", connected: false, systemNotification: false, defaults: base(false, "standard") },
-  { id: "clipboardAction", label: "剪贴板动作", source: "M3 已有触发点", connected: true, systemNotification: false, defaults: base(false, "standard") },
-  { id: "transferFinished", label: "传输完成", source: "等 M7", connected: false, systemNotification: true, defaults: base(true) },
-  { id: "panelToggle", label: "面板展开收起", source: "M8 可接", connected: true, systemNotification: false, defaults: base(false) },
-  { id: "systemAlert", label: "系统告警", source: "M13.5 已接", connected: true, systemNotification: true, defaults: base(false) },
+  { id: "billingAlert", label: "额度提醒", source: "已接", connected: true, systemNotification: true, defaults: base(true) },
+  { id: "billingWindowReset", label: "额度恢复", source: "已接", connected: true, systemNotification: true, defaults: base(true) },
+  { id: "billingRecovery", label: "额度回升", source: "已接", connected: true, systemNotification: true, defaults: base(true) },
+  { id: "snipCaptured", label: "截图完成", source: "已接", connected: true, systemNotification: false, defaults: base(false, "standard") },
+  { id: "clipboardAction", label: "剪贴板动作", source: "已接", connected: true, systemNotification: false, defaults: base(false, "standard") },
+  { id: "transferFinished", label: "传输完成", source: "未接（互传已取消）", connected: false, systemNotification: true, defaults: base(false) },
+  { id: "panelToggle", label: "面板展开收起", source: "已接", connected: true, systemNotification: false, defaults: base(false) },
+  { id: "systemAlert", label: "系统告警", source: "已接", connected: true, systemNotification: true, defaults: base(false) },
 ];
 
 export function eventById(id: string): EventMeta | undefined {
@@ -69,6 +69,13 @@ export const PRESENTATIONS = [
   { id: "banner", title: "横幅" },
   { id: "sound", title: "仅声音" },
   { id: "none", title: "不弹" },
+];
+
+/// 非系统通知事件（snipCaptured / clipboardAction / panelToggle）的提醒方式：
+/// 只有提示音 / 静默两种；core 归一化保留 none。
+export const APP_PRESENTATIONS = [
+  { id: "bannerSound", title: "提示音" },
+  { id: "none", title: "静默" },
 ];
 
 export const HAPTICS = [

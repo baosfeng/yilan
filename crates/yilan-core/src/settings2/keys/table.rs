@@ -32,6 +32,7 @@ const DEFAULT_OUTPUT_BACKGROUND: &str = "#F2F2F7";
 const SOUNDS: &[&str] = &["builtin", "custom"];
 const PRESENTATIONS: &[&str] = &["banner", "bannerSound", "sound", "none"];
 const HAPTICS: &[&str] = &["off", "standard"];
+const SYSTEM_SOUND_IDS: &[&str] = &crate::sound::SYSTEM_SOUND_IDS;
 const TOKEN_SOURCES: &[&str] = &[
     "all",
     "dsh",
@@ -275,7 +276,7 @@ pub const KEYS: &[KeyDef] = &[
         57,
     ),
     // 58 传输完成事件行
-    b("notify.transferFinished.enabled", true, NOTE, 58),
+    b("notify.transferFinished.enabled", false, NOTE, 58),
     e("notify.transferFinished.sound", SOUNDS, "builtin", NOTE, 58),
     e(
         "notify.transferFinished.presentation",
@@ -287,6 +288,9 @@ pub const KEYS: &[KeyDef] = &[
     e("notify.transferFinished.haptic", HAPTICS, "off", NOTE, 58),
     // 60 通知全局音量
     fratio("notify.inAppVolume", 1.0, 0.0, 1.0, NOTE, 60),
+    // 88 音效音色（M20）：内建系统音 + 自定义指定文件
+    e("notify.builtinSound", SYSTEM_SOUND_IDS, "tink", NOTE, 88),
+    t("notify.customSoundId", "", NOTE, 88),
     // 64–68 Token
     // M15 修正：默认取既有行为（自动索引开 / 60s / 四类来源都开），键名未变。
     b("token.autoIndex.enabled", true, TOK, 64),

@@ -14,6 +14,7 @@ import type {
   ProviderRow,
   SectionId,
   Settings,
+  SoundCatalog,
   SoundEntry,
   TokenSettingsOverview,
 } from "./types";
@@ -281,6 +282,14 @@ export function notifySoundList(): Promise<SoundEntry[]> {
   return withMock(
     () => invoke<SoundEntry[]>("notify_sound_list"),
     async () => (await mock()).sounds(),
+  );
+}
+
+/// 音效目录：当前音色设置 + 14 条系统音 + 自定义文件（契约 §1.3）。
+export function notifySoundCatalog(): Promise<SoundCatalog> {
+  return withMock(
+    () => invoke<SoundCatalog>("notify_sound_catalog"),
+    async () => (await mock()).soundCatalog(),
   );
 }
 

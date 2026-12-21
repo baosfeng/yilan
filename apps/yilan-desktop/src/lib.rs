@@ -61,6 +61,7 @@ pub fn run() {
             settings::commands::notify_preview,
             settings::commands::settings_pick_directory,
             notify::sounds::notify_sound_list,
+            notify::sounds::notify_sound_catalog,
             notify::sounds::notify_sound_upload,
             notify::sounds::notify_sound_delete,
             notify::sounds::notify_sound_preview,

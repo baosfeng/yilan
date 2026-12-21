@@ -9,11 +9,12 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use serde::Serialize;
 use tauri::State;
-use yilan_core::settings2::notify::SoundKind;
+use yilan_core::settings2::notify::{NotifySettings, SoundKind};
 use yilan_core::sound::{
-    entries_from_files, sanitize_upload_name, unique_file_name, validate_sound_id, SoundEntry,
-    MAX_FILE_BYTES,
+    entries_from_files, sanitize_upload_name, system_sound_title, unique_file_name,
+    validate_sound_id, SoundEntry, MAX_FILE_BYTES, SYSTEM_SOUNDS,
 };
 use yilan_platform::paths;
 
@@ -100,66 +101,200 @@ pub fn delete_in(id: &str, dir: &Path) -> Result<Vec<SoundEntry>, String> {
     list_in(dir)
 }
 
-/// 试听：只允许自定义音效库内文件；按 `notify.inAppVolume` 播放。
-pub fn preview_in(id: &str, dir: &Path, volume: f64) -> Result<(), String> {
-    validate_sound_id(id)?;
-    let target = dir.join(id);
-    if !target.is_file() {
-        return Err("音效不存在或已删除".to_string());
-    }
-    play_file(&target, volume.clamp(0.0, 1.0))
+/// 音效库目录（契约 §1.3）：当前音色设置 + 系统音清单 + 自定义文件。
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SoundCatalog {
+    pub builtin_sound: String,
+    pub custom_sound_id: String,
+    pub system: Vec<SoundEntry>,
+    pub custom: Vec<SoundEntry>,
 }
 
-/// 内建音：macOS 自带系统音（不随应用打包资源）。
-#[cfg(target_os = "macos")]
-const BUILTIN_SOUND_PATH: &str = "/System/Library/Sounds/Tink.aiff";
+/// 14 条系统音条目：id = `sys:<id>`，builtin=true 表示不可删除。
+pub fn system_entries() -> Vec<SoundEntry> {
+    SYSTEM_SOUNDS
+        .iter()
+        .map(|(id, title)| SoundEntry {
+            id: format!("sys:{id}"),
+            title: (*title).to_string(),
+            builtin: true,
+        })
+        .collect()
+}
 
-/// 仅播放内建音；文件缺失时返回错误（调用方只记日志）。
-pub(crate) fn play_builtin(volume: f64) -> Result<(), String> {
-    #[cfg(target_os = "macos")]
-    {
-        let path = Path::new(BUILTIN_SOUND_PATH);
-        if !path.is_file() {
-            return Err(format!("内建音效文件不存在：{BUILTIN_SOUND_PATH}"));
+/// 选中的播放文件（纯选择结果，便于单测）。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum SoundFile {
+    Builtin(PathBuf),
+    Custom(PathBuf),
+}
+
+const SYSTEM_SOUNDS_DIR: &str = "/System/Library/Sounds";
+
+fn builtin_file_path(builtin: &str, exists: &dyn Fn(&Path) -> bool) -> Result<PathBuf, String> {
+    let dir = Path::new(SYSTEM_SOUNDS_DIR);
+    if let Some(title) = system_sound_title(builtin) {
+        let candidate = dir.join(format!("{title}.aiff"));
+        if exists(&candidate) {
+            return Ok(candidate);
         }
-        play_file(path, volume.clamp(0.0, 1.0))
     }
-    #[cfg(not(target_os = "macos"))]
-    {
-        let _ = volume;
-        Err("当前平台暂不支持内建音效".to_string())
+    let fallback = dir.join("Tink.aiff");
+    if exists(&fallback) {
+        Ok(fallback)
+    } else {
+        Err(format!("内建音效文件不存在：{}", fallback.display()))
     }
 }
 
-/// 音效库中第一个自定义音频（库不存在 / 为空 / 读失败 → None）。
-fn first_custom_file(dir: &Path) -> Option<PathBuf> {
-    let entries = list_in(dir).ok()?;
-    entries
-        .into_iter()
-        .find(|entry| !entry.builtin)
-        .map(|entry| dir.join(entry.id))
+/// 指定系统音（`sys:<id>`）：未知 id 报错；文件缺失回落 Tink。
+fn named_system_file(id: &str, exists: &dyn Fn(&Path) -> bool) -> Result<PathBuf, String> {
+    let title = system_sound_title(id).ok_or_else(|| format!("未知的系统音效：{id}"))?;
+    let candidate = Path::new(SYSTEM_SOUNDS_DIR).join(format!("{title}.aiff"));
+    if exists(&candidate) {
+        Ok(candidate)
+    } else {
+        builtin_file_path("tink", exists)
+    }
 }
 
-/// 按事件偏好的 `sound` 播放投递音效：内建 → 系统内建音；自定义 → 库内第一个自定义文件，
-/// 库为空 / 读失败时回落内建并记日志。`volume` 为 `notify.inAppVolume`。
-pub(crate) fn play_event_sound(kind: SoundKind, volume: f64) -> Result<(), String> {
-    let volume = volume.clamp(0.0, 1.0);
+fn custom_file_path(
+    custom_dir: Option<&Path>,
+    custom_files: &[String],
+    custom_id: &str,
+) -> Option<PathBuf> {
+    let dir = custom_dir?;
+    let selected = custom_files
+        .iter()
+        .find(|name| !custom_id.is_empty() && name.as_str() == custom_id)
+        .or_else(|| custom_files.first())?;
+    Some(dir.join(selected))
+}
+
+/// 选择事件音要播放的文件：内建按 `builtin` 选系统音（缺失回落 Tink）；
+/// 自定义优先 `custom_id`（库内存在时），否则库内第一个，库空回落内建。
+pub(crate) fn select_sound_file(
+    kind: SoundKind,
+    builtin: &str,
+    custom_id: &str,
+    custom_dir: Option<&Path>,
+    custom_files: &[String],
+    exists: &dyn Fn(&Path) -> bool,
+) -> Result<SoundFile, String> {
     match kind {
-        SoundKind::Builtin => play_builtin(volume),
-        SoundKind::Custom => {
-            let Some(dir) = paths::sounds_dir() else {
-                eprintln!("yilan: 拿不到音效库目录，回落内建音");
-                return play_builtin(volume);
-            };
-            match first_custom_file(&dir) {
-                Some(path) => play_file(&path, volume),
-                None => {
-                    eprintln!("yilan: 音效库为空或不可读，回落内建音");
-                    play_builtin(volume)
+        SoundKind::Builtin => builtin_file_path(builtin, exists).map(SoundFile::Builtin),
+        SoundKind::Custom => match custom_file_path(custom_dir, custom_files, custom_id) {
+            Some(path) => Ok(SoundFile::Custom(path)),
+            None => builtin_file_path(builtin, exists).map(SoundFile::Builtin),
+        },
+    }
+}
+
+/// 解析试听目标："builtin" 播当前系统音；"custom" 播当前自定义音（空/无效回落第一个）；
+/// "sys:<id>" 播指定系统音；其它按库内自定义文件名校验后播放。
+pub(crate) fn select_preview_file(
+    id: &str,
+    builtin: &str,
+    custom_id: &str,
+    custom_dir: Option<&Path>,
+    custom_files: &[String],
+    exists: &dyn Fn(&Path) -> bool,
+) -> Result<SoundFile, String> {
+    match id {
+        "builtin" => builtin_file_path(builtin, exists).map(SoundFile::Builtin),
+        "custom" => select_sound_file(
+            SoundKind::Custom,
+            builtin,
+            custom_id,
+            custom_dir,
+            custom_files,
+            exists,
+        ),
+        other => match other.strip_prefix("sys:") {
+            Some(system_id) => named_system_file(system_id, exists).map(SoundFile::Builtin),
+            None => {
+                validate_sound_id(other)?;
+                let dir =
+                    custom_dir.ok_or_else(|| "拿不到音效库目录，无法播放自定义音效".to_string())?;
+                let path = dir.join(other);
+                if exists(&path) {
+                    Ok(SoundFile::Custom(path))
+                } else {
+                    Err("音效不存在或已删除".to_string())
                 }
             }
-        }
+        },
     }
+}
+
+/// 音效库中的自定义文件名（按标题排序；库不存在 / 空返回空列表）。
+fn custom_files_in(dir: &Path) -> Result<Vec<String>, String> {
+    Ok(list_in(dir)?
+        .into_iter()
+        .filter(|entry| !entry.builtin)
+        .map(|entry| entry.id)
+        .collect())
+}
+
+fn play_selection(selection: SoundFile, volume: f64) -> Result<(), String> {
+    let path = match selection {
+        SoundFile::Builtin(path) | SoundFile::Custom(path) => path,
+    };
+    play_file(&path, volume.clamp(0.0, 1.0))
+}
+
+/// 按事件偏好的 `sound` 播放投递音效：内建 → `builtin` 指定的系统音；自定义 → `custom_id`
+/// 指定的库内文件，未指定 / 不存在时用库内第一个，库空 / 读失败回落内建并记日志。
+pub(crate) fn play_event_sound(
+    kind: SoundKind,
+    builtin: &str,
+    custom_id: &str,
+    volume: f64,
+) -> Result<(), String> {
+    let volume = volume.clamp(0.0, 1.0);
+    let dir = paths::sounds_dir();
+    let custom_files = match (kind, dir.as_deref()) {
+        (SoundKind::Custom, Some(dir)) => custom_files_in(dir).ok(),
+        _ => None,
+    };
+    let exists = |path: &Path| path.is_file();
+    let selection = select_sound_file(
+        kind,
+        builtin,
+        custom_id,
+        dir.as_deref(),
+        custom_files.as_deref().unwrap_or(&[]),
+        &exists,
+    )?;
+    if kind == SoundKind::Custom && matches!(selection, SoundFile::Builtin(_)) {
+        eprintln!("yilan: 自定义音效不可用（库为空或未指定），回落内建音");
+    }
+    play_selection(selection, volume)
+}
+
+/// 试听：按当前设置与音效库解析目标后播放，音量取 `notify.inAppVolume`。
+fn preview_sound(
+    id: &str,
+    notify: &NotifySettings,
+    dir: &Path,
+    exists: &dyn Fn(&Path) -> bool,
+) -> Result<(), String> {
+    let needs_library = id == "custom" || (!id.starts_with("sys:") && id != "builtin");
+    let custom_files = if needs_library {
+        custom_files_in(dir).unwrap_or_default()
+    } else {
+        Vec::new()
+    };
+    let selection = select_preview_file(
+        id,
+        &notify.builtin_sound,
+        &notify.custom_sound_id,
+        Some(dir),
+        &custom_files,
+        exists,
+    )?;
+    play_selection(selection, notify.in_app_volume.clamp(0.0, 1.0))
 }
 
 #[cfg(target_os = "macos")]
@@ -201,12 +336,25 @@ pub fn notify_sound_delete(id: String) -> Result<Vec<SoundEntry>, String> {
 }
 
 #[tauri::command]
+pub fn notify_sound_catalog(store: State<'_, Arc<SettingsStore>>) -> Result<SoundCatalog, String> {
+    let settings = store.current();
+    let entries = list_in(&library_dir()?)?;
+    Ok(SoundCatalog {
+        builtin_sound: settings.notify.builtin_sound,
+        custom_sound_id: settings.notify.custom_sound_id,
+        system: system_entries(),
+        custom: entries.into_iter().filter(|entry| !entry.builtin).collect(),
+    })
+}
+
+#[tauri::command]
 pub fn notify_sound_preview(
     id: String,
     store: State<'_, Arc<SettingsStore>>,
 ) -> Result<(), String> {
-    let volume = store.current().notify.in_app_volume;
-    preview_in(&id, &library_dir()?, volume)
+    let settings = store.current();
+    let exists = |path: &Path| path.is_file();
+    preview_sound(&id, &settings.notify, &library_dir()?, &exists)
 }
 
 #[cfg(test)]
@@ -328,24 +476,178 @@ mod tests {
             .contains("音效不存在"));
     }
 
+    fn exists_in<'a>(paths: &'a [&'a str]) -> impl Fn(&Path) -> bool + 'a {
+        move |path: &Path| paths.iter().any(|candidate| path == Path::new(candidate))
+    }
+
     #[test]
-    fn first_custom_file_picks_sorted_first_or_none_when_empty() {
-        let root = TempDir::new("first");
-        let library = root.0.join("sounds");
+    fn builtin_choice_uses_selected_sound_and_falls_back_to_tink() {
+        let available = [
+            "/System/Library/Sounds/Pop.aiff",
+            "/System/Library/Sounds/Tink.aiff",
+        ];
+        let exists = exists_in(&available);
         assert_eq!(
-            first_custom_file(&library),
-            None,
-            "目录不存在 → 无自定义文件"
+            select_sound_file(SoundKind::Builtin, "pop", "", None, &[], &exists),
+            Ok(SoundFile::Builtin(PathBuf::from(
+                "/System/Library/Sounds/Pop.aiff"
+            )))
         );
-        fs::create_dir_all(&library).unwrap();
-        assert_eq!(first_custom_file(&library), None, "空库 → 无自定义文件");
+        for missing in ["sosumi", "airhorn", ""] {
+            assert_eq!(
+                select_sound_file(SoundKind::Builtin, missing, "", None, &[], &exists),
+                Ok(SoundFile::Builtin(PathBuf::from(
+                    "/System/Library/Sounds/Tink.aiff"
+                ))),
+                "{missing} 缺失或未知时回落 Tink"
+            );
+        }
+        let never = |_: &Path| false;
+        assert!(
+            select_sound_file(SoundKind::Builtin, "pop", "", None, &[], &never).is_err(),
+            "系统音全部缺失 → 报错（调用方只记日志）"
+        );
+    }
+
+    #[test]
+    fn custom_choice_prefers_selected_then_first_then_builtin() {
+        let dir = Path::new("/library");
+        let files = vec!["a.wav".to_string(), "b.wav".to_string()];
+        let available = ["/System/Library/Sounds/Pop.aiff"];
+        let exists = exists_in(&available);
+        assert_eq!(
+            select_sound_file(
+                SoundKind::Custom,
+                "pop",
+                "b.wav",
+                Some(dir),
+                &files,
+                &exists
+            ),
+            Ok(SoundFile::Custom(dir.join("b.wav")))
+        );
+        for custom_id in ["", "missing.wav"] {
+            assert_eq!(
+                select_sound_file(
+                    SoundKind::Custom,
+                    "pop",
+                    custom_id,
+                    Some(dir),
+                    &files,
+                    &exists
+                ),
+                Ok(SoundFile::Custom(dir.join("a.wav"))),
+                "{custom_id:?} → 库内第一个"
+            );
+        }
+        assert_eq!(
+            select_sound_file(SoundKind::Custom, "pop", "b.wav", Some(dir), &[], &exists),
+            Ok(SoundFile::Builtin(PathBuf::from(
+                "/System/Library/Sounds/Pop.aiff"
+            ))),
+            "库空回落内建"
+        );
+        assert_eq!(
+            select_sound_file(SoundKind::Custom, "pop", "b.wav", None, &files, &exists),
+            Ok(SoundFile::Builtin(PathBuf::from(
+                "/System/Library/Sounds/Pop.aiff"
+            ))),
+            "无音效库目录回落内建"
+        );
+        let never = |_: &Path| false;
+        assert!(select_sound_file(SoundKind::Custom, "pop", "", None, &[], &never).is_err());
+    }
+
+    #[test]
+    fn preview_accepts_builtin_custom_system_and_library_names() {
+        let dir = Path::new("/library");
+        let files = vec!["a.wav".to_string(), "b.wav".to_string()];
+        let available = [
+            "/System/Library/Sounds/Pop.aiff",
+            "/System/Library/Sounds/Glass.aiff",
+            "/System/Library/Sounds/Tink.aiff",
+            "/library/b.wav",
+        ];
+        let exists = exists_in(&available);
+        let pop = Ok(SoundFile::Builtin(PathBuf::from(
+            "/System/Library/Sounds/Pop.aiff",
+        )));
+        let tink = Ok(SoundFile::Builtin(PathBuf::from(
+            "/System/Library/Sounds/Tink.aiff",
+        )));
+        assert_eq!(
+            select_preview_file("builtin", "pop", "b.wav", Some(dir), &files, &exists),
+            pop
+        );
+        assert_eq!(
+            select_preview_file("custom", "pop", "missing.wav", Some(dir), &files, &exists),
+            Ok(SoundFile::Custom(dir.join("a.wav")))
+        );
+        assert_eq!(
+            select_preview_file("sys:glass", "pop", "", Some(dir), &files, &exists),
+            Ok(SoundFile::Builtin(PathBuf::from(
+                "/System/Library/Sounds/Glass.aiff"
+            )))
+        );
+        assert_eq!(
+            select_preview_file("b.wav", "pop", "", Some(dir), &files, &exists),
+            Ok(SoundFile::Custom(dir.join("b.wav")))
+        );
+        assert_eq!(
+            select_preview_file("sys:sosumi", "pop", "", Some(dir), &files, &exists),
+            tink,
+            "指定系统音文件缺失回落 Tink"
+        );
+        for bad in [
+            "sys:nope",
+            "../a.wav",
+            "missing.wav",
+            "sub/b.wav",
+            "note.txt",
+        ] {
+            assert!(
+                select_preview_file(bad, "pop", "", Some(dir), &files, &exists).is_err(),
+                "{bad} 应被拒绝"
+            );
+        }
+    }
+
+    #[test]
+    fn catalog_lists_fourteen_builtin_system_sounds_and_camel_case_json() {
+        let system = system_entries();
+        assert_eq!(system.len(), 14);
+        assert_eq!(system[0].id, "sys:tink");
+        assert_eq!(system[0].title, "Tink");
+        assert!(system.iter().all(|entry| entry.builtin));
+        assert!(system.iter().all(|entry| entry.id.starts_with("sys:")));
+        let catalog = SoundCatalog {
+            builtin_sound: "pop".into(),
+            custom_sound_id: "click.wav".into(),
+            system,
+            custom: vec![SoundEntry {
+                id: "click.wav".into(),
+                title: "click".into(),
+                builtin: false,
+            }],
+        };
+        let value = serde_json::to_value(&catalog).unwrap();
+        assert_eq!(value["builtinSound"], "pop");
+        assert_eq!(value["customSoundId"], "click.wav");
+        assert_eq!(value["system"].as_array().unwrap().len(), 14);
+        assert_eq!(value["system"][0]["id"], "sys:tink");
+        assert_eq!(value["system"][0]["builtin"], true);
+        assert_eq!(value["custom"][0]["id"], "click.wav");
+        assert!(value.get("builtin_sound").is_none());
+    }
+
+    #[test]
+    fn custom_files_in_keeps_only_sorted_library_audio() {
+        let root = TempDir::new("custom-files");
+        let library = root.0.join("sounds");
+        assert!(custom_files_in(&library).unwrap().is_empty());
         write_file(&library.join("b.wav"), b"b");
         write_file(&library.join("a.mp3"), b"a");
         write_file(&library.join("note.txt"), b"ignored");
-        assert_eq!(
-            first_custom_file(&library),
-            Some(library.join("a.mp3")),
-            "custom 取库内排序后的第一个音频文件"
-        );
+        assert_eq!(custom_files_in(&library).unwrap(), vec!["a.mp3", "b.wav"]);
     }
 }

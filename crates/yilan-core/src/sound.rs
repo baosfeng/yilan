@@ -8,6 +8,40 @@ use serde::Serialize;
 
 pub const BUILTIN_ID: &str = "builtin";
 pub const BUILTIN_TITLE: &str = "内建（咔哒）";
+/// macOS 系统音清单（id, 显示名）；显示名即 `/System/Library/Sounds/<Title>.aiff` 的文件名。
+pub const SYSTEM_SOUNDS: [(&str, &str); 14] = [
+    ("tink", "Tink"),
+    ("pop", "Pop"),
+    ("glass", "Glass"),
+    ("ping", "Ping"),
+    ("morse", "Morse"),
+    ("hero", "Hero"),
+    ("submarine", "Submarine"),
+    ("blow", "Blow"),
+    ("bottle", "Bottle"),
+    ("frog", "Frog"),
+    ("funk", "Funk"),
+    ("purr", "Purr"),
+    ("basso", "Basso"),
+    ("sosumi", "Sosumi"),
+];
+/// 系统音 id 白名单（与 `SYSTEM_SOUNDS` 同序）；`notify.builtinSound` 键表引用它。
+pub const SYSTEM_SOUND_IDS: [&str; 14] = [
+    "tink",
+    "pop",
+    "glass",
+    "ping",
+    "morse",
+    "hero",
+    "submarine",
+    "blow",
+    "bottle",
+    "frog",
+    "funk",
+    "purr",
+    "basso",
+    "sosumi",
+];
 /// 音效库接受的扩展名（小写，不带点）；与界面 accept 列表同一口径。
 pub const AUDIO_EXTENSIONS: [&str; 6] = ["wav", "aiff", "aif", "mp3", "m4a", "caf"];
 pub const MAX_FILE_BYTES: u64 = 20 * 1024 * 1024;
@@ -28,6 +62,14 @@ pub fn builtin_entry() -> SoundEntry {
         title: BUILTIN_TITLE.to_string(),
         builtin: true,
     }
+}
+
+/// 系统音 id → 显示名（aiff 文件名去掉扩展名）；未知 id 返回 None。
+pub fn system_sound_title(id: &str) -> Option<&'static str> {
+    SYSTEM_SOUNDS
+        .iter()
+        .find(|(sound_id, _)| *sound_id == id)
+        .map(|(_, title)| *title)
 }
 
 /// 文件名的扩展名（小写）；不在白名单内返回 None。
@@ -163,6 +205,43 @@ mod tests {
         assert_eq!(value["title"], "内建（咔哒）");
         assert_eq!(value["builtin"], true);
         assert!(value.get("builtin_id").is_none());
+    }
+
+    #[test]
+    fn system_sound_list_has_fourteen_stable_ids_and_titles() {
+        assert_eq!(SYSTEM_SOUNDS.len(), 14);
+        assert_eq!(SYSTEM_SOUND_IDS.len(), 14);
+        assert_eq!(
+            SYSTEM_SOUND_IDS,
+            [
+                "tink",
+                "pop",
+                "glass",
+                "ping",
+                "morse",
+                "hero",
+                "submarine",
+                "blow",
+                "bottle",
+                "frog",
+                "funk",
+                "purr",
+                "basso",
+                "sosumi",
+            ]
+        );
+        for (index, (id, title)) in SYSTEM_SOUNDS.iter().enumerate() {
+            assert_eq!(SYSTEM_SOUND_IDS[index], *id);
+            assert!(!title.is_empty(), "{id} 缺少显示名");
+            assert_eq!(system_sound_title(id), Some(*title));
+        }
+        assert_eq!(SYSTEM_SOUNDS[0], ("tink", "Tink"));
+        assert_eq!(system_sound_title("Pop"), None);
+        assert_eq!(system_sound_title("unknown"), None);
+        let mut ids: Vec<&str> = SYSTEM_SOUND_IDS.to_vec();
+        ids.sort_unstable();
+        ids.dedup();
+        assert_eq!(ids.len(), 14, "系统音 id 不能重复");
     }
 
     #[test]

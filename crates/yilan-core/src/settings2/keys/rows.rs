@@ -445,4 +445,10 @@ pub const CONTRACT_ROWS: &[ContractRow] = &[
         "剪贴板置顶项位置 / 面板最后位置（M16.4）",
         &["clipboard.pinTo", "panel.lastPosition"],
     ),
+    row(
+        88,
+        Section::Notify,
+        "音效音色（内建系统音 / 自定义指定）",
+        &["notify.builtinSound", "notify.customSoundId"],
+    ),
 ];

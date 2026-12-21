@@ -1,5 +1,6 @@
 /// 默认值：逐字照抄 `crates/yilan-core/src/settings2/` 各段 `Default` 实现。
 /// UI 不在这里发明默认值；归一与夹紧仍在 core 的 normalized()。
+/// 标注默认色 #FF3B30 / 字体族 system 与 Rust features.rs 的 Default 一致（INT-11）。
 import { EVENTS } from "./events.ts";
 import type { NotifySettings, SectionId, Settings } from "./types";
 
@@ -88,6 +89,8 @@ export const TOKEN_SOURCES = [
 function defaultNotify(): NotifySettings {
   const notify = {
     inAppVolume: 1,
+    builtinSound: "tink",
+    customSoundId: "",
     /// core 的 SystemAlertRules::default()：CPU 90% / 内存 90% / 磁盘剩余 10% / 温度 95℃，
     /// 持续 10s，冷却 300s；M16.4 的 4 条新指标（gpuUsage / memoryPressure / networkDown /
     /// smartStatus）默认关，阈值 / 回差见 docs/m16/m164-extra-alerts.md §1。
@@ -168,7 +171,7 @@ export function defaultSettings(): Settings {
       saveFormat: "png",
       jpegQuality: 0.9,
       quickSaveDirectoryPath: "~/Pictures/Yilan",
-      annotation: { color: "#ef4444", lineWidth: 3, dashed: false, fontSize: 14, bold: false, fontFamily: "PingFang SC", mosaicBlock: 12, blurRadius: 8 },
+      annotation: { color: "#FF3B30", lineWidth: 3, dashed: false, fontSize: 14, bold: false, fontFamily: "system", mosaicBlock: 12, blurRadius: 8 },
       scrollAdjustEnabled: true,
       scrollMode: "auto",
       scrollMaxHeight: 32768,

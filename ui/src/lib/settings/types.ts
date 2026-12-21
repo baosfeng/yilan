@@ -283,6 +283,10 @@ export interface SystemAlertRules {
 /// 事件键在 JSON 里就摊在 notify 根上（core 用 `#[serde(flatten)]`）。
 export interface NotifySettings {
   inAppVolume: number;
+  /// `notify.builtinSound`：14 个系统音 id 之一（默认 tink）。
+  builtinSound: string;
+  /// `notify.customSoundId`：音效库自定义文件名；空 = 自动取库内第一个。
+  customSoundId: string;
   billingAlert?: NotifyEventConfig;
   billingWindowReset?: NotifyEventConfig;
   billingRecovery?: NotifyEventConfig;
@@ -430,4 +434,12 @@ export interface SoundEntry {
   id: string;
   title: string;
   builtin: boolean;
+}
+
+/// `notify_sound_catalog` 返回：当前音色设置 + 14 条系统音 + 自定义文件。
+export interface SoundCatalog {
+  builtinSound: string;
+  customSoundId: string;
+  system: SoundEntry[];
+  custom: SoundEntry[];
 }
