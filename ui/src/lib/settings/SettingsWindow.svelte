@@ -74,6 +74,29 @@
   let seq = 0;
   let errorTimer: ReturnType<typeof setTimeout> | undefined;
 
+  /// 辅助区块（设置本体之外的命令）：任一失败只标在对应区块上，不阻塞设置渲染与编辑。
+  type AuxKey = "autostart" | "storage" | "providers" | "permissions" | "about" | "migration";
+  const AUX_LABELS: Record<AuxKey, string> = {
+    autostart: "开机自启状态",
+    storage: "剪贴板存储",
+    providers: "Provider 实例",
+    permissions: "权限状态",
+    about: "版本信息",
+    migration: "设置迁移状态",
+  };
+  let auxErrors = $state<Partial<Record<AuxKey, string>>>({});
+  let auxRetrying = $state(false);
+  let auxSeq = 0;
+
+  const auxErrorKeys = $derived(Object.keys(auxErrors) as AuxKey[]);
+  const hasAuxErrors = $derived(auxErrorKeys.length > 0);
+  const auxErrorLabels = $derived(auxErrorKeys.map((key) => AUX_LABELS[key]).join("、"));
+  const auxErrorDetail = $derived(auxErrorKeys.map((key) => `${AUX_LABELS[key]}：${auxErrors[key]}`).join("\n"));
+
+  function describe(reason: unknown): string {
+    return reason instanceof Error ? reason.message : String(reason);
+  }
+
   const notificationPermission = $derived(permissions.find((item) => item.kind === "notifications") ?? null);
 
   function notify(message: string) {
@@ -111,29 +134,47 @@
     errorLeaving = false;
     error = "";
     try {
-      const [next, auto, store, billing, perms, info, migrationInfo] = await Promise.all([
-        settingsGet(),
-        autostartGet(),
-        clipboardStorage(),
-        providerRows(),
-        permissionsSnapshot(),
-        aboutInfo(),
-        settingsMigrationStatus(),
-      ]);
-      settings = next;
-      autostart = auto;
-      storage = store;
-      providers = billing;
-      permissions = perms;
-      about = info;
-      migration = migrationInfo;
-      await loadSounds();
+      settings = await settingsGet();
     } catch (reason) {
       errorLeaving = false;
       error = `读取设置失败：${reason}`;
-    } finally {
       loading = false;
+      return;
     }
+    loading = false;
+    // 设置本体已可渲染；其余命令各自降级，绝不把整窗拖进「读取设置失败」。
+    void loadAux();
+  }
+
+  /// 辅助区块并行拉取：allSettled，成功项覆盖、失败项记入顶部可见提示（保留上次成功值）。
+  async function loadAux(): Promise<void> {
+    const mine = ++auxSeq;
+    auxRetrying = true;
+    const [auto, store, billing, perms, info, migrationInfo] = await Promise.allSettled([
+      autostartGet(),
+      clipboardStorage(),
+      providerRows(),
+      permissionsSnapshot(),
+      aboutInfo(),
+      settingsMigrationStatus(),
+    ]);
+    if (mine !== auxSeq) return;
+    const next: Partial<Record<AuxKey, string>> = {};
+    if (auto.status === "fulfilled") autostart = auto.value;
+    else next.autostart = describe(auto.reason);
+    if (store.status === "fulfilled") storage = store.value;
+    else next.storage = describe(store.reason);
+    if (billing.status === "fulfilled") providers = billing.value;
+    else next.providers = describe(billing.reason);
+    if (perms.status === "fulfilled") permissions = perms.value;
+    else next.permissions = describe(perms.reason);
+    if (info.status === "fulfilled") about = info.value;
+    else next.about = describe(info.reason);
+    if (migrationInfo.status === "fulfilled") migration = migrationInfo.value;
+    else next.migration = describe(migrationInfo.reason);
+    auxErrors = next;
+    auxRetrying = false;
+    await loadSounds();
   }
 
   /// 音效库失败不拖垮整个设置页：清空列表并显式报错（绝不回落 mock 音效）。
@@ -328,6 +369,14 @@
     </div>
 
     <div class="scroll">
+      {#if settings && hasAuxErrors}
+        <div class="aux-warning" role="status" title={auxErrorDetail}>
+          <span>部分信息读取失败：{auxErrorLabels}</span>
+          <button type="button" class="retry aux-retry" disabled={auxRetrying} onclick={() => void loadAux()}>
+            {auxRetrying ? "重试中…" : "重试"}
+          </button>
+        </div>
+      {/if}
       {#if loading && !settings}
         <p class="state-hint">正在读取设置…</p>
       {:else if !settings}
@@ -428,6 +477,23 @@
   .scroll::-webkit-scrollbar { width: 8px; }
   .scroll::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--ink-3) 32%, transparent); border-radius: 4px; }
   .scroll::-webkit-scrollbar-track { background: transparent; }
+
+  /* 辅助区块局部失败：主区顶部一条可重试提示，其余设置照常可编辑。 */
+  .aux-warning {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 2px 0 10px;
+    padding: 6px 10px;
+    border: 1px solid color-mix(in srgb, var(--warning) 34%, var(--hairline));
+    border-radius: 8px;
+    background: var(--warning-tint);
+    color: var(--ink-2);
+    font-size: 11.5px;
+    line-height: 1.45;
+  }
+  .aux-warning span { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+  .aux-retry { flex: 0 0 auto; height: 24px; padding: 0 10px; }
 
   .state-hint { margin: 40px 0; text-align: center; font-size: 12px; color: var(--ink-3); }
   .state-hint.danger { color: var(--red); }

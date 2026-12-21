@@ -14,6 +14,26 @@
   let busy = $state(false);
   let notice = $state<string | null>(null);
   let confirmPurge = $state(false);
+  let dialogEl: HTMLElement | undefined = $state();
+  let returnFocus: HTMLElement | null = null;
+
+  /// 打开前的焦点元素。从菜单项打开时菜单随状态关闭、焦点落回 body，退回菜单触发按钮。
+  function captureReturnFocus(): HTMLElement | null {
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && active !== document.body && active.isConnected) return active;
+    return document.querySelector<HTMLElement>('[aria-haspopup="menu"]');
+  }
+
+  /// 只在最内层弹层处理 Esc：嵌套确认框打开时外层让位；捕获阶段拦截，避免上游页面再关一次。
+  function onWindowKeydown(event: KeyboardEvent): void {
+    if (event.key !== "Escape" || event.defaultPrevented) return;
+    const target = event.target instanceof Element ? event.target : null;
+    const owner = target?.closest('[role="dialog"]');
+    if (owner && dialogEl && owner !== dialogEl) return;
+    event.preventDefault();
+    event.stopPropagation();
+    onclose();
+  }
 
   async function load(): Promise<void> {
     try {
@@ -25,7 +45,14 @@
   }
 
   onMount(() => {
+    returnFocus = captureReturnFocus();
+    dialogEl?.focus();
+    window.addEventListener("keydown", onWindowKeydown, true);
     void load();
+    return () => {
+      window.removeEventListener("keydown", onWindowKeydown, true);
+      if (returnFocus?.isConnected) returnFocus.focus();
+    };
   });
 
   async function restore(id: string): Promise<void> {
@@ -58,7 +85,7 @@
   }
 </script>
 
-<div class="mask" role="dialog" aria-modal="true" aria-label="最近删除" data-testid="trash-dialog">
+<div class="mask" role="dialog" aria-modal="true" aria-label="最近删除" data-testid="trash-dialog" bind:this={dialogEl} tabindex="-1">
   <div class="sheet">
     <header>
       <div>
@@ -119,6 +146,8 @@
     padding: 18px;
     background: var(--scrim);
   }
+
+  .mask:focus { outline: none; }
 
   .sheet {
     width: 100%;

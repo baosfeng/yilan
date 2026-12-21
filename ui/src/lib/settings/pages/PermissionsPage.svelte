@@ -18,7 +18,14 @@
     onRefresh: () => Promise<void>;
   } = $props();
 
-  const ORDER: PermissionKind[] = ["screen_recording", "accessibility", "notifications", "clipboard", "autostart"];
+  /// 权限行顺序 + 搜索锚点（catalog key → row-<anchor>，INT-04）。
+  const ORDER: { kind: PermissionKind; anchor: string }[] = [
+    { kind: "screen_recording", anchor: "permission-screen_recording" },
+    { kind: "accessibility", anchor: "permission-accessibility" },
+    { kind: "notifications", anchor: "permission-notifications" },
+    { kind: "clipboard", anchor: "permission-clipboard" },
+    { kind: "autostart", anchor: "permission-autostart" },
+  ];
   const AUTH_KINDS: AuthKind[] = ["screen_recording", "accessibility", "notifications"];
 
   const META: Record<PermissionKind, { title: string; hint: string; denied: string }> = {
@@ -70,7 +77,9 @@
   let pollTargets: AuthKind[] = [];
   let pollGeneration = 0;
 
-  const rows = $derived(ORDER.map((kind) => permissions.find((item) => item.kind === kind) ?? null));
+  const rows = $derived(
+    ORDER.map((entry) => permissions.find((item) => item.kind === entry.kind) ?? null),
+  );
   const grantedCount = $derived(
     AUTH_KINDS.filter((kind) => permissions.find((item) => item.kind === kind)?.state === "granted").length,
   );
@@ -391,6 +400,7 @@
           <button
             type="button"
             class="ghost refresh"
+            id="row-permissionRefresh"
             data-testid="permission-refresh"
             onclick={() => void refresh()}
             disabled={refreshing || busy}
@@ -428,9 +438,10 @@
   </Card>
 
   <Card title="权限项目" meta={pendingCount === 0 ? "全部就绪" : `${pendingCount} 项待授权`}>
-    {#each ORDER as kind, index (kind)}
+    {#each ORDER as entry, index (entry.kind)}
+      {@const kind = entry.kind}
       {@const row = rows[index]}
-      <div class="row perm-row" id={`row-permission-${kind}`}>
+      <div class="row perm-row" id={`row-${entry.anchor}`}>
         <span
           class="perm-icon"
           class:ok={row?.state === "granted"}

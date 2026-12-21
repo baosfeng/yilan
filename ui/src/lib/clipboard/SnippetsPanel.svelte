@@ -17,6 +17,19 @@
   const TOKENS = ["{{date}}", "{{time}}", "{{datetime}}", "{{weekday}}", "{{timestamp}}"];
   let nameEl: HTMLInputElement | undefined = $state();
   let previewTimer: ReturnType<typeof setTimeout> | undefined;
+  let dialogEl: HTMLElement | undefined = $state();
+  let returnFocus: HTMLElement | null = null;
+
+  /// 只在最内层弹层处理 Esc：捕获阶段拦截并关闭，不影响输入框里的其它按键。
+  function onWindowKeydown(event: KeyboardEvent): void {
+    if (event.key !== "Escape" || event.defaultPrevented) return;
+    const target = event.target instanceof Element ? event.target : null;
+    const owner = target?.closest('[role="dialog"]');
+    if (owner && dialogEl && owner !== dialogEl) return;
+    event.preventDefault();
+    event.stopPropagation();
+    onclose();
+  }
 
   async function load(): Promise<void> {
     try {
@@ -28,8 +41,16 @@
   }
 
   onMount(() => {
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && active !== document.body && active.isConnected) returnFocus = active;
+    dialogEl?.focus();
+    window.addEventListener("keydown", onWindowKeydown, true);
     void load();
-    return () => clearTimeout(previewTimer);
+    return () => {
+      clearTimeout(previewTimer);
+      window.removeEventListener("keydown", onWindowKeydown, true);
+      if (returnFocus?.isConnected) returnFocus.focus();
+    };
   });
 
   async function refreshPreview(body: string): Promise<void> {
@@ -50,7 +71,7 @@
     notice = null;
     editing = { id: null, name: "", body: "" };
     preview = "";
-    nameEl?.focus();
+    queueMicrotask(() => nameEl?.focus());
   }
 
   function openEdit(snippet: ClipSnippet): void {
@@ -112,7 +133,7 @@
   }
 </script>
 
-<div class="mask" role="dialog" aria-modal="true" aria-label="片段" data-testid="snippets-panel">
+<div class="mask" role="dialog" aria-modal="true" aria-label="片段" data-testid="snippets-panel" bind:this={dialogEl} tabindex="-1">
   <div class="sheet">
     <header>
       <div>
@@ -211,6 +232,8 @@
     padding: 18px;
     background: var(--scrim);
   }
+
+  .mask:focus { outline: none; }
 
   .sheet {
     width: 100%;

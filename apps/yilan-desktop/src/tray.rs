@@ -13,6 +13,7 @@ pub const MENU_SNIP_DELAY: &str = "snip-delay";
 pub const MENU_SNIP_DELAY_3: &str = "snip-delay-3s";
 pub const MENU_SNIP_DELAY_5: &str = "snip-delay-5s";
 pub const MENU_SNIP_DELAY_10: &str = "snip-delay-10s";
+pub const MENU_SNIP_HISTORY: &str = "snip-history";
 pub const MENU_CLIPBOARD: &str = "clipboard";
 pub const MENU_SETTINGS: &str = "settings";
 pub const MENU_QUIT: &str = "quit";
@@ -23,6 +24,8 @@ pub enum TrayAction {
     Snip,
     /// 延时截图：值 = 倒计时毫秒数（3 / 5 / 10 秒）。
     SnipDelay(u64),
+    /// 截图历史：打开面板并直达 `?tab=snip`（INT-01）。
+    SnipHistory,
     Clipboard,
     Settings,
     Quit,
@@ -36,6 +39,7 @@ impl TrayAction {
             MENU_SNIP_DELAY_3 => Some(Self::SnipDelay(3_000)),
             MENU_SNIP_DELAY_5 => Some(Self::SnipDelay(5_000)),
             MENU_SNIP_DELAY_10 => Some(Self::SnipDelay(10_000)),
+            MENU_SNIP_HISTORY => Some(Self::SnipHistory),
             MENU_CLIPBOARD => Some(Self::Clipboard),
             MENU_SETTINGS => Some(Self::Settings),
             MENU_QUIT => Some(Self::Quit),
@@ -86,6 +90,8 @@ pub fn install(app: &App) -> tauri::Result<()> {
     let delay_menu = tauri::menu::SubmenuBuilder::with_id(app, MENU_SNIP_DELAY, "延时截图")
         .items(&[&delay_3s_item, &delay_5s_item, &delay_10s_item])
         .build()?;
+    let snip_history_item =
+        tauri::menu::MenuItemBuilder::with_id(MENU_SNIP_HISTORY, "截图历史…").build(app)?;
     let clipboard_item =
         tauri::menu::MenuItemBuilder::with_id(MENU_CLIPBOARD, "剪贴板…").build(app)?;
     let settings_item = tauri::menu::MenuItemBuilder::with_id(MENU_SETTINGS, "设置…").build(app)?;
@@ -94,6 +100,7 @@ pub fn install(app: &App) -> tauri::Result<()> {
         .items(&[
             &snip_item,
             &delay_menu,
+            &snip_history_item,
             &clipboard_item,
             &settings_item,
             &quit_item,
@@ -107,6 +114,7 @@ pub fn install(app: &App) -> tauri::Result<()> {
         .on_menu_event(|app, event| match TrayAction::parse(event.id().as_ref()) {
             Some(TrayAction::Snip) => start_snip(app),
             Some(TrayAction::SnipDelay(delay_ms)) => start_snip_delay(app, delay_ms),
+            Some(TrayAction::SnipHistory) => open_snip_history_panel(app),
             Some(TrayAction::Clipboard) => open_clipboard_panel(app),
             Some(TrayAction::Settings) => {
                 let _ = crate::settings::window::open(app);
@@ -138,6 +146,11 @@ fn start_snip(app: &AppHandle) {
     };
     let state = Arc::clone(state.inner());
     crate::snip::hotkey::start(&state);
+}
+
+/// 「截图历史…」：打开面板并直达截图页（页签写进 URL query，首帧即目标页）。
+fn open_snip_history_panel(app: &AppHandle) {
+    crate::panel::show(app, None, Some("snip"));
 }
 
 /// 「剪贴板…」：打开面板并切到剪贴板页（页签写进 URL query，首帧即目标页）。
@@ -189,6 +202,10 @@ mod tests {
         assert_eq!(
             TrayAction::parse(MENU_SNIP_DELAY_10),
             Some(TrayAction::SnipDelay(10_000))
+        );
+        assert_eq!(
+            TrayAction::parse(MENU_SNIP_HISTORY),
+            Some(TrayAction::SnipHistory)
         );
         assert_eq!(
             TrayAction::parse(MENU_CLIPBOARD),

@@ -1,5 +1,7 @@
 <script lang="ts">
   /// 破坏性操作确认浮层（M12.7）：批量删除 / 清空最近删除共用。
+  import { onMount } from "svelte";
+
   let {
     title,
     message,
@@ -17,9 +19,34 @@
     onconfirm: () => void;
     oncancel: () => void;
   } = $props();
+
+  let dialogEl: HTMLElement | undefined = $state();
+  let returnFocus: HTMLElement | null = null;
+
+  /// 只在最内层弹层处理 Esc：嵌套在最近删除里时外层面板让位；busy 与禁用取消按钮一致。
+  function onWindowKeydown(event: KeyboardEvent): void {
+    if (event.key !== "Escape" || event.defaultPrevented || busy) return;
+    const target = event.target instanceof Element ? event.target : null;
+    const owner = target?.closest('[role="dialog"]');
+    if (owner && dialogEl && owner !== dialogEl) return;
+    event.preventDefault();
+    event.stopPropagation();
+    oncancel();
+  }
+
+  onMount(() => {
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && active !== document.body && active.isConnected) returnFocus = active;
+    dialogEl?.focus();
+    window.addEventListener("keydown", onWindowKeydown, true);
+    return () => {
+      window.removeEventListener("keydown", onWindowKeydown, true);
+      if (returnFocus?.isConnected) returnFocus.focus();
+    };
+  });
 </script>
 
-<div class="mask" role="dialog" aria-modal="true" aria-label={title} data-testid="confirm-dialog">
+<div class="mask" role="dialog" aria-modal="true" aria-label={title} data-testid="confirm-dialog" bind:this={dialogEl} tabindex="-1">
   <div class="sheet">
     <h2>{title}</h2>
     <p class="lead">{message}</p>
@@ -43,6 +70,8 @@
     padding: 18px;
     background: var(--scrim);
   }
+
+  .mask:focus { outline: none; }
 
   .sheet {
     width: 100%;
