@@ -504,7 +504,7 @@ impl Default for ToolbarSettings {
     fn default() -> Self {
         Self {
             show_hints: true,
-            position: "top".into(),
+            position: "bottom".into(),
             pinned: false,
             actions: Vec::new(),
             order: Vec::new(),
@@ -515,7 +515,7 @@ impl Default for ToolbarSettings {
 
 impl Normalize for ToolbarSettings {
     fn normalize(&mut self) {
-        one_of(&mut self.position, &TOOLBAR_POSITIONS, "top");
+        one_of(&mut self.position, &TOOLBAR_POSITIONS, "bottom");
         dedupe_trim(&mut self.actions);
         dedupe_trim(&mut self.order);
         dedupe_trim(&mut self.hidden);

@@ -37,8 +37,8 @@ pub use services::{
     TokenSettings, UpdateSettings,
 };
 
-/// 冻结的 schema 版本：读入缺 `version` 的旧文件按 1 处理，迁移后写 2。
-pub const VERSION: u32 = 2;
+/// 冻结的 schema 版本：读入缺 `version` 的旧文件按 1 处理，迁移后写 3。
+pub const VERSION: u32 = 3;
 
 /// 设置窗口分类（契约 §1 的 11 分类去掉 P1/P2 未落地的 providers/permissions 细分，
 /// 但保留 billing/token 等 9 个 P0/P1 段 + 互传段，供迁移报告归类）。
@@ -156,6 +156,22 @@ impl SettingsV2 {
     pub fn from_value(value: &serde_json::Value) -> Self {
         let legacy = value.get("menuBar");
         let mut next: Self = serde_json::from_value(value.clone()).unwrap_or_default();
+        // M20.1：v2 及更早的存档里工具条位置默认是 top（旧默认），升 v3 时一次性归到新默认 bottom。
+        // 显式 top 也归新默认（用户可在设置里改回）；v3 存档保留用户选择。
+        let input_version = value
+            .get("version")
+            .and_then(serde_json::Value::as_u64)
+            .unwrap_or(1);
+        if input_version < u64::from(VERSION)
+            && next
+                .snip
+                .toolbar
+                .position
+                .trim()
+                .eq_ignore_ascii_case("top")
+        {
+            next.snip.toolbar.position = "bottom".into();
+        }
         // M16.2：旧菜单栏三键（alertsEnabled / cpuAlert / memoryAlert）已从键表与模型删除。
         // 仅当旧总开关为 true 时把 cpu / memory 两个子开关 opt-in 映射进 systemAlertRules；
         // 旧默认全 false 或字段缺失时不动新默认（旧 4 条仍启用）。读取后旧字段自然被忽略，幂等。
@@ -286,9 +302,81 @@ mod tests {
     use super::*;
 
     #[test]
-    fn default_version_is_frozen_two() {
+    fn default_version_is_frozen_three() {
         assert_eq!(SettingsV2::default().version, VERSION);
-        assert_eq!(VERSION, 2);
+        assert_eq!(VERSION, 3);
+    }
+
+    #[test]
+    fn toolbar_default_position_is_bottom_and_invalid_falls_back_to_bottom() {
+        assert_eq!(SettingsV2::default().snip.toolbar.position, "bottom");
+        let mut invalid = SettingsV2::default();
+        invalid.snip.toolbar.position = "diagonal".into();
+        invalid.normalize();
+        assert_eq!(invalid.snip.toolbar.position, "bottom");
+    }
+
+    #[test]
+    fn v2_toolbar_top_migrates_to_bottom_on_read() {
+        for raw in [
+            serde_json::json!({
+                "version": 2,
+                "snip": { "toolbar": { "position": "top", "pinned": true } }
+            }),
+            serde_json::json!({
+                "snip": { "toolbar": { "position": " TOP " } }
+            }),
+        ] {
+            let migrated = SettingsV2::from_value(&raw);
+            assert_eq!(migrated.normalized().version, 3);
+            assert_eq!(migrated.snip.toolbar.position, "bottom");
+        }
+        let pinned = serde_json::json!({
+            "version": 2,
+            "snip": { "toolbar": { "position": "top", "pinned": true } }
+        });
+        assert!(
+            SettingsV2::from_value(&pinned).snip.toolbar.pinned,
+            "迁移只改位置"
+        );
+        // 完整存档形状（各段齐全 + migration 标记）：同样只迁位置，其它字段不动。
+        let mut old = SettingsV2::default().to_value();
+        old["version"] = serde_json::json!(2);
+        old["snip"]["toolbar"]["position"] = serde_json::json!("top");
+        let mut migrated = SettingsV2::from_value(&old);
+        assert_eq!(migrated.snip.toolbar.position, "bottom");
+        assert_eq!(migrated.normalized().version, 3);
+        migrated.snip.toolbar.position = "top".into();
+        assert_eq!(
+            migrated.normalized().snip.toolbar.position,
+            "top",
+            "落盘后的 v3 存档再改回 top 不再迁移"
+        );
+    }
+
+    #[test]
+    fn v2_explicit_toolbar_positions_are_preserved() {
+        for position in ["bottom", "left", "right"] {
+            let raw = serde_json::json!({
+                "version": 2,
+                "snip": { "toolbar": { "position": position } }
+            });
+            assert_eq!(SettingsV2::from_value(&raw).snip.toolbar.position, position);
+        }
+    }
+
+    #[test]
+    fn v3_toolbar_top_is_kept() {
+        let raw = serde_json::json!({
+            "version": 3,
+            "snip": { "toolbar": { "position": "top" } }
+        });
+        let parsed = SettingsV2::from_value(&raw).normalized();
+        assert_eq!(
+            parsed.snip.toolbar.position, "top",
+            "v3 的 top 是用户显式选择"
+        );
+        assert_eq!(parsed.version, 3);
     }
 
     #[test]

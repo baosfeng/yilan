@@ -282,7 +282,7 @@ mod tests {
             // 断言顺序：删之前 JSON 已经写成功且带标记。
             let text = std::fs::read_to_string(&self.settings_path).unwrap_or_default();
             self.json_written_first.store(
-                text.contains("\"legacyPreferences\": \"1\"") && text.contains("\"version\": 2"),
+                text.contains("\"legacyPreferences\": \"1\"") && text.contains("\"version\": 3"),
                 Ordering::SeqCst,
             );
             if self.fail_delete.load(Ordering::SeqCst) {
@@ -327,7 +327,7 @@ mod tests {
         assert!(rows.rows.lock().unwrap().is_empty(), "迁走的行要删");
 
         let saved = crate::settings::read_value(&path).unwrap();
-        assert_eq!(saved["version"], 2);
+        assert_eq!(saved["version"], 3);
         assert_eq!(saved["menuBar"]["metrics"][0], "downlink");
         assert_eq!(saved["menuBar"]["unitStyle"], "short");
         assert_eq!(saved["clipboard"]["maxItems"], 42);

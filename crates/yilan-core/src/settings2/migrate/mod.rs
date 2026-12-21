@@ -150,10 +150,14 @@ pub fn plan(input: &LegacyInput) -> MigrationPlan {
     }
 }
 
-/// 只有带 `version: 2` 的 JSON 才当作 v2 起点；v1 或缺字段走默认值 + 逐键采用。
+/// 带 `version >= 2` 的 JSON 才当作 v2+ 起点（v3 同样适用）；v1 或缺字段走默认值 + 逐键采用。
 fn current_v2(raw: Option<&serde_json::Value>) -> Option<SettingsV2> {
     let raw = raw?;
-    if raw.get("version").and_then(|value| value.as_u64()) != Some(2) {
+    if raw
+        .get("version")
+        .and_then(|value| value.as_u64())
+        .is_none_or(|version| version < 2)
+    {
         return None;
     }
     Some(SettingsV2::from_value(raw).normalized())

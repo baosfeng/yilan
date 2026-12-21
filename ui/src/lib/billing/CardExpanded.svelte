@@ -1,25 +1,17 @@
 <script lang="ts">
   /// 展开态：全部窗口（含不可得）+ 余额明细 + 用量（仅 supports_usage）。
   import type { InstanceView } from "./types";
-  import { formatAmount, formatClock, formatCount, formatQuotaPercent, formatResetAt, formatTokensShort, resetLine, windowUsageText } from "./format";
+  import { formatAmount, formatCount, formatQuotaPercent, formatResetAt, formatTokensShort, resetLine, windowUsageText } from "./format";
   import { paceForWindow, paceShort, paceTitle } from "./pace";
   import UsageChart from "./UsageChart.svelte";
+  import { usageAxis } from "./usage";
 
   let { instance, onrange, nowMs = Date.now() }: { instance: InstanceView; onrange: (range: string) => void; nowMs?: number } = $props();
 
   const balance = $derived(instance.balance);
   const usage = $derived(instance.usage);
   const ranges = $derived(instance.supported_ranges.length > 0 ? instance.supported_ranges : ["24h", "7d", "30d"]);
-  const axis = $derived.by(() => {
-    if (!usage) return { from: "", to: "" };
-    const day = usage.granularity === "day";
-    const fmt = (ms: number) => {
-      const d = new Date(ms);
-      if (!day) return formatClock(ms);
-      return `${d.getMonth() + 1}/${d.getDate()}`;
-    };
-    return { from: fmt(usage.from_ms), to: fmt(usage.until_ms) };
-  });
+  const axis = $derived(usage ? usageAxis(usage) : { from: "", to: "" });
   const groups = $derived((usage?.groups ?? []).slice(0, 3));
   /// 收起态已经能看到全部窗口时不重复列一遍，只给一行余额明细（面板高度预算 215–295pt）。
   const hiddenWindows = $derived((balance?.windows ?? []).slice(3));
