@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
   import { listen } from "@tauri-apps/api/event";
   import type { MetricsSnapshot } from "./lib/types";
   import { formatPercent } from "./lib/format";
@@ -50,9 +50,14 @@
   let rxHistory = $state<number[]>([]);
   let txHistory = $state<number[]>([]);
   let contentEl = $state<HTMLElement | null>(null);
+  let segEl = $state<HTMLElement | null>(null);
+  let tabSlider = $state<{ left: number; width: number } | null>(null);
 
   const DEFAULT_SMOOTHING: SmoothingSettings = { enabled: false, speedGain: 1, duration: 300, minStep: 0.5, reverse: false };
   const panelTabs = $derived(resolvePanelTabs(panelSettings?.settings.order.panelTabs, TABS));
+  const activeTabIndex = $derived(panelTabs.findIndex((item) => item.id === tab));
+  /// roving tabindex：active 不在可见页签（深链 clipboard/snip）时把 0 让给第一枚，保证键盘仍能进入页签栏。
+  const rovingTabId = $derived(panelTabs[activeTabIndex >= 0 ? activeTabIndex : 0]?.id ?? "");
   const smoothing = $derived(panelSettings?.scroll.smoothing ?? DEFAULT_SMOOTHING);
 
   /// 主题：主面板与设置窗口共用 appearance.theme（system 跟随系统媒体查询，旧主题值按浅色）。
@@ -127,6 +132,54 @@
     if (event.button !== 0) return;
     if (event.target instanceof Element && event.target.closest("button")) return;
     void panelStartDrag();
+  }
+
+  /// 页签滑块贴合当前 active tab（offsetLeft/offsetWidth 相对 .seg）；active 不在可见页签时隐藏。
+  function measureTabSlider(): void {
+    const active = segEl?.querySelector<HTMLElement>(".tab.active");
+    if (!active) {
+      tabSlider = null;
+      return;
+    }
+    const next = { left: active.offsetLeft, width: active.offsetWidth };
+    const current = untrack(() => tabSlider);
+    if (!current || current.left !== next.left || current.width !== next.width) tabSlider = next;
+  }
+
+  /// 页签数/顺序可变 + 窗口缩放：ResizeObserver 盯 .seg 尺寸，tab 或 panelTabs 变化时同步量一次。
+  $effect(() => {
+    void tab;
+    void panelTabs;
+    const seg = segEl;
+    if (!seg) return;
+    measureTabSlider();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => measureTabSlider());
+    observer.observe(seg);
+    return () => observer.disconnect();
+  });
+
+  function activateTab(index: number): void {
+    const next = panelTabs[index];
+    if (!next) return;
+    tab = next.id;
+    segEl?.querySelectorAll<HTMLButtonElement>(".tab")[index]?.focus();
+  }
+
+  /// WAI-ARIA tabs：←/→ 循环，Home/End 首尾，自动激活并把焦点带到新页签。
+  function onTabKeydown(event: KeyboardEvent): void {
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    if (!(event.target instanceof Element && event.target.closest('[role="tab"]'))) return;
+    const count = panelTabs.length;
+    if (count === 0) return;
+    let next: number;
+    if (event.key === "ArrowRight") next = activeTabIndex < 0 ? 0 : (activeTabIndex + 1) % count;
+    else if (event.key === "ArrowLeft") next = activeTabIndex < 0 ? count - 1 : (activeTabIndex - 1 + count) % count;
+    else if (event.key === "Home") next = 0;
+    else if (event.key === "End") next = count - 1;
+    else return;
+    event.preventDefault();
+    activateTab(next);
   }
 
   const memRatio = $derived(snap && snap.mem_total > 0 ? snap.mem_used / snap.mem_total : 0);
@@ -239,12 +292,18 @@
 {:else}
 <div class="panel">
   <header class="tabs" role="toolbar" tabindex="-1" aria-label="面板页签（空白处可拖动面板）" onmousedown={startPanelDrag}>
-    <div class="seg" role="tablist" aria-label="面板页签（空白处可拖动面板）">
+    <div class="seg" role="tablist" aria-label="面板页签（空白处可拖动面板）" tabindex="-1" bind:this={segEl} onkeydown={onTabKeydown}>
+      {#if tabSlider}
+        <span class="tab-slider" aria-hidden="true" style={`transform: translateX(${tabSlider.left}px); width: ${tabSlider.width}px;`}></span>
+      {/if}
       {#each panelTabs as item (item.id)}
         <button
+          id={`tab-${item.id}`}
           class="tab"
           role="tab"
           aria-selected={tab === item.id}
+          aria-controls="panel-content"
+          tabindex={rovingTabId === item.id ? 0 : -1}
           class:active={tab === item.id}
           onclick={() => (tab = item.id)}
         ><PanelIcon id={item.id} size={13} /><span>{item.label}</span></button>
@@ -252,7 +311,9 @@
     </div>
   </header>
 
-  <main class="content" class:flush={tab === "clipboard"} bind:this={contentEl}>
+  <div id="panel-content" class="content" class:flush={tab === "clipboard"} role="tabpanel" aria-labelledby={activeTabIndex >= 0 ? `tab-${tab}` : undefined} bind:this={contentEl}>
+    {#key tab}
+    <div class="pane">
     {#if tab === "system"}
       <SystemPage
         {snap}
@@ -277,7 +338,9 @@
     {:else if tab === "token"}
       <TokenPage />
     {/if}
-  </main>
+    </div>
+    {/key}
+  </div>
 
   <footer class="band">
     <span class="stat">
@@ -345,12 +408,32 @@
     gap: 2px;
     height: 28px;
     padding: 2px;
+    position: relative;
     border-radius: 8px;
     background: var(--fill);
     box-shadow: inset 0 0.5px 0 color-mix(in srgb, var(--ink) 7%, transparent);
   }
 
+  /* 选中滑块：translateX + 宽度贴合当前 active tab，180ms 跟随；页签数/窗口宽度变化由 JS 重量。 */
+  .tab-slider {
+    position: absolute;
+    top: 2px;
+    left: 0;
+    height: 24px;
+    border-radius: 7px;
+    background: var(--seg-active);
+    box-shadow:
+      var(--control-highlight),
+      0 0.5px 2px rgba(0, 0, 0, 0.16),
+      0 0 0 0.5px color-mix(in srgb, var(--ink) 8%, transparent);
+    pointer-events: none;
+    z-index: 0;
+    transition: transform var(--dur) var(--ease), width var(--dur) var(--ease);
+  }
+
   .tab {
+    position: relative;
+    z-index: 1;
     appearance: none;
     flex: 1 1 0;
     min-width: 0;
@@ -379,13 +462,8 @@
   .tab:hover :global(.ic) { opacity: 0.9; }
 
   .tab.active {
-    background: var(--seg-active);
     color: var(--ink);
     font-weight: 600;
-    box-shadow:
-      var(--control-highlight),
-      0 0.5px 2px rgba(0, 0, 0, 0.16),
-      0 0 0 0.5px color-mix(in srgb, var(--ink) 8%, transparent);
   }
   .tab.active :global(.ic) { opacity: 1; color: var(--accent); }
 
@@ -397,6 +475,12 @@
   }
 
   .content::-webkit-scrollbar { width: 0; }
+
+  /* 切页内容：140ms 淡入上移 3px；{#key tab} 重建页组件时重播。高度撑满，保留各页 height:100% 的语义。 */
+  .pane {
+    height: 100%;
+    animation: yilan-pane-in var(--dur-quick) var(--ease);
+  }
 
   /* 剪贴板页自己管滚动与底部 102pt 详情区，不能套外层 padding / 滚动。 */
   .content.flush {

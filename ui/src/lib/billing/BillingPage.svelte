@@ -29,6 +29,7 @@
   let failure = $state<string | null>(null);
   let refreshing = $state(false);
   let toastText = $state<string | null>(null);
+  let toastLeaving = $state(false);
   let toastTimer: ReturnType<typeof setTimeout> | undefined;
 
   const visible = $derived((snapshot?.instances ?? []).filter((item) => item.visible));
@@ -42,9 +43,16 @@
   );
 
   function toast(message: string): void {
+    toastLeaving = false;
     toastText = message;
     if (toastTimer) clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => (toastText = null), 1800);
+    toastTimer = setTimeout(() => (toastLeaving = true), 1800);
+  }
+
+  /// 到期先播 100ms 淡出（.toast.leaving），animationend 再卸载；新 toast 取消退场并重计时。
+  function finishToastExit(): void {
+    toastText = null;
+    toastLeaving = false;
   }
 
   function fail(error: unknown): void {
@@ -349,7 +357,7 @@
   {/if}
 
   {#if toastText}
-    <div class="toast" data-testid="billing-toast">{toastText}</div>
+    <div class="toast" class:leaving={toastLeaving} data-testid="billing-toast" onanimationend={() => { if (toastLeaving) finishToastExit(); }}>{toastText}</div>
   {/if}
 </div>
 
@@ -482,5 +490,11 @@
     white-space: nowrap;
     pointer-events: none;
     z-index: 30;
+    animation: yilan-toast-in 160ms var(--ease);
+  }
+
+  /* 退出仅淡出（100ms），动画结束由 onanimationend 卸载。 */
+  .toast.leaving {
+    animation: yilan-toast-out var(--dur-exit) var(--ease) forwards;
   }
 </style>

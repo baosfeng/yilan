@@ -81,6 +81,9 @@
   --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
   /* — 动效（仅状态过渡；无常驻动画） — */
   --dur-fast: 120ms;
+  --dur-press: 90ms;
+  --dur-quick: 140ms;
+  --dur-exit: 100ms;
   --dur: 180ms;
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
 
@@ -243,6 +246,38 @@ html.is-mock[data-theme="dark"] body {
 
 /* 键盘焦点：统一 macOS 聚焦环。 */
 :focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 62%, transparent); outline-offset: 1px; }
+
+/* M20 按压反馈：实际可点的按钮（.btn / .tool / .action / .plain 等都落在 button 上）；
+   页签（role=tab / .tab）、开关（role=switch / .switch）、输入框不缩放。
+   只用 transform，几何尺寸不变、不触发布局；90ms 进入与释放同用 --dur-press。 */
+button:not(.tab):not([role="tab"]):not(.switch):not([role="switch"]):not(:disabled),
+.btn:not([role="tab"]):not([role="switch"]):not(:disabled) {
+  transition:
+    transform var(--dur-press) var(--ease),
+    background-color var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease),
+    border-color var(--dur-fast) var(--ease),
+    box-shadow var(--dur-fast) var(--ease),
+    opacity var(--dur-fast) var(--ease);
+}
+button:not(.tab):not([role="tab"]):not(.switch):not([role="switch"]):not(:disabled):active,
+.btn:not([role="tab"]):not([role="switch"]):not(:disabled):active {
+  transform: scale(0.97);
+}
+
+/* M20 主面板状态过渡：内容切换 140ms 淡入上移 3px；toast 进入 160ms / 退出 100ms（水平居中由 -50% 保持）。 */
+@keyframes yilan-pane-in {
+  from { opacity: 0; transform: translateY(3px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes yilan-toast-in {
+  from { opacity: 0; transform: translate(-50%, 4px); }
+  to { opacity: 1; transform: translate(-50%, 0); }
+}
+@keyframes yilan-toast-out {
+  from { opacity: 1; transform: translate(-50%, 0); }
+  to { opacity: 0; transform: translate(-50%, 0); }
+}
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
