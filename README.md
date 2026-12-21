@@ -15,8 +15,9 @@ M16.3（第三批补齐）已合入：历史序列扩容（schema v10）+ 历史
 M16.4（第四批补齐）已合入：截图快速动作条/OCR 增强/长截图模式/控件识别与多窗口/多图合并旋转缩放/标注气泡·贴纸·智能擦除；剪贴板链接预览·secret 掩码·口令锁屏·SQLCipher 静态加密·pinTo·lastPosition·只读 CLI；GPU 频率温度与按进程、磁盘忙时、按进程磁盘 IO、进程网络历史、传感器历史、电池 ETA、扩展告警 12 指标、菜单栏每指标模板；Token 三新源（Gemini/Copilot/OpenClaw）、额度补 Amp/Devin/Muse Code 与 Antigravity 实时 CLI、定价来源 UI；全量门禁 cargo t 1381 passed / 0 failed / 8 ignored、pnpm test 174 passed；未验证项与未做项见 [docs/30-M16.4竞品补齐验收.md](docs/30-M16.4竞品补齐验收.md) §5–§7。
 M17（界面重塑）已合入：原生 `NSVisualEffectView` 毛玻璃（面板 Popover；设置 `UnderWindowBackground` + Overlay 透明标题栏 + 红黄绿保留）、M17 材质 tokens（`ui/src/app.css`）与旧 token 映射、46px 图标分段页签、28px CPU/内存 micro-meter 状态带、设置 190px 玻璃侧栏（彩色图标块 + 实心蓝选中）；六个面板页与十个设置页按 macOS Vibrancy 风格重排（字阶硬下限 11px、hero 数字 19–31px、卡片/控件/间距统一；截图页行操作收拢为「继续标注 + ⋯」菜单；设置页去开发向文案并换成材质预览）。门禁：ui check 0 errors/0 warnings、ui test 174/174、cargo test 见 docs/32、ui build ok；性能复测 heap 首载均值 +2.6%、rAF 滚动持平 16.7–16.8ms、dist gzip +1.76%；设计与验收见 [docs/31-M17界面重塑设计规范.md](docs/31-M17界面重塑设计规范.md)、[docs/32-M17界面重塑验收.md](docs/32-M17界面重塑验收.md)。
 M18（反馈修复，0.2.0）已合入：主面板 520×620 → 432×560（hero 28–31 → 19–21px、页签 6 → 4：网络 / 额度 / Token / 系统，剪贴板 / 截图仅保留热键与托盘入口）；macOS 26+ 原生 `NSGlassEffectView` 液态玻璃（旧系统回退 `NSVisualEffectView`）；系统权限「一键授权」走 Apple 原生申请（`CGRequestScreenCaptureAccess` / `AXIsProcessTrustedWithOptions`）＋返回自动刷新；开机自启改用 `SMAppService.mainApp` 单一登记源 + 单实例保护（修复双开）；多平台打包（Windows / Linux 覆盖 productName=Yilan，CI 5 平台显式 `--bundles`）。验收见 [docs/33-M18修复验收.md](docs/33-M18修复验收.md)。
+M20（手感与完整性，0.4.0）已合入：动效——按钮按压 90ms、主面板页签滑块 180ms + 键盘 ←/→/Home/End、内容切换 140ms、toast 进 160ms / 出 100ms、截图工具栏与倒计时过渡（全部受 `prefers-reduced-motion` 覆盖）；音效——事件内建音可选 14 个 macOS 系统音，自定义音可指定音效库文件（`notify.builtinSound` / `notify.customSoundId`），应用内事件支持「提示音 / 静默」，未接的传输完成事件不再出现在事件表；人性化——`?` 或底栏 `?` 入口打开快捷键速查（全局键读真实设置）、剪贴板↔截图热键跨组冲突提示并拒绝写入、剪贴板/截图空态给动态热键与主按钮、主面板设置读取失败可在底栏重试；完整性——托盘新增「截图历史…」、设置窗口分步加载局部降级、搜索锚点全对齐（catalog 96 项 / 带 key 76 项）、剪贴板 5 个弹层 Esc + 还焦点、新增 `pnpm audit:wiring` 接线对账并接入门禁。门禁：cargo test 1418 passed / 0 failed / 8 ignored，ui test 187 passed，ui check 0 errors/0 warnings，audit:wiring exit 0；调研、审计与验收见 [docs/41-M20-手感调研.md](docs/41-M20-手感调研.md)、[docs/42-M20-完整性审计.md](docs/42-M20-完整性审计.md)、[docs/43-M20契约.md](docs/43-M20契约.md)、[docs/44-M20验收.md](docs/44-M20验收.md)。
 
-进度与验收见 `docs/03-迭代路线.md`、`docs/20-对标差距与新里程碑.md`、`docs/21-M10-M13验收.md`、`docs/22-M11-M14第二批验收.md`、`docs/25-M11-M14第三批验收.md`、`docs/26-未实现项对齐.md`、`docs/27-M15未实现项对齐验收.md`、`docs/28-M16竞品深挖与补齐验收.md`、`docs/29-M16.3竞品补齐验收.md`、`docs/30-M16.4竞品补齐验收.md`、`docs/31-M17界面重塑设计规范.md`、`docs/32-M17界面重塑验收.md`、`docs/33-M18修复验收.md`。
+进度与验收见 `docs/03-迭代路线.md`、`docs/20-对标差距与新里程碑.md`、`docs/21-M10-M13验收.md`、`docs/22-M11-M14第二批验收.md`、`docs/25-M11-M14第三批验收.md`、`docs/26-未实现项对齐.md`、`docs/27-M15未实现项对齐验收.md`、`docs/28-M16竞品深挖与补齐验收.md`、`docs/29-M16.3竞品补齐验收.md`、`docs/30-M16.4竞品补齐验收.md`、`docs/31-M17界面重塑设计规范.md`、`docs/32-M17界面重塑验收.md`、`docs/33-M18修复验收.md`、`docs/41-M20-手感调研.md`、`docs/42-M20-完整性审计.md`、`docs/43-M20契约.md`、`docs/44-M20验收.md`。
 
 截图与原始日志可能含本机屏幕内容，**不进仓库**（`.gitignore` 已忽略 `docs/` 下非 Markdown 文件）；本地留档在仓库同级 `../look-evidence/`。
 
@@ -25,7 +26,8 @@ M18（反馈修复，0.2.0）已合入：主面板 520×620 → 432×560（hero 
 ```bash
 pnpm install                 # 一次性：前端 + Tauri CLI
 pnpm dev                     # 本地开发：Vite HMR + debug 应用
-pnpm gate                    # 全量门禁：版本 + fmt + clippy + test + CLI 冒烟 + ui check/test
+pnpm gate                    # 全量门禁：版本 + fmt + clippy + test + CLI 冒烟 + ui check/test + 接线对账
+pnpm audit:wiring            # 接线对账：UI invoke ↔ 注册表、设置搜索 catalog key ↔ 页面 anchor
 pnpm package                 # 本机打包（当前平台；自动选 --bundles + 产物自检 + 签名校验）
 pnpm package:install         # macOS：自动签名打包 → 自检 → 备份旧版 → 安装 /Applications → 启动
 pnpm smoke                   # macOS 真机冒烟：版本/签名/进程/菜单栏文本；--snip 追加覆盖层校验
