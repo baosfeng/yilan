@@ -89,7 +89,7 @@ function usageTotals(requests: number, input: number, output: number, cached: nu
 
 const MODELS = ["glm-5.3-flash", "qwen3-coder:480b", "gpt-oss:120b"];
 
-/// Ollama 用量：24 小时按小时、7/30 天按天；缺口桶 metrics=null（图上留空列）。
+/// Ollama 用量：24 小时按小时、7/30 天按天；无请求的桶是真实的 0（折线落基线），不是缺失。
 function ollamaUsage(range: BillingRange): UsageView {
   const hourCount = range === "24h" ? 24 : range === "7d" ? 7 : 30;
   const span = range === "24h" ? HOUR : DAY;
@@ -103,11 +103,17 @@ function ollamaUsage(range: BillingRange): UsageView {
   const groupMap: Record<string, { requests: number; usd: number; input: number; cached: number; output: number }> = {};
   for (let i = 0; i < hourCount; i++) {
     const n = noise(i, range === "24h" ? 3 : 11);
-    /// 24h 里工作时段有量、凌晨为 0；7/30 天随机留两天缺口。
+    /// 24h 里工作时段有量、凌晨为 0；7/30 天随机留低量天。
     const hourOfDay = new Date(from + i * span).getHours();
-    const gap = range === "24h" ? hourOfDay < 7 || hourOfDay > 23 : n < 0.16;
-    if (gap) {
-      buckets.push({ from_ms: from + i * span, until_ms: from + (i + 1) * span, partial: false, metrics: null, groups: [] });
+    const silent = range === "24h" ? hourOfDay < 7 || hourOfDay > 23 : n < 0.16;
+    if (silent) {
+      buckets.push({
+        from_ms: from + i * span,
+        until_ms: from + (i + 1) * span,
+        partial: false,
+        metrics: usageTotals(0, 0, 0, 0, 0),
+        groups: [],
+      });
       continue;
     }
     const req = Math.round(40 + n * 380);

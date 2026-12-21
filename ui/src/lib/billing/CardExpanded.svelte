@@ -73,7 +73,7 @@
         <div class="mline"><span class="k">请求</span><b>{formatCount(usage.totals.request_count)}</b><span class="k">次</span><span class="sep">·</span><span class="k">花费</span><b>{formatAmount(usage.totals.usage_usd, balance?.currency ?? "USD")}</b></div>
         <div class="mline"><span class="k">输入</span><span class="m">{formatTokensShort(usage.totals.input_tokens)}</span><span class="sep">·</span><span class="k">缓存</span><span class="m">{formatTokensShort(usage.totals.cached_input_tokens)}</span><span class="sep">·</span><span class="k">输出</span><span class="m">{formatTokensShort(usage.totals.output_tokens)}</span></div>
       </div>
-      <UsageChart buckets={usage.buckets} />
+      <UsageChart {usage} />
       <div class="axis"><span>{axis.from}</span><span>{axis.to}</span></div>
       <div class="divider"></div>
       <div class="shead"><span>按模型</span><span class="sp"></span><span class="note">Top {groups.length}</span></div>
@@ -274,7 +274,7 @@
     justify-content: space-between;
     font-family: var(--font-mono);
     font-size: 11px;
-    color: var(--ink-3);
+    color: var(--ink-2);
     margin-top: -1px;
   }
 
