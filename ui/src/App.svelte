@@ -21,6 +21,7 @@
   import { panelStartDrag } from "./lib/panel";
   import type { Settings, SmoothingSettings } from "./lib/settings/types";
   import PanelIcon from "./lib/PanelIcon.svelte";
+  import ShortcutsSheet from "./lib/ShortcutsSheet.svelte";
   import { APP_VERSION } from "./lib/version";
 
   // 覆盖层窗口用同一个前端包：URL 带 ?overlay= 就只渲染截图覆盖层，不挂面板数据流。
@@ -52,6 +53,12 @@
   let contentEl = $state<HTMLElement | null>(null);
   let segEl = $state<HTMLElement | null>(null);
   let tabSlider = $state<{ left: number; width: number } | null>(null);
+  /// 快捷键速查浮层（P0-8）：打开不改动 content 滚动，关闭后还焦点（组件内处理）。
+  let shortcutsOpen = $state(false);
+  /// 面板设置读取失败（首次 / settings:changed / 重试）：保留上次成功的 panelSettings，底部状态带可重试。
+  let settingsFailed = $state(false);
+  let settingsRetrying = $state(false);
+  let disposed = false;
 
   const DEFAULT_SMOOTHING: SmoothingSettings = { enabled: false, speedGain: 1, duration: 300, minStep: 0.5, reverse: false };
   const panelTabs = $derived(resolvePanelTabs(panelSettings?.settings.order.panelTabs, TABS));
@@ -80,25 +87,63 @@
     }
   }
 
+  /// 主面板设置读取：失败时保留上次成功的值并置失败标记（不静默），由底部状态带提供重试。
+  async function loadPanelSettings(origin: string): Promise<void> {
+    try {
+      const next = await settingsGet();
+      if (disposed) return;
+      panelSettings = next;
+      settingsFailed = false;
+    } catch (error) {
+      if (!disposed) settingsFailed = true;
+      console.error("[panel] " + origin + "失败，保留上次成功的设置", error);
+    }
+  }
+
+  async function retrySettings(): Promise<void> {
+    if (settingsRetrying) return;
+    settingsRetrying = true;
+    try {
+      const next = await settingsGet();
+      if (disposed) return;
+      panelSettings = next;
+      settingsFailed = false;
+    } catch (error) {
+      if (!disposed) settingsFailed = true;
+      console.error("[panel] 重试读取设置失败，保留上次成功的设置", error);
+    } finally {
+      settingsRetrying = false;
+    }
+  }
+
+  function isEditableTarget(target: EventTarget | null): boolean {
+    if (!(target instanceof HTMLElement)) return false;
+    if (target.isContentEditable) return true;
+    const tag = target.tagName;
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return true;
+    return !!target.closest('[contenteditable]:not([contenteditable="false"])');
+  }
+
+  /// ? 打开速查：仅面板模式、焦点不在输入类元素、浮层未开、无 ⌘/Ctrl/Alt 修饰（Shift 用来打 ?）。
+  function onPanelKeydown(event: KeyboardEvent): void {
+    if (overlayParams || isSettingsWindow) return;
+    if (event.defaultPrevented) return;
+    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    if (event.key !== "?" || shortcutsOpen || isEditableTarget(event.target)) return;
+    event.preventDefault();
+    shortcutsOpen = true;
+  }
+
   onMount(() => {
     if (overlayParams || isSettingsWindow) return;
-    let disposed = false;
     const stopTheme = watchSystemScheme(() => {
       if (panelSettings) applyColorScheme(panelSettings.appearance.theme);
     });
-    settingsGet()
-      .then((next) => {
-        if (!disposed) panelSettings = next;
-      })
-      .catch(() => {});
+    void loadPanelSettings("首次读取设置");
     let offSettings: (() => void) | undefined;
     if (!isMockMode) {
       listen("settings:changed", () => {
-        settingsGet()
-          .then((next) => {
-            if (!disposed) panelSettings = next;
-          })
-          .catch(() => {});
+        void loadPanelSettings("设置变更后重读设置");
       })
         .then((un) => {
           if (disposed) un();
@@ -281,6 +326,8 @@
   });
 </script>
 
+<svelte:window onkeydown={onPanelKeydown} />
+
 {#if isSettingsWindow}
   <SettingsWindow initialTab={settingsTab} />
 {:else if overlayParams}
@@ -352,8 +399,31 @@
       <span class="meter" aria-hidden="true"><i style={`width:${memRatio > 0 ? Math.min(100, Math.max(0, memRatio * 100)) : 0}%`}></i></span>
     </span>
     <span class="spring"></span>
+    {#if settingsFailed}
+      <button
+        type="button"
+        class="band-error"
+        data-testid="settings-retry"
+        disabled={settingsRetrying}
+        title="重新读取面板设置"
+        onclick={() => void retrySettings()}
+      >{settingsRetrying ? "重试中…" : "设置读取失败 · 重试"}</button>
+    {/if}
     <span class="muted">v{APP_VERSION} · 采样中</span>
+    <button
+      type="button"
+      class="band-shortcuts"
+      aria-label="快捷键速查"
+      aria-haspopup="dialog"
+      aria-expanded={shortcutsOpen}
+      title="快捷键速查（?）"
+      data-testid="shortcuts-open"
+      onclick={() => (shortcutsOpen = true)}
+    >?</button>
   </footer>
+  {#if shortcutsOpen}
+    <ShortcutsSheet settings={panelSettings} onclose={() => (shortcutsOpen = false)} />
+  {/if}
 </div>
 {/if}
 
@@ -506,6 +576,48 @@
   }
 
   .stat { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+  .muted { flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  /* 底栏速查入口：18px 小按钮，11px 字号，不挤破 432 宽布局。 */
+  .band-shortcuts {
+    appearance: none;
+    flex: 0 0 auto;
+    width: 18px;
+    height: 18px;
+    padding: 0;
+    border: 1px solid var(--hairline);
+    border-radius: 5px;
+    background: var(--control);
+    color: var(--ink-2);
+    font: inherit;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+  }
+  .band-shortcuts:hover { color: var(--ink); border-color: var(--hairline-strong); }
+  .band-shortcuts:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 62%, transparent); outline-offset: 1px; }
+  .band-error {
+    appearance: none;
+    flex: 0 0 auto;
+    height: 18px;
+    padding: 0 6px;
+    border: 1px solid color-mix(in srgb, var(--danger) 40%, transparent);
+    border-radius: 5px;
+    background: var(--danger-tint);
+    color: var(--danger);
+    font: inherit;
+    font-size: 11px;
+    line-height: 1;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .band-error:hover:not(:disabled) { border-color: var(--danger); }
+  .band-error:disabled { opacity: 0.6; cursor: default; }
+  .band-error:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 62%, transparent); outline-offset: 1px; }
   .meter {
     display: inline-block;
     width: 28px;

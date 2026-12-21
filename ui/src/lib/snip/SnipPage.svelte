@@ -6,6 +6,7 @@
   import { isMockMode } from "../mock";
   import { settingsGet, settingsPatch } from "../settings/api";
   import type { Settings, OutputPreset } from "../settings/types";
+  import { formatHotkey, parseChord } from "../settings/hotkey";
   import { beginSnip, type HistoryView, type PinView } from "./api";
   import * as backend from "./page_api";
   import {
@@ -47,6 +48,7 @@
   let templateDraft = $state("");
   let mockPreview = $state<{ entry: HistoryView; sessionId: string } | null>(null);
   let pinBusy = $state(false);
+  let regionBusy = $state(false);
 
   // M16.4 输出工具：多选合并 / 旋转缩放（每条操作另存新历史条目）
   let selected = $state<string[]>([]);
@@ -176,6 +178,24 @@
     };
   }
 
+  /// 空态主按钮「截取区域」：复用现有 beginSnip 流程（delay 0 / region），不新增后端命令。
+  async function captureRegion() {
+    if (regionBusy) return;
+    if (isMockMode) {
+      notify("预览模式：真实应用会收起面板并进入区域选区");
+      return;
+    }
+    regionBusy = true;
+    try {
+      await beginSnip(0, "region");
+    } catch (cause) {
+      const reason = String(cause);
+      notify(reason === "permission_denied" ? "截取区域需要屏幕录制权限（见设置页）" : `截取区域启动失败：${reason}`);
+    } finally {
+      regionBusy = false;
+    }
+  }
+
   async function startDelayed(delayMs: number) {
     if (delayBusy) return;
     if (isMockMode) {
@@ -195,6 +215,8 @@
   }
 
   const selectedPreset = $derived(settings?.snip.outputPreset ?? "none");
+  /// 空态热键按当前设置实时格式化（不再写死 ⌃⇧S）。
+  const regionHotkey = $derived(settings ? formatHotkey(parseChord(settings.snip.hotkey.region)) : "未设置");
   /// 预设说明只显示当前选中项一行（全部 5 个说明仍在各自按钮 title 里），避免 520 宽下 5 列文字折三行。
   const presetDesc = $derived(
     PRESET_OPTIONS.find((option) => option.slug === selectedPreset)?.description ?? "",
@@ -283,7 +305,7 @@
     try {
       settings = await settingsPatch({ snip: { namingTemplate: next } });
       templateDraft = settings.snip.namingTemplate;
-      notify("命名模板已保存");
+      notify("命名模板已保存，后续截图按新模板命名");
     } catch (cause) {
       notify(`保存命名模板失败：${String(cause)}`);
     }
@@ -317,7 +339,7 @@
     busyId = entry.id;
     try {
       const ok = await backend.copyHistory(entry.id);
-      notify(ok ? "已复制成品图到剪贴板" : "复制失败（文件可能已缺失）");
+      notify(ok ? "已复制成品图到剪贴板，可直接粘贴" : "复制失败（文件可能已缺失）");
       if (!ok) entries = await backend.fetchHistory().then((result) => result.entries);
     } catch (cause) {
       notify(`复制失败：${String(cause)}`);
@@ -333,7 +355,7 @@
     }
     try {
       const ok = await backend.revealHistory(entry.id);
-      notify(ok ? "已在 Finder 显示" : "未找到成品文件");
+      notify(ok ? "已在 Finder 显示成品，可在访达中查看" : "未找到成品文件");
     } catch (cause) {
       notify(`显示失败：${String(cause)}`);
     }
@@ -466,7 +488,7 @@
       if (hide) await backend.hideAllPins();
       else await backend.restorePins();
       await refreshPins();
-      notify(hide ? "已隐藏全部贴图" : "已恢复显示全部贴图");
+      notify(hide ? "已隐藏全部贴图，可点「恢复显示」找回" : "已恢复显示全部贴图");
     } catch (cause) {
       notify(`操作失败：${String(cause)}`);
     } finally {
@@ -570,7 +592,14 @@
           </svg>
         </div>
         <div class="empty-title">还没有截图</div>
-        <div class="empty-copy">按 <kbd>⌃⇧S</kbd> 框选区域，保存后会出现在这里（最多保留 {limit} 条）。</div>
+        <div class="empty-copy">按 <kbd>{regionHotkey}</kbd> 框选区域，保存后会出现在这里（最多保留 {limit} 条）。</div>
+        <button
+          type="button"
+          class="btn primary empty-action"
+          data-testid="snip-empty-capture"
+          disabled={regionBusy}
+          onclick={() => void captureRegion()}
+        >{regionBusy ? "正在打开…" : "截取区域"}</button>
       </div>
     {:else}
       <div class="list-bar">
@@ -1158,6 +1187,7 @@
   .empty-icon { color: var(--ink-3); opacity: 0.8; }
   .empty-title { font-size: 13px; font-weight: 600; color: var(--ink-2); }
   .empty-copy { margin: 0; font-size: 11.5px; color: var(--ink-3); line-height: 1.6; }
+  .empty .btn.empty-action { margin-top: 4px; height: 28px; line-height: 26px; padding: 0 14px; font-size: 12px; }
 
   .pin-head-actions { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
   .pin-list { gap: 0; }

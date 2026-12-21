@@ -19,7 +19,7 @@
   import Row from "../Row.svelte";
   import StatePill from "../StatePill.svelte";
   import { eventById, eventPatch, resolveEvent } from "../events";
-  import { formatChord, parseChord } from "../hotkey";
+  import { findHotkeyConflict, formatChord, formatHotkey, parseChord } from "../hotkey";
   import { pickDirectory } from "../api";
   import { isMockMode } from "../../mock";
   import { TOOLS } from "../../snip/tools";
@@ -54,6 +54,8 @@
   }
 
   let statuses = $state<Record<string, HotkeyStatus>>({});
+  /// 跨组冲突提示（INT-03）：与剪贴板呼出撞键时不保存、红字说明，改对后清除。
+  let hotkeyConflict = $state("");
 
   const HOTKEYS = [
     { field: "region", label: "区域截图" },
@@ -142,6 +144,14 @@
   }
 
   function setHotkey(field: (typeof HOTKEYS)[number]["field"], hotkey: Hotkey) {
+    // 新键与剪贴板呼出相同：不 patch，保留旧键并显示卡片内提示。
+    const candidate = { ...settings.snip.hotkey, [field]: formatChord(hotkey) };
+    const hit = findHotkeyConflict(settings.clipboard.hotkey, candidate);
+    if (hit) {
+      hotkeyConflict = `未保存：${formatHotkey(hotkey)} 已是剪贴板呼出快捷键，请换一个组合键（或先在剪贴板设置里修改呼出键）。`;
+      return;
+    }
+    hotkeyConflict = "";
     patch({ snip: { hotkey: { [field]: formatChord(hotkey) } } });
     resyncHotkeys();
   }
@@ -198,6 +208,9 @@
         />
       </Row>
     {/each}
+    {#if hotkeyConflict}
+      <p class="hotkey-warn" role="alert" data-testid="snip-hotkey-conflict">{hotkeyConflict}</p>
+    {/if}
     {#if brokenHotkeys.length > 0}
       <p class="set-note hotkey-warn">
         {brokenHotkeys
