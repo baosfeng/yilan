@@ -1,7 +1,7 @@
 /* 一览 · 重设计原型底座壳层（core 维护；各域作者不要改本文件）
-   面板壳：432×560（剪贴板 432×620），顶部 4 页签 + 内容区 + 24px 底带；
-   free 舞台：按 canvas 原尺寸直接呈现片段根元素；index：总索引。
-   颜色全部走 tokens.css；卡片无外投影；不做常驻动画。 */
+   面板壳：432×560（主面板五页：网络 / 额度 / Token / 系统 / 截图），顶部 4 页签 + 内容区 + 24px 底带；
+   free 舞台：按 canvas 原尺寸直接呈现片段根元素（截图覆盖层、剪贴板底部弹出条）；index：总索引。
+  颜色全部走 tokens.css；卡片无外投影；不做常驻动画。 */
 
 /* ---------- 通用内联图标（片段可直接 <svg class="ic" viewBox="0 0 16 16">） ---------- */
 .ic { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; overflow: visible; }
@@ -9,8 +9,10 @@
 /* ---------- 舞台（桌面墙纸模拟由 tokens.css 的 body 背景提供） ---------- */
 .rd-stage { position: relative; width: 100%; min-height: 100vh; display: flex; padding: 24px; overflow: auto; }
 .rd-win, .rd-free { margin: auto; flex: none; }
-.rd-stage[data-kind="free"] { padding: 20px; }
-/* 视口贴近画布尺寸时去掉留白，避免 432×560 / 432×620 下出现滚动条 */
+/* free 舞台底部预留 56px dock 带：主题/索引 dock 落在画布下方的右下角，不遮挡画布底边居中区域（剪贴板弹出条、截图覆盖层工具条）。
+   左右不留白，1280×800 画布在 1280 宽视口下不产生横向滚动。 */
+.rd-stage[data-kind="free"] { padding: 20px 0 56px; }
+/* 视口贴近画布尺寸时去掉面板留白，避免 432×560 面板贴合视口时出现滚动条（free 舞台保持自身留白） */
 @media (max-width: 432px), (max-height: 620px) { .rd-stage { padding: 0; } }
 
 /* ---------- 面板窗口（原型模拟原生 NSVisualEffectView 毛玻璃：仅窗口这一层使用 backdrop-filter） ---------- */
@@ -89,8 +91,9 @@ html[data-theme="dark"] .rd-tab[aria-selected="true"] { box-shadow: var(--contro
 .rd-free { width: var(--rd-w, 1280px); height: var(--rd-h, 800px); position: relative; overflow: hidden; color: var(--ink); }
 .rd-free > .rd { width: 100%; height: 100%; }
 
-/* ---------- dock：页面最外层右下角的辅助控件（演示件，不属产品界面；窄视口隐藏） ---------- */
-.rd-dock { position: fixed; right: 12px; bottom: 12px; z-index: 400; display: flex; align-items: center; gap: 2px; padding: 2px; border-radius: 10px;
+/* ---------- dock：页面最外层右下角的辅助控件（演示件，不属产品界面；窄视口隐藏） ----------
+   absolute 相对 .rd-stage：panel 视图即视口右下角（stage min-height:100vh）；free 视图落在画布下方 56px 留白带内，不压画布。 */
+.rd-dock { position: absolute; right: 12px; bottom: 12px; z-index: 400; display: flex; align-items: center; gap: 2px; padding: 2px; border-radius: 10px;
   background: color-mix(in srgb, var(--raised) 86%, transparent); border: 1px solid var(--hairline); box-shadow: var(--shadow-pop), var(--control-highlight);
   -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); opacity: .66; transition: opacity var(--dur-fast) var(--ease); }
 .rd-dock:hover, .rd-dock:focus-within { opacity: 1; }

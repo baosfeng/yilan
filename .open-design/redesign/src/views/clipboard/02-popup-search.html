@@ -1,0 +1,783 @@
+<!-- view {"group":"clipboard","id":"popup-search","title":"剪贴板弹出条 · 输入即搜","kind":"free","tab":"none","canvas":"1280x800","domain":"clip"} -->
+<div class="rd rd-clip" data-view="clipboard/popup-search">
+<div class="clip-desk" aria-hidden="true">
+  <div class="clip-menubar">
+    <span class="mb-app"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.6c2.3 0 3.9 1.5 3.9 3.6 0 1.5-.8 2.6-1.8 3.6-.7.7-1.8 1.5-2.6 2.3H3.6c.8-.9 1.8-1.7 2.6-2.4C7.2 7.8 8 6.7 8 5.2c0-1-.8-1.7-1.9-1.7-1 0-1.7.5-2.2 1.4l-1.2-.7C3.6 2.6 5.6 1.6 8 1.6z"/><path d="M9.6 2.4c.7-.6 1.5-.8 2.4-.7-.1.9-.4 1.7-1 2.3-.8-.3-1.5-.9-1.4-1.6z" opacity=".7"/></svg>备忘录</span>
+    <span class="mb-item is-bold">文件</span><span class="mb-item">编辑</span><span class="mb-item">显示</span><span class="mb-item">窗口</span><span class="mb-item">帮助</span>
+    <span class="mb-spring"></span>
+    <span class="mb-status"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.2 6.2a8 8 0 0 1 11.6 0M4.4 8.6a5 5 0 0 1 7.2 0M6.5 10.9a2.2 2.2 0 0 1 3 0"/><circle cx="8" cy="12.6" r=".7" fill="currentColor" stroke="none"/></svg><svg viewBox="0 0 22 14" aria-hidden="true"><rect x="1" y="2" width="17" height="10" rx="2.4"/><rect x="3" y="4" width="11" height="6" rx="1" fill="currentColor" stroke="none"/><path d="M19.6 5.4v3.2"/></svg><span>周二 23:35</span></span>
+  </div>
+  <div class="clip-app">
+    <div class="clip-app-title">
+      <span class="clip-lights"><span class="clip-light clip-light--r"></span><span class="clip-light clip-light--y"></span><span class="clip-light clip-light--g"></span></span>
+      <span class="clip-app-name">发布说明草稿 — 备忘录</span>
+      <span class="clip-app-tools"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.4v11.2M2.4 8h11.2"/></svg></span>
+    </div>
+    <div class="clip-app-bar" aria-hidden="true">
+      <span class="clip-tool is-b">B</span><span class="clip-tool is-i">I</span><span class="clip-tool is-u">U</span>
+      <span class="clip-toolsep"></span>
+      <span class="clip-tool">☑</span><span class="clip-tool">≡</span><span class="clip-tool">⊞</span>
+      <span class="mb-spring"></span>
+      <span>Aa 苹方 · 13</span>
+    </div>
+    <div class="clip-editor">
+      <div class="clip-doc">
+        <h2>v0.4.2 发布说明</h2>
+        <div class="clip-doc-meta">今天 23:12 · 2 个文件夹 · 14 次编辑</div>
+        <p>这次更新把剪贴板从主面板里独立出来：唤出时在屏幕底部出现一条取用条，方向键、滚轮或触摸板直接选，回车就能贴到光标位置。</p>
+        <ul class="clip-todo">
+          <li><span class="clip-tbox on">✓</span>更新 HIG 对齐的菜单截图</li>
+          <li><span class="clip-tbox"></span>补充键盘流演示录屏</li>
+          <li><span class="clip-tbox"></span>校验 ⌘1–9 快贴与纯文本粘贴</li>
+        </ul>
+        <p>验证记录：复制了一组命令与链接，待粘贴：<span data-caret-slot><span class="clip-caret"></span></span></p>
+      </div>
+    </div>
+  </div>
+</div>
+  <div class="clip-search-pop" data-search-pop>
+    <span class="clip-suggest-lbl">建议</span><button type="button" class="clip-fchip" data-suggest="type:text">只看文本 <span class="n">7</span></button><button type="button" class="clip-fchip" data-suggest="source:Terminal">来源：Terminal <span class="n">2</span></button><button type="button" class="clip-fchip" data-suggest="tag:开发">标签：开发 <span class="n">3</span></button>
+  </div>
+  <div class="clip-bar" data-clip-bar role="application" aria-label="一览剪贴板条">
+  <div class="clip-top">
+    <label class="clip-search clip-search--wide"><svg viewBox="0 0 14 14" aria-hidden="true"><circle cx="6.2" cy="6.2" r="4"/><path d="m9.4 9.4 3 3"/></svg>
+      <input class="clip-q" data-q type="search" placeholder="搜索剪贴板… ⌘F" aria-label="搜索剪贴板" spellcheck="false" autocomplete="off" value="ui">
+      <button type="button" class="clip-q-mode" data-mode title="切换搜索模式：混合 / 精确 / 模糊 / 正则">混合</button>
+      <button type="button" class="clip-q-clear" data-clear aria-label="清除搜索">×</button>
+    </label>
+    <button type="button" class="clip-chip clip-chip--fav" data-fav-chip aria-pressed="false" title="只看收藏 ⌘D 收藏选中项"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.2 9.9 6l4.1.6-3 2.9.7 4.1L8 11.6l-3.7 2 .7-4.1-3-2.9L6.1 6z"/></svg>收藏</button>
+    <span class="clip-vsep" aria-hidden="true"></span>
+    <div class="clip-chips" role="group" aria-label="类型筛选">
+      <button type="button" class="clip-chip is-on" data-type="all" aria-pressed="true">全部</button>
+      <button type="button" class="clip-chip" data-type="text" aria-pressed="false">文本</button>
+      <button type="button" class="clip-chip" data-type="link" aria-pressed="false">链接</button>
+      <button type="button" class="clip-chip" data-type="image" aria-pressed="false">图片</button>
+      <button type="button" class="clip-chip" data-type="file" aria-pressed="false">文件</button>
+    </div>
+    <span class="clip-vsep" aria-hidden="true"></span>
+    <div class="clip-chips clip-collchips" role="group" aria-label="集合">
+      <button type="button" class="clip-chip is-on" data-coll="" aria-pressed="true">全部</button>
+      <button type="button" class="clip-chip" data-coll="常用" aria-pressed="false">常用</button>
+      <button type="button" class="clip-chip" data-coll="工作" aria-pressed="false">工作</button>
+      <button type="button" class="clip-chip" data-coll="灵感" aria-pressed="false">灵感</button>
+    </div>
+    <span class="clip-spring"></span>
+    <button type="button" class="clip-topbtn" data-open-snippets title="片段：复用型文本模板"><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M4.4 5 2.2 7l2.2 2M9.6 5l2.2 2-2.2 2M8 3.4 6 10.6"/></svg>片段</button>
+    <button type="button" class="clip-help" data-help aria-label="快捷键速查" title="快捷键速查（?）">?</button>
+  </div>
+    <div class="clip-cards" data-cards role="listbox" aria-label="剪贴板条目" tabindex="0">
+      <div class="clip-track" data-track></div>
+    </div>
+    <div class="clip-empty" data-empty-history hidden>
+      <div class="clip-empty-title">还没有剪贴板记录</div>
+      <div class="clip-steps">
+        <span class="clip-step"><span class="clip-step-num">1</span>先复制任意文字或图片</span>
+        <span class="clip-step-arrow" aria-hidden="true">→</span>
+        <span class="clip-step"><span class="clip-step-num">2</span>按 <kbd>⌘⇧V</kbd> 唤起本条</span>
+        <span class="clip-step-arrow" aria-hidden="true">→</span>
+        <span class="clip-step"><span class="clip-step-num">3</span>用 <kbd>↵</kbd> 粘贴回原应用</span>
+      </div>
+      <div class="clip-empty-actions"><button type="button" class="clip-btn clip-btn--sm" data-noop="打开主面板">打开主面板</button><button type="button" class="clip-btn clip-btn--sm" data-noop="查看快捷键">查看快捷键</button></div>
+    </div>
+    <div class="clip-empty" data-empty-noresult hidden>
+      <div class="clip-empty-title"><svg class="clip-empty-ico" viewBox="0 0 16 16" aria-hidden="true"><circle cx="6.8" cy="6.8" r="4"/><path d="m10 10 3.4 3.4"/></svg><span data-noresult-title>没有匹配 “…” 的内容</span></div>
+      <div class="clip-empty-sub">输入即搜 · 大小写不敏感 · 空格分词 AND · 可叠加筛选条件</div>
+      <div class="clip-empty-actions"><button type="button" class="clip-btn clip-btn--sm" data-clear-search>清除搜索（Esc）</button><button type="button" class="clip-btn clip-btn--sm" data-noop="查看快捷键">查看快捷键</button></div>
+    </div>
+    <div class="clip-empty" data-empty-fav hidden>
+      <div class="clip-empty-title"><svg class="clip-empty-ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.2 9.9 6l4.1.6-3 2.9.7 4.1L8 11.6l-3.7 2 .7-4.1-3-2.9L6.1 6z"/></svg>还没有收藏</div>
+      <div class="clip-empty-sub">按 ⌘D 收藏常用内容，收藏不会改变列表顺序与当前选中</div>
+      <div class="clip-empty-actions"><button type="button" class="clip-btn clip-btn--sm" data-reset-filters>查看全部（Esc）</button><button type="button" class="clip-btn clip-btn--sm" data-noop="查看快捷键">查看快捷键</button></div>
+    </div>
+  <div class="clip-foot">
+    <div class="clip-keys" data-keys><span><kbd>↵</kbd> 粘贴</span><span><kbd>⌥↵</kbd> 纯文本</span><span><kbd>⌘↵</kbd> 仅复制</span><span><kbd>空格</kbd> 预览</span><span><kbd>⌘D</kbd> 收藏</span></div>
+    <span class="clip-fallback" data-fallback hidden><svg class="clip-ficon" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M8 4.6v4M8 11.1v.2"/></svg><span>直接粘贴需要辅助功能权限 · <button type="button" class="clip-linkbtn" data-open-perm>去开启</button><span class="clip-fallback-sep">｜</span><button type="button" class="clip-linkbtn" data-copy-only>仅复制</button></span></span>
+    <div class="clip-footnote"><b data-footnote-left>全部</b><span class="dot">·</span><span data-pos>1 / 1</span></div>
+  </div>
+  </div>
+<div class="clip-pop clip-pop--preview" data-preview hidden role="dialog" aria-label="预览">
+  <div class="clip-pop-head">
+    <h2 class="clip-pop-title" data-preview-title><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="2.6" width="12" height="10.8" rx="2"/><path d="M2 6h12"/></svg>预览</h2>
+    <span class="clip-pv-headright"><kbd>空格</kbd><span>关闭</span><button type="button" class="clip-pop-close" data-preview-close aria-label="关闭预览">×</button></span>
+  </div>
+  <div class="clip-pop-body" data-preview-body></div>
+  <div class="clip-pop-foot"><span class="clip-footnote" data-preview-foot></span><span class="clip-spring"></span><button type="button" class="clip-btn clip-btn--sm" data-preview-reveal hidden>显示 30 秒</button><button type="button" class="clip-btn clip-btn--sm" data-preview-fav aria-pressed="false">收藏</button><button type="button" class="clip-btn clip-btn--sm" data-preview-copy>仅复制</button><button type="button" class="clip-btn clip-btn--sm clip-btn--primary" data-preview-paste>粘贴 ↵</button></div>
+</div>
+<div class="clip-pop clip-pop--edit" data-edit-pop hidden role="dialog" aria-label="编辑文本">
+  <div class="clip-pop-head"><div><h2 class="clip-pop-title">编辑文本</h2><p class="clip-pop-sub" data-edit-sub></p></div><button type="button" class="clip-pop-close" data-edit-cancel aria-label="关闭编辑">×</button></div>
+  <div class="clip-pop-body"><textarea class="clip-textarea" data-edit-input rows="7" aria-label="编辑条目正文" spellcheck="false"></textarea><p class="clip-notice clip-notice--error" data-edit-error role="alert" hidden></p></div>
+  <div class="clip-pop-foot"><span class="clip-pop-sub">保存即替换正文（原型演示，不写入真实剪贴板）</span><span class="clip-spring"></span><button type="button" class="clip-btn" data-edit-cancel>取消</button><button type="button" class="clip-btn clip-btn--primary" data-edit-save>保存（⌘↵）</button></div>
+</div>
+<div class="clip-pop clip-pop--edit" data-rename-pop hidden role="dialog" aria-label="重命名条目">
+  <div class="clip-pop-head"><div><h2 class="clip-pop-title">重命名条目</h2><p class="clip-pop-sub" data-rename-sub></p></div><button type="button" class="clip-pop-close" data-rename-cancel aria-label="关闭重命名">×</button></div>
+  <div class="clip-pop-body"><input class="clip-input" data-rename-input type="text" maxlength="40" placeholder="给这一条起个名字（最多 40 字）" spellcheck="false" aria-label="条目名称"></div>
+  <div class="clip-pop-foot"><span class="clip-pop-sub">名称显示在卡片摘要上方，便于搜索</span><span class="clip-spring"></span><button type="button" class="clip-btn" data-rename-cancel>取消</button><button type="button" class="clip-btn clip-btn--primary" data-rename-save>保存名称</button></div>
+</div>
+<button type="button" class="clip-recall" data-recall hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8a5 5 0 1 1 1.6 3.7"/><path d="M3 11.6V8h3.6"/></svg><span data-recall-text>按 <b>⌘⇧V</b> 重新唤起剪贴板条</span></button>
+<div class="clip-paused-banner" data-paused-banner hidden><span class="clip-paused-dot"></span>采集已暂停 · <kbd>⌘T</kbd> 恢复</div>
+<div class="clip-demo" data-demo-only data-od-id="demo-only:search-states"><span class="clip-demo-label">演示</span><div class="clip-seg" role="group" aria-label="演示状态切换"><button type="button" data-demo="res" aria-pressed="true">有结果</button><button type="button" data-demo="empty" aria-pressed="false">无结果</button></div></div>
+<div class="clip-toast" data-toast role="status" aria-live="polite" hidden></div>
+</div>
+<script>
+window.__CLIP_DATA__ = [{"id":"clip-01","kind":"text","typeLabel":"命令","appKey":"terminal","appLetter":"T","source":"Terminal","time":"45 秒前","count":5,"text":"pnpm --dir ui check && pnpm --dir ui build","preview":"pnpm --dir ui check && pnpm --dir ui build","mono":true,"chars":39,"meta":"39 字符","tags":["命令","开发"],"colls":["工作"],"fav":false},{"id":"clip-02","kind":"link","typeLabel":"链接","appKey":"safari","appLetter":"S","source":"Safari","time":"2 分钟前","count":2,"text":"https://github.com/yilan/app/releases/tag/v0.2.0","site":"github.com","title":"Release v0.2.0 · yilan/app","preview":"Release v0.2.0 · yilan/app","chars":48,"meta":"48 字符","tags":["链接","收藏"],"colls":["工作","常用"],"fav":true},{"id":"clip-03","kind":"code","typeLabel":"JSON","appKey":"terminal","appLetter":"T","source":"Terminal","time":"5 分钟前","count":1,"text":"{\n  \"capture_mode\": \"polling\",\n  \"paused\": false,\n  \"max_items\": 500,\n  \"retention_days\": 30\n}","preview":"{\"capture_mode\":\"polling\",\"paused\":false,\"max_items\":500}","mono":true,"chars":92,"meta":"92 字符","tags":["开发"],"colls":["工作"],"fav":false},{"id":"clip-04","kind":"image","typeLabel":"图片","appKey":"capture","appLetter":"截","source":"截图","time":"15 分钟前","count":1,"text":"","preview":"截图 3024 × 1964","dims":"3024×1964","bytes":"1.2 MB","thumb":"blue","thumbLabel":"截图","ocr":"发票 INV-2026\n金额 ¥128.00\n购买方：一览科技","meta":"1.2 MB","tags":["设计"],"colls":["工作"],"fav":false},{"id":"clip-05","kind":"text","typeLabel":"文本","appKey":"notes","appLetter":"备","source":"备忘录","time":"30 分钟前","count":3,"text":"验收记录：剪贴板改为屏幕底部弹出条后不再有详情区；⌘⇧V 唤起，滚轮或方向键选卡片，回车贴到光标，空格只预览，⌘D 收藏不重排。","preview":"验收记录：剪贴板改为屏幕底部弹出条后不再有详情区；⌘⇧V 唤起，滚轮或方向键选卡片，回车贴到光标，空格只预览，⌘D 收藏不重排。","chars":64,"meta":"64 字符","tags":["写作"],"colls":["常用"],"fav":false},{"id":"clip-06","kind":"file","typeLabel":"文件","appKey":"finder","appLetter":"F","source":"Finder","time":"1 小时前","count":1,"text":"/Users/bsfeng/Desktop/design/shot-01.png\n/Users/bsfeng/Desktop/design/shot-02.png\n/Users/bsfeng/Desktop/design/shot-03.png","preview":"3 个文件 · PNG","filename":"shot-01.png","fileSub":"等 3 个文件 · PNG","meta":"3 个文件","tags":["设计"],"colls":["工作"],"fav":false},{"id":"clip-07","kind":"image","typeLabel":"图片","appKey":"preview","appLetter":"P","source":"预览","time":"2 小时前","count":2,"text":"","preview":"设计稿 1440 × 900","dims":"1440×900","bytes":"486 KB","thumb":"green","thumbLabel":"设计稿","ocr":"","meta":"486 KB","tags":["设计"],"colls":["灵感"],"fav":true},{"id":"clip-08","kind":"code","typeLabel":"代码","appKey":"vscode","appLetter":"V","source":"VS Code","time":"1 天前","count":7,"text":"const items = await invoke\u003cClipItem[]>(\"clipboard_list\", { kind: \"text\", limit: 200 });\nconst next = items.find((item) => item.id === selectedId);\nif (next) detail = next;","preview":"const items = await invoke\u003cClipItem[]>(\"clipboard_list\", { kind: \"text\", limit: 200 });\nconst next = items.find((item) => item.id === selectedId);\nif (next) detail = next;","mono":true,"chars":214,"meta":"214 字符","tags":["开发"],"colls":["工作"],"fav":false},{"id":"clip-09","kind":"secret","typeLabel":"密钥","appKey":"safari","appLetter":"S","source":"Safari","time":"2 天前","count":1,"text":"示例敏感文本：一次性验证码 482913（mock）","preview":"•••••• 已隐藏","chars":30,"meta":"30 字符","tags":["密钥"],"colls":["常用"],"fav":false},{"id":"clip-10","kind":"text","typeLabel":"待办","appKey":"notes","appLetter":"备","source":"备忘录","time":"3 天前","count":2,"text":"周五下午 3 点前把 v0.4.2 的发布说明整理好，附上截图和验证清单。","preview":"周五下午 3 点前把 v0.4.2 的发布说明整理好，附上截图和验证清单。","chars":35,"meta":"35 字符","tags":["写作"],"colls":["常用","工作"],"fav":true},{"id":"clip-11","kind":"link","typeLabel":"链接","appKey":"safari","appLetter":"S","source":"Safari","time":"3 天前","count":1,"text":"https://developer.apple.com/design/human-interface-guidelines/menus","site":"developer.apple.com","title":"Menus · Human Interface Guidelines","preview":"Menus · Human Interface Guidelines","chars":72,"meta":"72 字符","tags":["链接","设计"],"colls":["灵感"],"fav":false},{"id":"clip-12","kind":"text","typeLabel":"颜色","appKey":"figma","appLetter":"F","source":"Figma","time":"4 天前","count":4,"text":"#007AFF","preview":"#007AFF","chars":7,"meta":"7 字符","tags":["设计","颜色"],"colls":["灵感"],"fav":true}];
+window.__CLIP_MODE__ = "search";
+window.__CLIP_INIT_QUERY__ = "ui";
+(function () {
+  'use strict';
+  var root = document.querySelector('.rd-clip');
+  if (!root) return;
+  var bar = root.querySelector('[data-clip-bar]');
+  var q = root.querySelector('[data-q]');
+  var cards = root.querySelector('[data-cards]');
+  var track = root.querySelector('[data-track]');
+  var clearBtn = root.querySelector('[data-clear]');
+  var modeBtn = root.querySelector('[data-mode]');
+  var toastEl = root.querySelector('[data-toast]');
+  var recallEl = root.querySelector('[data-recall]');
+  var pausedBanner = root.querySelector('[data-paused-banner]');
+  var previewPop = root.querySelector('[data-preview]');
+  var editPop = root.querySelector('[data-edit-pop]');
+  var renamePop = root.querySelector('[data-rename-pop]');
+  var emptyNoResult = root.querySelector('[data-empty-noresult]');
+  var emptyFav = root.querySelector('[data-empty-fav]');
+  var emptyHistory = root.querySelector('[data-empty-history]');
+  var keysEl = root.querySelector('[data-keys]');
+  var fallbackEl = root.querySelector('[data-fallback]');
+  var searchPop = root.querySelector('[data-search-pop]');
+  var mode = (typeof window.__CLIP_MODE__ === 'string') ? window.__CLIP_MODE__ : 'default';
+  var ITEMS = window.__CLIP_DATA__ || [];
+  var state = {
+    selectedId: 'clip-01',
+    query: (window.__CLIP_INIT_QUERY__ || ''),
+    mode: 'mixed', type: 'all', favOnly: false, coll: '', source: null, tag: null, sort: 'recent',
+    permission: 'ok', paused: false, previewOpen: false, previewRevealed: false, editOpen: false, renameOpen: false
+  };
+  var toastTimer = 0;
+  var lastDeleted = null;
+  var MODE_LABEL = { mixed: '混合', exact: '精确', fuzzy: '模糊', regex: '正则' };
+  var MODE_ORDER = ['mixed', 'exact', 'fuzzy', 'regex'];
+  var STAR = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.2 9.9 6l4.1.6-3 2.9.7 4.1L8 11.6l-3.7 2 .7-4.1-3-2.9L6.1 6z"/></svg>';
+  var LOCK_SVG = '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3.2" y="7" width="9.6" height="6.6" rx="1.6"/><path d="M5.4 7V5.4a2.6 2.6 0 0 1 5.2 0V7"/></svg>';
+
+  function toast(msg) {
+    if (!toastEl) return;
+    toastEl.textContent = msg;
+    toastEl.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { toastEl.hidden = true; }, 2400);
+  }
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+  function typeOf(it) { return it.kind === 'link' ? 'link' : it.kind === 'image' ? 'image' : it.kind === 'file' ? 'file' : 'text'; }
+  function rawHay(it) {
+    return [it.text, it.title, it.site, it.preview, it.source, it.ocr, it.filename, it.meta, (it.tags || []).join(' '), (it.colls || []).join(' '), it.name || '', it.typeLabel || ''].join(' ');
+  }
+  function haystack(it) { return rawHay(it).toLowerCase(); }
+  function terms() { return state.query.trim().toLowerCase().split(/\s+/).filter(function (t) { return t.length > 0; }); }
+  function fuzzyMatch(hay, term) {
+    var j = 0;
+    for (var i = 0; i < hay.length && j < term.length; i++) if (hay[i] === term[j]) j++;
+    return j === term.length;
+  }
+  function matchesQuery(it) {
+    var qv = state.query.trim();
+    if (!qv) return true;
+    var ts = terms();
+    var hay = haystack(it);
+    if (state.mode === 'regex') { try { return new RegExp(qv, 'i').test(rawHay(it)); } catch (e) { return false; } }
+    if (state.mode === 'exact') return hay.indexOf(qv.toLowerCase()) >= 0;
+    if (state.mode === 'fuzzy') return ts.every(function (t) { return fuzzyMatch(hay, t); });
+    return ts.every(function (t) { return hay.indexOf(t) >= 0; });
+  }
+  function visibleItems() {
+    var arr = ITEMS.filter(function (it) {
+      if (state.type !== 'all' && typeOf(it) !== state.type) return false;
+      if (state.favOnly && !it.fav) return false;
+      if (state.coll && (it.colls || []).indexOf(state.coll) < 0) return false;
+      if (state.source && it.source !== state.source) return false;
+      if (state.tag && (it.tags || []).indexOf(state.tag) < 0) return false;
+      return matchesQuery(it);
+    });
+    if (state.sort === 'copies') arr = arr.slice().sort(function (a, b) { return (b.count || 0) - (a.count || 0); });
+    else if (state.sort === 'first') arr = arr.slice().reverse();
+    return arr;
+  }
+  function highlight(raw, ts) {
+    var text = String(raw == null ? '' : raw);
+    if (!ts.length) return esc(text);
+    var lower = text.toLowerCase();
+    var ranges = [];
+    for (var ti = 0; ti < ts.length && ranges.length < 2; ti++) {
+      var term = ts[ti];
+      if (!term) continue;
+      var from = 0;
+      while (ranges.length < 2) {
+        var at = lower.indexOf(term, from);
+        if (at < 0) break;
+        var clash = false;
+        for (var k = 0; k < ranges.length; k++) if (at < ranges[k][1] && at + term.length > ranges[k][0]) clash = true;
+        if (!clash) { ranges.push([at, at + term.length]); break; }
+        from = at + 1;
+      }
+    }
+    ranges.sort(function (a, b) { return a[0] - b[0]; });
+    var out = '';
+    var pos = 0;
+    for (var r = 0; r < ranges.length; r++) {
+      out += esc(text.slice(pos, ranges[r][0])) + '<mark>' + esc(text.slice(ranges[r][0], ranges[r][1])) + '</mark>';
+      pos = ranges[r][1];
+    }
+    return out + esc(text.slice(pos));
+  }
+  function bodyHtml(it, ts) {
+    if (it.kind === 'link') {
+      return '<div class="clip-prev-link"><div class="clip-link-site" title="' + esc(it.site || '') + '"><span class="clip-link-fav">' + esc((it.site || '?').charAt(0).toUpperCase()) + '</span><span title="' + esc(it.site || '') + '">' + highlight(it.site, ts) + '</span></div><div class="clip-link-title' + (it.name ? ' is-clamp1' : '') + '">' + highlight(it.title, ts) + '</div><div class="clip-link-url">' + highlight(it.text, ts) + '</div></div>';
+    }
+    if (it.kind === 'image') {
+      return '<div class="clip-thumb' + (it.thumb === 'green' ? ' clip-thumb--green' : '') + '"><span class="clip-thumb-label">' + esc(it.thumbLabel || '图片') + '</span><span class="clip-dimchip">' + esc(it.dims || '') + '</span></div>';
+    }
+    if (it.kind === 'file') {
+      return '<div class="clip-filebox"><span class="clip-fileicon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/></svg></span><span class="clip-filename">' + highlight(it.filename || it.preview, ts) + '</span><span class="clip-file-sub">' + esc(it.fileSub || '') + '</span></div>';
+    }
+    if (it.kind === 'secret') {
+      return '<div class="clip-secretbox"><span class="clip-secretmask">' + LOCK_SVG + '<span>•••••• 已隐藏</span></span><span class="clip-secret-hint">敏感内容 · 空格查看</span></div>';
+    }
+    return '<p class="clip-prev-text' + (it.mono ? ' is-mono' : '') + (it.name ? ' is-clamp2' : '') + '">' + highlight(it.preview, ts) + '</p>';
+  }
+  function cardHtml(it, visIndex, ts) {
+    var selected = state.selectedId === it.id;
+    var fav = !!it.fav;
+    var name = it.name ? '<div class="clip-name">' + esc(it.name) + '</div>' : '';
+    return '<div class="clip-card clip-card--' + it.appKey + (selected ? ' is-selected' : '') + '" role="option" id="clip-card-' + it.id + '" data-id="' + it.id + '" aria-selected="' + selected + '" aria-label="' + esc(it.source + ' · ' + it.preview) + '">' +
+      '<button type="button" class="clip-fav' + (fav ? ' is-on' : '') + '" data-fav="' + it.id + '" aria-pressed="' + fav + '" aria-label="' + (fav ? '取消收藏' : '收藏') + '" title="' + (fav ? '取消收藏 ⌘D' : '收藏 ⌘D') + '">' + STAR + '</button>' +
+      '<div class="clip-card-head"><span class="clip-appic clip-appic--' + it.appKey + '">' + esc(it.appLetter || it.source.charAt(0)) + '</span><span class="clip-src" title="' + esc(it.source) + '">' + esc(it.source) + '</span></div>' +
+      '<div class="clip-card-body">' + name + bodyHtml(it, ts) + '</div>' +
+      '<div class="clip-card-foot"><span class="clip-meta">' + esc(it.meta || '') + '</span><span class="clip-ctype">' + esc(it.typeLabel || '') + '</span>' + (visIndex < 9 ? '<span class="clip-num">⌘' + (visIndex + 1) + '</span>' : '') + '</div></div>';
+  }
+  function selectedItem() {
+    var v = visibleItems();
+    for (var i = 0; i < v.length; i++) if (v[i].id === state.selectedId) return v[i];
+    return v[0] || null;
+  }
+  function setPos(idx, total) {
+    var pos = root.querySelector('[data-pos]');
+    if (pos) pos.textContent = (total ? (idx + 1) : 0) + ' / ' + total;
+    var left = root.querySelector('[data-footnote-left]');
+    if (left) left.textContent = state.favOnly ? '收藏' : (state.coll || '全部');
+    var cn = root.querySelector('[data-coll-name]');
+    if (cn) cn.textContent = state.coll || '全部';
+  }
+  function paintChips() {
+    root.querySelectorAll('[data-type]').forEach(function (b) {
+      var on = b.getAttribute('data-type') === state.type;
+      b.classList.toggle('is-on', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    root.querySelectorAll('[data-coll]').forEach(function (b) {
+      var on = b.getAttribute('data-coll') === state.coll;
+      b.classList.toggle('is-on', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    var favChip = root.querySelector('[data-fav-chip]');
+    if (favChip) { favChip.classList.toggle('is-on', state.favOnly); favChip.setAttribute('aria-pressed', state.favOnly ? 'true' : 'false'); }
+    if (q && q.value !== state.query) q.value = state.query;
+    if (clearBtn) clearBtn.hidden = !state.query;
+    if (modeBtn) { modeBtn.hidden = mode !== 'search'; modeBtn.textContent = MODE_LABEL[state.mode]; }
+  }
+  function updateSearchPop() {
+    if (!searchPop) return;
+    searchPop.hidden = !state.query.trim() || state.previewOpen;
+    searchPop.querySelectorAll('[data-suggest]').forEach(function (b) {
+      var raw = b.getAttribute('data-suggest');
+      var parts = raw.split(':');
+      var on = parts[0] === 'type' ? state.type === parts[1] : parts[0] === 'source' ? state.source === parts[1] : state.tag === parts[1];
+      b.classList.toggle('is-on', !!on);
+    });
+  }
+  function centerSelected() {
+    if (!cards || cards.hidden || !track) return;
+    var el = track.querySelector('.clip-card.is-selected');
+    if (!el) return;
+    var viewW = cards.clientWidth;
+    var total = track.scrollWidth;
+    var offset = el.offsetLeft + el.offsetWidth / 2 - viewW / 2;
+    var max = Math.max(0, total - viewW);
+    offset = Math.max(0, Math.min(max, offset));
+    track.style.transform = 'translateX(' + (-offset) + 'px)';
+  }
+  function render() {
+    var vis = visibleItems();
+    var ts = terms();
+    if (!vis.length) {
+      cards.hidden = true;
+      var none = ITEMS.length === 0;
+      var favEmpty = state.favOnly && !state.query.trim();
+      emptyHistory.hidden = !none;
+      emptyFav.hidden = !favEmpty || none;
+      emptyNoResult.hidden = none || favEmpty;
+      if (!none && !favEmpty) {
+        var qt = root.querySelector('[data-noresult-title]');
+        if (qt) qt.textContent = '没有匹配 “' + state.query.trim() + '” 的内容';
+      }
+      setPos(0, 0);
+      paintChips();
+      updateSearchPop();
+      if (state.previewOpen) closePreview();
+      return;
+    }
+    var exists = false;
+    for (var i = 0; i < vis.length; i++) if (vis[i].id === state.selectedId) exists = true;
+    if (!exists) state.selectedId = vis[0].id;
+    cards.hidden = false;
+    emptyHistory.hidden = true;
+    emptyFav.hidden = true;
+    emptyNoResult.hidden = true;
+    track.innerHTML = vis.map(function (it, idx) { return cardHtml(it, idx, ts); }).join('');
+    var sel = selectedItem();
+    var si = vis.indexOf(sel);
+    setPos(si, vis.length);
+    cards.setAttribute('aria-activedescendant', 'clip-card-' + sel.id);
+    centerSelected();
+    paintChips();
+    updateSearchPop();
+    if (state.previewOpen) paintPreview();
+  }
+  function select(id) { if (state.selectedId === id) return; state.selectedId = id; render(); }
+  function move(delta) {
+    var vis = visibleItems();
+    if (!vis.length) return;
+    var i = 0;
+    for (var k = 0; k < vis.length; k++) if (vis[k].id === state.selectedId) i = k;
+    var n = Math.max(0, Math.min(vis.length - 1, i + delta));
+    if (n === i) return;
+    state.selectedId = vis[n].id;
+    render();
+  }
+  function jump(where) {
+    var vis = visibleItems();
+    if (!vis.length) return;
+    state.selectedId = vis[where === 'last' ? vis.length - 1 : 0].id;
+    render();
+  }
+  function setQuery(v) {
+    state.query = v || '';
+    if (q) q.value = state.query;
+    if (state.previewOpen) closePreview();
+    render();
+  }
+  function clearSearch() {
+    state.query = '';
+    if (q) q.value = '';
+    render();
+    if (q) q.focus();
+  }
+  function resetFilters() {
+    state.type = 'all'; state.favOnly = false; state.coll = ''; state.source = null; state.tag = null;
+    state.query = '';
+    if (q) q.value = '';
+    render();
+  }
+  function cycleMode() {
+    var i = MODE_ORDER.indexOf(state.mode);
+    state.mode = MODE_ORDER[(i + 1) % MODE_ORDER.length];
+    render();
+    toast('搜索模式：' + MODE_LABEL[state.mode]);
+  }
+  function cycleColl(dir) {
+    var list = ['', '常用', '工作', '灵感'];
+    var i = list.indexOf(state.coll);
+    if (i < 0) i = 0;
+    state.coll = list[(i + dir + list.length) % list.length];
+    state.favOnly = false;
+    render();
+    toast('集合：' + (state.coll || '全部'));
+  }
+  function toggleFav(id) {
+    var target = id || state.selectedId;
+    var it = null;
+    for (var i = 0; i < ITEMS.length; i++) if (ITEMS[i].id === target) it = ITEMS[i];
+    if (!it) return;
+    it.fav = !it.fav;
+    render();
+    toast(it.fav ? '已收藏 · 不重排列表、不改变选中' : '已取消收藏');
+  }
+  function softDelete() {
+    var it = selectedItem();
+    if (!it) return;
+    var i = ITEMS.indexOf(it);
+    if (i >= 0) ITEMS.splice(i, 1);
+    lastDeleted = it;
+    var vis = visibleItems();
+    if (vis.length) state.selectedId = vis[Math.min(i, vis.length - 1)].id;
+    if (!ITEMS.length && emptyHistory) { state.selectedId = null; }
+    render();
+    toast('已移入最近删除 · 7 天内可恢复');
+  }
+  function undoDelete() {
+    if (!lastDeleted) { toast('没有可撤销的删除'); return; }
+    ITEMS.splice(0, 0, lastDeleted);
+    state.selectedId = lastDeleted.id;
+    lastDeleted = null;
+    render();
+    toast('已撤销删除 · 条目恢复原位');
+  }
+  function togglePause() {
+    state.paused = !state.paused;
+    if (pausedBanner) pausedBanner.hidden = !state.paused;
+    toast(state.paused ? '已暂停监听 · 新复制不会记录 · ⌘T 恢复' : '已恢复监听');
+  }
+  function setPermission(p) {
+    state.permission = p === 'noaccess' ? 'noaccess' : 'ok';
+    if (keysEl) keysEl.hidden = state.permission !== 'ok';
+    if (fallbackEl) fallbackEl.hidden = state.permission === 'ok';
+  }
+  function dismiss(msg, recallText) {
+    bar.hidden = true;
+    closePreview();
+    closeEdit();
+    closeRename();
+    if (recallEl) {
+      recallEl.hidden = false;
+      var rt = root.querySelector('[data-recall-text]');
+      if (rt) rt.innerHTML = recallText || '按 <b>⌘⇧V</b> 重新唤起剪贴板条';
+    }
+    toast(msg);
+  }
+  function recall() {
+    if (!bar.hidden) return;
+    bar.hidden = false;
+    if (recallEl) recallEl.hidden = true;
+    render();
+    cards.focus();
+    toast('已唤起剪贴板条');
+  }
+  function copyOnly(msg) {
+    dismiss(msg || '已复制到剪贴板 · 按 ⌘V 手动粘贴', '已复制到剪贴板 · 按 <b>⌘⇧V</b> 或点击重新唤起剪贴板条');
+  }
+  function paste(item, plain) {
+    if (!item) return;
+    if (state.permission !== 'ok') { copyOnly('未授予辅助功能权限 · 已仅复制到剪贴板，请手动 ⌘V 粘贴'); return; }
+    var slot = root.querySelector('[data-caret-slot]');
+    if (!slot) return;
+    var span = document.createElement('span');
+    span.className = 'clip-pasted';
+    if (item.kind === 'link') { if (!plain) span.classList.add('is-link'); span.textContent = item.text; }
+    else if (item.kind === 'code') { if (!plain) span.classList.add('is-mono'); span.textContent = item.text; }
+    else if (item.kind === 'image') { span.textContent = '[图片：' + item.preview + ' · ' + (item.bytes || '') + ']'; }
+    else if (item.kind === 'file') { span.textContent = '[文件：' + (item.meta || item.preview) + ']'; }
+    else { span.textContent = item.text || item.preview; }
+    slot.parentNode.insertBefore(span, slot);
+    var app = root.querySelector('.clip-app');
+    if (app) app.classList.add('is-pasted');
+    dismiss((plain ? '已纯文本粘贴到备忘录 · ' : '已粘贴到备忘录 · ') + item.source, '已粘贴到备忘录 · 按 <b>⌘⇧V</b> 或点击重新唤起剪贴板条');
+  }
+  function quickPaste(n, plain) {
+    var vis = visibleItems();
+    var it = vis[n - 1];
+    if (!it) { toast('没有第 ' + n + ' 张卡片'); return; }
+    state.selectedId = it.id;
+    paste(it, plain);
+  }
+  function syncPreview() {
+    if (previewPop) previewPop.hidden = !state.previewOpen;
+    if (searchPop) searchPop.hidden = !state.query.trim() || state.previewOpen;
+  }
+  function closePreview() { state.previewOpen = false; state.previewRevealed = false; syncPreview(); }
+  function paintPreview() {
+    var it = selectedItem();
+    if (!it) { state.previewOpen = false; syncPreview(); return; }
+    syncPreview();
+    var title = root.querySelector('[data-preview-title]');
+    var body = root.querySelector('[data-preview-body]');
+    var foot = root.querySelector('[data-preview-foot]');
+    var favBtn = root.querySelector('[data-preview-fav]');
+    var revealBtn = root.querySelector('[data-preview-reveal]');
+    var KIND = { text: '文本', code: '代码', link: '链接', image: '图片', file: '文件', secret: '敏感' };
+    if (title) title.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="2.6" width="12" height="10.8" rx="2"/><path d="M2 6h12"/></svg>预览 · ' + esc(it.name || KIND[it.kind] || '条目');
+    if (!body) return;
+    var ts = terms();
+    var meta = '<div class="clip-pv-meta"><span>' + esc(it.source) + '</span><span class="sep">·</span><span>' + esc(it.time) + '</span><span class="sep">·</span><span>复制 ' + it.count + ' 次</span><span class="clip-pv-tag">' + esc(it.typeLabel || '') + '</span></div>';
+    if (it.kind === 'image') {
+      body.innerHTML = meta + '<div class="clip-pv-img' + (it.thumb === 'green' ? ' is-green' : '') + '">' + esc(it.thumbLabel || '图片') + ' ' + esc(it.dims || '') + '<small>' + esc(it.preview) + ' · ' + esc(it.bytes || '') + '</small></div>' + (it.ocr ? '<div class="clip-pv-ocr"><div class="clip-pv-ocr-head"><span>图片文字（OCR）</span><button type="button" class="clip-btn clip-btn--sm" data-pv-ocr-copy>复制文字</button></div><pre>' + esc(it.ocr) + '</pre></div>' : '');
+    } else if (it.kind === 'link') {
+      body.innerHTML = meta + '<div class="clip-pv-link"><div class="site"><span class="clip-link-fav">' + esc((it.site || '?').charAt(0).toUpperCase()) + '</span><span>' + esc(it.site) + '</span></div><div class="title">' + esc(it.title) + '</div><div class="url">' + esc(it.text) + '</div></div>';
+    } else if (it.kind === 'secret') {
+      if (state.previewRevealed) {
+        body.innerHTML = meta + '<div class="clip-pv-secret"><div class="mask"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3.2" y="7" width="9.6" height="6.6" rx="1.6"/><path d="M5.4 7V5.4a2.6 2.6 0 0 1 5.2 0V7"/></svg><span class="real">' + esc(it.text) + '</span></div><div class="hint">30 秒后自动回到掩码；复制 / 粘贴仍是原文。</div></div>';
+      } else {
+        body.innerHTML = meta + '<div class="clip-pv-secret"><div class="mask"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3.2" y="7" width="9.6" height="6.6" rx="1.6"/><path d="M5.4 7V5.4a2.6 2.6 0 0 1 5.2 0V7"/></svg><span>•••••• 已隐藏</span></div><div class="hint">默认打码 · 在预览里点「显示 30 秒」查看原文</div></div>';
+      }
+    } else if (it.kind === 'file') {
+      var paths = (it.text || '').split('\n').filter(Boolean).map(function (p) { return '<li>' + esc(p) + '</li>'; }).join('');
+      body.innerHTML = meta + '<div class="clip-pv-file"><span class="bigico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/></svg></span><div><div class="fname">' + esc(it.filename || it.preview) + '</div><div class="fmeta">' + esc(it.fileSub || it.meta || '') + '</div><ul class="clip-pv-paths">' + paths + '</ul></div></div>';
+    } else {
+      body.innerHTML = meta + '<pre class="clip-pv-text' + (it.mono ? ' is-mono' : '') + '">' + highlight(it.text || it.preview, ts) + '</pre>';
+    }
+    if (foot) foot.textContent = '复制 ' + it.count + ' 次 · ' + it.time;
+    if (favBtn) { favBtn.textContent = it.fav ? '取消收藏' : '收藏'; favBtn.setAttribute('aria-pressed', it.fav ? 'true' : 'false'); }
+    if (revealBtn) { revealBtn.hidden = it.kind !== 'secret'; revealBtn.textContent = state.previewRevealed ? '隐藏' : '显示 30 秒'; }
+  }
+  function openPreview() {
+    if (!selectedItem()) return;
+    state.previewOpen = true;
+    state.previewRevealed = false;
+    paintPreview();
+  }
+  function togglePreview() {
+    if (state.previewOpen) closePreview(); else openPreview();
+  }
+  function closeEdit() { if (editPop) editPop.hidden = true; state.editOpen = false; }
+  function openEdit() {
+    var it = selectedItem();
+    if (!it) return;
+    if (['text', 'code', 'link', 'secret'].indexOf(it.kind) < 0) { toast('仅文本类条目可编辑'); return; }
+    closeRename();
+    closePreview();
+    state.editOpen = true;
+    editPop.hidden = false;
+    var inp = editPop.querySelector('[data-edit-input]');
+    inp.value = it.text || it.preview;
+    var sub = editPop.querySelector('[data-edit-sub]');
+    if (sub) sub.textContent = it.source + ' · ' + it.time + ' · 保存即替换正文';
+    var err = editPop.querySelector('[data-edit-error]');
+    if (err) err.hidden = true;
+    setTimeout(function () { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }, 0);
+  }
+  function saveEdit() {
+    var it = selectedItem();
+    if (!it) return;
+    var inp = editPop.querySelector('[data-edit-input]');
+    var err = editPop.querySelector('[data-edit-error]');
+    var v = inp.value;
+    if (!v.trim()) { if (err) { err.textContent = '正文不能为空'; err.hidden = false; } inp.focus(); return; }
+    it.text = v; it.preview = v;
+    it.chars = Array.from(v).length;
+    it.meta = it.chars + ' 字符';
+    closeEdit();
+    render();
+    toast('已保存修改 · ' + it.source);
+  }
+  function closeRename() { if (renamePop) renamePop.hidden = true; state.renameOpen = false; }
+  function openRename() {
+    var it = selectedItem();
+    if (!it) return;
+    closeEdit();
+    closePreview();
+    state.renameOpen = true;
+    renamePop.hidden = false;
+    var inp = renamePop.querySelector('[data-rename-input]');
+    inp.value = it.name || '';
+    var sub = renamePop.querySelector('[data-rename-sub]');
+    if (sub) sub.textContent = '为「' + it.source + ' · ' + it.preview.slice(0, 18) + '…」设置显示名称（最多 40 字）';
+    setTimeout(function () { inp.focus(); inp.select(); }, 0);
+  }
+  function saveRename() {
+    var it = selectedItem();
+    if (!it) return;
+    var inp = renamePop.querySelector('[data-rename-input]');
+    var v = inp.value.trim().slice(0, 40);
+    it.name = v;
+    closeRename();
+    render();
+    toast(v ? '已重命名为「' + v + '」' : '已清除自定义名称');
+  }
+  function onEsc() {
+    if (state.previewOpen) { closePreview(); return; }
+    if (state.editOpen) { closeEdit(); return; }
+    if (state.renameOpen) { closeRename(); return; }
+    if (state.query) { clearSearch(); return; }
+    if (state.type !== 'all' || state.favOnly || state.coll || state.source || state.tag) { resetFilters(); toast('已清除筛选，回到全部'); return; }
+    dismiss('已关闭剪贴板条 · 按 ⌘⇧V 或点击重新唤起', '剪贴板条已关闭 · 按 <b>⌘⇧V</b> 或点击重新唤起');
+  }
+  function switchFocus() {
+    if (q && document.activeElement === q) { cards.focus(); }
+    else { if (q) { q.focus(); q.select(); } }
+  }
+  function typeIntoSearch(ch) {
+    if (!q) return;
+    q.focus();
+    q.value = q.value + ch;
+    state.query = q.value;
+    render();
+  }
+  root.addEventListener('click', function (e) {
+    var t = e.target;
+    if (!(t instanceof Element)) return;
+    var favBtn = t.closest('.clip-fav');
+    if (favBtn) { e.stopPropagation(); toggleFav(favBtn.getAttribute('data-fav')); return; }
+    var card = t.closest('.clip-card');
+    if (card) { select(card.getAttribute('data-id')); cards.focus(); return; }
+    if (t.closest('[data-fav-chip]')) { state.favOnly = !state.favOnly; state.type = 'all'; render(); return; }
+    var typeBtn = t.closest('[data-type]');
+    if (typeBtn) { state.type = typeBtn.getAttribute('data-type'); state.favOnly = false; render(); return; }
+    var collBtn = t.closest('[data-coll]');
+    if (collBtn && collBtn.closest('.clip-collchips')) { state.coll = collBtn.getAttribute('data-coll'); state.favOnly = false; render(); return; }
+    if (t.closest('[data-clear-search]')) { clearSearch(); return; }
+    if (t.closest('[data-reset-filters]')) { state.type = 'all'; state.favOnly = false; state.coll = ''; state.source = null; state.tag = null; state.query = ''; if (q) q.value = ''; render(); return; }
+    var noop = t.closest('[data-noop]'); if (noop) { toast(noop.getAttribute('data-noop') + '（演示）'); return; }
+    if (t.closest('[data-clear]')) { clearSearch(); return; }
+    if (t.closest('[data-mode]')) { cycleMode(); return; }
+    if (t.closest('[data-open-snippets]')) { toast('片段二级区见 popup-snippets'); return; }
+    if (t.closest('[data-help]')) { toast('快捷键速查见 popup-spec'); return; }
+    if (t.closest('[data-recall]')) { recall(); return; }
+    if (t.closest('[data-preview-close]')) { closePreview(); return; }
+    if (t.closest('[data-preview-paste]')) { paste(selectedItem(), false); return; }
+    if (t.closest('[data-preview-copy]')) { copyOnly('已复制到剪贴板 · 按 ⌘V 手动粘贴'); return; }
+    if (t.closest('[data-preview-fav]')) { toggleFav(state.selectedId); return; }
+    if (t.closest('[data-preview-reveal]')) { state.previewRevealed = !state.previewRevealed; paintPreview(); return; }
+    if (t.closest('[data-pv-ocr-copy]')) { toast('已复制图片文字'); return; }
+    if (t.closest('[data-edit-cancel]')) { closeEdit(); return; }
+    if (t.closest('[data-edit-save]')) { saveEdit(); return; }
+    if (t.closest('[data-rename-cancel]')) { closeRename(); return; }
+    if (t.closest('[data-rename-save]')) { saveRename(); return; }
+    if (t.closest('[data-open-perm]')) { toast('打开系统设置 › 隐私与安全性 › 辅助功能（演示）'); return; }
+    if (t.closest('[data-copy-only]')) { copyOnly(state.permission !== 'ok' ? '已复制到剪贴板 · 请在原 App 按 ⌘V 粘贴' : '已复制到剪贴板 · 按 ⌘V 手动粘贴'); return; }
+    var sug = t.closest('[data-suggest]');
+    if (sug) {
+      var parts = sug.getAttribute('data-suggest').split(':');
+      if (parts[0] === 'type') state.type = parts[1];
+      else if (parts[0] === 'source') state.source = state.source === parts[1] ? null : parts[1];
+      else if (parts[0] === 'tag') state.tag = state.tag === parts[1] ? null : parts[1];
+      render();
+      return;
+    }
+  });
+  root.addEventListener('dblclick', function (e) {
+    var t = e.target;
+    if (!(t instanceof Element)) return;
+    if (t.closest('.clip-fav')) return;
+    var card = t.closest('.clip-card');
+    if (!card) return;
+    state.selectedId = card.getAttribute('data-id');
+    paste(selectedItem(), false);
+  });
+  if (q) q.addEventListener('input', function () { state.query = q.value; render(); });
+  var wheelAcc = 0, wheelDir = 0, wheelLast = 0, wheelTimer = 0;
+  if (bar) {
+    bar.addEventListener('wheel', function (e) {
+      if (bar.hidden) return;
+      e.preventDefault();
+      var dx = e.deltaX || 0, dy = e.deltaY || 0;
+      var d = Math.abs(dx) > Math.abs(dy) ? dx : dy;
+      if (!d) return;
+      var nd = d > 0 ? 1 : -1;
+      if (nd !== wheelDir) { wheelDir = nd; wheelAcc = 0; }
+      wheelAcc += Math.abs(d);
+      var now = (window.performance && performance.now) ? performance.now() : Date.now();
+      var step = function () {
+        wheelAcc = 0;
+        wheelLast = (window.performance && performance.now) ? performance.now() : Date.now();
+        move(nd);
+      };
+      if (wheelAcc >= 40) {
+        var wait = Math.max(0, 90 - (now - wheelLast));
+        if (wait <= 0) { clearTimeout(wheelTimer); step(); }
+        else if (!wheelTimer) {
+          wheelTimer = setTimeout(function () { wheelTimer = 0; if (wheelAcc >= 40) step(); }, wait);
+        } else {
+          wheelAcc = Math.min(wheelAcc, 70);
+        }
+      }
+    }, { passive: false });
+  }
+  document.addEventListener('keydown', function (e) {
+    if (!root.isConnected) return;
+    var t = e.target instanceof Element ? e.target : null;
+    var inQ = t === q;
+    var inField = !!(t && t.closest('input, textarea'));
+    var onButton = !!(t && t.closest('button, a'));
+    var meta = e.metaKey;
+    var alt = e.altKey;
+    var shift = e.shiftKey;
+    var key = e.key;
+    if (bar.hidden) {
+      if (meta && shift && (key === 'v' || key === 'V')) { e.preventDefault(); recall(); }
+      return;
+    }
+    if (key === 'Escape') { e.preventDefault(); onEsc(); return; }
+    if (state.previewOpen && !inField) {
+      if (key === ' ' || e.code === 'Space') { e.preventDefault(); closePreview(); return; }
+    }
+    if (state.editOpen || state.renameOpen) {
+      if (meta && key === 'Enter') { e.preventDefault(); if (state.editOpen) saveEdit(); else saveRename(); }
+      return;
+    }
+    if (meta && !alt && !shift && (key === 'd' || key === 'D')) { e.preventDefault(); toggleFav(state.selectedId); return; }
+    if (meta && !alt && !shift && (key === 'e' || key === 'E')) { e.preventDefault(); openEdit(); return; }
+    if (meta && !alt && !shift && (key === 'r' || key === 'R')) { e.preventDefault(); openRename(); return; }
+    if (meta && !alt && !shift && (key === 's' || key === 'S')) { e.preventDefault(); toast('已把选中文本存为片段（演示 · 主面板管理）'); return; }
+    if (meta && !alt && !shift && (key === 't' || key === 'T')) { e.preventDefault(); togglePause(); return; }
+    if (meta && !alt && !shift && (key === 'f' || key === 'F')) { e.preventDefault(); if (q) { q.focus(); q.select(); } return; }
+    if (meta && !alt && !shift && (key === 'z' || key === 'Z')) { e.preventDefault(); undoDelete(); return; }
+    if (meta && shift && (key === 'v' || key === 'V')) { e.preventDefault(); recall(); return; }
+    if (meta && !shift && key.length === 1 && key >= '1' && key <= '9') { e.preventDefault(); quickPaste(Number(key), alt); return; }
+    if (meta && !alt && !shift && key === 'Enter') { e.preventDefault(); copyOnly(); return; }
+    if (alt && !meta && key === 'Enter') { e.preventDefault(); paste(selectedItem(), true); return; }
+    if (!meta && !alt && key === 'Enter') {
+      if (inField && !inQ) return;
+      if (onButton && !inQ) return;
+      e.preventDefault();
+      paste(selectedItem(), false);
+      return;
+    }
+    if (key === 'ArrowLeft' || key === 'ArrowRight' || key === 'ArrowUp' || key === 'ArrowDown') {
+      if (inField && !inQ) return;
+      if (meta) {
+        if (key === 'ArrowLeft' || key === 'ArrowRight') { e.preventDefault(); cycleColl(key === 'ArrowRight' ? 1 : -1); return; }
+        if (key === 'ArrowUp' || key === 'ArrowDown') { e.preventDefault(); jump(key === 'ArrowDown' ? 'last' : 'first'); return; }
+      }
+      if (inQ) e.preventDefault();
+      if (!inQ && onButton) return;
+      e.preventDefault();
+      move((key === 'ArrowRight' || key === 'ArrowDown') ? 1 : -1);
+      return;
+    }
+    if (key === 'Home') { e.preventDefault(); jump('first'); return; }
+    if (key === 'End') { e.preventDefault(); jump('last'); return; }
+    if (key === ' ' || e.code === 'Space') {
+      if (inQ || inField || onButton) return;
+      if (meta) return;
+      e.preventDefault();
+      togglePreview();
+      return;
+    }
+    if (key === 'Tab') { if (state.previewOpen) return; e.preventDefault(); switchFocus(); return; }
+    if (key === 'Delete' || key === 'Backspace') {
+      if (inQ) { if (q.value === '') { e.preventDefault(); softDelete(); } return; }
+      if (inField || onButton) return;
+      e.preventDefault();
+      softDelete();
+      return;
+    }
+    if (key === '?') { e.preventDefault(); toast('快捷键速查见 popup-spec'); return; }
+    if (!inField && !meta && !e.ctrlKey && !alt && key.length === 1) {
+      e.preventDefault();
+      typeIntoSearch(key);
+      return;
+    }
+  });
+  window.ClipUI = {
+    setQuery: setQuery,
+    clearSearch: clearSearch,
+    setPermission: setPermission,
+    togglePause: togglePause,
+    select: function (id) { state.selectedId = id; render(); },
+    render: render,
+    openPreview: openPreview,
+    closePreview: closePreview,
+    state: state,
+    items: ITEMS,
+    recall: recall
+  };
+  setPermission('ok');
+  if (mode === 'search' && modeBtn) modeBtn.hidden = false;
+  paintChips();
+  render();
+  syncPreview();
+  cards.focus();
+})();
+</script>
+<script>
+(function(){var root=document.querySelector('.rd-clip');var seg=root.querySelectorAll('.clip-seg [data-demo]');var q=root.querySelector('[data-q]');function paint(v){seg.forEach(function(b){b.setAttribute('aria-pressed', b.getAttribute('data-demo')===v?'true':'false');});}seg.forEach(function(b){b.addEventListener('click',function(){var v=b.getAttribute('data-demo');paint(v);if(!window.ClipUI)return;window.ClipUI.setQuery(v==='empty'?'季度 汇报':'ui');});});if(q){q.addEventListener('input',function(){paint(q.value.trim()==='季度 汇报'?'empty':'res');});}root.addEventListener('click',function(e){var t=e.target;if(t instanceof Element&&(t.closest('[data-clear-search]')||t.closest('[data-clear]'))){paint('res');}});})();
+</script>

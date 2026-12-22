@@ -57,204 +57,394 @@
     "errors": 0
   },
   {
-    "view": "clipboard/detail-strip",
-    "sw": 432,
-    "cw": 432,
-    "sh": 620,
-    "ch": 620,
+    "view": "clipboard/popup-default",
+    "sw": 1440,
+    "cw": 1440,
+    "sh": 900,
+    "ch": 900,
     "win": {
-      "w": 432,
-      "h": 620
+      "w": 1280,
+      "h": 800
     },
-    "content": {
-      "ch": 556,
-      "sh": 556
-    },
+    "content": null,
     "minFont": 11,
     "smallClick": [],
-    "over": [],
+    "over": [
+      "clip-q-mode",
+      "clip-q-clear",
+      "clip-card clip-card--safari",
+      "clip-fav",
+      "svg",
+      "path",
+      "clip-card-head",
+      "clip-appic clip-appic--safari"
+    ],
     "errors": 0
   },
   {
-    "view": "clipboard/batch-bar",
-    "sw": 432,
-    "cw": 432,
-    "sh": 620,
-    "ch": 620,
+    "view": "clipboard/popup-search",
+    "sw": 1440,
+    "cw": 1440,
+    "sh": 900,
+    "ch": 900,
     "win": {
-      "w": 432,
-      "h": 620
+      "w": 1280,
+      "h": 800
     },
-    "content": {
-      "ch": 556,
-      "sh": 556
-    },
+    "content": null,
     "minFont": 11,
     "smallClick": [],
-    "over": [],
+    "over": [
+      "clip-empty",
+      "clip-empty-title",
+      "clip-steps",
+      "clip-step",
+      "clip-step-num",
+      "clip-step-arrow",
+      "clip-step",
+      "clip-step-num"
+    ],
     "errors": 0
   },
   {
-    "view": "clipboard/stack-bar",
-    "sw": 432,
-    "cw": 432,
-    "sh": 620,
-    "ch": 620,
+    "view": "clipboard/popup-favorites",
+    "sw": 1440,
+    "cw": 1440,
+    "sh": 900,
+    "ch": 900,
     "win": {
-      "w": 432,
-      "h": 620
+      "w": 1280,
+      "h": 800
     },
-    "content": {
-      "ch": 556,
-      "sh": 556
-    },
+    "content": null,
     "minFont": 11,
     "smallClick": [],
-    "over": [],
+    "over": [
+      "clip-q-mode",
+      "clip-q-clear",
+      "clip-empty",
+      "clip-empty-title",
+      "svg",
+      "path",
+      "clip-empty-sub",
+      "clip-empty-actions"
+    ],
     "errors": 0
   },
   {
-    "view": "clipboard/snippets",
-    "sw": 432,
-    "cw": 432,
-    "sh": 620,
-    "ch": 620,
+    "view": "clipboard/popup-filters",
+    "sw": 1440,
+    "cw": 1440,
+    "sh": 900,
+    "ch": 900,
     "win": {
-      "w": 432,
-      "h": 620
+      "w": 1280,
+      "h": 800
     },
-    "content": {
-      "ch": 556,
-      "sh": 556
-    },
+    "content": null,
     "minFont": 11,
     "smallClick": [],
-    "over": [],
+    "over": [
+      "clip-q-mode",
+      "clip-q-clear",
+      "clip-card clip-card--safari",
+      "clip-fav",
+      "svg",
+      "path",
+      "clip-card-head",
+      "clip-appic clip-appic--safari"
+    ],
     "errors": 0
   },
   {
-    "view": "clipboard/organize-dialog",
-    "sw": 432,
-    "cw": 432,
-    "sh": 620,
-    "ch": 620,
+    "view": "clipboard/popup-preview",
+    "sw": 1440,
+    "cw": 1440,
+    "sh": 900,
+    "ch": 900,
     "win": {
-      "w": 432,
-      "h": 620
+      "w": 1280,
+      "h": 800
     },
-    "content": {
-      "ch": 556,
-      "sh": 556
+    "content": null,
+    "minFont": 11,
+    "smallClick": [],
+    "over": [
+      "clip-q-mode",
+      "clip-q-clear",
+      "clip-card clip-card--safari",
+      "clip-fav",
+      "svg",
+      "path",
+      "clip-card-head",
+      "clip-appic clip-appic--safari"
+    ],
+    "errors": 0
+  },
+  {
+    "view": "clipboard/popup-actions",
+    "sw": 1440,
+    "cw": 1440,
+    "sh": 900,
+    "ch": 900,
+    "win": {
+      "w": 1280,
+      "h": 800
     },
+    "content": null,
+    "minFont": 11,
+    "smallClick": [],
+    "over": [
+      "clip-q-mode",
+      "clip-q-clear",
+      "clip-card clip-card--safari",
+      "clip-fav",
+      "svg",
+      "path",
+      "clip-card-head",
+      "clip-appic clip-appic--safari"
+    ],
+    "errors": 0
+  },
+  {
+    "view": "clipboard/popup-stack",
+    "sw": 1440,
+    "cw": 1440,
+    "sh": 900,
+    "ch": 900,
+    "win": {
+      "w": 1280,
+      "h": 800
+    },
+    "content": null,
+    "minFont": 11,
+    "smallClick": [],
+    "over": [
+      "clip-q-mode",
+      "clip-q-clear",
+      "clip-card clip-card--safari",
+      "clip-fav",
+      "svg",
+      "path",
+      "clip-card-head",
+      "clip-appic clip-appic--safari"
+    ],
+    "errors": 0
+  },
+  {
+    "view": "clipboard/popup-snippets",
+    "sw": 1440,
+    "cw": 1440,
+    "sh": 900,
+    "ch": 900,
+    "win": {
+      "w": 1280,
+      "h": 800
+    },
+    "content": null,
+    "minFont": 11,
+    "smallClick": [],
+    "over": [
+      "clip-q-mode",
+      "clip-q-clear",
+      "clip-card clip-card--safari",
+      "clip-fav",
+      "svg",
+      "path",
+      "clip-card-head",
+      "clip-appic clip-appic--safari"
+    ],
+    "errors": 0
+  },
+  {
+    "view": "clipboard/popup-organize",
+    "sw": 1440,
+    "cw": 1440,
+    "sh": 900,
+    "ch": 900,
+    "win": {
+      "w": 1280,
+      "h": 800
+    },
+    "content": null,
     "minFont": 11,
     "smallClick": [
       {
-        "t": "cb-checkbox",
+        "t": "clip-checkbox",
         "w": 16,
         "h": 16
       },
       {
-        "t": "cb-checkbox",
+        "t": "clip-checkbox",
+        "w": 16,
+        "h": 16
+      },
+      {
+        "t": "clip-checkbox",
         "w": 16,
         "h": 16
       }
     ],
-    "over": [],
+    "over": [
+      "clip-q-clear",
+      "clip-card clip-card--safari",
+      "clip-fav",
+      "svg",
+      "path",
+      "clip-card-head",
+      "clip-appic clip-appic--safari",
+      "clip-src"
+    ],
     "errors": 0
   },
   {
-    "view": "clipboard/trash-dialog",
-    "sw": 432,
-    "cw": 432,
-    "sh": 620,
-    "ch": 620,
+    "view": "clipboard/popup-trash",
+    "sw": 1440,
+    "cw": 1440,
+    "sh": 900,
+    "ch": 900,
     "win": {
-      "w": 432,
-      "h": 620
+      "w": 1280,
+      "h": 800
     },
-    "content": {
-      "ch": 556,
-      "sh": 556
-    },
+    "content": null,
     "minFont": 11,
     "smallClick": [],
-    "over": [],
+    "over": [
+      "clip-q-clear",
+      "clip-card clip-card--safari",
+      "clip-fav",
+      "svg",
+      "path",
+      "clip-card-head",
+      "clip-appic clip-appic--safari",
+      "clip-src"
+    ],
     "errors": 0
   },
   {
-    "view": "clipboard/confirm-dialog",
-    "sw": 432,
-    "cw": 432,
-    "sh": 620,
-    "ch": 620,
+    "view": "clipboard/popup-confirm",
+    "sw": 1440,
+    "cw": 1440,
+    "sh": 900,
+    "ch": 900,
     "win": {
-      "w": 432,
-      "h": 620
+      "w": 1280,
+      "h": 800
     },
-    "content": {
-      "ch": 556,
-      "sh": 556
-    },
+    "content": null,
     "minFont": 11,
     "smallClick": [],
-    "over": [],
+    "over": [
+      "clip-q-clear",
+      "clip-card clip-card--safari",
+      "clip-fav",
+      "svg",
+      "path",
+      "clip-card-head",
+      "clip-appic clip-appic--safari",
+      "clip-src"
+    ],
     "errors": 0
   },
   {
-    "view": "clipboard/import-confirm",
-    "sw": 432,
-    "cw": 432,
-    "sh": 620,
-    "ch": 620,
+    "view": "clipboard/popup-import",
+    "sw": 1440,
+    "cw": 1440,
+    "sh": 900,
+    "ch": 900,
     "win": {
-      "w": 432,
-      "h": 620
+      "w": 1280,
+      "h": 800
     },
-    "content": {
-      "ch": 556,
-      "sh": 556
-    },
+    "content": null,
     "minFont": 11,
     "smallClick": [],
-    "over": [],
+    "over": [
+      "clip-q-clear",
+      "clip-card clip-card--safari",
+      "clip-fav",
+      "svg",
+      "path",
+      "clip-card-head",
+      "clip-appic clip-appic--safari",
+      "clip-src"
+    ],
     "errors": 0
   },
   {
-    "view": "clipboard/backup-bar",
-    "sw": 432,
-    "cw": 432,
-    "sh": 620,
-    "ch": 620,
+    "view": "clipboard/popup-lock",
+    "sw": 1440,
+    "cw": 1440,
+    "sh": 900,
+    "ch": 900,
     "win": {
-      "w": 432,
-      "h": 620
+      "w": 1280,
+      "h": 800
     },
-    "content": {
-      "ch": 556,
-      "sh": 556
-    },
+    "content": null,
     "minFont": 11,
     "smallClick": [],
-    "over": [],
+    "over": [
+      "clip-top",
+      "clip-search",
+      "svg",
+      "circle",
+      "path",
+      "clip-q",
+      "clip-q-clear",
+      "clip-chip clip-chip--fav"
+    ],
     "errors": 0
   },
   {
-    "view": "clipboard/lock",
-    "sw": 432,
-    "cw": 432,
-    "sh": 620,
-    "ch": 620,
+    "view": "clipboard/popup-empty",
+    "sw": 1440,
+    "cw": 1440,
+    "sh": 900,
+    "ch": 900,
     "win": {
-      "w": 432,
-      "h": 620
+      "w": 1280,
+      "h": 800
     },
-    "content": {
-      "ch": 556,
-      "sh": 556
-    },
+    "content": null,
     "minFont": 11,
     "smallClick": [],
-    "over": [],
+    "over": [
+      "clip-q-clear",
+      "clip-cards",
+      "clip-track",
+      "clip-empty",
+      "clip-empty-title",
+      "svg",
+      "circle",
+      "path"
+    ],
+    "errors": 0
+  },
+  {
+    "view": "clipboard/popup-spec",
+    "sw": 1440,
+    "cw": 1440,
+    "sh": 900,
+    "ch": 900,
+    "win": {
+      "w": 1280,
+      "h": 800
+    },
+    "content": null,
+    "minFont": 11,
+    "smallClick": [],
+    "over": [
+      "clip-q-clear",
+      "clip-card clip-card--safari",
+      "clip-fav",
+      "svg",
+      "path",
+      "clip-card-head",
+      "clip-appic clip-appic--safari",
+      "clip-src"
+    ],
     "errors": 0
   },
   {
@@ -403,44 +593,6 @@
     "content": {
       "ch": 496,
       "sh": 605
-    },
-    "minFont": 11,
-    "smallClick": [],
-    "over": [],
-    "errors": 0
-  },
-  {
-    "view": "panel/clipboard",
-    "sw": 432,
-    "cw": 432,
-    "sh": 620,
-    "ch": 620,
-    "win": {
-      "w": 432,
-      "h": 620
-    },
-    "content": {
-      "ch": 556,
-      "sh": 556
-    },
-    "minFont": 11,
-    "smallClick": [],
-    "over": [],
-    "errors": 0
-  },
-  {
-    "view": "panel/clipboard-locked",
-    "sw": 432,
-    "cw": 432,
-    "sh": 620,
-    "ch": 620,
-    "win": {
-      "w": 432,
-      "h": 620
-    },
-    "content": {
-      "ch": 556,
-      "sh": 556
     },
     "minFont": 11,
     "smallClick": [],

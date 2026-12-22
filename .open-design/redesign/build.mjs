@@ -35,11 +35,11 @@ const tabSvg = (id) => '<svg class="ic" viewBox="0 0 16 16" aria-hidden="true">'
 
 const GROUP_ORDER = ['panel', 'system', 'billing', 'token', 'clipboard', 'snip', 'global', 'sample'];
 const GROUP_META = {
-  panel: { zh: '主面板', desc: '六个主屏页：网络 / 额度 / Token / 系统 / 剪贴板 / 截图' },
+  panel: { zh: '主面板', desc: '主屏页：网络 / 额度 / Token / 系统 / 截图' },
   system: { zh: '系统详情', desc: 'CPU / GPU / 内存 / 磁盘 / 压力 / 传感器 / 进程树 / 历史导出' },
   billing: { zh: '额度二级', desc: '实例管理 / 凭据弹层 / 用量趋势' },
   token: { zh: 'Token 详情', desc: '缓存 / 分桶 / 小时 / 趋势 / 分布' },
-  clipboard: { zh: '剪贴板', desc: '详情条 / 多选 / 粘贴栈 / 片段 / 整理弹层 / 锁定' },
+  clipboard: { zh: '剪贴板弹出条', desc: '屏幕底部弹出条：默认/搜索/收藏/筛选/预览/动作/多选/片段/整理/回收站/锁定/空态/规格' },
   snip: { zh: '截图覆盖层', desc: '框选 / 标注 / 贴图 / OCR / 工具条 / 放大镜 / 贴图管理' },
   global: { zh: '全局浮层', desc: '快捷键速查等面板内模态' },
   sample: { zh: '壳示例', desc: '底座自测片段（仅用于验证外壳）' },
@@ -89,7 +89,7 @@ function parseMeta(file, raw, dir, fname) {
 
   const canvasRaw = j.canvas === undefined ? (kind === 'panel' ? '432x560' : '1280x800') : j.canvas;
   const cm = typeof canvasRaw === 'string' ? /^\s*(\d{2,5})\s*[xX×]\s*(\d{2,5})\s*$/.exec(canvasRaw) : null;
-  if (!cm) { fail(file, 'canvas 必须是 "WxH" 形式（如 432x560 / 432x620 / 1280x800）；实际：' + JSON.stringify(canvasRaw)); return null; }
+  if (!cm) { fail(file, 'canvas 必须是 "WxH" 形式（如 432x560 / 1280x800）；实际：' + JSON.stringify(canvasRaw)); return null; }
   const canvasW = Number(cm[1]), canvasH = Number(cm[2]);
   if (!canvasW || !canvasH) { fail(file, 'canvas 宽高必须为正数'); return null; }
 
@@ -246,6 +246,12 @@ for (const v of items) {
   const doc = htmlDoc({ title: v.title + ' · 一览原型', body: renderBody(v), css: allCss, script: shellJs });
   fs.writeFileSync(path.join(OUT_VIEWS, v.file), doc);
 }
+// 清理过期生成物：views/ 顶层不再对应任何源片段的 <group>--<id>.html（仅匹配生成物命名模式的文件，不触碰其它文件）
+const currentFiles = new Set(items.map((v) => v.file));
+const staleFiles = fs.readdirSync(OUT_VIEWS, { withFileTypes: true })
+  .filter((f) => f.isFile() && /^[a-z0-9][a-z0-9_-]*--[a-z0-9][a-z0-9_-]*\.html$/.test(f.name) && !currentFiles.has(f.name))
+  .map((f) => f.name).sort();
+for (const f of staleFiles) fs.unlinkSync(path.join(OUT_VIEWS, f));
 
 // ---------- 生成 index.html ----------
 const groupNames = Array.from(new Set(items.map((v) => v.group)));
@@ -302,7 +308,7 @@ const indexBody = [
   '    <div class="rd-idx-title-wrap">',
   '      <div class="rd-idx-kicker">一览 · YILAN · REDESIGN PROTOTYPES</div>',
   '      <h1 class="rd-idx-title">非设置页原型套件</h1>',
-  '      <p class="rd-idx-sub">桌面 432×560 / 432×620 · 浅色 + 深色 · 单文件自包含 · 仅原型演示，不进入生产</p>',
+  '      <p class="rd-idx-sub">桌面 432×560 面板 / 1280×800 剪贴板弹出条与覆盖层 · 浅色 + 深色 · 单文件自包含 · 仅原型演示，不进入生产</p>',
   '    </div>',
   '    <div class="rd-idx-actions">',
   '      <label class="rd-idx-search"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.2"/><path d="m10.2 10.2 3 3"/></svg><input type="search" data-rd-search placeholder="搜索标题 / group / id / 标签" aria-label="搜索视图" autocomplete="off"></label>',
@@ -395,3 +401,4 @@ for (const v of items) {
   console.log('  ' + v.file + '  [' + v.kind + (v.kind === 'panel' ? ' ' + v.canvas + (v.tab !== 'none' ? ' tab=' + v.tab : '') + (v.flush ? ' flush' : '') : ' ' + v.canvas) + ']  ← ' + v.src);
 }
 console.log('  index.html（' + groupNames.length + ' 个分组）');
+if (staleFiles.length) console.log('  清理过期生成物 ' + staleFiles.length + ' 个：' + staleFiles.join(', '));

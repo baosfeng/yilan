@@ -240,9 +240,9 @@ img { max-width: 100%; }
 }
 
 /* 一览 · 重设计原型底座壳层（core 维护；各域作者不要改本文件）
-   面板壳：432×560（剪贴板 432×620），顶部 4 页签 + 内容区 + 24px 底带；
-   free 舞台：按 canvas 原尺寸直接呈现片段根元素；index：总索引。
-   颜色全部走 tokens.css；卡片无外投影；不做常驻动画。 */
+   面板壳：432×560（主面板五页：网络 / 额度 / Token / 系统 / 截图），顶部 4 页签 + 内容区 + 24px 底带；
+   free 舞台：按 canvas 原尺寸直接呈现片段根元素（截图覆盖层、剪贴板底部弹出条）；index：总索引。
+  颜色全部走 tokens.css；卡片无外投影；不做常驻动画。 */
 
 /* ---------- 通用内联图标（片段可直接 <svg class="ic" viewBox="0 0 16 16">） ---------- */
 .ic { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; overflow: visible; }
@@ -250,8 +250,10 @@ img { max-width: 100%; }
 /* ---------- 舞台（桌面墙纸模拟由 tokens.css 的 body 背景提供） ---------- */
 .rd-stage { position: relative; width: 100%; min-height: 100vh; display: flex; padding: 24px; overflow: auto; }
 .rd-win, .rd-free { margin: auto; flex: none; }
-.rd-stage[data-kind="free"] { padding: 20px; }
-/* 视口贴近画布尺寸时去掉留白，避免 432×560 / 432×620 下出现滚动条 */
+/* free 舞台底部预留 56px dock 带：主题/索引 dock 落在画布下方的右下角，不遮挡画布底边居中区域（剪贴板弹出条、截图覆盖层工具条）。
+   左右不留白，1280×800 画布在 1280 宽视口下不产生横向滚动。 */
+.rd-stage[data-kind="free"] { padding: 20px 0 56px; }
+/* 视口贴近画布尺寸时去掉面板留白，避免 432×560 面板贴合视口时出现滚动条（free 舞台保持自身留白） */
 @media (max-width: 432px), (max-height: 620px) { .rd-stage { padding: 0; } }
 
 /* ---------- 面板窗口（原型模拟原生 NSVisualEffectView 毛玻璃：仅窗口这一层使用 backdrop-filter） ---------- */
@@ -330,8 +332,9 @@ html[data-theme="dark"] .rd-tab[aria-selected="true"] { box-shadow: var(--contro
 .rd-free { width: var(--rd-w, 1280px); height: var(--rd-h, 800px); position: relative; overflow: hidden; color: var(--ink); }
 .rd-free > .rd { width: 100%; height: 100%; }
 
-/* ---------- dock：页面最外层右下角的辅助控件（演示件，不属产品界面；窄视口隐藏） ---------- */
-.rd-dock { position: fixed; right: 12px; bottom: 12px; z-index: 400; display: flex; align-items: center; gap: 2px; padding: 2px; border-radius: 10px;
+/* ---------- dock：页面最外层右下角的辅助控件（演示件，不属产品界面；窄视口隐藏） ----------
+   absolute 相对 .rd-stage：panel 视图即视口右下角（stage min-height:100vh）；free 视图落在画布下方 56px 留白带内，不压画布。 */
+.rd-dock { position: absolute; right: 12px; bottom: 12px; z-index: 400; display: flex; align-items: center; gap: 2px; padding: 2px; border-radius: 10px;
   background: color-mix(in srgb, var(--raised) 86%, transparent); border: 1px solid var(--hairline); box-shadow: var(--shadow-pop), var(--control-highlight);
   -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); opacity: .66; transition: opacity var(--dur-fast) var(--ease); }
 .rd-dock:hover, .rd-dock:focus-within { opacity: 1; }
@@ -427,7 +430,7 @@ html[data-theme="dark"] .rd-idx-theme .rd-ic-moon { display: inline; }
     <div class="rd-idx-title-wrap">
       <div class="rd-idx-kicker">一览 · YILAN · REDESIGN PROTOTYPES</div>
       <h1 class="rd-idx-title">非设置页原型套件</h1>
-      <p class="rd-idx-sub">桌面 432×560 / 432×620 · 浅色 + 深色 · 单文件自包含 · 仅原型演示，不进入生产</p>
+      <p class="rd-idx-sub">桌面 432×560 面板 / 1280×800 剪贴板弹出条与覆盖层 · 浅色 + 深色 · 单文件自包含 · 仅原型演示，不进入生产</p>
     </div>
     <div class="rd-idx-actions">
       <label class="rd-idx-search"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.2"/><path d="m10.2 10.2 3 3"/></svg><input type="search" data-rd-search placeholder="搜索标题 / group / id / 标签" aria-label="搜索视图" autocomplete="off"></label>
@@ -439,17 +442,17 @@ html[data-theme="dark"] .rd-idx-theme .rd-ic-moon { display: inline; }
     </div>
   </header>
   <div class="rd-idx-stats">
-    <span class="rd-idx-pill">共 <b>50</b> 个视图</span>
+    <span class="rd-idx-pill">共 <b>53</b> 个视图</span>
     <span class="rd-idx-pill"><b>8</b> 个分组</span>
-    <span class="rd-idx-pill">主面板 <b>11</b></span><span class="rd-idx-pill">系统详情 <b>9</b></span><span class="rd-idx-pill">额度二级 <b>3</b></span><span class="rd-idx-pill">Token 详情 <b>5</b></span><span class="rd-idx-pill">剪贴板 <b>10</b></span><span class="rd-idx-pill">截图覆盖层 <b>10</b></span><span class="rd-idx-pill">全局浮层 <b>1</b></span><span class="rd-idx-pill">壳示例 <b>1</b></span>
+    <span class="rd-idx-pill">主面板 <b>9</b></span><span class="rd-idx-pill">系统详情 <b>9</b></span><span class="rd-idx-pill">额度二级 <b>3</b></span><span class="rd-idx-pill">Token 详情 <b>5</b></span><span class="rd-idx-pill">剪贴板弹出条 <b>15</b></span><span class="rd-idx-pill">截图覆盖层 <b>10</b></span><span class="rd-idx-pill">全局浮层 <b>1</b></span><span class="rd-idx-pill">壳示例 <b>1</b></span>
     <span class="rd-idx-shown" data-rd-shown aria-live="polite"></span>
   </div>
   <section class="rd-idx-group" data-group="panel">
     <div class="rd-idx-group-head">
       <span class="rd-idx-group-zh">主面板</span>
       <code class="rd-idx-group-id">panel</code>
-      <span class="rd-idx-group-count">11 个视图</span>
-      <span class="rd-idx-group-desc">六个主屏页：网络 / 额度 / Token / 系统 / 剪贴板 / 截图</span>
+      <span class="rd-idx-group-count">9 个视图</span>
+      <span class="rd-idx-group-desc">主屏页：网络 / 额度 / Token / 系统 / 截图</span>
     </div>
     <div class="rd-idx-grid">
       <a class="rd-idx-card" href="views/panel--network.html" data-rd-keep-theme data-group="panel" data-search="主面板 · 网络 panel network panel 432x560 network panel ">
@@ -486,16 +489,6 @@ html[data-theme="dark"] .rd-idx-theme .rd-ic-moon { display: inline; }
         <span class="rd-idx-card-title">主面板 · 系统</span>
         <span class="rd-idx-card-meta"><span>panel/system</span><span>面板 432x560</span><span>tab system</span></span>
         <span class="rd-idx-card-file">views/panel--system.html</span>
-      </a>
-      <a class="rd-idx-card" href="views/panel--clipboard.html" data-rd-keep-theme data-group="panel" data-search="主面板 · 剪贴板 panel clipboard panel 432x620 clipboard panel flush">
-        <span class="rd-idx-card-title">主面板 · 剪贴板</span>
-        <span class="rd-idx-card-meta"><span>panel/clipboard</span><span>面板 432x620</span><span>tab clipboard</span><span>flush</span></span>
-        <span class="rd-idx-card-file">views/panel--clipboard.html</span>
-      </a>
-      <a class="rd-idx-card" href="views/panel--clipboard-locked.html" data-rd-keep-theme data-group="panel" data-search="主面板 · 剪贴板 · 已锁定 panel clipboard-locked panel 432x620 clipboard panel flush">
-        <span class="rd-idx-card-title">主面板 · 剪贴板 · 已锁定</span>
-        <span class="rd-idx-card-meta"><span>panel/clipboard-locked</span><span>面板 432x620</span><span>tab clipboard</span><span>flush</span></span>
-        <span class="rd-idx-card-file">views/panel--clipboard-locked.html</span>
       </a>
       <a class="rd-idx-card" href="views/panel--snip.html" data-rd-keep-theme data-group="panel" data-search="主面板 · 截图 panel snip panel 432x560 snip panel ">
         <span class="rd-idx-card-title">主面板 · 截图</span>
@@ -626,61 +619,86 @@ html[data-theme="dark"] .rd-idx-theme .rd-ic-moon { display: inline; }
   </section>
   <section class="rd-idx-group" data-group="clipboard">
     <div class="rd-idx-group-head">
-      <span class="rd-idx-group-zh">剪贴板</span>
+      <span class="rd-idx-group-zh">剪贴板弹出条</span>
       <code class="rd-idx-group-id">clipboard</code>
-      <span class="rd-idx-group-count">10 个视图</span>
-      <span class="rd-idx-group-desc">详情条 / 多选 / 粘贴栈 / 片段 / 整理弹层 / 锁定</span>
+      <span class="rd-idx-group-count">15 个视图</span>
+      <span class="rd-idx-group-desc">屏幕底部弹出条：默认/搜索/收藏/筛选/预览/动作/多选/片段/整理/回收站/锁定/空态/规格</span>
     </div>
     <div class="rd-idx-grid">
-      <a class="rd-idx-card" href="views/clipboard--detail-strip.html" data-rd-keep-theme data-group="clipboard" data-search="剪贴板 · 详情条（多类型） clipboard detail-strip panel 432x620 clipboard clipboard flush">
-        <span class="rd-idx-card-title">剪贴板 · 详情条（多类型）</span>
-        <span class="rd-idx-card-meta"><span>clipboard/detail-strip</span><span>面板 432x620</span><span>tab clipboard</span><span>flush</span></span>
-        <span class="rd-idx-card-file">views/clipboard--detail-strip.html</span>
+      <a class="rd-idx-card" href="views/clipboard--popup-default.html" data-rd-keep-theme data-group="clipboard" data-search="剪贴板弹出条 · 默认 clipboard popup-default free 1280x800 none clip ">
+        <span class="rd-idx-card-title">剪贴板弹出条 · 默认</span>
+        <span class="rd-idx-card-meta"><span>clipboard/popup-default</span><span>独立画布 1280x800</span></span>
+        <span class="rd-idx-card-file">views/clipboard--popup-default.html</span>
       </a>
-      <a class="rd-idx-card" href="views/clipboard--batch-bar.html" data-rd-keep-theme data-group="clipboard" data-search="剪贴板 · 多选底栏 clipboard batch-bar panel 432x620 clipboard clipboard flush">
-        <span class="rd-idx-card-title">剪贴板 · 多选底栏</span>
-        <span class="rd-idx-card-meta"><span>clipboard/batch-bar</span><span>面板 432x620</span><span>tab clipboard</span><span>flush</span></span>
-        <span class="rd-idx-card-file">views/clipboard--batch-bar.html</span>
+      <a class="rd-idx-card" href="views/clipboard--popup-search.html" data-rd-keep-theme data-group="clipboard" data-search="剪贴板弹出条 · 输入即搜 clipboard popup-search free 1280x800 none clip ">
+        <span class="rd-idx-card-title">剪贴板弹出条 · 输入即搜</span>
+        <span class="rd-idx-card-meta"><span>clipboard/popup-search</span><span>独立画布 1280x800</span></span>
+        <span class="rd-idx-card-file">views/clipboard--popup-search.html</span>
       </a>
-      <a class="rd-idx-card" href="views/clipboard--stack-bar.html" data-rd-keep-theme data-group="clipboard" data-search="剪贴板 · 粘贴栈条 clipboard stack-bar panel 432x620 clipboard clipboard flush">
-        <span class="rd-idx-card-title">剪贴板 · 粘贴栈条</span>
-        <span class="rd-idx-card-meta"><span>clipboard/stack-bar</span><span>面板 432x620</span><span>tab clipboard</span><span>flush</span></span>
-        <span class="rd-idx-card-file">views/clipboard--stack-bar.html</span>
+      <a class="rd-idx-card" href="views/clipboard--popup-favorites.html" data-rd-keep-theme data-group="clipboard" data-search="剪贴板弹出条 · 收藏 clipboard popup-favorites free 1280x800 none clip ">
+        <span class="rd-idx-card-title">剪贴板弹出条 · 收藏</span>
+        <span class="rd-idx-card-meta"><span>clipboard/popup-favorites</span><span>独立画布 1280x800</span></span>
+        <span class="rd-idx-card-file">views/clipboard--popup-favorites.html</span>
       </a>
-      <a class="rd-idx-card" href="views/clipboard--snippets.html" data-rd-keep-theme data-group="clipboard" data-search="剪贴板 · 片段面板 clipboard snippets panel 432x620 clipboard clipboard flush">
-        <span class="rd-idx-card-title">剪贴板 · 片段面板</span>
-        <span class="rd-idx-card-meta"><span>clipboard/snippets</span><span>面板 432x620</span><span>tab clipboard</span><span>flush</span></span>
-        <span class="rd-idx-card-file">views/clipboard--snippets.html</span>
+      <a class="rd-idx-card" href="views/clipboard--popup-filters.html" data-rd-keep-theme data-group="clipboard" data-search="剪贴板弹出条 · 筛选与排序 clipboard popup-filters free 1280x800 none clip ">
+        <span class="rd-idx-card-title">剪贴板弹出条 · 筛选与排序</span>
+        <span class="rd-idx-card-meta"><span>clipboard/popup-filters</span><span>独立画布 1280x800</span></span>
+        <span class="rd-idx-card-file">views/clipboard--popup-filters.html</span>
       </a>
-      <a class="rd-idx-card" href="views/clipboard--organize-dialog.html" data-rd-keep-theme data-group="clipboard" data-search="剪贴板 · 整理条目弹层 clipboard organize-dialog panel 432x620 clipboard clipboard flush">
-        <span class="rd-idx-card-title">剪贴板 · 整理条目弹层</span>
-        <span class="rd-idx-card-meta"><span>clipboard/organize-dialog</span><span>面板 432x620</span><span>tab clipboard</span><span>flush</span></span>
-        <span class="rd-idx-card-file">views/clipboard--organize-dialog.html</span>
+      <a class="rd-idx-card" href="views/clipboard--popup-preview.html" data-rd-keep-theme data-group="clipboard" data-search="剪贴板弹出条 · space 预览 clipboard popup-preview free 1280x800 none clip ">
+        <span class="rd-idx-card-title">剪贴板弹出条 · Space 预览</span>
+        <span class="rd-idx-card-meta"><span>clipboard/popup-preview</span><span>独立画布 1280x800</span></span>
+        <span class="rd-idx-card-file">views/clipboard--popup-preview.html</span>
       </a>
-      <a class="rd-idx-card" href="views/clipboard--trash-dialog.html" data-rd-keep-theme data-group="clipboard" data-search="剪贴板 · 最近删除弹层 clipboard trash-dialog panel 432x620 clipboard clipboard flush">
-        <span class="rd-idx-card-title">剪贴板 · 最近删除弹层</span>
-        <span class="rd-idx-card-meta"><span>clipboard/trash-dialog</span><span>面板 432x620</span><span>tab clipboard</span><span>flush</span></span>
-        <span class="rd-idx-card-file">views/clipboard--trash-dialog.html</span>
+      <a class="rd-idx-card" href="views/clipboard--popup-actions.html" data-rd-keep-theme data-group="clipboard" data-search="剪贴板弹出条 · 动作菜单与键位 clipboard popup-actions free 1280x800 none clip ">
+        <span class="rd-idx-card-title">剪贴板弹出条 · 动作菜单与键位</span>
+        <span class="rd-idx-card-meta"><span>clipboard/popup-actions</span><span>独立画布 1280x800</span></span>
+        <span class="rd-idx-card-file">views/clipboard--popup-actions.html</span>
       </a>
-      <a class="rd-idx-card" href="views/clipboard--confirm-dialog.html" data-rd-keep-theme data-group="clipboard" data-search="剪贴板 · 破坏性确认浮层 clipboard confirm-dialog panel 432x620 clipboard clipboard flush">
-        <span class="rd-idx-card-title">剪贴板 · 破坏性确认浮层</span>
-        <span class="rd-idx-card-meta"><span>clipboard/confirm-dialog</span><span>面板 432x620</span><span>tab clipboard</span><span>flush</span></span>
-        <span class="rd-idx-card-file">views/clipboard--confirm-dialog.html</span>
+      <a class="rd-idx-card" href="views/clipboard--popup-stack.html" data-rd-keep-theme data-group="clipboard" data-search="剪贴板弹出条 · 多选与顺序粘贴 clipboard popup-stack free 1280x800 none clip ">
+        <span class="rd-idx-card-title">剪贴板弹出条 · 多选与顺序粘贴</span>
+        <span class="rd-idx-card-meta"><span>clipboard/popup-stack</span><span>独立画布 1280x800</span></span>
+        <span class="rd-idx-card-file">views/clipboard--popup-stack.html</span>
       </a>
-      <a class="rd-idx-card" href="views/clipboard--import-confirm.html" data-rd-keep-theme data-group="clipboard" data-search="剪贴板 · 导入确认弹层 clipboard import-confirm panel 432x620 clipboard clipboard flush">
-        <span class="rd-idx-card-title">剪贴板 · 导入确认弹层</span>
-        <span class="rd-idx-card-meta"><span>clipboard/import-confirm</span><span>面板 432x620</span><span>tab clipboard</span><span>flush</span></span>
-        <span class="rd-idx-card-file">views/clipboard--import-confirm.html</span>
+      <a class="rd-idx-card" href="views/clipboard--popup-snippets.html" data-rd-keep-theme data-group="clipboard" data-search="剪贴板弹出条 · 片段选择 clipboard popup-snippets free 1280x800 none clip ">
+        <span class="rd-idx-card-title">剪贴板弹出条 · 片段选择</span>
+        <span class="rd-idx-card-meta"><span>clipboard/popup-snippets</span><span>独立画布 1280x800</span></span>
+        <span class="rd-idx-card-file">views/clipboard--popup-snippets.html</span>
       </a>
-      <a class="rd-idx-card" href="views/clipboard--backup-bar.html" data-rd-keep-theme data-group="clipboard" data-search="剪贴板 · 导出导入结果条 clipboard backup-bar panel 432x620 clipboard clipboard flush">
-        <span class="rd-idx-card-title">剪贴板 · 导出导入结果条</span>
-        <span class="rd-idx-card-meta"><span>clipboard/backup-bar</span><span>面板 432x620</span><span>tab clipboard</span><span>flush</span></span>
-        <span class="rd-idx-card-file">views/clipboard--backup-bar.html</span>
+      <a class="rd-idx-card" href="views/clipboard--popup-organize.html" data-rd-keep-theme data-group="clipboard" data-search="剪贴板弹出条 · 整理当前条 clipboard popup-organize free 1280x800 none clip ">
+        <span class="rd-idx-card-title">剪贴板弹出条 · 整理当前条</span>
+        <span class="rd-idx-card-meta"><span>clipboard/popup-organize</span><span>独立画布 1280x800</span></span>
+        <span class="rd-idx-card-file">views/clipboard--popup-organize.html</span>
       </a>
-      <a class="rd-idx-card" href="views/clipboard--lock.html" data-rd-keep-theme data-group="clipboard" data-search="剪贴板 · 锁定与解锁 clipboard lock panel 432x620 clipboard clipboard flush">
-        <span class="rd-idx-card-title">剪贴板 · 锁定与解锁</span>
-        <span class="rd-idx-card-meta"><span>clipboard/lock</span><span>面板 432x620</span><span>tab clipboard</span><span>flush</span></span>
-        <span class="rd-idx-card-file">views/clipboard--lock.html</span>
+      <a class="rd-idx-card" href="views/clipboard--popup-trash.html" data-rd-keep-theme data-group="clipboard" data-search="剪贴板弹出条 · 最近删除 clipboard popup-trash free 1280x800 none clip ">
+        <span class="rd-idx-card-title">剪贴板弹出条 · 最近删除</span>
+        <span class="rd-idx-card-meta"><span>clipboard/popup-trash</span><span>独立画布 1280x800</span></span>
+        <span class="rd-idx-card-file">views/clipboard--popup-trash.html</span>
+      </a>
+      <a class="rd-idx-card" href="views/clipboard--popup-confirm.html" data-rd-keep-theme data-group="clipboard" data-search="剪贴板弹出条 · 破坏性确认 clipboard popup-confirm free 1280x800 none clip ">
+        <span class="rd-idx-card-title">剪贴板弹出条 · 破坏性确认</span>
+        <span class="rd-idx-card-meta"><span>clipboard/popup-confirm</span><span>独立画布 1280x800</span></span>
+        <span class="rd-idx-card-file">views/clipboard--popup-confirm.html</span>
+      </a>
+      <a class="rd-idx-card" href="views/clipboard--popup-import.html" data-rd-keep-theme data-group="clipboard" data-search="剪贴板弹出条 · 导入与结果 clipboard popup-import free 1280x800 none clip ">
+        <span class="rd-idx-card-title">剪贴板弹出条 · 导入与结果</span>
+        <span class="rd-idx-card-meta"><span>clipboard/popup-import</span><span>独立画布 1280x800</span></span>
+        <span class="rd-idx-card-file">views/clipboard--popup-import.html</span>
+      </a>
+      <a class="rd-idx-card" href="views/clipboard--popup-lock.html" data-rd-keep-theme data-group="clipboard" data-search="剪贴板弹出条 · 锁定与解锁 clipboard popup-lock free 1280x800 none clip ">
+        <span class="rd-idx-card-title">剪贴板弹出条 · 锁定与解锁</span>
+        <span class="rd-idx-card-meta"><span>clipboard/popup-lock</span><span>独立画布 1280x800</span></span>
+        <span class="rd-idx-card-file">views/clipboard--popup-lock.html</span>
+      </a>
+      <a class="rd-idx-card" href="views/clipboard--popup-empty.html" data-rd-keep-theme data-group="clipboard" data-search="剪贴板弹出条 · 空态 clipboard popup-empty free 1280x800 none clip ">
+        <span class="rd-idx-card-title">剪贴板弹出条 · 空态</span>
+        <span class="rd-idx-card-meta"><span>clipboard/popup-empty</span><span>独立画布 1280x800</span></span>
+        <span class="rd-idx-card-file">views/clipboard--popup-empty.html</span>
+      </a>
+      <a class="rd-idx-card" href="views/clipboard--popup-spec.html" data-rd-keep-theme data-group="clipboard" data-search="剪贴板弹出条 · 交互规格速查 clipboard popup-spec free 1280x800 none clip ">
+        <span class="rd-idx-card-title">剪贴板弹出条 · 交互规格速查</span>
+        <span class="rd-idx-card-meta"><span>clipboard/popup-spec</span><span>独立画布 1280x800</span></span>
+        <span class="rd-idx-card-file">views/clipboard--popup-spec.html</span>
       </a>
     </div>
   </section>

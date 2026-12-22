@@ -1,0 +1,576 @@
+<!-- view {"group":"clipboard","id":"popup-organize","title":"剪贴板弹出条 · 整理当前条","kind":"free","tab":"none","canvas":"1280x800","domain":"clip"} -->
+<div class="rd rd-clip rd-clip-s" data-view="clipboard/popup-organize">
+<div class="clip-desk" aria-hidden="true">
+  <div class="clip-menubar">
+    <span class="mb-app"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.6c2.3 0 3.9 1.5 3.9 3.6 0 1.5-.8 2.6-1.8 3.6-.7.7-1.8 1.5-2.6 2.3H3.6c.8-.9 1.8-1.7 2.6-2.4C7.2 7.8 8 6.7 8 5.2c0-1-.8-1.7-1.9-1.7-1 0-1.7.5-2.2 1.4l-1.2-.7C3.6 2.6 5.6 1.6 8 1.6z"/><path d="M9.6 2.4c.7-.6 1.5-.8 2.4-.7-.1.9-.4 1.7-1 2.3-.8-.3-1.5-.9-1.4-1.6z" opacity=".7"/></svg>备忘录</span>
+    <span class="mb-item is-bold">文件</span><span class="mb-item">编辑</span><span class="mb-item">显示</span><span class="mb-item">窗口</span><span class="mb-item">帮助</span>
+    <span class="mb-spring"></span>
+    <span class="mb-status"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.2 6.2a8 8 0 0 1 11.6 0M4.4 8.6a5 5 0 0 1 7.2 0M6.5 10.9a2.2 2.2 0 0 1 3 0"/><circle cx="8" cy="12.6" r=".7" fill="currentColor" stroke="none"/></svg><svg viewBox="0 0 22 14" aria-hidden="true"><rect x="1" y="2" width="17" height="10" rx="2.4"/><rect x="3" y="4" width="11" height="6" rx="1" fill="currentColor" stroke="none"/><path d="M19.6 5.4v3.2"/></svg><span>周二 23:35</span></span>
+  </div>
+  <div class="clip-app">
+    <div class="clip-app-title">
+      <span class="clip-lights"><span class="clip-light clip-light--r"></span><span class="clip-light clip-light--y"></span><span class="clip-light clip-light--g"></span></span>
+      <span class="clip-app-name">发布说明草稿 — 备忘录</span>
+      <span class="clip-app-tools"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.4v11.2M2.4 8h11.2"/></svg></span>
+    </div>
+    <div class="clip-app-bar" aria-hidden="true">
+      <span class="clip-tool is-b">B</span><span class="clip-tool is-i">I</span><span class="clip-tool is-u">U</span>
+      <span class="clip-toolsep"></span>
+      <span class="clip-tool">☑</span><span class="clip-tool">≡</span><span class="clip-tool">⊞</span>
+      <span class="mb-spring"></span>
+      <span>Aa 苹方 · 13</span>
+    </div>
+    <div class="clip-editor">
+      <div class="clip-doc">
+        <h2>v0.4.2 发布说明</h2>
+        <div class="clip-doc-meta">今天 23:12 · 2 个文件夹 · 14 次编辑</div>
+        <p>这次更新把剪贴板从主面板里独立出来：唤出时在屏幕底部出现一条取用条，方向键、滚轮或触摸板直接选，回车就能贴到光标位置。</p>
+        <ul class="clip-todo">
+          <li><span class="clip-tbox on">✓</span>更新 HIG 对齐的菜单截图</li>
+          <li><span class="clip-tbox"></span>补充键盘流演示录屏</li>
+          <li><span class="clip-tbox"></span>校验 ⌘1–9 快贴与纯文本粘贴</li>
+        </ul>
+        <p>验证记录：复制了一组命令与链接，待粘贴：<span data-caret-slot><span class="clip-caret"></span></span></p>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="clip-bar" data-clip-bar role="application" aria-label="一览剪贴板条">
+  <div class="clip-top">
+    <label class="clip-search"><svg viewBox="0 0 14 14" aria-hidden="true"><circle cx="6.2" cy="6.2" r="4"/><path d="m9.4 9.4 3 3"/></svg>
+      <input class="clip-q" data-q type="search" placeholder="搜索剪贴板… ⌘F" aria-label="搜索剪贴板" spellcheck="false" autocomplete="off" value="">
+      <button type="button" class="clip-q-clear" data-clear aria-label="清除搜索" hidden>×</button>
+    </label>
+    <button type="button" class="clip-chip clip-chip--fav" data-fav-chip aria-pressed="false" title="只看收藏"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.2 9.9 6l4.1.6-3 2.9.7 4.1L8 11.6l-3.7 2 .7-4.1-3-2.9L6.1 6z"/></svg>收藏</button>
+    <span class="clip-vsep" aria-hidden="true"></span>
+    <div class="clip-chips" role="group" aria-label="类型筛选">
+      <button type="button" class="clip-chip is-on" data-type="all" aria-pressed="true">全部</button>
+      <button type="button" class="clip-chip" data-type="text" aria-pressed="false">文本</button>
+      <button type="button" class="clip-chip" data-type="link" aria-pressed="false">链接</button>
+      <button type="button" class="clip-chip" data-type="image" aria-pressed="false">图片</button>
+      <button type="button" class="clip-chip" data-type="file" aria-pressed="false">文件</button>
+    </div>
+    <span class="clip-vsep" aria-hidden="true"></span>
+    <div class="clip-chips clip-collchips" data-collchips role="group" aria-label="集合">
+      <button type="button" class="clip-chip is-on" data-coll="" aria-pressed="true">全部</button>
+      <button type="button" class="clip-chip" data-coll="常用" aria-pressed="false">常用</button>
+      <button type="button" class="clip-chip" data-coll="工作" aria-pressed="false">工作</button>
+      <button type="button" class="clip-chip" data-coll="灵感" aria-pressed="false">灵感</button>
+    </div>
+    <span class="clip-spring"></span>
+    <button type="button" class="clip-topbtn" data-open-snippets title="片段：复用型文本模板"><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M4.4 5 2.2 7l2.2 2M9.6 5l2.2 2-2.2 2M8 3.4 6 10.6"/></svg>片段</button>
+    <button type="button" class="clip-help" data-help aria-label="快捷键速查" title="快捷键速查（?）">?</button>
+  </div>
+  <div class="clip-cards" data-cards role="listbox" aria-label="剪贴板条目" tabindex="0">
+    <div class="clip-track" data-track></div>
+  </div>
+  <div class="clip-empty" data-empty-noresult hidden>
+    <div class="clip-empty-title"><svg class="clip-empty-ico" viewBox="0 0 16 16" aria-hidden="true"><circle cx="6.8" cy="6.8" r="4"/><path d="m10 10 3.4 3.4"/></svg><span data-noresult-title>没有匹配 “…” 的内容</span></div>
+    <div class="clip-empty-sub">输入即搜 · 大小写不敏感 · 空格分词 AND · 可叠加筛选条件</div>
+    <div class="clip-empty-actions"><button type="button" class="clip-btn clip-btn--sm" data-clear-search>清除搜索（Esc）</button></div>
+  </div>
+
+  <div class="clip-foot">
+    <div class="clip-keys" data-keys><span><kbd>↵</kbd> 粘贴</span><span><kbd>⌥↵</kbd> 纯文本</span><span><kbd>⌘↵</kbd> 仅复制</span><span><kbd>空格</kbd> 预览</span><span><kbd>⌘D</kbd> 收藏</span></div>
+    <div class="clip-footnote"><b data-footnote-left>全部</b><span class="dot">·</span><span data-pos>1 / 12</span></div>
+  </div>
+</div>
+<div class="clip-pop clip-pop--organize clip-s-org" data-organize role="dialog" aria-label="整理当前条">
+  <div class="clip-pop-head">
+    <div>
+      <h2 class="clip-pop-title"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.6 4.2h10.8M2.6 8h10.8M2.6 11.8h6.2"/><circle cx="12.2" cy="11.8" r="1.3" fill="currentColor" stroke="none"/></svg>整理这一条</h2>
+      <p class="clip-pop-sub">标签与集合只影响当前条；保存后立即在条内筛选生效。</p>
+    </div>
+    <button type="button" class="clip-pop-close" data-org-close aria-label="关闭整理">×</button>
+  </div>
+  <div class="clip-pop-body">
+    <div class="clip-s-org-now">
+      <span class="clip-appic clip-appic--terminal" data-org-appic>T</span>
+      <div class="clip-s-org-main">
+        <span class="clip-s-org-meta"><b data-org-source>Terminal</b> · <span data-org-time>45 秒前</span> · <span data-org-type>命令</span></span>
+        <code class="clip-s-org-code" data-org-code>pnpm --dir ui check &amp;&amp; pnpm --dir ui build</code>
+      </div>
+      <span class="clip-s-org-badge">当前条</span>
+    </div>
+    <div class="clip-s-orgsec">
+      <div class="clip-s-sectitle">标签<small>用于搜索与筛选</small><span class="count" data-org-tagcount>2 / 5</span></div>
+      <div class="clip-s-tags" data-org-tags></div>
+      <div class="clip-s-addrow">
+        <input class="clip-input" data-org-tag-input type="text" maxlength="12" placeholder="输入标签，回车添加（如：发布）" aria-label="添加标签" spellcheck="false" autocomplete="off">
+        <button type="button" class="clip-btn clip-btn--sm" data-org-tag-add>添加标签</button>
+      </div>
+      <div class="clip-s-suggest" data-org-suggest></div>
+      <p class="clip-notice clip-notice--error" data-org-tag-err role="alert" hidden></p>
+    </div>
+    <div class="clip-s-orgsec">
+      <div class="clip-s-sectitle">集合<small>可多选；删除集合不影响其中的条目</small></div>
+      <div class="clip-s-colls" data-org-colls></div>
+      <div class="clip-s-newrow">
+        <input class="clip-input" data-org-new-input type="text" maxlength="12" placeholder="新建集合并加入，如：发布" aria-label="新建集合名称" spellcheck="false" autocomplete="off">
+        <button type="button" class="clip-btn clip-btn--sm clip-btn--tint" data-org-new-add disabled>新建并加入</button>
+      </div>
+      <p class="clip-notice clip-notice--error" data-org-new-err role="alert" hidden></p>
+    </div>
+    <div class="clip-s-delbar" data-org-delbar role="alertdialog" aria-label="删除集合确认" hidden>
+      <span class="txt"><b data-org-deltitle>删除集合「灵感」？</b> <span data-org-delnote>集合内 3 条内容不受影响，仍保留在全部历史中，只移除这个归属。</span></span>
+      <button type="button" class="clip-btn clip-btn--sm" data-org-del-cancel>取消</button>
+      <button type="button" class="clip-btn clip-btn--sm clip-btn--danger" data-org-del-ok>删除集合</button>
+    </div>
+  </div>
+  <div class="clip-pop-foot">
+    <span class="clip-pop-sub" data-org-footnote></span>
+    <span class="clip-spring"></span>
+    <button type="button" class="clip-btn" data-org-cancel>取消</button>
+    <button type="button" class="clip-btn clip-btn--primary" data-org-save>保存</button>
+  </div>
+</div>
+<div class="clip-demo" data-demo-only data-od-id="demo-only:organize" aria-label="原型演示控件（非产品界面）"><span class="clip-demo-label">演示</span><div class="clip-seg" role="group" aria-label="演示状态切换"><button type="button" data-demo="open" aria-pressed="true">整理浮层</button><button type="button" data-demo="closed" aria-pressed="false">关闭（看底条）</button></div></div>
+<div class="clip-toast" data-toast role="status" aria-live="polite" hidden></div>
+</div>
+<script>
+window.__CLIP_DATA__ = [{"id":"clip-01","kind":"text","typeLabel":"命令","appKey":"terminal","appLetter":"T","source":"Terminal","time":"45 秒前","count":5,"text":"pnpm --dir ui check && pnpm --dir ui build","preview":"pnpm --dir ui check && pnpm --dir ui build","mono":true,"chars":39,"meta":"39 字符","tags":["命令","开发"],"colls":["工作"],"fav":false},{"id":"clip-02","kind":"link","typeLabel":"链接","appKey":"safari","appLetter":"S","source":"Safari","time":"2 分钟前","count":2,"text":"https://github.com/yilan/app/releases/tag/v0.2.0","site":"github.com","title":"Release v0.2.0 · yilan/app","preview":"Release v0.2.0 · yilan/app","chars":48,"meta":"48 字符","tags":["链接","收藏"],"colls":["工作","常用"],"fav":true},{"id":"clip-03","kind":"code","typeLabel":"JSON","appKey":"terminal","appLetter":"T","source":"Terminal","time":"5 分钟前","count":1,"text":"{\n  \"capture_mode\": \"polling\",\n  \"paused\": false,\n  \"max_items\": 500,\n  \"retention_days\": 30\n}","preview":"{\"capture_mode\":\"polling\",\"paused\":false,\"max_items\":500}","mono":true,"chars":92,"meta":"92 字符","tags":["开发"],"colls":["工作"],"fav":false},{"id":"clip-04","kind":"image","typeLabel":"图片","appKey":"capture","appLetter":"截","source":"截图","time":"15 分钟前","count":1,"text":"","preview":"截图 3024 × 1964","dims":"3024×1964","bytes":"1.2 MB","thumb":"blue","thumbLabel":"截图","ocr":"发票 INV-2026\n金额 ¥128.00\n购买方：一览科技","meta":"1.2 MB","tags":["设计"],"colls":["工作"],"fav":false},{"id":"clip-05","kind":"text","typeLabel":"文本","appKey":"notes","appLetter":"备","source":"备忘录","time":"30 分钟前","count":3,"text":"验收记录：剪贴板改为屏幕底部弹出条后不再有详情区；⌘⇧V 唤起，滚轮或方向键选卡片，回车贴到光标，空格只预览，⌘D 收藏不重排。","preview":"验收记录：剪贴板改为屏幕底部弹出条后不再有详情区；⌘⇧V 唤起，滚轮或方向键选卡片，回车贴到光标，空格只预览，⌘D 收藏不重排。","chars":64,"meta":"64 字符","tags":["写作"],"colls":["常用"],"fav":false},{"id":"clip-06","kind":"file","typeLabel":"文件","appKey":"finder","appLetter":"F","source":"Finder","time":"1 小时前","count":1,"text":"/Users/bsfeng/Desktop/design/shot-01.png\n/Users/bsfeng/Desktop/design/shot-02.png\n/Users/bsfeng/Desktop/design/shot-03.png","preview":"3 个文件 · PNG","filename":"shot-01.png","fileSub":"等 3 个文件 · PNG","meta":"3 个文件","tags":["设计"],"colls":["工作"],"fav":false},{"id":"clip-07","kind":"image","typeLabel":"图片","appKey":"preview","appLetter":"P","source":"预览","time":"2 小时前","count":2,"text":"","preview":"设计稿 1440 × 900","dims":"1440×900","bytes":"486 KB","thumb":"green","thumbLabel":"设计稿","ocr":"","meta":"486 KB","tags":["设计"],"colls":["灵感"],"fav":true},{"id":"clip-08","kind":"code","typeLabel":"代码","appKey":"vscode","appLetter":"V","source":"VS Code","time":"1 天前","count":7,"text":"const items = await invoke<ClipItem[]>(\"clipboard_list\", { kind: \"text\", limit: 200 });\nconst next = items.find((item) => item.id === selectedId);\nif (next) detail = next;","preview":"const items = await invoke<ClipItem[]>(\"clipboard_list\", { kind: \"text\", limit: 200 });\nconst next = items.find((item) => item.id === selectedId);\nif (next) detail = next;","mono":true,"chars":214,"meta":"214 字符","tags":["开发"],"colls":["工作"],"fav":false},{"id":"clip-09","kind":"secret","typeLabel":"密钥","appKey":"safari","appLetter":"S","source":"Safari","time":"2 天前","count":1,"text":"示例敏感文本：一次性验证码 482913（mock）","preview":"•••••• 已隐藏","chars":30,"meta":"30 字符","tags":["密钥"],"colls":["常用"],"fav":false},{"id":"clip-10","kind":"text","typeLabel":"待办","appKey":"notes","appLetter":"备","source":"备忘录","time":"3 天前","count":2,"text":"周五下午 3 点前把 v0.4.2 的发布说明整理好，附上截图和验证清单。","preview":"周五下午 3 点前把 v0.4.2 的发布说明整理好，附上截图和验证清单。","chars":35,"meta":"35 字符","tags":["写作"],"colls":["常用","工作"],"fav":true},{"id":"clip-11","kind":"link","typeLabel":"链接","appKey":"safari","appLetter":"S","source":"Safari","time":"3 天前","count":1,"text":"https://developer.apple.com/design/human-interface-guidelines/menus","site":"developer.apple.com","title":"Menus · Human Interface Guidelines","preview":"Menus · Human Interface Guidelines","chars":72,"meta":"72 字符","tags":["链接","设计"],"colls":["灵感"],"fav":false},{"id":"clip-12","kind":"text","typeLabel":"颜色","appKey":"figma","appLetter":"F","source":"Figma","time":"4 天前","count":4,"text":"#007AFF","preview":"#007AFF","chars":7,"meta":"7 字符","tags":["设计","颜色"],"colls":["灵感"],"fav":true}];
+(function () {
+  'use strict';
+  var root = document.querySelector('.rd-clip');
+  if (!root) return;
+  var ITEMS = (window.__CLIP_DATA__ || []).map(function (it) {
+    return Object.assign({}, it, { tags: (it.tags || []).slice(), colls: (it.colls || []).slice() });
+  });
+  var bar = root.querySelector('[data-clip-bar]');
+  var q = root.querySelector('[data-q]');
+  var cardsEl = root.querySelector('[data-cards]');
+  var track = root.querySelector('[data-track]');
+  var clearBtn = root.querySelector('[data-clear]');
+  var toastEl = root.querySelector('[data-toast]');
+  var emptyNoResult = root.querySelector('[data-empty-noresult]');
+  var collWrap = root.querySelector('[data-collchips]');
+  var state = { selectedId: 'clip-01', query: '', type: 'all', favOnly: false, coll: '', frozen: false };
+  var colls = ['常用', '工作', '灵感'];
+  var STAR = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.2 9.9 6l4.1.6-3 2.9.7 4.1L8 11.6l-3.7 2 .7-4.1-3-2.9L6.1 6z"/></svg>';
+  var LOCK_SVG = '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3.2" y="7" width="9.6" height="6.6" rx="1.6"/><path d="M5.4 7V5.4a2.6 2.6 0 0 1 5.2 0V7"/></svg>';
+  var toastTimer = 0;
+  function toast(msg) {
+    if (!toastEl) return;
+    toastEl.textContent = msg;
+    toastEl.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { toastEl.hidden = true; }, 2600);
+  }
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+  function typeOf(it) { return it.kind === 'link' ? 'link' : it.kind === 'image' ? 'image' : it.kind === 'file' ? 'file' : 'text'; }
+  function haystack(it) {
+    return [it.text, it.title, it.site, it.preview, it.source, it.ocr, it.filename, it.meta, (it.tags || []).join(' '), (it.colls || []).join(' '), it.name || '', it.typeLabel || ''].join(' ').toLowerCase();
+  }
+  function terms() { return state.query.trim().toLowerCase().split(/\s+/).filter(function (t) { return t.length > 0; }); }
+  function matchesQuery(it) {
+    var ts = terms();
+    if (!ts.length) return true;
+    var hay = haystack(it);
+    return ts.every(function (t) { return hay.indexOf(t) >= 0; });
+  }
+  function visibleItems() {
+    return ITEMS.filter(function (it) {
+      if (state.type !== 'all' && typeOf(it) !== state.type) return false;
+      if (state.favOnly && !it.fav) return false;
+      if (state.coll && (it.colls || []).indexOf(state.coll) < 0) return false;
+      return matchesQuery(it);
+    });
+  }
+  function bodyHtml(it) {
+    if (it.kind === 'link') {
+      return '<div class="clip-prev-link"><div class="clip-link-site"><span class="clip-link-fav">' + esc((it.site || '?').charAt(0).toUpperCase()) + '</span><span>' + esc(it.site) + '</span></div><div class="clip-link-title' + (it.name ? ' is-clamp1' : '') + '">' + esc(it.title) + '</div><div class="clip-link-url">' + esc(it.text) + '</div></div>';
+    }
+    if (it.kind === 'image') {
+      return '<div class="clip-thumb' + (it.thumb === 'green' ? ' clip-thumb--green' : '') + '"><span class="clip-thumb-label">' + esc(it.thumbLabel || '图片') + '</span><span class="clip-dimchip">' + esc(it.dims || '') + '</span></div>';
+    }
+    if (it.kind === 'file') {
+      return '<div class="clip-filebox"><span class="clip-fileicon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/></svg></span><span class="clip-filename">' + esc(it.filename || it.preview) + '</span><span class="clip-file-sub">' + esc(it.fileSub || '') + '</span></div>';
+    }
+    if (it.kind === 'secret') {
+      return '<div class="clip-secretbox"><span class="clip-secretmask">' + LOCK_SVG + '<span>•••••• 已隐藏</span></span><span class="clip-secret-hint">敏感内容 · 空格查看</span></div>';
+    }
+    return '<p class="clip-prev-text' + (it.mono ? ' is-mono' : '') + (it.name ? ' is-clamp2' : '') + '">' + esc(it.preview) + '</p>';
+  }
+  function cardHtml(it, visIndex) {
+    var selected = state.selectedId === it.id;
+    var fav = !!it.fav;
+    var name = it.name ? '<div class="clip-name">' + esc(it.name) + '</div>' : '';
+    return '<div class="clip-card clip-card--' + it.appKey + (selected ? ' is-selected' : '') + '" role="option" id="clip-card-' + it.id + '" data-id="' + it.id + '" aria-selected="' + selected + '" aria-label="' + esc(it.source + ' · ' + it.preview) + '">' +
+      '<button type="button" class="clip-fav' + (fav ? ' is-on' : '') + '" data-fav="' + it.id + '" aria-pressed="' + fav + '" aria-label="' + (fav ? '取消收藏' : '收藏') + '" title="' + (fav ? '取消收藏 ⌘D' : '收藏 ⌘D') + '">' + STAR + '</button>' +
+      '<div class="clip-card-head"><span class="clip-appic clip-appic--' + it.appKey + '">' + esc(it.appLetter || it.source.charAt(0)) + '</span><span class="clip-src" title="' + esc(it.source) + '">' + esc(it.source) + '</span></div>' +
+      '<div class="clip-card-body">' + name + bodyHtml(it) + '</div>' +
+      '<div class="clip-card-foot"><span class="clip-meta">' + esc(it.meta || '') + '</span><span class="clip-ctype">' + esc(it.typeLabel || '') + '</span>' + (visIndex < 9 ? '<span class="clip-num">⌘' + (visIndex + 1) + '</span>' : '') + '</div></div>';
+  }
+  function selectedItem() {
+    var v = visibleItems();
+    for (var i = 0; i < v.length; i++) if (v[i].id === state.selectedId) return v[i];
+    return v[0] || null;
+  }
+  function setPos(idx, total) {
+    var pos = root.querySelector('[data-pos]');
+    if (pos) pos.textContent = (total ? (idx + 1) : 0) + ' / ' + total;
+    var left = root.querySelector('[data-footnote-left]');
+    if (left) left.textContent = state.favOnly ? '收藏' : (state.coll || '全部');
+  }
+  function syncClear() { if (clearBtn) clearBtn.hidden = !state.query; }
+  function paintChips() {
+    root.querySelectorAll('.clip-top [data-type]').forEach(function (b) {
+      var on = b.getAttribute('data-type') === state.type;
+      b.classList.toggle('is-on', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    root.querySelectorAll('[data-collchips] [data-coll]').forEach(function (b) {
+      var on = b.getAttribute('data-coll') === state.coll;
+      b.classList.toggle('is-on', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    var favChip = root.querySelector('[data-fav-chip]');
+    if (favChip) { favChip.classList.toggle('is-on', state.favOnly); favChip.setAttribute('aria-pressed', state.favOnly ? 'true' : 'false'); }
+    if (q && q.value !== state.query) q.value = state.query;
+    syncClear();
+  }
+  function centerSelected() {
+    if (!cardsEl || cardsEl.hidden || !track) return;
+    var el = track.querySelector('.clip-card.is-selected');
+    if (!el) return;
+    var viewW = cardsEl.clientWidth;
+    var total = track.scrollWidth;
+    var offset = el.offsetLeft + el.offsetWidth / 2 - viewW / 2;
+    var max = Math.max(0, total - viewW);
+    offset = Math.max(0, Math.min(max, offset));
+    track.style.transform = 'translateX(' + (-offset) + 'px)';
+  }
+  function render() {
+    if (state.frozen) return;
+    var vis = visibleItems();
+    if (!vis.length) {
+      cardsEl.hidden = true;
+      if (emptyNoResult) {
+        emptyNoResult.hidden = false;
+        var qt = root.querySelector('[data-noresult-title]');
+        if (qt) qt.textContent = state.query.trim() ? '没有匹配 “' + state.query.trim() + '” 的内容' : (state.favOnly ? '还没有收藏' : '没有符合条件的内容');
+      }
+      setPos(0, 0);
+      paintChips();
+      syncClear();
+      return;
+    }
+    if (emptyNoResult) emptyNoResult.hidden = true;
+    cardsEl.hidden = false;
+    var exists = false;
+    for (var k = 0; k < vis.length; k++) if (vis[k].id === state.selectedId) exists = true;
+    if (!exists) state.selectedId = vis[0].id;
+    track.innerHTML = vis.map(function (it, idx) { return cardHtml(it, idx); }).join('');
+    var sel = selectedItem();
+    var si = vis.indexOf(sel);
+    setPos(si, vis.length);
+    cardsEl.setAttribute('aria-activedescendant', 'clip-card-' + sel.id);
+    centerSelected();
+    paintChips();
+  }
+  function select(id, fireHook) {
+    if (state.selectedId === id) return;
+    state.selectedId = id;
+    render();
+    if (fireHook !== false && typeof window.ClipBar.onSelect === 'function') window.ClipBar.onSelect(id);
+  }
+  function move(delta) {
+    var vis = visibleItems();
+    if (!vis.length) return;
+    var i = 0;
+    for (var k = 0; k < vis.length; k++) if (vis[k].id === state.selectedId) i = k;
+    var n = Math.max(0, Math.min(vis.length - 1, i + delta));
+    if (n === i) return;
+    select(vis[n].id);
+  }
+  function jump(where) {
+    var vis = visibleItems();
+    if (!vis.length) return;
+    select(vis[where === 'last' ? vis.length - 1 : 0].id);
+  }
+  function clearSearch() {
+    state.query = '';
+    if (q) q.value = '';
+    render();
+    if (q) q.focus();
+  }
+  function toggleFav(id) {
+    var target = id || state.selectedId;
+    var it = null;
+    for (var i = 0; i < ITEMS.length; i++) if (ITEMS[i].id === target) it = ITEMS[i];
+    if (!it) return;
+    it.fav = !it.fav;
+    render();
+    toast(it.fav ? '已收藏 · 不重排列表、不改变选中' : '已取消收藏');
+  }
+  function setCollections(list) {
+    colls = list.slice();
+    if (colls.indexOf(state.coll) < 0) state.coll = '';
+    if (collWrap) {
+      var html = '<button type="button" class="clip-chip' + (state.coll === '' ? ' is-on' : '') + '" data-coll="" aria-pressed="' + (state.coll === '' ? 'true' : 'false') + '">全部</button>';
+      list.forEach(function (c) { html += '<button type="button" class="clip-chip' + (state.coll === c ? ' is-on' : '') + '" data-coll="' + esc(c) + '" aria-pressed="' + (state.coll === c ? 'true' : 'false') + '">' + esc(c) + '</button>'; });
+      collWrap.innerHTML = html;
+    }
+    paintChips();
+    render();
+  }
+  root.addEventListener('click', function (e) {
+    var t = e.target;
+    if (!(t instanceof Element)) return;
+    var favBtn = t.closest('.clip-fav');
+    if (favBtn) { e.stopPropagation(); toggleFav(favBtn.getAttribute('data-fav')); return; }
+    var card = t.closest('.clip-card');
+    if (card) { select(card.getAttribute('data-id')); if (cardsEl) cardsEl.focus({ preventScroll: true }); return; }
+    if (t.closest('[data-fav-chip]')) { state.favOnly = !state.favOnly; state.type = 'all'; render(); return; }
+    var typeBtn = t.closest('[data-type]');
+    if (typeBtn && typeBtn.closest('.clip-top')) { state.type = typeBtn.getAttribute('data-type'); state.favOnly = false; render(); return; }
+    var collBtn = t.closest('[data-coll]');
+    if (collBtn && collBtn.closest('[data-collchips]')) { state.coll = collBtn.getAttribute('data-coll'); state.favOnly = false; render(); return; }
+    if (t.closest('[data-clear-search]')) { clearSearch(); return; }
+    if (t.closest('[data-clear]')) { clearSearch(); return; }
+    if (t.closest('[data-open-snippets]')) { toast('片段二级区见 popup-snippets'); return; }
+    if (t.closest('[data-help]')) { toast('快捷键速查见 popup-spec'); return; }
+  });
+  if (q) q.addEventListener('input', function () { if (state.frozen) return; state.query = q.value; render(); });
+  var wheelAcc = 0, wheelDir = 0, wheelLast = 0, wheelTimer = 0;
+  if (bar) {
+    bar.addEventListener('wheel', function (e) {
+      if (state.frozen) return;
+      e.preventDefault();
+      var dx = e.deltaX || 0, dy = e.deltaY || 0;
+      var d = Math.abs(dx) > Math.abs(dy) ? dx : dy;
+      if (!d) return;
+      var nd = d > 0 ? 1 : -1;
+      if (nd !== wheelDir) { wheelDir = nd; wheelAcc = 0; }
+      wheelAcc += Math.abs(d);
+      var now = (window.performance && performance.now) ? performance.now() : Date.now();
+      var step = function () {
+        wheelAcc = 0;
+        wheelLast = (window.performance && performance.now) ? performance.now() : Date.now();
+        move(nd);
+      };
+      if (wheelAcc >= 40) {
+        var wait = Math.max(0, 90 - (now - wheelLast));
+        if (wait <= 0) { clearTimeout(wheelTimer); wheelTimer = 0; step(); }
+        else if (!wheelTimer) {
+          wheelTimer = setTimeout(function () { wheelTimer = 0; if (wheelAcc >= 40) step(); }, wait);
+        } else {
+          wheelAcc = Math.min(wheelAcc, 70);
+        }
+      }
+    }, { passive: false });
+  }
+  document.addEventListener('keydown', function (e) {
+    if (state.frozen) return;
+    var t = e.target instanceof Element ? e.target : null;
+    if (t && t.closest('input, textarea, select, [contenteditable]')) return;
+    if (e.metaKey || e.altKey || e.ctrlKey) return;
+    var key = e.key;
+    if (key === 'ArrowLeft' || key === 'ArrowUp') { e.preventDefault(); move(-1); return; }
+    if (key === 'ArrowRight' || key === 'ArrowDown') { e.preventDefault(); move(1); return; }
+    if (key === 'Home') { e.preventDefault(); jump('first'); return; }
+    if (key === 'End') { e.preventDefault(); jump('last'); return; }
+  });
+  window.ClipBar = {
+    state: state,
+    items: ITEMS,
+    render: render,
+    refresh: render,
+    select: select,
+    move: move,
+    visible: visibleItems,
+    selected: selectedItem,
+    toast: toast,
+    esc: esc,
+    setCollections: setCollections,
+    collections: function () { return colls.slice(); },
+    setPos: setPos,
+    clearSearch: clearSearch,
+    toggleFav: toggleFav,
+    onSelect: null
+  };
+  paintChips();
+  render();
+})();
+(function () {
+  'use strict';
+  var root = document.querySelector('.rd-clip');
+  var CB = window.ClipBar;
+  var pop = root.querySelector('[data-organize]');
+  var tagPool = [];
+  CB.items.forEach(function (it) { (it.tags || []).forEach(function (t) { if (tagPool.indexOf(t) < 0) tagPool.push(t); }); });
+  var draft = { tags: [], colls: [] };
+  var pendingDel = null;
+  var open = true;
+  var tagInput = root.querySelector('[data-org-tag-input]');
+  var newInput = root.querySelector('[data-org-new-input]');
+  var tagErrEl = root.querySelector('[data-org-tag-err]');
+  var newErrEl = root.querySelector('[data-org-new-err]');
+  var newAddBtn = root.querySelector('[data-org-new-add]');
+  var delbar = root.querySelector('[data-org-delbar]');
+  function cur() { return CB.selected(); }
+  function syncDemo() {
+    root.querySelectorAll('[data-demo]').forEach(function (b) { var on = b.getAttribute('data-demo') === (open ? 'open' : 'closed'); b.setAttribute('aria-pressed', on ? 'true' : 'false'); });
+  }
+  function loadDraft() {
+    var it = cur(); if (!it) return;
+    draft.tags = (it.tags || []).slice();
+    draft.colls = (it.colls || []).slice();
+    pendingDel = null;
+    tagErr(''); newErr('');
+    if (tagInput) tagInput.value = '';
+    if (newInput) { newInput.value = ''; newInput.classList.remove('is-invalid'); }
+    if (newAddBtn) newAddBtn.disabled = true;
+    paint();
+  }
+  function countFor(name) {
+    var it = cur();
+    var orig = (it && it.colls) || [];
+    var base = CB.items.filter(function (x) { return (x.colls || []).indexOf(name) >= 0; }).length;
+    if (draft.colls.indexOf(name) >= 0 && orig.indexOf(name) < 0) base += 1;
+    if (draft.colls.indexOf(name) < 0 && orig.indexOf(name) >= 0) base -= 1;
+    return Math.max(0, base);
+  }
+  function paint() {
+    var it = cur(); if (!it) return;
+    root.querySelector('[data-org-source]').textContent = it.source;
+    root.querySelector('[data-org-time]').textContent = it.time;
+    root.querySelector('[data-org-type]').textContent = it.typeLabel || '';
+    root.querySelector('[data-org-code]').textContent = it.preview;
+    var appic = root.querySelector('[data-org-appic]');
+    appic.className = 'clip-appic clip-appic--' + it.appKey;
+    appic.textContent = it.appLetter || it.source.charAt(0);
+    var tagsEl = root.querySelector('[data-org-tags]');
+    tagsEl.innerHTML = draft.tags.length ? draft.tags.map(function (t) {
+      return '<button type="button" class="clip-s-tag" data-org-rm-tag="' + CB.esc(t) + '" title="移除标签 ' + CB.esc(t) + '" aria-label="移除标签 ' + CB.esc(t) + '">' + CB.esc(t) + '<span class="x" aria-hidden="true">×</span></button>';
+    }).join('') : '<span class="clip-s-tags-empty">还没有标签，可从下方建议里选</span>';
+    root.querySelector('[data-org-tagcount]').textContent = draft.tags.length + ' / 5';
+    var pool = tagPool.filter(function (t) { return draft.tags.indexOf(t) < 0; });
+    var sug = root.querySelector('[data-org-suggest]');
+    sug.innerHTML = pool.length ? '<span>已有标签</span>' + pool.slice(0, 5).map(function (t) {
+      return '<button type="button" class="clip-s-sugbtn" data-org-add-tag="' + CB.esc(t) + '"><span class="plus" aria-hidden="true">＋</span>' + CB.esc(t) + '</button>';
+    }).join('') : '';
+    var collsEl = root.querySelector('[data-org-colls]');
+    collsEl.innerHTML = CB.collections().map(function (name) {
+      var on = draft.colls.indexOf(name) >= 0;
+      return '<div class="clip-s-collrow"><label><input class="clip-checkbox" type="checkbox" data-org-coll="' + CB.esc(name) + '"' + (on ? ' checked' : '') + '><span class="clip-coll-name">' + CB.esc(name) + '</span><span class="n">' + countFor(name) + ' 条</span></label><button type="button" class="clip-s-collx" data-org-del="' + CB.esc(name) + '" aria-label="删除集合 ' + CB.esc(name) + '" title="删除集合（不影响条目）">×</button></div>';
+    }).join('');
+    if (pendingDel) {
+      var n = CB.items.filter(function (x) { return (x.colls || []).indexOf(pendingDel) >= 0; }).length;
+      root.querySelector('[data-org-deltitle]').textContent = '删除集合「' + pendingDel + '」？';
+      root.querySelector('[data-org-delnote]').textContent = '集合内 ' + n + ' 条内容不受影响，仍保留在全部历史中，只移除这个归属；保存后生效。';
+      delbar.hidden = false;
+    } else delbar.hidden = true;
+    root.querySelector('[data-org-footnote]').textContent = '保存后：' + (draft.colls.length ? draft.colls.join('、') : '未加入集合') + ' · ' + (draft.tags.length ? draft.tags.join('、') : '无标签');
+  }
+  function tagErr(msg) { if (msg) { tagErrEl.textContent = msg; tagErrEl.hidden = false; } else tagErrEl.hidden = true; }
+  function newErr(msg) { if (msg) { newErrEl.textContent = msg; newErrEl.hidden = false; } else newErrEl.hidden = true; }
+  function addTag(raw) {
+    var t = String(raw || '').trim().replace(/[,，、]+$/, '').slice(0, 12);
+    if (!t) return false;
+    if (draft.tags.indexOf(t) >= 0) { tagErr('已添加过「' + t + '」，无需重复添加'); return false; }
+    if (draft.tags.length >= 5) { tagErr('标签最多 5 个，先移除一个再添加'); return false; }
+    draft.tags.push(t);
+    if (tagPool.indexOf(t) < 0) tagPool.push(t);
+    tagErr('');
+    paint();
+    return true;
+  }
+  function removeTag(t) {
+    draft.tags = draft.tags.filter(function (x) { return x !== t; });
+    tagErr('');
+    paint();
+    CB.toast('已移除标签「' + t + '」· 保存后生效');
+  }
+  function checkNewName() {
+    if (!newInput || !newAddBtn) return;
+    var v = newInput.value.trim();
+    if (!v) { newAddBtn.disabled = true; newErr(''); newInput.classList.remove('is-invalid'); return; }
+    if (CB.collections().indexOf(v) >= 0) { newAddBtn.disabled = true; newErr('已有同名集合「' + v + '」，可直接在上方勾选'); newInput.classList.add('is-invalid'); return; }
+    newAddBtn.disabled = false; newErr(''); newInput.classList.remove('is-invalid');
+  }
+  function createColl() {
+    var v = newInput.value.trim();
+    if (!v) return;
+    if (CB.collections().indexOf(v) >= 0) { checkNewName(); return; }
+    CB.setCollections(CB.collections().concat([v]));
+    if (draft.colls.indexOf(v) < 0) draft.colls.push(v);
+    newInput.value = '';
+    checkNewName();
+    paint();
+    CB.toast('已新建并加入「' + v + '」· 保存后生效');
+  }
+  function askDeleteColl(name) { pendingDel = name; paint(); if (delbar.scrollIntoView) delbar.scrollIntoView({ block: 'nearest' }); }
+  function cancelDeleteColl() { pendingDel = null; paint(); }
+  function confirmDeleteColl() {
+    if (!pendingDel) return;
+    var name = pendingDel;
+    pendingDel = null;
+    draft.colls = draft.colls.filter(function (x) { return x !== name; });
+    CB.setCollections(CB.collections().filter(function (x) { return x !== name; }));
+    paint();
+    CB.toast('已删除集合「' + name + '」· 条目保留在全部历史中');
+  }
+  function setOpen(v, silent) {
+    open = !!v;
+    pop.hidden = !open; syncDemo();
+    if (open) loadDraft();
+    if (!open && !silent) CB.toast('已关闭整理浮层 · 底条可继续选择与筛选');
+  }
+  function save() {
+    var it = cur(); if (!it) return;
+    it.tags = draft.tags.slice();
+    it.colls = draft.colls.slice();
+    CB.setCollections(CB.collections().slice());
+    open = false; pop.hidden = true; syncDemo();
+    CB.toast('已保存 · ' + (draft.colls.length ? draft.colls.join('、') : '未加入集合') + ' · ' + (draft.tags.length ? draft.tags.join('、') : '无标签'));
+  }
+  root.addEventListener('click', function (e) {
+    var t = e.target instanceof Element ? e.target : null; if (!t) return;
+    if (t.closest('[data-org-close]') || t.closest('[data-org-cancel]')) { if (open) setOpen(false); return; }
+    if (t.closest('[data-org-save]')) { if (open) save(); return; }
+    if (t.closest('[data-org-tag-add]')) { if (addTag(tagInput.value)) { tagInput.value = ''; tagInput.focus(); } return; }
+    var rm = t.closest('[data-org-rm-tag]'); if (rm) { removeTag(rm.getAttribute('data-org-rm-tag')); return; }
+    var add = t.closest('[data-org-add-tag]'); if (add) { addTag(add.getAttribute('data-org-add-tag')); return; }
+    var del = t.closest('[data-org-del]'); if (del) { askDeleteColl(del.getAttribute('data-org-del')); return; }
+    if (t.closest('[data-org-del-cancel]')) { cancelDeleteColl(); return; }
+    if (t.closest('[data-org-del-ok]')) { confirmDeleteColl(); return; }
+    if (t.closest('[data-org-new-add]')) { createColl(); newInput.focus(); return; }
+    var demo = t.closest('[data-demo]'); if (demo) { setOpen(demo.getAttribute('data-demo') === 'open'); return; }
+  });
+  root.addEventListener('change', function (e) {
+    var t = e.target; if (!(t instanceof Element)) return;
+    var cb = t.closest('[data-org-coll]'); if (!cb) return;
+    var name = cb.getAttribute('data-org-coll');
+    if (cb.checked) { if (draft.colls.indexOf(name) < 0) draft.colls.push(name); }
+    else draft.colls = draft.colls.filter(function (x) { return x !== name; });
+    paint();
+  });
+  root.addEventListener('input', function (e) {
+    var t = e.target; if (!(t instanceof Element)) return;
+    if (t === newInput) { checkNewName(); return; }
+    if (t === tagInput) {
+      if (/[,，、]\s*$/.test(tagInput.value)) { if (addTag(tagInput.value)) tagInput.value = ''; else tagInput.value = tagInput.value.replace(/[,，、]+\s*$/, ''); }
+    }
+  });
+  document.addEventListener('keydown', function (e) {
+    var t = e.target instanceof Element ? e.target : null;
+    if (e.key === 'Escape') {
+      if (!open) return;
+      e.preventDefault(); e.stopPropagation();
+      if (!pop.contains(document.activeElement) && t && t.closest && t.closest('[data-q]')) { root.querySelector('[data-clear]'); }
+      if (pendingDel) { cancelDeleteColl(); CB.toast('已取消删除集合'); } else setOpen(false, true);
+      return;
+    }
+    if (!open) return;
+    if (e.key === 'Enter' && t === tagInput) { e.preventDefault(); if (addTag(tagInput.value)) { tagInput.value = ''; } return; }
+    if (e.key === 'Enter' && t === newInput) { e.preventDefault(); createColl(); return; }
+    if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); save(); return; }
+  });
+  CB.onSelect = function () { if (open) loadDraft(); };
+  loadDraft();
+  syncDemo();
+})();
+</script>

@@ -13,11 +13,11 @@ const SHOTS = path.join(RD, 'shots');
 
 // 契约 §5：必须存在的视图（group/id）。可选视图未列在此。
 const REQUIRED = {
-  panel: ['network', 'network-process', 'billing', 'billing-expanded', 'billing-merged', 'token', 'system', 'clipboard', 'clipboard-locked', 'snip'],
+  panel: ['network', 'network-process', 'billing', 'billing-expanded', 'billing-merged', 'token', 'system', 'snip'],
   system: ['cpu', 'gpu', 'memory', 'disk', 'pressure', 'sensors', 'process-tree', 'history-export'],
   billing: ['instances', 'credential-dialog', 'usage-chart'],
   token: ['detail-cache', 'detail-bucket', 'detail-hourly', 'detail-trend', 'distro'],
-  clipboard: ['detail-strip', 'batch-bar', 'stack-bar', 'snippets', 'organize-dialog', 'trash-dialog', 'confirm-dialog', 'import-confirm', 'backup-bar'],
+  clipboard: ['popup-default', 'popup-search', 'popup-favorites', 'popup-filters', 'popup-preview', 'popup-actions', 'popup-stack', 'popup-snippets', 'popup-organize', 'popup-trash', 'popup-confirm', 'popup-import', 'popup-lock', 'popup-empty', 'popup-spec'],
   snip: ['overlay-select', 'overlay-annotate', 'overlay-pin', 'overlay-ocr-flow', 'ocr-panel', 'toolbar', 'magnifier', 'pin-manager'],
   global: ['shortcuts-sheet'],
 };

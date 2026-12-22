@@ -1,0 +1,454 @@
+/* 一览 · 剪贴板底部弹出条（domain=clip；作者：clip）
+   作用域全部在 .rd-clip 下；颜色只消费 tokens.css；free 画布 1280×800。 */
+
+/* ---------- 根 / 桌面 / 菜单栏 ---------- */
+.rd-clip { position: relative; width: 100%; height: 100%; overflow: hidden; color: var(--ink); font-family: var(--font-ui); isolation: isolate; }
+.rd-clip [hidden] { display: none !important; }
+.rd-clip button { font-family: inherit; }
+.rd-clip .clip-desk { position: absolute; inset: 0; overflow: hidden;
+  background:
+    radial-gradient(58% 52% at 10% 4%, color-mix(in srgb, var(--accent) 24%, transparent) 0%, transparent 62%),
+    radial-gradient(52% 46% at 92% 8%, color-mix(in srgb, var(--purple) 22%, transparent) 0%, transparent 60%),
+    radial-gradient(66% 58% at 76% 102%, color-mix(in srgb, var(--warning-fill) 20%, transparent) 0%, transparent 64%),
+    linear-gradient(155deg, color-mix(in srgb, var(--accent) 10%, var(--window-veil)) 0%, color-mix(in srgb, var(--purple) 9%, var(--window-veil)) 52%, color-mix(in srgb, var(--teal-fill) 10%, var(--window-veil)) 100%); }
+.rd-clip .clip-menubar { position: absolute; top: 0; left: 0; right: 0; height: 26px; z-index: 1; display: flex; align-items: center; gap: 16px; padding: 0 14px; background: color-mix(in srgb, var(--raised) 60%, transparent); border-bottom: 1px solid color-mix(in srgb, var(--ink) 8%, transparent); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); font-size: 11.5px; color: var(--ink-2); white-space: nowrap; }
+.rd-clip .mb-app { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; color: var(--ink); }
+.rd-clip .mb-app svg { width: 13px; height: 13px; fill: currentColor; }
+.rd-clip .mb-item { color: var(--ink-2); }
+.rd-clip .mb-item.is-bold { font-weight: 600; color: var(--ink); }
+.rd-clip .mb-spring { flex: 1 1 auto; }
+.rd-clip .mb-status { display: inline-flex; align-items: center; gap: 10px; font-size: 11.5px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.rd-clip .mb-status svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+
+/* ---------- 前台 App（备忘录编辑器，虚化淡化作背景） ---------- */
+.rd-clip .clip-app { position: absolute; left: 140px; top: 76px; width: 1000px; height: 646px; z-index: 2; display: flex; flex-direction: column; border-radius: 12px; overflow: hidden; border: 1px solid color-mix(in srgb, var(--ink) 12%, transparent); background: color-mix(in srgb, var(--raised) 92%, transparent); box-shadow: var(--shadow-window); opacity: .84; filter: blur(.4px); transition: opacity var(--dur) var(--ease), filter var(--dur) var(--ease); }
+.rd-clip .clip-app.is-pasted { opacity: .98; filter: none; }
+.rd-clip .clip-app-title { flex: none; height: 36px; display: flex; align-items: center; gap: 8px; padding: 0 12px; background: color-mix(in srgb, var(--control) 82%, transparent); border-bottom: 1px solid var(--hairline); }
+.rd-clip .clip-lights { display: inline-flex; align-items: center; gap: 6px; }
+.rd-clip .clip-light { width: 11px; height: 11px; border-radius: 50%; }
+.rd-clip .clip-light--r { background: var(--danger-fill); }
+.rd-clip .clip-light--y { background: var(--warning-fill); }
+.rd-clip .clip-light--g { background: var(--success-fill); }
+.rd-clip .clip-app-name { flex: 1 1 auto; min-width: 0; text-align: center; font-size: 12px; font-weight: 600; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rd-clip .clip-app-tools { flex: none; width: 46px; display: inline-flex; justify-content: flex-end; }
+.rd-clip .clip-app-tools svg { width: 14px; height: 14px; fill: none; stroke: var(--ink-3); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.rd-clip .clip-app-bar { flex: none; height: 34px; display: flex; align-items: center; gap: 10px; padding: 0 14px; border-bottom: 1px solid var(--hairline); background: color-mix(in srgb, var(--raised) 55%, transparent); font-size: 11.5px; color: var(--ink-3); }
+.rd-clip .clip-tool { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 5px; font-size: 12px; font-weight: 600; color: var(--ink-2); }
+.rd-clip .clip-tool.is-b { font-weight: 800; }
+.rd-clip .clip-tool.is-i { font-style: italic; }
+.rd-clip .clip-tool.is-u { text-decoration: underline; }
+.rd-clip .clip-toolsep { width: 1px; height: 16px; background: var(--hairline-strong); opacity: .55; }
+.rd-clip .clip-editor { flex: 1 1 auto; min-height: 0; overflow: hidden; padding: 20px 64px 0; background: color-mix(in srgb, var(--raised) 74%, var(--card)); }
+.rd-clip .clip-doc h2 { margin: 0 0 3px; font-size: 22px; line-height: 28px; font-weight: 700; letter-spacing: -.01em; color: var(--ink); }
+.rd-clip .clip-doc-meta { margin-bottom: 13px; font-size: 11.5px; color: var(--ink-3); }
+.rd-clip .clip-doc p { margin: 0 0 9px; font-size: 13px; line-height: 1.8; color: var(--ink-2); }
+.rd-clip .clip-todo { list-style: none; margin: 0 0 10px; padding: 0; display: flex; flex-direction: column; gap: 5px; font-size: 13px; line-height: 1.5; color: var(--ink-2); }
+.rd-clip .clip-todo li { display: flex; align-items: center; gap: 7px; }
+.rd-clip .clip-tbox { flex: none; width: 14px; height: 14px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--hairline-strong); border-radius: 4px; font-size: 11px; line-height: 1; color: var(--on-accent); }
+.rd-clip .clip-tbox.on { background: var(--accent); border-color: transparent; }
+.rd-clip .clip-caret { display: inline-block; width: 1.5px; height: 17px; margin: 0 1px -3px; vertical-align: baseline; background: var(--accent); border-radius: 1px; }
+.rd-clip .clip-pasted { padding: 1px 3px; border-radius: 3px; background: var(--accent-tint); color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; }
+.rd-clip .clip-pasted.is-mono { font-family: var(--font-mono); font-size: 12px; }
+.rd-clip .clip-pasted.is-link { color: var(--accent-ink); text-decoration: underline; text-underline-offset: 2px; }
+
+/* ---------- 底部条（三段：48 + 132 + 32，含内边距 232） ---------- */
+.rd-clip .clip-bar { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 30; width: min(1100px, 86vw); height: 232px; box-sizing: border-box; padding: 8px 16px 12px; display: flex; flex-direction: column; border: 1px solid var(--hairline); border-radius: 16px; background: linear-gradient(var(--raised), var(--raised)), var(--raised); box-shadow: var(--shadow-window), inset 0 .5px 0 var(--card-highlight); -webkit-backdrop-filter: blur(26px) saturate(170%); backdrop-filter: blur(26px) saturate(170%); color: var(--ink); }
+.rd-clip .clip-top { flex: 0 0 48px; height: 48px; display: flex; align-items: center; gap: 8px; min-width: 0; }
+.rd-clip .clip-search { flex: 0 0 244px; width: 244px; height: 32px; display: flex; align-items: center; gap: 6px; padding: 0 4px 0 10px; border: 1px solid var(--hairline); border-radius: 9px; background: var(--control); color: var(--ink-3); }
+.rd-clip .clip-search--wide { flex-basis: 320px; width: 320px; }
+.rd-clip .clip-search:focus-within { border-color: color-mix(in srgb, var(--accent) 52%, var(--hairline)); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 14%, transparent); }
+.rd-clip .clip-search > svg { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
+.rd-clip .clip-q { flex: 1 1 auto; min-width: 0; height: 28px; border: 0; outline: 0; background: transparent; color: var(--ink); font: inherit; font-size: 12.5px; user-select: text; }
+.rd-clip .clip-q::placeholder { color: var(--ink-3); }
+.rd-clip .clip-q::-webkit-search-cancel-button { display: none; }
+.rd-clip .clip-q-mode { appearance: none; flex: none; height: 28px; padding: 0 7px; border: 0; border-radius: 6px; background: var(--fill); color: var(--ink-2); font: inherit; font-size: 11px; line-height: 1; white-space: nowrap; cursor: pointer; }
+.rd-clip .clip-q-mode:hover { color: var(--ink); background: var(--fill-2); }
+.rd-clip .clip-q-clear { appearance: none; flex: none; width: 28px; height: 28px; display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: 7px; background: transparent; color: var(--ink-3); font-size: 16px; line-height: 1; cursor: pointer; }
+.rd-clip .clip-q-clear:hover { color: var(--ink); background: var(--fill); }
+.rd-clip .clip-chip { appearance: none; flex: none; height: 28px; display: inline-flex; align-items: center; gap: 4px; padding: 0 9px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--ink-2); font: inherit; font-size: 12px; line-height: 1; white-space: nowrap; cursor: pointer; transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease); }
+.rd-clip .clip-chip:hover { background: var(--fill); color: var(--ink); }
+.rd-clip .clip-chip.is-on, .rd-clip .clip-chip[aria-pressed="true"] { background: var(--selected); color: var(--accent-ink); border-color: color-mix(in srgb, var(--accent) 26%, transparent); font-weight: 600; }
+.rd-clip .clip-chip--fav svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; }
+.rd-clip .clip-chip--fav.is-on svg { fill: currentColor; }
+.rd-clip .clip-vsep { flex: none; width: 1px; height: 18px; background: var(--hairline-strong); opacity: .55; }
+.rd-clip .clip-chips { flex: none; display: inline-flex; align-items: center; gap: 2px; }
+.rd-clip .clip-collchips { min-width: 0; overflow: hidden; }
+.rd-clip .clip-spring { flex: 1 1 auto; min-width: 4px; }
+.rd-clip .clip-topbtn { appearance: none; flex: none; height: 28px; display: inline-flex; align-items: center; gap: 5px; padding: 0 9px; border: 1px solid var(--hairline); border-radius: 8px; background: var(--control); color: var(--ink-2); font: inherit; font-size: 12px; line-height: 1; white-space: nowrap; cursor: pointer; }
+.rd-clip .clip-topbtn:hover { color: var(--ink); border-color: var(--hairline-strong); }
+.rd-clip .clip-topbtn svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.rd-clip .clip-help { appearance: none; flex: none; width: 28px; height: 28px; display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 1px solid var(--hairline); border-radius: 8px; background: var(--control); color: var(--ink-2); font: inherit; font-size: 12px; font-weight: 600; line-height: 1; cursor: pointer; }
+.rd-clip .clip-help:hover { color: var(--ink); border-color: var(--hairline-strong); }
+.rd-clip .clip-cards { position: relative; flex: 0 0 132px; height: 132px; overflow-x: clip; overflow-y: visible; overflow-clip-margin: 5px; outline: none; }
+.rd-clip .clip-cards:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 42%, transparent); outline-offset: -1px; border-radius: 10px; }
+.rd-clip .clip-track { display: flex; align-items: flex-start; gap: 10px; height: 132px; margin: 0; padding: 0; transition: transform var(--dur) var(--ease); will-change: transform; }
+
+/* ---------- 卡片（固定 136×132） ---------- */
+.rd-clip .clip-card { position: relative; flex: 0 0 136px; width: 136px; height: 132px; box-sizing: border-box; display: flex; flex-direction: column; gap: 4px; padding: 9px 9px 8px; border: 1px solid var(--hairline); border-radius: 10px; background: var(--card); color: var(--ink); text-align: left; cursor: pointer; overflow: hidden; box-shadow: inset 0 .5px 0 var(--card-highlight); transform: scale(1); transition: transform var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease); user-select: none; --clip-accent: var(--hairline-strong); }
+.rd-clip .clip-card::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 2px; background: var(--clip-accent); opacity: .72; }
+.rd-clip .clip-card:hover { background: var(--seg-active); border-color: var(--hairline-strong); }
+.rd-clip .clip-card.is-selected { border-color: var(--accent); background: var(--seg-active); box-shadow: 0 0 0 1.5px var(--accent), inset 0 .5px 0 var(--card-highlight); transform: scale(1.025); z-index: 3; }
+.rd-clip .clip-card.is-selected::before { opacity: 1; }
+.rd-clip .clip-card.is-multi { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), inset 0 .5px 0 var(--card-highlight); }
+.rd-clip .clip-card.is-multi .clip-card-head { padding-left: 25px; }
+.rd-clip .clip-card--terminal { --clip-accent: var(--ink-3); }
+.rd-clip .clip-card--safari { --clip-accent: var(--accent); }
+.rd-clip .clip-card--notes { --clip-accent: var(--warning-fill); }
+.rd-clip .clip-card--capture { --clip-accent: var(--purple-fill); }
+.rd-clip .clip-card--finder { --clip-accent: var(--teal-fill); }
+.rd-clip .clip-card--preview { --clip-accent: var(--success-fill); }
+.rd-clip .clip-card--vscode { --clip-accent: var(--accent); }
+.rd-clip .clip-card--figma { --clip-accent: var(--purple-fill); }
+.rd-clip .clip-card-head { flex: none; height: 22px; display: flex; align-items: center; gap: 5px; min-width: 0; padding-right: 22px; }
+.rd-clip .clip-appic { flex: none; width: 15px; height: 15px; display: inline-flex; align-items: center; justify-content: center; border-radius: 4px; font-size: 11px; font-weight: 700; line-height: 1; }
+.rd-clip .clip-appic--terminal { background: var(--fill); color: var(--ink-2); }
+.rd-clip .clip-appic--safari { background: var(--accent-tint); color: var(--accent-ink); }
+.rd-clip .clip-appic--notes { background: var(--warning-tint); color: var(--warning); }
+.rd-clip .clip-appic--capture { background: color-mix(in srgb, var(--purple) 14%, transparent); color: var(--purple); }
+.rd-clip .clip-appic--finder { background: color-mix(in srgb, var(--teal) 16%, transparent); color: var(--teal); }
+.rd-clip .clip-appic--preview { background: var(--success-tint); color: var(--success); }
+.rd-clip .clip-appic--vscode { background: var(--accent-tint); color: var(--accent-ink); }
+.rd-clip .clip-appic--figma { background: color-mix(in srgb, var(--purple) 14%, transparent); color: var(--purple); }
+.rd-clip .clip-src { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; line-height: 1; color: var(--ink-3); }
+.rd-clip .clip-fav { appearance: none; position: absolute; top: 2px; right: 2px; z-index: 4; width: 28px; height: 28px; display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--ink-3); cursor: pointer; }
+.rd-clip .clip-fav:hover { color: var(--ink); background: var(--fill); }
+.rd-clip .clip-fav svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; }
+.rd-clip .clip-fav.is-on { color: var(--warning); }
+.rd-clip .clip-fav.is-on svg { fill: currentColor; }
+.rd-clip .clip-card-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+.rd-clip .clip-name { flex: none; margin-bottom: 2px; font-size: 12px; line-height: 15px; font-weight: 700; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rd-clip .clip-prev-text { margin: 0; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; font-size: 12px; line-height: 16.5px; color: var(--ink-2); white-space: pre-wrap; overflow-wrap: anywhere; }
+.rd-clip .clip-prev-text.is-mono { font-family: var(--font-mono); font-size: 11px; line-height: 15px; }
+.rd-clip .clip-prev-text.is-clamp2 { -webkit-line-clamp: 2; }
+.rd-clip .clip-prev-text mark { background: color-mix(in srgb, var(--warning-fill) 40%, transparent); color: var(--ink); border-radius: 2px; padding: 0 1px; font-weight: 600; }
+.rd-clip .clip-prev-link { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.rd-clip .clip-link-site { display: flex; align-items: center; gap: 4px; min-width: 0; font-size: 11px; line-height: 15px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rd-clip .clip-link-fav { flex: none; width: 14px; height: 14px; display: inline-flex; align-items: center; justify-content: center; border-radius: 4px; background: var(--accent-tint); color: var(--accent-ink); font-size: 11px; font-weight: 700; line-height: 1; }
+.rd-clip .clip-link-title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 12px; line-height: 15px; font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
+.rd-clip .clip-link-title.is-clamp1 { -webkit-line-clamp: 1; }
+.rd-clip .clip-link-url { font-size: 11px; line-height: 13px; color: var(--ink-3); font-family: var(--font-mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rd-clip .clip-thumb { position: relative; flex: 1 1 auto; min-height: 0; width: 100%; display: flex; align-items: flex-end; padding: 4px 5px; border-radius: 6px; border: 1px solid var(--hairline); overflow: hidden; background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 50%, var(--card)), color-mix(in srgb, var(--purple) 46%, var(--card))); }
+.rd-clip .clip-thumb--green { background: linear-gradient(135deg, color-mix(in srgb, var(--success-fill) 50%, var(--card)), color-mix(in srgb, var(--teal-fill) 46%, var(--card))); }
+.rd-clip .clip-thumb-label { font-size: 11px; line-height: 1.2; font-weight: 600; color: var(--on-accent); text-shadow: 0 1px 2px color-mix(in srgb, var(--ink) 35%, transparent); }
+.rd-clip .clip-dimchip { position: absolute; right: 4px; bottom: 3px; padding: 0 5px; border-radius: 4px; background: color-mix(in srgb, var(--raised) 92%, transparent); color: var(--ink-2); font-size: 11px; line-height: 15px; font-variant-numeric: tabular-nums; }
+.rd-clip .clip-filebox { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; min-width: 0; }
+.rd-clip .clip-fileicon { flex: none; width: 22px; height: 22px; color: var(--warning); }
+.rd-clip .clip-fileicon svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.rd-clip .clip-filename { max-width: 100%; font-size: 12px; line-height: 15px; font-weight: 600; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rd-clip .clip-file-sub { font-size: 11px; line-height: 14px; color: var(--ink-3); }
+.rd-clip .clip-secretbox { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 4px; }
+.rd-clip .clip-secretmask { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; font-weight: 600; letter-spacing: .06em; color: var(--ink-2); white-space: nowrap; }
+.rd-clip .clip-secretmask svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.rd-clip .clip-secret-hint { font-size: 11px; line-height: 1.25; color: var(--ink-3); }
+.rd-clip .clip-card-foot { flex: none; height: 20px; display: flex; align-items: center; gap: 4px; min-width: 0; }
+.rd-clip .clip-meta { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; line-height: 1; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.rd-clip .clip-ctype { flex: none; padding: 0 5px; border-radius: 4px; background: var(--fill); color: var(--ink-3); font-size: 11px; line-height: 16px; white-space: nowrap; }
+.rd-clip .clip-num { flex: none; padding: 0 4px; border: 1px solid var(--hairline); border-radius: 4px; color: var(--ink-3); font-size: 11px; line-height: 15px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rd-clip .clip-card.is-selected .clip-num { color: var(--accent-ink); border-color: color-mix(in srgb, var(--accent) 40%, var(--hairline)); background: var(--accent-tint); }
+.rd-clip .clip-checknum { position: absolute; left: 6px; top: 6px; z-index: 5; min-width: 20px; height: 20px; padding: 0 5px; display: inline-flex; align-items: center; justify-content: center; border-radius: 6px; background: var(--accent-solid); color: var(--on-accent); font-size: 11px; font-weight: 700; line-height: 1; }
+
+/* ---------- 页脚 / 键位 / 权限降级 / 暂停细条 ---------- */
+.rd-clip .clip-foot { flex: 0 0 32px; height: 32px; display: flex; align-items: center; gap: 12px; min-width: 0; padding-top: 2px; }
+.rd-clip .clip-keys { display: flex; align-items: center; gap: 10px; min-width: 0; overflow: hidden; font-size: 11px; line-height: 1; color: var(--ink-3); white-space: nowrap; }
+.rd-clip .clip-keys > span { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.rd-clip kbd { display: inline-flex; align-items: center; justify-content: center; height: 19px; padding: 0 5px; border: 1px solid var(--hairline); border-radius: 5px; background: var(--control); box-shadow: var(--control-highlight); color: var(--ink-2); font-family: var(--font-ui); font-size: 11px; line-height: 1; white-space: nowrap; }
+.rd-clip .clip-footnote { flex: none; margin-left: auto; display: inline-flex; align-items: center; gap: 5px; font-size: 11px; line-height: 1; color: var(--ink-3); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.rd-clip .clip-footnote b { color: var(--ink-2); font-weight: 600; }
+.rd-clip .clip-footnote .dot { color: var(--ink-disabled); }
+.rd-clip .clip-fallback { display: inline-flex; align-items: center; gap: 2px; min-width: 0; font-size: 11.5px; line-height: 1; color: var(--ink-2); white-space: nowrap; }
+.rd-clip .clip-ficon { flex: none; width: 14px; height: 14px; margin-right: 4px; fill: none; stroke: var(--warning); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.rd-clip .clip-linkbtn { appearance: none; height: 28px; padding: 0 6px; border: 0; border-radius: 6px; background: transparent; color: var(--accent-ink); font: inherit; font-size: 11.5px; font-weight: 600; line-height: 1; white-space: nowrap; cursor: pointer; }
+.rd-clip .clip-linkbtn:hover { background: var(--accent-tint); }
+.rd-clip .clip-fallback-sep { padding: 0 3px; color: var(--ink-disabled); }
+.rd-clip .clip-paused-banner { position: absolute; left: 50%; bottom: 258px; transform: translateX(-50%); z-index: 36; height: 30px; display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; border: 1px solid color-mix(in srgb, var(--warning) 32%, var(--hairline)); border-radius: 999px; background: color-mix(in srgb, var(--warning-tint) 72%, var(--raised)); color: var(--warning); font-size: 11.5px; font-weight: 600; white-space: nowrap; box-shadow: var(--shadow-pop); }
+.rd-clip .clip-paused-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--warning); }
+.rd-clip .clip-paused-banner kbd { border-color: color-mix(in srgb, var(--warning) 28%, var(--hairline)); background: transparent; color: var(--warning); box-shadow: none; }
+
+/* ---------- 条内空态（占据卡片区 132） ---------- */
+.rd-clip .clip-empty { flex: 0 0 132px; height: 132px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-width: 0; text-align: center; color: var(--ink-3); }
+.rd-clip .clip-empty-title { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--ink); }
+.rd-clip .clip-empty-sub { font-size: 11.5px; line-height: 1.5; color: var(--ink-3); }
+.rd-clip .clip-empty-actions { display: inline-flex; align-items: center; gap: 8px; margin-top: 1px; }
+.rd-clip .clip-steps { display: flex; align-items: center; gap: 8px; margin-top: 1px; }
+.rd-clip .clip-step { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 12px; border: 1px solid var(--hairline); border-radius: 9px; background: var(--card); color: var(--ink-2); font-size: 11.5px; line-height: 1; white-space: nowrap; }
+.rd-clip .clip-step-num { flex: none; width: 18px; height: 18px; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; background: var(--accent-tint); color: var(--accent-ink); font-size: 11px; font-weight: 700; line-height: 1; }
+.rd-clip .clip-step kbd { height: 19px; }
+.rd-clip .clip-step-arrow { color: var(--ink-disabled); font-size: 12px; }
+.rd-clip .clip-empty-ico { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; color: var(--ink-3); }
+.rd-clip .clip-empty-ico.is-error { color: var(--danger); }
+
+/* ---------- 浮层通用（条上方 bottom: 260） ---------- */
+.rd-clip .clip-pop { position: absolute; left: 50%; bottom: 260px; transform: translateX(-50%); z-index: 40; width: 640px; max-height: 480px; display: flex; flex-direction: column; border: 1px solid var(--hairline); border-radius: 14px; background: linear-gradient(var(--raised), var(--raised)), var(--raised); box-shadow: var(--shadow-window), inset 0 .5px 0 var(--card-highlight); -webkit-backdrop-filter: blur(26px) saturate(170%); backdrop-filter: blur(26px) saturate(170%); color: var(--ink); overflow: hidden; }
+.rd-clip .clip-pop--snippets { width: 1000px; max-height: 440px; }
+.rd-clip .clip-pop--organize { width: 520px; }
+.rd-clip .clip-pop--trash { width: 600px; }
+.rd-clip .clip-pop--filters { width: 700px; }
+.rd-clip .clip-pop--stack { width: 620px; }
+.rd-clip .clip-pop--import { width: 560px; }
+.rd-clip .clip-pop--actions { left: calc(50% - 550px + 16px); transform: none; width: 264px; max-height: 470px; }
+.rd-clip .clip-pop--shortcuts { width: 580px; }
+.rd-clip .clip-pop--result { width: 900px; max-height: none; height: auto; }
+.rd-clip .clip-pop-head { flex: none; display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; padding: 13px 16px 8px; }
+.rd-clip .clip-pop-title { margin: 0; display: flex; align-items: center; gap: 6px; font-size: 14px; line-height: 19px; font-weight: 700; letter-spacing: -.01em; color: var(--ink); }
+.rd-clip .clip-pop-title svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; color: var(--ink-2); }
+.rd-clip .clip-pop-sub { margin: 3px 0 0; font-size: 11.5px; line-height: 1.45; color: var(--ink-3); }
+.rd-clip .clip-pop-close { appearance: none; flex: none; width: 28px; height: 28px; margin: -3px -4px 0 0; display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: 7px; background: transparent; color: var(--ink-3); font-size: 18px; line-height: 1; cursor: pointer; }
+.rd-clip .clip-pop-close:hover { color: var(--ink); background: var(--fill); }
+.rd-clip .clip-pop-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 2px 16px 12px; scrollbar-width: thin; scrollbar-color: transparent transparent; }
+.rd-clip .clip-pop-body:hover { scrollbar-color: color-mix(in srgb, var(--ink-3) 42%, transparent) transparent; }
+.rd-clip .clip-pop-foot { flex: none; display: flex; align-items: center; gap: 8px; padding: 9px 16px 12px; border-top: 1px solid var(--hairline); }
+.rd-clip .clip-pop-foot .clip-spring { flex: 1 1 auto; }
+.rd-clip .clip-btn { appearance: none; display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: 32px; padding: 0 12px; border: 1px solid var(--hairline); border-radius: 8px; background: var(--control); color: var(--ink-2); font: inherit; font-size: 12px; line-height: 1; white-space: nowrap; cursor: pointer; transition: color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease); }
+.rd-clip .clip-btn:hover:not(:disabled) { color: var(--ink); border-color: var(--hairline-strong); }
+.rd-clip .clip-btn:disabled { opacity: .5; cursor: default; }
+.rd-clip .clip-btn--sm { height: 28px; padding: 0 9px; font-size: 11.5px; }
+.rd-clip .clip-btn--primary { background: var(--accent-solid); color: var(--on-accent); border-color: transparent; font-weight: 600; box-shadow: var(--shadow-control); }
+.rd-clip .clip-btn--primary:hover:not(:disabled) { background: var(--accent-solid-hover); color: var(--on-accent); border-color: transparent; }
+.rd-clip .clip-btn--tint { background: var(--accent-tint); color: var(--accent-ink); border-color: transparent; font-weight: 600; }
+.rd-clip .clip-btn--tint:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 20%, transparent); color: var(--accent-ink); border-color: transparent; }
+.rd-clip .clip-btn--danger { color: var(--danger); }
+.rd-clip .clip-btn--danger:hover:not(:disabled) { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 40%, var(--hairline)); background: var(--danger-tint); }
+.rd-clip .clip-btn--danger-solid { background: var(--danger-fill); color: var(--on-accent); border-color: transparent; font-weight: 600; }
+.rd-clip .clip-btn--danger-solid:hover:not(:disabled) { background: color-mix(in srgb, var(--danger-fill) 86%, var(--ink)); color: var(--on-accent); border-color: transparent; }
+.rd-clip .clip-input { width: 100%; height: 32px; padding: 0 9px; border: 1px solid var(--hairline); border-radius: 8px; background: var(--control); color: var(--ink); font: inherit; font-size: 12.5px; user-select: text; }
+.rd-clip .clip-input::placeholder, .rd-clip .clip-textarea::placeholder { color: var(--ink-3); }
+.rd-clip .clip-input:focus, .rd-clip .clip-textarea:focus { outline: 0; border-color: color-mix(in srgb, var(--accent) 50%, var(--hairline)); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 14%, transparent); }
+.rd-clip .clip-textarea { width: 100%; min-height: 86px; padding: 7px 9px; border: 1px solid var(--hairline); border-radius: 8px; background: var(--control); color: var(--ink); font-family: var(--font-mono); font-size: 12.5px; line-height: 1.5; resize: none; user-select: text; }
+.rd-clip .clip-field { display: flex; flex-direction: column; gap: 3px; min-width: 0; font-size: 11.5px; color: var(--ink-3); }
+.rd-clip .clip-notice { margin: 0; font-size: 11.5px; line-height: 1.4; color: var(--ink-2); }
+.rd-clip .clip-notice--ok { color: var(--success); }
+.rd-clip .clip-notice--error { color: var(--danger); }
+.rd-clip .clip-error { margin: 0; padding: 6px 8px; border: 1px solid color-mix(in srgb, var(--danger) 30%, var(--hairline)); border-radius: 7px; background: var(--danger-tint); color: var(--danger); font-size: 11.5px; line-height: 1.45; }
+.rd-clip .clip-lead { margin: 0; font-size: 12px; line-height: 1.5; color: var(--ink-3); }
+
+/* ---------- 预览 popover ---------- */
+.rd-clip .clip-pv-meta { display: flex; align-items: center; gap: 6px; margin: 0 0 9px; font-size: 11.5px; color: var(--ink-3); white-space: nowrap; }
+.rd-clip .clip-pv-meta .sep { color: var(--ink-disabled); }
+.rd-clip .clip-pv-meta .clip-pv-tag { margin-left: auto; padding: 0 6px; border-radius: 999px; background: var(--fill); color: var(--ink-2); font-size: 11px; line-height: 17px; }
+.rd-clip .clip-pv-text { margin: 0; font-size: 13px; line-height: 1.65; color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.rd-clip .clip-pv-text.is-mono { font-family: var(--font-mono); font-size: 12px; line-height: 1.6; }
+.rd-clip .clip-pv-img { width: 100%; height: 236px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; border: 1px solid var(--hairline); border-radius: 10px; background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 52%, var(--card)), color-mix(in srgb, var(--purple) 48%, var(--card))); color: var(--on-accent); font-size: 12.5px; font-weight: 600; }
+.rd-clip .clip-pv-img.is-green { background: linear-gradient(135deg, color-mix(in srgb, var(--success-fill) 52%, var(--card)), color-mix(in srgb, var(--teal-fill) 48%, var(--card))); }
+.rd-clip .clip-pv-img small { font-size: 11px; font-weight: 500; opacity: .86; }
+.rd-clip .clip-pv-ocr { margin-top: 10px; padding: 9px 10px; border: 1px solid var(--hairline); border-radius: 9px; background: var(--fill); }
+.rd-clip .clip-pv-ocr-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; font-size: 11.5px; font-weight: 600; color: var(--ink-3); }
+.rd-clip .clip-pv-ocr pre { margin: 0; font: inherit; font-size: 12px; line-height: 1.55; color: var(--ink-2); white-space: pre-wrap; overflow-wrap: anywhere; }
+.rd-clip .clip-pv-link { padding: 11px 12px; border: 1px solid var(--hairline); border-radius: 10px; background: var(--card); }
+.rd-clip .clip-pv-link .site { display: flex; align-items: center; gap: 5px; font-size: 11.5px; color: var(--ink-3); }
+.rd-clip .clip-pv-link .title { margin-top: 4px; font-size: 15px; line-height: 1.35; font-weight: 650; color: var(--ink); }
+.rd-clip .clip-pv-link .url { margin-top: 6px; font-family: var(--font-mono); font-size: 11.5px; line-height: 1.5; color: var(--accent-ink); overflow-wrap: anywhere; }
+.rd-clip .clip-pv-secret { padding: 14px 12px; border: 1px solid color-mix(in srgb, var(--danger) 26%, var(--hairline)); border-radius: 10px; background: var(--danger-tint); }
+.rd-clip .clip-pv-secret .mask { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 650; letter-spacing: .08em; color: var(--ink); }
+.rd-clip .clip-pv-secret .mask svg { width: 17px; height: 17px; fill: none; stroke: var(--danger); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.rd-clip .clip-pv-secret .real { margin: 8px 0 0; font-size: 13px; line-height: 1.6; color: var(--ink); overflow-wrap: anywhere; }
+.rd-clip .clip-pv-secret .hint { margin-top: 6px; font-size: 11.5px; color: var(--ink-3); }
+.rd-clip .clip-pv-file { display: flex; align-items: flex-start; gap: 10px; padding: 11px 12px; border: 1px solid var(--hairline); border-radius: 10px; background: var(--card); }
+.rd-clip .clip-pv-file .bigico { flex: none; width: 34px; height: 34px; display: inline-flex; align-items: center; justify-content: center; border-radius: 8px; background: var(--warning-tint); color: var(--warning); }
+.rd-clip .clip-pv-file .bigico svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; }
+.rd-clip .clip-pv-file .fname { font-size: 13px; font-weight: 600; color: var(--ink); }
+.rd-clip .clip-pv-file .fmeta { margin-top: 2px; font-size: 11.5px; color: var(--ink-3); }
+.rd-clip .clip-pv-paths { margin: 8px 0 0; padding: 0; list-style: none; font-family: var(--font-mono); font-size: 11.5px; line-height: 1.6; color: var(--ink-2); overflow-wrap: anywhere; }
+
+/* ---------- 片段二级区 ---------- */
+.rd-clip .clip-snips-top { flex: none; display: flex; align-items: center; gap: 8px; padding: 0 16px 8px; }
+.rd-clip .clip-snips-search { flex: 0 0 260px; height: 32px; display: flex; align-items: center; gap: 6px; padding: 0 8px 0 10px; border: 1px solid var(--hairline); border-radius: 9px; background: var(--control); color: var(--ink-3); }
+.rd-clip .clip-snips-search svg { width: 13px; height: 13px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
+.rd-clip .clip-snips-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--ink); font: inherit; font-size: 12.5px; user-select: text; }
+.rd-clip .clip-snips-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.rd-clip .clip-snip { display: flex; flex-direction: column; gap: 5px; padding: 9px 11px 8px; border: 1px solid var(--hairline); border-radius: 10px; background: var(--card); cursor: pointer; text-align: left; min-width: 0; }
+.rd-clip .clip-snip:hover { background: var(--seg-active); border-color: var(--hairline-strong); }
+.rd-clip .clip-snip.is-on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); background: var(--seg-active); }
+.rd-clip .clip-snip-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.rd-clip .clip-snip-name { font-size: 12.5px; font-weight: 600; color: var(--ink); }
+.rd-clip .clip-snip-uses { font-size: 11px; color: var(--ink-3); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.rd-clip .clip-snip-prev { margin: 0; font-size: 11.5px; line-height: 1.45; color: var(--ink-2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; }
+.rd-clip .clip-snip-actions { display: flex; gap: 5px; flex-wrap: wrap; }
+.rd-clip .clip-snips-fill { margin-top: 9px; padding: 9px 11px; border: 1px dashed color-mix(in srgb, var(--accent) 38%, var(--hairline)); border-radius: 10px; background: var(--accent-tint); display: flex; flex-direction: column; gap: 6px; }
+.rd-clip .clip-fill-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.rd-clip .clip-fill-label { flex: none; font-size: 11.5px; font-weight: 600; color: var(--accent-ink); white-space: nowrap; }
+.rd-clip .clip-fill-field { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: var(--ink-3); white-space: nowrap; }
+.rd-clip .clip-fill-field input { width: 128px; height: 28px; padding: 0 7px; border: 1px solid var(--hairline); border-radius: 7px; background: var(--control); color: var(--ink); font: inherit; font-size: 11.5px; user-select: text; }
+.rd-clip .clip-render { margin: 0; padding: 6px 8px; border-radius: 7px; background: color-mix(in srgb, var(--raised) 70%, transparent); font-size: 11.5px; line-height: 1.55; color: var(--ink-2); white-space: pre-wrap; overflow-wrap: anywhere; }
+.rd-clip .clip-render b { font-weight: 600; color: var(--ink-3); margin-right: 4px; font-size: 11px; }
+
+/* ---------- 整理浮层 ---------- */
+.rd-clip .clip-snip-preview-line { margin: -3px 0 0; font-size: 11.5px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rd-clip .clip-section { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.rd-clip .clip-section-title { font-size: 11.5px; font-weight: 600; color: var(--ink-3); }
+.rd-clip .clip-tagchips { display: flex; flex-wrap: wrap; gap: 4px; min-height: 20px; }
+.rd-clip .clip-tagchip { display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border-radius: 999px; background: var(--accent-tint); color: var(--accent-ink); font-size: 11px; line-height: 1; white-space: nowrap; }
+.rd-clip .clip-suggest { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; font-size: 11.5px; color: var(--ink-3); }
+.rd-clip .clip-suggest-btn { appearance: none; height: 28px; padding: 0 9px; border: 1px solid var(--hairline); border-radius: 999px; background: transparent; color: var(--ink-2); font: inherit; font-size: 11px; line-height: 1; white-space: nowrap; cursor: pointer; }
+.rd-clip .clip-suggest-btn:hover { color: var(--accent-ink); border-color: color-mix(in srgb, var(--accent) 40%, var(--hairline)); background: var(--accent-tint); }
+.rd-clip .clip-coll-list { display: flex; flex-direction: column; gap: 2px; max-height: 104px; overflow-y: auto; }
+.rd-clip .clip-coll-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.rd-clip .clip-coll-label { flex: 1 1 auto; display: flex; align-items: center; gap: 7px; min-width: 0; min-height: 30px; padding: 0 2px; border-radius: 6px; font-size: 12px; color: var(--ink-2); cursor: pointer; }
+.rd-clip .clip-coll-label:hover { background: var(--fill); }
+.rd-clip .clip-checkbox { flex: none; appearance: none; width: 16px; height: 16px; margin: 0; border: 1px solid var(--hairline-strong); border-radius: 4px; background: var(--control); display: inline-grid; place-content: center; cursor: pointer; }
+.rd-clip .clip-checkbox::after { content: ""; width: 9px; height: 5px; border: 1.8px solid var(--on-accent); border-top: 0; border-right: 0; transform: rotate(-45deg) translate(.5px, -1px) scale(0); transition: transform var(--dur-fast) var(--ease); }
+.rd-clip .clip-checkbox:checked { background: var(--accent); border-color: var(--accent); }
+.rd-clip .clip-checkbox:checked::after { transform: rotate(-45deg) translate(.5px, -1px) scale(1); }
+.rd-clip .clip-coll-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rd-clip .clip-coll-n { margin-left: auto; padding-left: 6px; font-size: 11px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.rd-clip .clip-coll-x { appearance: none; flex: none; width: 28px; height: 28px; display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: 7px; background: transparent; color: var(--ink-3); font-size: 15px; line-height: 1; cursor: pointer; }
+.rd-clip .clip-coll-x:hover { color: var(--danger); background: var(--danger-tint); }
+.rd-clip .clip-newrow { display: flex; align-items: center; gap: 6px; }
+.rd-clip .clip-newrow .clip-input { flex: 1 1 auto; min-width: 0; }
+.rd-clip .clip-empty-note { margin: 0; font-size: 11.5px; color: var(--ink-3); }
+
+/* ---------- 最近删除 / 内嵌确认 ---------- */
+.rd-clip .clip-trash-list { display: flex; flex-direction: column; gap: 6px; }
+.rd-clip .clip-trash-item { padding: 8px 10px; border: 1px solid var(--hairline); border-radius: 9px; background: var(--card); }
+.rd-clip .clip-trash-meta { display: flex; align-items: center; gap: 5px; min-width: 0; font-size: 11px; color: var(--ink-3); }
+.rd-clip .clip-trash-meta strong { flex: none; font-size: 11.5px; font-weight: 600; color: var(--ink-2); white-space: nowrap; }
+.rd-clip .clip-trash-left { flex: none; margin-left: auto; padding: 1px 5px; border-radius: 4px; background: var(--warning-tint); color: var(--warning); font-size: 11px; line-height: 15px; white-space: nowrap; }
+.rd-clip .clip-trash-body { margin: 3px 0 6px; font-size: 12px; line-height: 1.45; color: var(--ink-2); white-space: pre-wrap; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.rd-clip .clip-trash-actions { display: flex; justify-content: flex-end; gap: 5px; }
+.rd-clip .clip-trash-close { position: relative; }
+.rd-clip .clip-inner-confirm { position: absolute; inset: 0; z-index: 6; display: flex; align-items: center; justify-content: center; padding: 18px; background: color-mix(in srgb, var(--scrim) 55%, transparent); border-radius: 14px; }
+.rd-clip .clip-inner-card { width: 100%; max-width: 360px; padding: 14px 16px 12px; border: 1px solid var(--hairline); border-radius: 12px; background: linear-gradient(var(--raised), var(--raised)), var(--raised); box-shadow: var(--shadow-pop); }
+.rd-clip .clip-hint { margin: 22px 0; text-align: center; font-size: 12px; color: var(--ink-3); }
+
+/* ---------- 破坏性确认 / 导入 / 结果条 ---------- */
+.rd-clip .clip-confirm { width: 380px; padding: 14px 16px 12px; border: 1px solid var(--hairline); border-radius: 12px; background: linear-gradient(var(--raised), var(--raised)), var(--raised); box-shadow: var(--shadow-window), inset 0 .5px 0 var(--card-highlight); }
+.rd-clip .clip-confirm h2 { margin: 0 0 6px; font-size: 15px; font-weight: 700; letter-spacing: -.01em; }
+.rd-clip .clip-confirm-lead { margin: 0 0 12px; font-size: 12px; line-height: 1.5; color: var(--ink-2); }
+.rd-clip .clip-actions { display: flex; justify-content: flex-end; align-items: center; gap: 7px; }
+.rd-clip .clip-import-dl { display: flex; flex-direction: column; gap: 8px; margin: 0 0 4px; }
+.rd-clip .clip-import-row { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.rd-clip .clip-import-row dt { font-size: 11px; color: var(--ink-3); }
+.rd-clip .clip-import-row dd { margin: 0; font-size: 12px; line-height: 1.4; color: var(--ink-2); min-width: 0; }
+.rd-clip .clip-import-path { font-family: var(--font-mono); font-size: 11px; line-height: 1.5; overflow-wrap: anywhere; }
+.rd-clip .clip-import-count { font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
+.rd-clip .clip-result { padding: 8px 10px 9px 12px; display: flex; flex-direction: column; gap: 4px; border: 1px solid color-mix(in srgb, var(--success) 26%, var(--hairline)); border-radius: 12px; background: var(--success-tint); color: var(--ink-2); }
+.rd-clip .clip-result.is-failed { border-color: color-mix(in srgb, var(--danger) 30%, var(--hairline)); background: var(--danger-tint); }
+.rd-clip .clip-result-main { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.rd-clip .clip-result-tag { flex: none; display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; color: var(--success); white-space: nowrap; }
+.rd-clip .clip-result-tag svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.rd-clip .clip-result.is-failed .clip-result-tag { color: var(--danger); }
+.rd-clip .clip-result-text { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; color: var(--ink-2); }
+.rd-clip .clip-result-x { appearance: none; flex: none; width: 28px; height: 28px; display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: 7px; background: transparent; color: var(--ink-3); font-size: 16px; line-height: 1; cursor: pointer; }
+.rd-clip .clip-result-x:hover { color: var(--ink); background: var(--fill); }
+.rd-clip .clip-result-path { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.rd-clip .clip-result-path code { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-mono); font-size: 11px; line-height: 1.5; color: var(--ink-2); }
+.rd-clip .clip-result-reveal { appearance: none; flex: none; height: 28px; padding: 0 10px; border: 1px solid color-mix(in srgb, var(--accent) 34%, var(--hairline)); border-radius: 999px; background: var(--control); color: var(--accent-ink); font: inherit; font-size: 11.5px; line-height: 1; white-space: nowrap; cursor: pointer; }
+.rd-clip .clip-result-reveal:hover { border-color: color-mix(in srgb, var(--accent) 60%, var(--hairline)); background: var(--selected); }
+
+/* ---------- 锁定 ---------- */
+.rd-clip .clip-bar[data-locked] .clip-lock-on { display: flex !important; }
+.rd-clip .clip-lock { position: absolute; inset: 0; z-index: 6; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 7px; padding: 18px 24px; border-radius: 16px; background: linear-gradient(color-mix(in srgb, var(--raised) 90%, transparent), color-mix(in srgb, var(--raised) 90%, transparent)); text-align: center; }
+.rd-clip .clip-lock-ico { width: 30px; height: 30px; fill: none; stroke: var(--ink-3); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.rd-clip .clip-lock h2 { margin: 1px 0 0; font-size: 16px; font-weight: 700; letter-spacing: -.01em; }
+.rd-clip .clip-lock-sub { margin: 0; font-size: 12px; color: var(--ink-3); }
+.rd-clip .clip-lock-form { display: flex; align-items: center; justify-content: center; gap: 6px; margin-top: 2px; }
+.rd-clip .clip-lock-input { width: 200px; text-align: center; letter-spacing: .08em; }
+.rd-clip .clip-lock-error { margin: 0; font-size: 11.5px; line-height: 1.4; color: var(--danger); }
+.rd-clip .clip-lock-hint { margin: 0; font-size: 11.5px; color: var(--ink-3); }
+.rd-clip .clip-lock-foot { margin: 1px 0 0; font-size: 11.5px; color: var(--ink-3); }
+
+/* ---------- 动作菜单 / 快捷键速查 / 筛选浮层 / 粘贴栈 ---------- */
+.rd-clip .clip-actlist { display: flex; flex-direction: column; gap: 1px; padding: 4px; }
+.rd-clip .clip-act-item { appearance: none; display: flex; align-items: center; gap: 8px; width: 100%; height: 32px; padding: 0 9px; border: 0; border-radius: 7px; background: transparent; color: var(--ink); font: inherit; font-size: 12px; text-align: left; white-space: nowrap; cursor: pointer; }
+.rd-clip .clip-act-item svg { flex: none; width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; color: var(--ink-3); }
+.rd-clip .clip-act-item:hover { background: var(--fill); }
+.rd-clip .clip-act-item .clip-act-key { margin-left: auto; font-size: 11px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.rd-clip .clip-act-item.is-danger { color: var(--danger); }
+.rd-clip .clip-act-item.is-danger svg { color: var(--danger); }
+.rd-clip .clip-act-item.is-danger:hover { background: var(--danger-tint); }
+.rd-clip .clip-act-sep { height: 1px; margin: 4px 6px; background: var(--hairline); }
+.rd-clip .clip-act-head { padding: 8px 10px 3px; font-size: 11px; font-weight: 600; color: var(--ink-3); letter-spacing: .02em; }
+.rd-clip .clip-keys-grid { display: grid; grid-template-columns: 1fr; gap: 8px; }
+.rd-clip .clip-keys-group { padding: 9px 11px; border: 1px solid var(--hairline); border-radius: 10px; background: var(--card); }
+.rd-clip .clip-keys-group h3 { margin: 0 0 5px; font-size: 11.5px; font-weight: 600; color: var(--ink-3); letter-spacing: .02em; }
+.rd-clip .clip-krow { display: flex; align-items: center; gap: 8px; min-height: 26px; font-size: 11.5px; line-height: 1.35; color: var(--ink-2); }
+.rd-clip .clip-krow .keys { flex: 0 0 150px; display: inline-flex; align-items: center; gap: 3px; flex-wrap: wrap; }
+.rd-clip .clip-krow .desc { flex: 1 1 auto; min-width: 0; }
+.rd-clip .clip-ktable { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.rd-clip .clip-ktable td { padding: 2px 0; vertical-align: top; font-size: 11.5px; line-height: 1.4; color: var(--ink-2); }
+.rd-clip .clip-ktable td:first-child { width: 118px; padding-right: 8px; white-space: nowrap; }
+.rd-clip .clip-ktable kbd { height: 18px; margin-right: 2px; }
+.rd-clip .clip-fgroup { display: flex; align-items: flex-start; gap: 10px; padding: 6px 0; min-width: 0; }
+.rd-clip .clip-fgroup-title { flex: 0 0 56px; padding-top: 6px; font-size: 11.5px; font-weight: 600; color: var(--ink-3); white-space: nowrap; }
+.rd-clip .clip-fchips { flex: 1 1 auto; display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
+.rd-clip .clip-fchip { appearance: none; height: 28px; display: inline-flex; align-items: center; gap: 4px; padding: 0 9px; border: 1px solid var(--hairline); border-radius: 8px; background: var(--control); color: var(--ink-2); font: inherit; font-size: 11.5px; line-height: 1; white-space: nowrap; cursor: pointer; }
+.rd-clip .clip-fchip:hover { color: var(--ink); border-color: var(--hairline-strong); }
+.rd-clip .clip-fchip.is-on { background: var(--selected); color: var(--accent-ink); border-color: color-mix(in srgb, var(--accent) 30%, var(--hairline)); font-weight: 600; }
+.rd-clip .clip-fchip .n { color: var(--ink-3); font-size: 11px; font-weight: 400; font-variant-numeric: tabular-nums; }
+.rd-clip .clip-fapplied { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; margin-top: 3px; padding: 7px 9px; border-radius: 8px; background: var(--fill); font-size: 11.5px; color: var(--ink-3); }
+
+
+/* ---------- 缺失补齐：已选条件 / 粘贴栈 / 规格面板 / demo 控件 / toast / 唤起提示 ---------- */
+.rd-clip .clip-fcond { appearance: none; height: 28px; display: inline-flex; align-items: center; gap: 4px; padding: 0 4px 0 9px; border: 1px solid color-mix(in srgb, var(--accent) 28%, var(--hairline)); border-radius: 999px; background: var(--accent-tint); color: var(--accent-ink); font: inherit; font-size: 11.5px; font-weight: 600; line-height: 1; white-space: nowrap; cursor: pointer; }
+.rd-clip .clip-fcond .x { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 50%; font-size: 13px; font-weight: 400; }
+.rd-clip .clip-fcond:hover .x { background: color-mix(in srgb, var(--accent) 20%, transparent); }
+.rd-clip .clip-stack-list { display: flex; flex-direction: column; gap: 5px; }
+.rd-clip .clip-stack-item { display: flex; align-items: center; gap: 9px; min-height: 44px; padding: 5px 7px 5px 10px; border: 1px solid var(--hairline); border-radius: 9px; background: var(--card); min-width: 0; }
+.rd-clip .clip-stack-item.is-head { border-color: color-mix(in srgb, var(--accent) 42%, var(--hairline)); background: var(--selected); }
+.rd-clip .clip-stack-no { flex: none; width: 20px; height: 20px; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; background: var(--fill); color: var(--ink-2); font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.rd-clip .clip-stack-item.is-head .clip-stack-no { background: var(--accent-solid); color: var(--on-accent); }
+.rd-clip .clip-stack-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.rd-clip .clip-stack-meta { display: flex; align-items: center; gap: 5px; font-size: 11px; color: var(--ink-3); white-space: nowrap; }
+.rd-clip .clip-stack-meta b { font-weight: 600; color: var(--ink-2); }
+.rd-clip .clip-stack-prev { font-size: 12px; line-height: 1.35; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rd-clip .clip-stack-actions { flex: none; display: inline-flex; align-items: center; gap: 4px; }
+.rd-clip .clip-spec { position: absolute; left: 50%; bottom: 260px; transform: translateX(-50%); z-index: 40; width: 1000px; max-height: 474px; box-sizing: border-box; padding: 12px 16px 13px; display: flex; flex-direction: column; gap: 9px; border: 1px solid var(--hairline); border-radius: 14px; background: linear-gradient(var(--raised), var(--raised)), var(--raised); box-shadow: var(--shadow-window), inset 0 .5px 0 var(--card-highlight); overflow: hidden; }
+.rd-clip .clip-spec-head { flex: none; display: flex; align-items: center; gap: 8px; min-width: 0; }
+.rd-clip .clip-spec-head h2 { margin: 0; font-size: 14px; line-height: 19px; font-weight: 700; letter-spacing: -.01em; }
+.rd-clip .clip-spec-badge { display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border-radius: 999px; background: var(--warning-tint); color: var(--warning); font-size: 11px; font-weight: 600; white-space: nowrap; }
+.rd-clip .clip-spec-sub { margin-left: auto; font-size: 11px; color: var(--ink-3); white-space: nowrap; }
+.rd-clip .clip-spec-grid { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: start; }
+.rd-clip .clip-spec-col { display: flex; flex-direction: column; gap: 7px; min-width: 0; min-height: 0; }
+.rd-clip .clip-spec-card { padding: 8px 10px; border: 1px solid var(--hairline); border-radius: 10px; background: var(--card); min-width: 0; }
+.rd-clip .clip-spec-card h3 { margin: 0 0 4px; font-size: 11.5px; line-height: 16px; font-weight: 600; color: var(--ink); letter-spacing: .01em; }
+.rd-clip .clip-spec-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 2px; font-size: 11px; line-height: 1.5; color: var(--ink-2); }
+.rd-clip .clip-spec-list li { padding-left: 9px; position: relative; overflow-wrap: anywhere; }
+.rd-clip .clip-spec-list li::before { content: ""; position: absolute; left: 0; top: 7px; width: 3px; height: 3px; border-radius: 50%; background: var(--ink-3); opacity: .7; }
+.rd-clip .clip-spec-list b { color: var(--ink); font-weight: 600; }
+.rd-clip .clip-spec-list code { font-family: var(--font-mono); font-size: 11px; color: var(--ink); }
+.rd-clip .clip-spec-callout { display: flex; align-items: center; gap: 2px; margin-top: 5px; padding: 4px 7px; border: 1px dashed var(--hairline-strong); border-radius: 8px; background: var(--fill); font-size: 11px; color: var(--ink-2); white-space: nowrap; overflow: hidden; }
+.rd-clip .clip-spec-callout .clip-fallback { font-size: 11px; }
+.rd-clip .clip-spec-ktable { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.rd-clip .clip-spec-ktable td { padding: 1px 0; vertical-align: top; font-size: 11px; line-height: 1.45; color: var(--ink-2); }
+.rd-clip .clip-spec-ktable td:first-child { width: 122px; padding-right: 8px; white-space: normal; }
+.rd-clip .clip-spec-ktable kbd { height: 18px; margin: 0 2px 2px 0; font-size: 11px; }
+.rd-clip .clip-spec-foot { flex: none; display: flex; align-items: center; gap: 8px; font-size: 11px; color: var(--ink-3); white-space: nowrap; }
+.rd-clip .clip-spec-foot .clip-spring { flex: 1; }
+.rd-clip .clip-demo { position: absolute; top: 30px; right: 14px; z-index: 60; display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 4px 0 10px; border: 1px solid var(--hairline); border-radius: 12px; background: color-mix(in srgb, var(--raised) 92%, transparent); box-shadow: var(--shadow-pop); font-size: 11px; color: var(--ink-3); white-space: nowrap; }
+.rd-clip .clip-demo-label { font-size: 11px; font-weight: 600; letter-spacing: .04em; color: var(--ink-3); }
+.rd-clip .clip-seg { display: inline-flex; align-items: center; gap: 1px; padding: 2px; border-radius: 9px; background: var(--fill); }
+.rd-clip .clip-seg button { appearance: none; height: 28px; padding: 0 9px; border: 0; border-radius: 7px; background: transparent; color: var(--ink-2); font: inherit; font-size: 11.5px; line-height: 1; white-space: nowrap; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+.rd-clip .clip-seg button:hover { color: var(--ink); }
+.rd-clip .clip-seg button[aria-pressed="true"] { background: var(--seg-active); color: var(--ink); font-weight: 600; box-shadow: var(--control-highlight), 0 .5px 2px color-mix(in srgb, var(--ink) 18%, transparent); }
+.rd-clip .clip-toast { position: absolute; top: 36px; left: 50%; transform: translateX(-50%); z-index: 80; max-width: 760px; padding: 7px 14px; border: 1px solid var(--hairline); border-radius: 999px; background: var(--raised); color: var(--ink); font-size: 12px; line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: var(--shadow-pop); pointer-events: none; }
+.rd-clip .clip-recall { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 32; height: 46px; display: inline-flex; align-items: center; gap: 8px; padding: 0 18px; border: 1px solid var(--hairline); border-radius: 999px; background: linear-gradient(var(--raised), var(--raised)), var(--raised); box-shadow: var(--shadow-window); color: var(--ink-2); font: inherit; font-size: 12px; line-height: 1; white-space: nowrap; cursor: pointer; }
+.rd-clip .clip-recall:hover { color: var(--ink); border-color: var(--hairline-strong); }
+.rd-clip .clip-recall svg { width: 15px; height: 15px; fill: none; stroke: var(--accent); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.rd-clip .clip-recall b { color: var(--ink); font-weight: 600; }
+.rd-clip .clip-empty { background: transparent; }
+
+/* ---------- r3 补充 2：编辑/搜索建议/锁定隐藏/结果条容器（确保落盘） ---------- */
+.rd-clip .clip-pop--edit { width: 560px; }
+.rd-clip .clip-pop--edit .clip-pop-body .clip-notice--error { margin-top: 6px; }
+.rd-clip .clip-pv-headright { display: inline-flex; align-items: center; gap: 8px; font-size: 11px; color: var(--ink-3); white-space: nowrap; }
+.rd-clip .clip-pv-headright .clip-pop-close { margin: -3px -4px 0 0; }
+.rd-clip .clip-search-pop { position: absolute; left: calc(50% - 550px + 16px); bottom: 256px; z-index: 36; display: flex; align-items: center; gap: 5px; height: 40px; padding: 0 8px 0 10px; border: 1px solid var(--hairline); border-radius: 11px; background: linear-gradient(var(--raised), var(--raised)), var(--raised); box-shadow: var(--shadow-pop); font-size: 11px; color: var(--ink-3); white-space: nowrap; }
+.rd-clip .clip-search-pop .clip-suggest-lbl { margin-right: 2px; font-size: 11px; font-weight: 600; color: var(--ink-3); }
+.rd-clip .clip-tag-input { height: auto; min-height: 32px; padding: 6px 9px; line-height: 1.4; resize: none; font-family: inherit; font-size: 12.5px; overflow-y: auto; }
+.rd-clip .clip-confirm-wrap { position: absolute; left: 50%; bottom: 260px; transform: translateX(-50%); z-index: 40; width: 380px; }
+.rd-clip .clip-pop--result { width: 900px; max-height: none; padding: 0; border: 0; background: transparent; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; overflow: visible; }
+.rd-clip .clip-result { box-shadow: var(--shadow-pop); }
+.rd-clip .clip-bar[data-locked] .clip-top, .rd-clip .clip-bar[data-locked] .clip-cards, .rd-clip .clip-bar[data-locked] .clip-foot { display: none; }
+.rd-clip .clip-pop--actions .clip-pop-head { padding: 9px 8px 4px 12px; align-items: center; }
+.rd-clip .clip-pop--shortcuts .clip-keys-grid { grid-template-columns: 1fr 1fr; }
+.rd-clip .clip-pop--shortcuts .clip-krow .keys { flex-basis: 108px; }
+.rd-clip .clip-pop-foot .clip-pop-sub { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin: 0; }
+.rd-clip .clip-pop-body > .clip-notice, .rd-clip .clip-pop-body > .clip-error { margin-top: 6px; }
+.rd-clip .clip-snips-grid > .clip-hint { grid-column: 1 / -1; margin: 16px 0; }
+
+/* ---------- r3 修正：预览头右侧按钮间距、片段搜索输入命中区 ---------- */
+.rd-clip .clip-pv-headright .clip-pop-close { margin: 0; }
+.rd-clip .clip-snips-search input { height: 28px; }
+
+/* ---------- P3 修正：链接卡域名在固定 136 卡片内省略号截断（flex 容器内文本需放在可收缩子项上） ---------- */
+.rd-clip .clip-link-site { min-width: 0; }
+.rd-clip .clip-link-site > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
