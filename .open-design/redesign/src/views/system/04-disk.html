@@ -1,0 +1,120 @@
+<!-- view {"group":"system","id":"disk","title":"系统 · 磁盘详情","kind":"panel","tab":"system","canvas":"432x560","flush":false,"domain":"system"} -->
+<div class="rd rd-system" data-view="system/disk">
+  <header class="sys-head">
+    <a class="sys-back" href="panel--system.html" data-rd-keep-theme aria-label="返回系统总览" title="返回系统总览">
+      <svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="m10 3.6-4.4 4.4L10 12.4"/></svg><span>系统</span>
+    </a>
+    <span class="sys-sep" aria-hidden="true">/</span>
+    <h1 class="sys-title">磁盘详情</h1>
+    <span class="sys-sub">IOBlockStorageDriver</span>
+  </header>
+
+  <section class="sys-card" aria-label="磁盘读写速率">
+    <div class="sys-chead">
+      <span class="sys-ctitle"><i class="sys-dot blue"></i>读写速率</span>
+      <span class="sys-meta">387 IOPS · 近 48s</span>
+    </div>
+    <div class="sys-disk-rates">
+      <div class="sys-disk-rate"><span class="sys-disk-rate-k"><i class="t-blue">↓</i>读</span><strong class="sys-disk-rate-v t-blue">17.5 MB/s</strong></div>
+      <div class="sys-disk-rate"><span class="sys-disk-rate-k"><i class="t-violet">↑</i>写</span><strong class="sys-disk-rate-v t-violet">6.22 MB/s</strong></div>
+      <div class="sys-disk-rate"><span class="sys-disk-rate-k"><i class="t-amber">●</i>忙时</span><strong class="sys-disk-rate-v t-amber">36%</strong></div>
+    </div>
+    <svg class="sys-disk-spark" viewBox="0 0 420 48" preserveAspectRatio="none" aria-hidden="true">
+      <line class="base" x1="0" x2="420" y1="47" y2="47"/>
+      <path class="line" id="sys-disk-read" stroke="var(--accent)" d=""/>
+      <path class="line" id="sys-disk-write" stroke="var(--purple-fill)" opacity=".75" d=""/>
+    </svg>
+  </section>
+
+  <section class="sys-card" aria-label="磁盘容量">
+    <div class="sys-chead">
+      <span class="sys-ctitle"><i class="sys-dot cyan"></i>容量</span>
+      <span class="sys-meta">已用 40%</span>
+    </div>
+    <div class="sys-caprow">
+      <strong class="sys-cap-value">402 G</strong>
+      <span class="sys-muted">/ 1.00 T</span>
+      <span class="sys-muted sys-cap-free">可用 598 G</span>
+    </div>
+    <div class="sys-track" role="progressbar" aria-label="磁盘已用容量占比" aria-valuemin="0" aria-valuemax="100" aria-valuenow="40"><span class="sys-fill cyan" style="width:40%"></span></div>
+  </section>
+
+  <section class="sys-card" aria-label="分区容量">
+    <div class="sys-chead">
+      <span class="sys-ctitle"><i class="sys-dot violet"></i>分区容量</span>
+      <span class="sys-meta">2 个卷</span>
+    </div>
+    <div class="sys-vols">
+      <div class="sys-vol">
+        <div class="sys-vol-head"><span class="sys-vol-name">Macintosh HD</span><span class="sys-vol-type">apfs</span><span class="sys-vol-size">13.8 G / 995 G</span></div>
+        <div class="sys-vol-track"><span class="sys-vol-fill" style="width:1.4%"></span></div>
+        <span class="sys-vol-mount">/</span>
+      </div>
+      <div class="sys-vol">
+        <div class="sys-vol-head"><span class="sys-vol-name">Macintosh HD - Data</span><span class="sys-vol-type">apfs</span><span class="sys-vol-size">508 G / 995 G</span></div>
+        <div class="sys-vol-track"><span class="sys-vol-fill" style="width:51.1%"></span></div>
+        <span class="sys-vol-mount">/System/Volumes/Data</span>
+      </div>
+    </div>
+  </section>
+
+  <section class="sys-card" id="sys-smart-card" aria-label="SMART 状态">
+    <div class="sys-chead">
+      <span class="sys-ctitle"><i class="sys-dot green" id="sys-smart-dot"></i>SMART</span>
+      <button type="button" class="sys-badge-btn" id="sys-smart-badge" data-demo-only="true" aria-label="SMART 状态：Verified，点击切换状态演示" title="点击切换 SMART 状态演示"><span class="sys-badge green" data-badge-visual>Verified</span></button>
+    </div>
+    <div class="sys-smart-row"><span class="sys-muted">设备</span><strong class="sys-smart-device" id="sys-smart-device">disk3</strong></div>
+    <p class="sys-smart-note" id="sys-smart-note">整盘自检通过；SMART 是硬盘将坏的早期信号，定期看这里。</p>
+  </section>
+
+  <script>
+  (function () {
+    var root = document.querySelector('[data-view="system/disk"]');
+    if (!root) return;
+    function clamp01(v) { return Math.min(1, Math.max(0, v)); }
+    function path(values, yMax, w, h) {
+      var n = values.length;
+      return values.map(function (v, i) {
+        var x = n > 1 ? (i / (n - 1)) * w : 0;
+        var y = h - 1 - clamp01(v / yMax) * (h - 2);
+        return (i ? "L" : "M") + x.toFixed(2) + "," + y.toFixed(2);
+      }).join(" ");
+    }
+    function series(base, amp, phase, end, wobble) {
+      var out = [];
+      for (var i = 0; i < 48; i++) {
+        var t = i / 47;
+        out.push(Math.max(0, base + amp * Math.sin(t * Math.PI * 2 * 1.1 + phase) + amp * wobble * Math.sin(t * Math.PI * 2 * 4.3 + phase * 2)));
+      }
+      var delta = end - out[out.length - 1];
+      return out.map(function (v, i) { return Math.max(0, v + delta * (i / 47)); });
+    }
+    // 读写共用同一上限（相对高低可比较），单位 MB/s；末端对齐卡片当前读数
+    var read = series(12.5, 9.5, 0.3, 17.5, 0.22);
+    var write = series(5.2, 4.1, 2.1, 6.22, 0.18);
+    var peak = Math.max(1, Math.max.apply(null, read.concat(write)));
+    root.querySelector("#sys-disk-read").setAttribute("d", path(read, peak, 420, 48));
+    root.querySelector("#sys-disk-write").setAttribute("d", path(write, peak, 420, 48));
+    // SMART 状态演示：与 smartLabel / 说明文案逐字对齐
+    var states = [
+      { badge: "Verified", tone: "green", dot: "green", device: "disk3", note: "整盘自检通过；SMART 是硬盘将坏的早期信号，定期看这里。" },
+      { badge: "不支持", tone: "neutral", dot: "green", device: "disk3", note: "该盘不支持 SMART（外置 USB / 虚拟盘常见）。" },
+      { badge: "Failing", tone: "red", dot: "red", device: "disk3", note: "自检失败：尽快备份。" },
+      { badge: "—", tone: "neutral", dot: "green", device: "—", note: "读不到（diskutil 不可用或超时），本格显示「—」而不是「正常」。" }
+    ];
+    var idx = 0;
+    var badge = root.querySelector("#sys-smart-badge");
+    badge.addEventListener("click", function () {
+      idx = (idx + 1) % states.length;
+      var s = states[idx];
+      var vis = badge.querySelector(".sys-badge");
+      vis.textContent = s.badge;
+      vis.className = "sys-badge " + s.tone;
+      badge.setAttribute("aria-label", "SMART 状态：" + s.badge + "，点击切换状态演示");
+      root.querySelector("#sys-smart-dot").className = "sys-dot " + s.dot;
+      root.querySelector("#sys-smart-device").textContent = s.device;
+      root.querySelector("#sys-smart-note").textContent = s.note;
+    });
+  })();
+  </script>
+</div>

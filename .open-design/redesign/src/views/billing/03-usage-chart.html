@@ -1,0 +1,299 @@
+<!-- view {"group":"billing","id":"usage-chart","title":"额度 · 用量趋势读数","kind":"panel","tab":"billing","canvas":"432x560","flush":false,"domain":"billing"} -->
+<div class="rd rd-billing" data-view="billing/usage-chart">
+  <div class="bt-view">
+    <header class="bt-bar">
+      <a class="bt-back" href="panel--billing.html" data-rd-keep-theme title="返回额度" aria-label="返回额度"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M9.8 3.4 5.2 8l4.6 4.6"/></svg><span>额度</span></a>
+      <h2 class="bt-h2">用量趋势</h2>
+      <span class="bt-count">Ollama · 用量明细</span>
+      <button type="button" class="bt-iconbtn bt-push" id="bt-refresh" aria-label="刷新用量" title="刷新用量"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.6-3.7M13 2.6V6h-3.4"/></svg></button>
+    </header>
+    <section class="bt-card bt-chartcard" aria-label="请求趋势图">
+      <div class="bt-chead">
+        <span class="bt-ctitle">请求趋势</span>
+        <div class="bt-seg" role="tablist" aria-label="统计范围" id="bt-range">
+          <button type="button" role="tab" class="on" data-range="24h" aria-selected="true">24 小时</button>
+          <button type="button" role="tab" data-range="7d" aria-selected="false">7 天</button>
+          <button type="button" role="tab" data-range="30d" aria-selected="false">30 天</button>
+        </div>
+        <span class="bt-cmeta" id="bt-summary">—</span>
+      </div>
+      <div class="bt-plot" id="bt-plot"></div>
+      <div class="bt-axis"><span id="bt-from">—</span><span id="bt-to">—</span></div>
+      <div class="bt-legend"><span class="key"><i class="dotk"></i>真实桶点</span><span class="key"><i class="dash"></i>null 断线</span><span class="key">悬浮或按住拖动读数</span></div>
+    </section>
+    <section class="bt-card bt-detailcard" id="bt-detail" aria-live="polite" aria-label="选中桶读数"></section>
+    <section class="bt-card bt-rules" aria-label="读图口径">
+      <ul>
+        <li><b>0 基线</b>：确实没有请求的桶落回基线，不当作缺失。</li>
+        <li><b>null 断线</b>：无数据的桶不跨缺口连线、不补 0。</li>
+        <li><b>读数只报真实桶值</b>：插值只负责画顺曲线，峰值与读数取真实桶。</li>
+      </ul>
+    </section>
+    <div class="bt-toast" id="bt-toast" role="status" aria-live="polite"></div>
+  </div>
+  <script>
+  (function () {
+    var root = document.querySelector('.rd-billing[data-view="billing/usage-chart"]');
+    if (!root) return;
+    var HOUR = 3600000, DAY = 86400000;
+    var CHART_H = 80, INSET_X = 3, INSET_TOP = 6, INSET_BOTTOM = 5, BASE = CHART_H - INSET_BOTTOM, STEPS = 8;
+    var HOUR_WEIGHTS = [0, 0, 0, 0, 0, 0, 0, 0.2, 0.7, 1.6, 2.6, 3.2, 2.4, 1.7, 2.9, 3.5, 2.7, 2.0, 1.5, 1.1, 0.8, 0.6, 0.35, 0.15];
+    var MODEL_NAMES = ["glm-5.3-flash", "qwen3-coder:480b", "gpt-oss:120b"];
+    var MODEL_SHARES = [0.62, 0.26, 0.12];
+    function noise(offset, salt) {
+      var h = (Math.imul(offset + 1, 2654435761) + Math.imul(salt + 7, 40503)) >>> 0;
+      h ^= h >>> 13; h = Math.imul(h, 1274126177) >>> 0; h ^= h >>> 16;
+      return (h >>> 0) / 4294967296;
+    }
+    function fmt(n) { return Math.round(n).toLocaleString("en-US"); }
+    function fmtShort(v) {
+      if (v == null || !isFinite(v)) return "—";
+      var un = ["", "K", "M", "B", "T"], u = 0, n = Math.abs(v);
+      while (n >= 1000 && u < un.length - 1) { n /= 1000; u += 1; }
+      var sign = v < 0 ? "-" : "";
+      if (u === 0) return sign + Math.round(n);
+      if (n >= 100) return sign + n.toFixed(0) + un[u];
+      if (n >= 10) return sign + n.toFixed(1) + un[u];
+      return sign + n.toFixed(2) + un[u];
+    }
+    function fmtWan(v) {
+      if (v >= 1e8) return (v / 1e8).toFixed(1).replace(/\.0$/, "") + " 亿";
+      if (v >= 1e4) return (v / 1e4).toFixed(1).replace(/\.0$/, "") + " 万";
+      return fmt(v);
+    }
+    function fmtUsd(v) { return "$" + (Math.abs(v) >= 1 ? v.toFixed(2) : v.toFixed(4)); }
+    function pad(n) { return String(n).padStart(2, "0"); }
+    function clock(ms) { var d = new Date(ms); return pad(d.getHours()) + ":" + pad(d.getMinutes()); }
+    function dateLabel(ms) { var d = new Date(ms); return (d.getMonth() + 1) + "/" + d.getDate(); }
+    function dayStart(ms) { var d = new Date(ms); d.setHours(0, 0, 0, 0); return d.getTime(); }
+    function bucketLabel(b, gran) {
+      if (gran === "day") return dateLabel(b.from_ms);
+      var f = new Date(b.from_ms), u = new Date(b.until_ms);
+      var cross = f.getFullYear() !== u.getFullYear() || f.getMonth() !== u.getMonth() || f.getDate() !== u.getDate();
+      return (cross ? dateLabel(b.from_ms) + " " : "") + clock(b.from_ms) + "–" + clock(b.until_ms);
+    }
+    function axisLabels(usage) {
+      var start = new Date(usage.from_ms), end = new Date(usage.until_ms);
+      if (usage.granularity === "day") return { from: dateLabel(usage.from_ms), to: dateLabel(usage.until_ms) };
+      var crosses = start.getFullYear() !== end.getFullYear() || start.getMonth() !== end.getMonth() || start.getDate() !== end.getDate();
+      return { from: (crosses ? dateLabel(usage.from_ms) + " " : "") + clock(usage.from_ms), to: clock(usage.until_ms) };
+    }
+    function makeUsage(name, gran, count, span, from, silentFn, gapIdx) {
+      var buckets = [], tot = { requests: 0, input: 0, output: 0, cached: 0, usd: 0 };
+      for (var i = 0; i < count; i += 1) {
+        var fromMs = from + i * span, untilMs = fromMs + span;
+        if (gapIdx.indexOf(i) >= 0) { buckets.push({ from_ms: fromMs, until_ms: untilMs, metrics: null }); continue; }
+        var n = noise(i, gran === "hour" ? 3 : 11);
+        var req, reqIn, reqOut, reqCached, reqUsd;
+        if (silentFn(i, n, fromMs)) { req = 0; reqIn = 0; reqOut = 0; reqCached = 0; reqUsd = 0; }
+        else {
+          req = Math.round(40 + n * 380);
+          reqIn = Math.round(req * (520 + n * 900));
+          reqOut = Math.round(reqIn * (0.18 + n * 0.22));
+          reqCached = Math.round(reqIn * 1.9);
+          reqUsd = Math.round((reqIn * 0.0000009 + reqOut * 0.0000028) * 1e5) / 1e5;
+        }
+        buckets.push({ from_ms: fromMs, until_ms: untilMs, metrics: { req: req, input: reqIn, output: reqOut, cached: reqCached, usd: reqUsd } });
+        tot.requests += req; tot.input += reqIn; tot.output += reqOut; tot.cached += reqCached; tot.usd += reqUsd;
+      }
+      return { name: name, granularity: gran, from_ms: from, until_ms: from + count * span, buckets: buckets, totals: tot };
+    }
+    var now = Date.now();
+    var ds = dayStart(now);
+    var RANGES = {
+      "24h": makeUsage("24 小时", "hour", 24, HOUR, now - 23 * HOUR, function (i, n, fromMs) { var h = new Date(fromMs).getHours(); return h < 7 || h > 23; }, []),
+      "7d": makeUsage("7 天", "day", 7, DAY, ds - 6 * DAY, function (i, n) { return n < 0.16; }, [2]),
+      "30d": makeUsage("30 天", "day", 30, DAY, ds - 29 * DAY, function (i, n) { return n < 0.16; }, [4, 5, 17, 18])
+    };
+    var rangeKey = "24h";
+    var usage = RANGES[rangeKey];
+    var W = 392, curve = null, activeIndex = null;
+    var plotEl = root.querySelector("#bt-plot");
+    var detailEl = root.querySelector("#bt-detail");
+    var sumEl = root.querySelector("#bt-summary");
+    var fromEl = root.querySelector("#bt-from");
+    var toEl = root.querySelector("#bt-to");
+    var segEls = root.querySelectorAll("#bt-range button");
+
+    function round2(v) { return Math.round(v * 100) / 100; }
+    function xPositions(buckets, width) {
+      var plot = Math.max(1, width - INSET_X * 2), n = buckets.length;
+      var first = (buckets[0].from_ms + buckets[0].until_ms) / 2;
+      var last = (buckets[n - 1].from_ms + buckets[n - 1].until_ms) / 2;
+      return buckets.map(function (b) { return INSET_X + (((b.from_ms + b.until_ms) / 2 - first) / (last - first)) * plot; });
+    }
+    function denseSegment(run, top, base) {
+      var n = run.length, h = [], slope = [], tangent = [], i;
+      for (i = 0; i < n - 1; i += 1) { var dx = run[i + 1].x - run[i].x; h.push(dx); slope.push(dx > 0 ? (run[i + 1].y - run[i].y) / dx : 0); }
+      tangent = new Array(n).fill(0);
+      if (n === 2) { tangent[0] = slope[0]; tangent[1] = slope[0]; }
+      else {
+        tangent[0] = slope[0]; tangent[n - 1] = slope[n - 2];
+        for (i = 1; i < n - 1; i += 1) {
+          if (slope[i - 1] === 0 || slope[i] === 0 || slope[i - 1] * slope[i] < 0) tangent[i] = 0;
+          else { var w1 = 2 * h[i] + h[i - 1], w2 = h[i] + 2 * h[i - 1]; tangent[i] = (w1 + w2) / (w1 / slope[i - 1] + w2 / slope[i]); }
+        }
+      }
+      var samples = [];
+      for (i = 0; i < n - 1; i += 1) {
+        var step = h[i] > 0 ? STEPS : 1, started = i === 0 ? 0 : 1;
+        for (var k = started; k <= step; k += 1) {
+          var t = k / step, t2 = t * t, t3 = t2 * t, dx = h[i];
+          var y = (2 * t3 - 3 * t2 + 1) * run[i].y + (t3 - 2 * t2 + t) * dx * tangent[i] + (-2 * t3 + 3 * t2) * run[i + 1].y + (t3 - t2) * dx * tangent[i + 1];
+          samples.push({ x: run[i].x + t * dx, y: Math.min(base, Math.max(top, y)) });
+        }
+      }
+      var line = samples.map(function (p, idx) { return (idx === 0 ? "M" : "L") + round2(p.x) + " " + round2(p.y); }).join(" ");
+      var area = ["M" + round2(samples[0].x) + " " + base].concat(samples.map(function (p) { return "L" + round2(p.x) + " " + round2(p.y); })).concat(["L" + round2(samples[samples.length - 1].x) + " " + base, "Z"]).join(" ");
+      return { line: line, area: area };
+    }
+    function buildCurve(u, width) {
+      var base = BASE, top = INSET_TOP, xs = xPositions(u.buckets, width);
+      var raw = u.buckets.map(function (b, i) {
+        var v = b.metrics ? b.metrics.req : null;
+        if (v == null || !isFinite(v) || v < 0) return null;
+        return { index: i, value: v, x: xs[i], y: 0 };
+      });
+      var max = 0;
+      raw.forEach(function (p) { if (p) max = Math.max(max, p.value); });
+      if (max <= 0) return { points: [], lines: [], areas: [], dots: [], hasData: false, max: 0, last: null };
+      var points = [];
+      raw.forEach(function (p) { if (!p) return; p.y = base - (p.value / max) * (base - top); points.push(p); });
+      var lines = [], areas = [], dots = [], start = 0;
+      while (start < raw.length) {
+        if (!raw[start]) { start += 1; continue; }
+        var end = start;
+        while (end + 1 < raw.length && raw[end + 1]) end += 1;
+        var run = raw.slice(start, end + 1).filter(Boolean);
+        if (run.length === 1) dots.push(run[0]);
+        else { var dense = denseSegment(run, top, base); lines.push(dense.line); areas.push(dense.area); }
+        start = end + 1;
+      }
+      return { points: points, lines: lines, areas: areas, dots: dots, hasData: true, max: max, last: points[points.length - 1] || null };
+    }
+    function peakIndex() {
+      if (!curve || !curve.points.length) return null;
+      var best = curve.points[0];
+      curve.points.forEach(function (p) { if (p.value > best.value) best = p; });
+      return best.index;
+    }
+    function readoutHtml() {
+      var left = "<span>峰值 <b>" + fmt(curve.max) + "</b> 次</span><span class=\"sp\"></span>";
+      var p = null, prefix = "";
+      if (activeIndex != null) { p = curve.points.filter(function (x) { return x.index === activeIndex; })[0] || null; prefix = ""; }
+      if (!p) { p = curve.last; prefix = "最新 "; }
+      if (!p) return left;
+      return left + "<span class=\"bt-picked\">" + prefix + bucketLabel(usage.buckets[p.index], usage.granularity) + " · <b>" + fmt(p.value) + "</b> 次</span>";
+    }
+    function renderChart() {
+      var W2 = Math.max(240, Math.round(plotEl.clientWidth || 392));
+      W = W2; curve = buildCurve(usage, W);
+      var active = activeIndex != null ? curve.points.filter(function (x) { return x.index === activeIndex; })[0] || null : null;
+      var html = "<div class=\"bt-readout\" id=\"bt-readout\">" + readoutHtml() + "</div>";
+      html += "<svg class=\"bt-trend\" id=\"bt-svg\" width=\"" + W + "\" height=\"" + CHART_H + "\" viewBox=\"0 0 " + W + " " + CHART_H + "\" role=\"img\" aria-label=\"近 " + usage.name + " 请求趋势：峰值 " + fmt(curve.max) + " 次\">";
+      html += "<defs><linearGradient id=\"bt-grad\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0%\" class=\"fill-top\"/><stop offset=\"70%\" class=\"fill-mid\"/><stop offset=\"100%\" class=\"fill-bottom\"/></linearGradient></defs>";
+      html += "<line class=\"baseline\" x1=\"0\" x2=\"" + W + "\" y1=\"" + BASE + "\" y2=\"" + BASE + "\"/>";
+      curve.areas.forEach(function (d) { html += "<path d=\"" + d + "\" fill=\"url(#bt-grad)\"/>"; });
+      curve.lines.forEach(function (d) { html += "<path class=\"line\" d=\"" + d + "\"/>"; });
+      curve.dots.forEach(function (p) { html += "<circle class=\"point\" cx=\"" + p.x.toFixed(2) + "\" cy=\"" + p.y.toFixed(2) + "\" r=\"2\"/>"; });
+      if (curve.last) {
+        html += "<circle class=\"last-halo\" cx=\"" + curve.last.x.toFixed(2) + "\" cy=\"" + curve.last.y.toFixed(2) + "\" r=\"5.2\"/>";
+        html += "<circle class=\"last-dot\" cx=\"" + curve.last.x.toFixed(2) + "\" cy=\"" + curve.last.y.toFixed(2) + "\" r=\"2.4\"/>";
+      }
+      if (active) {
+        html += "<line class=\"crosshair\" x1=\"" + active.x.toFixed(2) + "\" x2=\"" + active.x.toFixed(2) + "\" y1=\"2\" y2=\"" + BASE + "\"/>";
+        html += "<circle class=\"active-dot\" cx=\"" + active.x.toFixed(2) + "\" cy=\"" + active.y.toFixed(2) + "\" r=\"3.4\"/>";
+      }
+      html += "</svg>";
+      plotEl.innerHTML = html;
+    }
+    function renderDetail() {
+      var idx = activeIndex != null ? activeIndex : (curve && curve.last ? curve.last.index : null);
+      var bucket = idx != null ? usage.buckets[idx] : null;
+      var isActive = activeIndex != null;
+      if (!bucket) { detailEl.innerHTML = "<div class=\"bt-dheadline\"><span class=\"bt-dtitle\">选中桶</span><span class=\"bt-dtag zero\" style=\"margin-left:auto\">无数据</span></div><p class=\"bt-zero-note\">当前范围没有可用桶点。</p>"; return; }
+      var m = bucket.metrics;
+      var label = bucketLabel(bucket, usage.granularity);
+      var head = "<div class=\"bt-dheadline\"><span class=\"bt-dtitle\">" + (isActive ? "选中桶" : "最新桶") + " · " + label + "</span>";
+      if (m == null) {
+        detailEl.innerHTML = head + "<span class=\"bt-dtag zero\">null · 断线</span></div><p class=\"bt-zero-note\">该桶无数据（null）：折线在此断开，不补 0、不插值；读数只报真实桶值，因此悬浮不会停在这一桶。</p>";
+        return;
+      }
+      if (m.req === 0) {
+        detailEl.innerHTML = head + "<span class=\"bt-dtag zero\">真实 0 桶</span></div><p class=\"bt-zero-note\">该桶没有请求：0 是有效基线点，折线落回基线，不是缺失。</p>" +
+          "<div class=\"bt-metrics\"><div class=\"bt-metric\"><span>请求</span><b>0</b></div><div class=\"bt-metric\"><span>输入</span><b>0</b></div><div class=\"bt-metric\"><span>输出</span><b>0</b></div><div class=\"bt-metric\"><span>缓存输入</span><b>0</b></div></div>";
+        return;
+      }
+      var totalTok = m.input + m.output + m.cached;
+      var pct = curve && curve.max > 0 ? Math.round((m.req / curve.max) * 100) : 0;
+      var html = head + "<span class=\"bt-dtag\">真实桶点读数</span></div>";
+      html += "<div class=\"bt-metrics\">" +
+        "<div class=\"bt-metric\"><span>请求</span><b>" + fmt(m.req) + "</b></div>" +
+        "<div class=\"bt-metric\"><span>输入</span><b>" + fmtShort(m.input) + "</b></div>" +
+        "<div class=\"bt-metric\"><span>输出</span><b>" + fmtShort(m.output) + "</b></div>" +
+        "<div class=\"bt-metric\"><span>缓存输入</span><b>" + fmtShort(m.cached) + "</b></div>" +
+      "</div>";
+      html += "<div class=\"bt-inlinemeta\"><span>用量金额 <b>" + fmtUsd(m.usd) + "</b></span><span>占峰值 <b>" + pct + "%</b></span><span>桶内合计 <b>" + fmtShort(totalTok) + "</b></span><span>桶位置 <b>" + (idx + 1) + " / " + usage.buckets.length + "</b></span></div>";
+      html += "<div class=\"bt-models\">";
+      MODEL_NAMES.forEach(function (name, i) {
+        var share = MODEL_SHARES[i];
+        html += "<div class=\"bt-mrow\"><span class=\"bt-mname\" title=\"" + name + "\">" + name + "</span>" +
+          "<span class=\"bt-mbar\"><i style=\"width:" + (share / MODEL_SHARES[0] * 100).toFixed(1) + "%\"></i></span>" +
+          "<span class=\"bt-mshare\">" + Math.round(share * 100) + "%</span>" +
+          "<span class=\"bt-mval\">" + fmtShort(totalTok * share) + "</span></div>";
+      });
+      html += "</div>";
+      detailEl.innerHTML = html;
+    }
+    function inspect(e) {
+      if (!curve || !curve.hasData) return;
+      var svg = plotEl.querySelector(".bt-trend");
+      if (!svg) return;
+      var rect = svg.getBoundingClientRect();
+      if (rect.width <= 0) return;
+      var x = ((e.clientX - rect.left) / rect.width) * W;
+      var nearest = null, dist = Infinity;
+      for (var i = 0; i < curve.points.length; i += 1) {
+        var d = Math.abs(curve.points[i].x - x);
+        if (d < dist) { dist = d; nearest = curve.points[i]; }
+      }
+      var next = nearest && dist <= 24 ? nearest.index : null;
+      if (next !== activeIndex) { activeIndex = next; renderChart(); renderDetail(); }
+    }
+    function applyRange(key) {
+      rangeKey = key; usage = RANGES[key];
+      segEls.forEach(function (b) { var on = b.dataset.range === key; b.classList.toggle("on", on); b.setAttribute("aria-selected", on ? "true" : "false"); });
+      var ax = axisLabels(usage);
+      fromEl.textContent = ax.from; toEl.textContent = ax.to;
+      sumEl.textContent = "合计 " + fmt(usage.totals.requests) + " 次 · 入 " + fmtWan(usage.totals.input);
+      renderChart();
+      activeIndex = peakIndex();
+      renderChart();
+      renderDetail();
+    }
+    plotEl.addEventListener("pointermove", inspect);
+    plotEl.addEventListener("pointerdown", inspect);
+    plotEl.addEventListener("pointerleave", function () { if (activeIndex != null) { activeIndex = null; renderChart(); renderDetail(); } });
+    plotEl.addEventListener("pointercancel", function () { if (activeIndex != null) { activeIndex = null; renderChart(); renderDetail(); } });
+    root.querySelector("#bt-range").addEventListener("click", function (e) {
+      var b = e.target.closest ? e.target.closest("button[data-range]") : null;
+      if (b) applyRange(b.dataset.range);
+    });
+    if (window.ResizeObserver) {
+      var lastW = 0;
+      new ResizeObserver(function () {
+        var w = Math.round(plotEl.clientWidth || 0);
+        if (w > 0 && w !== lastW) { lastW = w; renderChart(); renderDetail(); }
+      }).observe(plotEl);
+    }
+    var toastEl = root.querySelector("#bt-toast"); var toastTimer = 0;
+    function toast(msg) { toastEl.textContent = msg; toastEl.classList.add("show"); clearTimeout(toastTimer); toastTimer = setTimeout(function () { toastEl.classList.remove("show"); }, 1800); }
+    root.querySelector("#bt-refresh").addEventListener("click", function () {
+      var svg = this.querySelector("svg");
+      if (svg && svg.animate) svg.animate([{ transform: "rotate(0deg)" }, { transform: "rotate(360deg)" }], { duration: 460, easing: "ease-out" });
+      toast("已刷新用量 · 刚刚更新");
+    });
+    applyRange("24h");
+  })();
+  </script>
+</div>

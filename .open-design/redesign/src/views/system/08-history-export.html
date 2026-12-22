@@ -1,0 +1,128 @@
+<!-- view {"group":"system","id":"history-export","title":"系统 · 历史导出","kind":"panel","tab":"system","canvas":"432x560","flush":false,"domain":"system"} -->
+<div class="rd rd-system" data-view="system/history-export">
+  <header class="sys-head">
+    <a class="sys-back" href="panel--system.html" data-rd-keep-theme aria-label="返回系统总览" title="返回系统总览">
+      <svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="m10 3.6-4.4 4.4L10 12.4"/></svg><span>系统</span>
+    </a>
+    <span class="sys-sep" aria-hidden="true">/</span>
+    <h1 class="sys-title">历史导出</h1>
+    <span class="sys-sub">系统指标历史</span>
+  </header>
+
+  <p class="sys-note">入口：<b>系统总览页头 → 导出</b>。范围与格式在一次面板内选定；导出位置在导出前由系统目录选择器决定。</p>
+
+  <section class="sys-card" aria-label="导出时间范围">
+    <div class="sys-chead">
+      <span class="sys-ctitle"><i class="sys-dot blue"></i>导出范围</span>
+      <span class="sys-meta" data-range-meta>24h · 288 个点</span>
+    </div>
+    <div class="sys-range-grid" role="group" aria-label="导出时间范围">
+      <button type="button" class="sys-range-opt" data-range="1h" aria-pressed="false" title="桶宽 15 秒，共 240 个点"><b>1h</b><span>15s · 240 点</span></button>
+      <button type="button" class="sys-range-opt" data-range="6h" aria-pressed="false" title="桶宽 90 秒，共 240 个点"><b>6h</b><span>90s · 240 点</span></button>
+      <button type="button" class="sys-range-opt" data-range="24h" aria-pressed="true" title="桶宽 5 分钟，共 288 个点"><b>24h</b><span>5m · 288 点</span></button>
+      <button type="button" class="sys-range-opt" data-range="7d" aria-pressed="false" title="桶宽 1 小时，共 168 个点"><b>7d</b><span>1h · 168 点</span></button>
+    </div>
+  </section>
+
+  <section class="sys-card" aria-label="导出格式">
+    <div class="sys-chead">
+      <span class="sys-ctitle"><i class="sys-dot violet"></i>导出格式</span>
+      <span class="sys-meta">CSV / JSON</span>
+    </div>
+    <div class="sys-fmt-grid" role="group" aria-label="导出格式">
+      <button type="button" class="sys-fmt-opt" data-format="csv" aria-pressed="true">
+        <span class="sys-fmt-top"><span class="sys-fmt-name">CSV</span><span class="sys-radio" aria-hidden="true"></span></span>
+        <span class="sys-fmt-desc">表格格式：时间戳与各指标列，适合 Numbers / Excel 查看。</span>
+      </button>
+      <button type="button" class="sys-fmt-opt" data-format="json" aria-pressed="false">
+        <span class="sys-fmt-top"><span class="sys-fmt-name">JSON</span><span class="sys-radio" aria-hidden="true"></span></span>
+        <span class="sys-fmt-desc">结构化数据：保留缺失值 null 与采样元信息，适合脚本处理。</span>
+      </button>
+    </div>
+  </section>
+
+  <section class="sys-card" aria-label="导出执行">
+    <div class="sys-chead">
+      <span class="sys-ctitle"><i class="sys-dot green"></i>导出到磁盘</span>
+      <span class="sys-meta">每次导出前选择目录</span>
+    </div>
+    <div class="sys-export-dest">
+      <svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4.5a1 1 0 0 1 1-1h3.2l1.3 1.5H13a1 1 0 0 1 1 1V11a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1z"/></svg>
+      <span>目标位置：<b>导出前在系统对话框中选择目录</b></span>
+    </div>
+    <div class="sys-export-actions">
+      <button type="button" class="sys-btn primary" data-export-btn>选择目录并导出 CSV</button>
+      <button type="button" class="sys-btn" data-demo-reset hidden>重置</button>
+    </div>
+    <div class="sys-msg" data-msg hidden role="status" aria-live="polite"></div>
+    <div class="sys-demo-row" data-demo-only="true">
+      <span class="sys-demo-label">状态：<b data-state-label>就绪</b></span>
+      <button type="button" class="sys-btn" data-demo-fail>切换失败态（演示）</button>
+    </div>
+  </section>
+
+  <section class="sys-card" aria-label="导出覆盖的指标序列">
+    <div class="sys-chead">
+      <span class="sys-ctitle"><i class="sys-dot cyan"></i>覆盖的指标序列</span>
+      <span class="sys-meta">system_history_export</span>
+    </div>
+    <div class="sys-chips">
+      <span class="sys-chip">CPU 利用率</span><span class="sys-chip">网络收 / 发</span><span class="sys-chip">内存占比</span><span class="sys-chip">内存压力</span><span class="sys-chip">交换空间</span><span class="sys-chip">磁盘读 / 写</span><span class="sys-chip">GPU 利用率</span><span class="sys-chip">GPU 功率</span><span class="sys-chip">电池电量</span><span class="sys-chip">风扇均值</span><span class="sys-chip">压缩内存</span>
+    </div>
+    <p class="sys-smart-note">导出范围对应系统历史降采样桶；整桶缺失时保留为空值（null），不补 0。</p>
+  </section>
+
+  <script>
+  (function () {
+    var root = document.querySelector('[data-view="system/history-export"]');
+    if (!root) return;
+    var ranges = { "1h": { points: 240 }, "6h": { points: 240 }, "24h": { points: 288 }, "7d": { points: 168 } };
+    var state = { range: "24h", format: "csv" };
+    var btn = root.querySelector("[data-export-btn]");
+    var msg = root.querySelector("[data-msg]");
+    var stateLabel = root.querySelector("[data-state-label]");
+    var failBtn = root.querySelector("[data-demo-fail]");
+    var resetBtn = root.querySelector("[data-demo-reset]");
+    var meta = root.querySelector("[data-range-meta]");
+    function sync() {
+      root.querySelectorAll("[data-range]").forEach(function (b) { b.setAttribute("aria-pressed", b.getAttribute("data-range") === state.range ? "true" : "false"); });
+      root.querySelectorAll("[data-format]").forEach(function (b) { b.setAttribute("aria-pressed", b.getAttribute("data-format") === state.format ? "true" : "false"); });
+      meta.textContent = state.range + " · " + ranges[state.range].points + " 个点";
+    }
+    function ready() {
+      msg.hidden = true; msg.className = "sys-msg";
+      resetBtn.hidden = true; failBtn.hidden = false;
+      stateLabel.textContent = "就绪";
+      btn.disabled = false; btn.textContent = "选择目录并导出 " + state.format.toUpperCase();
+    }
+    root.querySelectorAll("[data-range]").forEach(function (b) {
+      b.addEventListener("click", function () { state.range = b.getAttribute("data-range"); sync(); ready(); });
+    });
+    root.querySelectorAll("[data-format]").forEach(function (b) {
+      b.addEventListener("click", function () { state.format = b.getAttribute("data-format"); sync(); ready(); });
+    });
+    btn.addEventListener("click", function () {
+      if (btn.disabled) return;
+      btn.disabled = true; btn.textContent = "正在导出…";
+      stateLabel.textContent = "导出中";
+      msg.hidden = true; resetBtn.hidden = true; failBtn.hidden = true;
+      setTimeout(function () {
+        stateLabel.textContent = "已导出";
+        msg.hidden = false; msg.className = "sys-msg ok";
+        msg.textContent = "已导出：~/Downloads/yilan-history-" + state.range + "." + state.format;
+        btn.disabled = false; btn.textContent = "再次导出 " + state.format.toUpperCase();
+        resetBtn.hidden = false;
+      }, 850);
+    });
+    failBtn.addEventListener("click", function () {
+      stateLabel.textContent = "导出失败";
+      msg.hidden = false; msg.className = "sys-msg err";
+      msg.textContent = "导出失败：没有权限写入所选目录";
+      resetBtn.hidden = false; failBtn.hidden = true;
+      btn.disabled = false; btn.textContent = "重新导出 " + state.format.toUpperCase();
+    });
+    resetBtn.addEventListener("click", ready);
+    sync();
+  })();
+  </script>
+</div>

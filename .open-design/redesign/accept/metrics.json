@@ -1,0 +1,977 @@
+[
+  {
+    "view": "billing/instances",
+    "sw": 432,
+    "cw": 432,
+    "sh": 560,
+    "ch": 560,
+    "win": {
+      "w": 432,
+      "h": 560
+    },
+    "content": {
+      "ch": 496,
+      "sh": 496
+    },
+    "minFont": 11,
+    "smallClick": [],
+    "over": [],
+    "errors": 0
+  },
+  {
+    "view": "billing/credential-dialog",
+    "sw": 432,
+    "cw": 432,
+    "sh": 560,
+    "ch": 560,
+    "win": {
+      "w": 432,
+      "h": 560
+    },
+    "content": {
+      "ch": 496,
+      "sh": 496
+    },
+    "minFont": 11,
+    "smallClick": [],
+    "over": [],
+    "errors": 0
+  },
+  {
+    "view": "billing/usage-chart",
+    "sw": 432,
+    "cw": 432,
+    "sh": 560,
+    "ch": 560,
+    "win": {
+      "w": 432,
+      "h": 560
+    },
+    "content": {
+      "ch": 496,
+      "sh": 496
+    },
+    "minFont": 11,
+    "smallClick": [],
+    "over": [],
+    "errors": 0
+  },
+  {
+    "view": "clipboard/detail-strip",
+    "sw": 432,
+    "cw": 432,
+    "sh": 620,
+    "ch": 620,
+    "win": {
+      "w": 432,
+      "h": 620
+    },
+    "content": {
+      "ch": 556,
+      "sh": 556
+    },
+    "minFont": 11,
+    "smallClick": [],
+    "over": [],
+    "errors": 0
+  },
+  {
+    "view": "clipboard/batch-bar",
+    "sw": 432,
+    "cw": 432,
+    "sh": 620,
+    "ch": 620,
+    "win": {
+      "w": 432,
+      "h": 620
+    },
+    "content": {
+      "ch": 556,
+      "sh": 556
+    },
+    "minFont": 11,
+    "smallClick": [],
+    "over": [],
+    "errors": 0
+  },
+  {
+    "view": "clipboard/stack-bar",
+    "sw": 432,
+    "cw": 432,
+    "sh": 620,
+    "ch": 620,
+    "win": {
+      "w": 432,
+      "h": 620
+    },
+    "content": {
+      "ch": 556,
+      "sh": 556
+    },
+    "minFont": 11,
+    "smallClick": [],
+    "over": [],
+    "errors": 0
+  },
+  {
+    "view": "clipboard/snippets",
+    "sw": 432,
+    "cw": 432,
+    "sh": 620,
+    "ch": 620,
+    "win": {
+      "w": 432,
+      "h": 620
+    },
+    "content": {
+      "ch": 556,
+      "sh": 556
+    },
+    "minFont": 11,
+    "smallClick": [],
+    "over": [],
+    "errors": 0
+  },
+  {
+    "view": "clipboard/organize-dialog",
+    "sw": 432,
+    "cw": 432,
+    "sh": 620,
+    "ch": 620,
+    "win": {
+      "w": 432,
+      "h": 620
+    },
+    "content": {
+      "ch": 556,
+      "sh": 556
+    },
+    "minFont": 11,
+    "smallClick": [
+      {
+        "t": "cb-checkbox",
+        "w": 16,
+        "h": 16
+      },
+      {
+        "t": "cb-checkbox",
+        "w": 16,
+        "h": 16
+      }
+    ],
+    "over": [],
+    "errors": 0
+  },
+  {
+    "view": "clipboard/trash-dialog",
+    "sw": 432,
+    "cw": 432,
+    "sh": 620,
+    "ch": 620,
+    "win": {
+      "w": 432,
+      "h": 620
+    },
+    "content": {
+      "ch": 556,
+      "sh": 556
+    },
+    "minFont": 11,
+    "smallClick": [],
+    "over": [],
+    "errors": 0
+  },
+  {
+    "view": "clipboard/confirm-dialog",
+    "sw": 432,
+    "cw": 432,
+    "sh": 620,
+    "ch": 620,
+    "win": {
+      "w": 432,
+      "h": 620
+    },
+    "content": {
+      "ch": 556,
+      "sh": 556
+    },
+    "minFont": 11,
+    "smallClick": [],
+    "over": [],
+    "errors": 0
+  },
+  {
+    "view": "clipboard/import-confirm",
+    "sw": 432,
+    "cw": 432,
+    "sh": 620,
+    "ch": 620,
+    "win": {
+      "w": 432,
+      "h": 620
+    },
+    "content": {
+      "ch": 556,
+      "sh": 556
+    },
+    "minFont": 11,
+    "smallClick": [],
+    "over": [],
+    "errors": 0
+  },
+  {
+    "view": "clipboard/backup-bar",
+    "sw": 432,
+    "cw": 432,
+    "sh": 620,
+    "ch": 620,
+    "win": {
+      "w": 432,
+      "h": 620
+    },
+    "content": {
+      "ch": 556,
+      "sh": 556
+    },
+    "minFont": 11,
+    "smallClick": [],
+    "over": [],
+    "errors": 0
+  },
+  {
+    "view": "clipboard/lock",
+    "sw": 432,
+    "cw": 432,
+    "sh": 620,
+    "ch": 620,
+    "win": {
+      "w": 432,
+      "h": 620
+    },
+    "content": {
+      "ch": 556,
+      "sh": 556
+    },
+    "minFont": 11,
+    "smallClick": [],
+    "over": [],
+    "errors": 0
+  },
+  {
+    "view": "global/shortcuts-sheet",
+    "sw": 432,
+    "cw": 432,
+    "sh": 560,
+    "ch": 560,
+    "win": {
+      "w": 432,
+      "h": 560
+    },
+    "content": {
+      "ch": 496,
+      "sh": 496
+    },
+    "minFont": 11,
+    "smallClick": [],
+    "over": [],
+    "errors": 0
+  },
+  {
+    "view": "panel/network",
+    "sw": 432,
+    "cw": 432,
+    "sh": 560,
+    "ch": 560,
+    "win": {
+      "w": 432,
+      "h": 560
+    },
+    "content": {
+      "ch": 496,
+      "sh": 496
+    },
+    "minFont": 11,
+    "smallClick": [],
+    "over": [],
+    "errors": 0
+  },
+  {
+    "view": "panel/network-process",
+    "sw": 432,
+    "cw": 432,
+    "sh": 560,
+    "ch": 560,
+    "win": {
+      "w": 432,
+      "h": 560
+    },
+    "content": {
+      "ch": 496,
+      "sh": 496
+    },
+    "minFont": 11,
+    "smallClick": [],
+    "over": [],
+    "errors": 0
+  },
+  {
+    "view": "panel/billing",
+    "sw": 432,
+    "cw": 432,
+    "sh": 560,
+    "ch": 560,
+    "win": {
+      "w": 432,
+      "h": 560
+    },
+    "content": {
+      "ch": 496,
+      "sh": 733
+    },
+    "minFont": 11,
+    "smallClick": [],
+    "over": [],
+    "errors": 0
+  },
+  {
+    "view": "panel/billing-expanded",
+    "sw": 432,
+    "cw": 432,
+    "sh": 560,
+    "ch": 560,
+    "win": {
+      "w": 432,
+      "h": 560
+    },
+    "content": {
+      "ch": 496,
+      "sh": 496
+    },
+    "minFont": 11,
+    "smallClick": [],
+    "over": [],
+    "errors": 0
+  },
+  {
+    "view": "panel/billing-merged",
+    "sw": 432,
+    "cw": 432,
+    "sh": 560,
+    "ch": 560,
+    "win": {
+      "w": 432,
+      "h": 560
+    },
+    "content": {
+      "ch": 496,
+      "sh": 496
+    },
+    "minFont": 11,
+    "smallClick": [],
+    "over": [],
+    "errors": 0
+  },
+  {
+    "view": "panel/token",
+    "sw": 432,
+    "cw": 432,
+    "sh": 560,
+    "ch": 560,
+    "win": {
+      "w": 432,
+      "h": 560
+    },
+    "content": {
+      "ch": 496,
+      "sh": 496
+    },
+    "minFont": 11,
+    "smallClick": [],
+    "over": [],
+    "errors": 0
+  },
+  {
+    "view": "panel/system",
+    "sw": 432,
+    "cw": 432,
+    "sh": 560,
+    "ch": 560,
+    "win": {
+      "w": 432,
+      "h": 560
+    },
+    "content": {
+      "ch": 496,
+      "sh": 605
+    },
+    "minFont": 11,
+    "smallClick": [],
+    "over": [],
+    "errors": 0
+  },
+  {
+    "view": "panel/clipboard",
+    "sw": 432,
+    "cw": 432,
+    "sh": 620,
+    "ch": 620,
+    "win": {
+      "w": 432,
+      "h": 620
+    },
+    "content": {
+      "ch": 556,
+      "sh": 556
+    },
+    "minFont": 11,
+    "smallClick": [],
+    "over": [],
+    "errors": 0
+  },
+  {
+    "view": "panel/clipboard-locked",
+    "sw": 432,
+    "cw": 432,
+    "sh": 620,
+    "ch": 620,
+    "win": {
+      "w": 432,
+      "h": 620
+    },
+    "content": {
+      "ch": 556,
+      "sh": 556
+    },
+    "minFont": 11,
+    "smallClick": [],
+    "over": [],
+    "errors": 0
+  },
+  {
+    "view": "panel/snip",
+    "sw": 432,
+    "cw": 432,
+    "sh": 560,
+    "ch": 560,
+    "win": {
+      "w": 432,
+      "h": 560
+    },
+    "content": {
+      "ch": 496,
+      "sh": 705
+    },
+    "minFont": 11,
+    "smallClick": [],
+    "over": [],
+    "errors": 0
+  },
+  {
+    "view": "panel/billing-empty",
+    "sw": 432,
+    "cw": 432,
+    "sh": 560,
+    "ch": 560,
+    "win": {
+      "w": 432,
+      "h": 560
+    },
+    "content": {
+      "ch": 496,
+      "sh": 496
+    },
+    "minFont": 11,
+    "smallClick": [],
+    "over": [],
+    "errors": 0
+  },
+  {
+    "view": "sample/demo",
+    "sw": 432,
+    "cw": 432,
+    "sh": 560,
+    "ch": 560,
+    "win": {
+      "w": 432,
+      "h": 560
+    },
+    "content": {
+      "ch": 496,
+      "sh": 496
+    },
+    "minFont": 11,
+    "smallClick": [],
+    "over": [],
+    "errors": 0
+  },
+  {
+    "view": "snip/overlay-select",
+    "sw": 1440,
+    "cw": 1440,
+    "sh": 900,
+    "ch": 900,
+    "win": {
+      "w": 1280,
+      "h": 800
+    },
+    "content": null,
+    "minFont": 11,
+    "smallClick": [],
+    "over": [
+      "",
+      "",
+      "",
+      "",
+      "",
+      ""
+    ],
+    "errors": 0
+  },
+  {
+    "view": "snip/overlay-annotate",
+    "sw": 1440,
+    "cw": 1440,
+    "sh": 900,
+    "ch": 900,
+    "win": {
+      "w": 1280,
+      "h": 800
+    },
+    "content": null,
+    "minFont": 11,
+    "smallClick": [],
+    "over": [
+      "defs",
+      "marker",
+      "path",
+      "",
+      "",
+      "",
+      "",
+      ""
+    ],
+    "errors": 0
+  },
+  {
+    "view": "snip/overlay-pin",
+    "sw": 1440,
+    "cw": 1440,
+    "sh": 900,
+    "ch": 900,
+    "win": {
+      "w": 1280,
+      "h": 800
+    },
+    "content": null,
+    "minFont": 11,
+    "smallClick": [],
+    "over": [
+      "defs",
+      "linearGradient",
+      "stop",
+      "stop",
+      "pin-edit-scene",
+      "scene-dim",
+      "snip-sel",
+      "hd nw"
+    ],
+    "errors": 0
+  },
+  {
+    "view": "snip/overlay-ocr-flow",
+    "sw": 1440,
+    "cw": 1440,
+    "sh": 900,
+    "ch": 900,
+    "win": {
+      "w": 1280,
+      "h": 800
+    },
+    "content": null,
+    "minFont": 11,
+    "smallClick": [],
+    "over": [
+      ""
+    ],
+    "errors": 0
+  },
+  {
+    "view": "snip/ocr-panel",
+    "sw": 1440,
+    "cw": 1440,
+    "sh": 960,
+    "ch": 960,
+    "win": {
+      "w": 1280,
+      "h": 860
+    },
+    "content": null,
+    "minFont": 11,
+    "smallClick": [],
+    "over": [
+      "mosaic-cover",
+      "mosaic-cover",
+      "mosaic-cover",
+      ""
+    ],
+    "errors": 0
+  },
+  {
+    "view": "snip/toolbar",
+    "sw": 1440,
+    "cw": 1440,
+    "sh": 900,
+    "ch": 900,
+    "win": {
+      "w": 1280,
+      "h": 800
+    },
+    "content": null,
+    "minFont": 11,
+    "smallClick": [],
+    "over": [
+      ""
+    ],
+    "errors": 0
+  },
+  {
+    "view": "snip/magnifier",
+    "sw": 1440,
+    "cw": 1440,
+    "sh": 900,
+    "ch": 900,
+    "win": {
+      "w": 1080,
+      "h": 680
+    },
+    "content": null,
+    "minFont": 11,
+    "smallClick": [],
+    "over": [
+      ""
+    ],
+    "errors": 0
+  },
+  {
+    "view": "snip/pin-manager",
+    "sw": 432,
+    "cw": 432,
+    "sh": 560,
+    "ch": 560,
+    "win": {
+      "w": 432,
+      "h": 560
+    },
+    "content": {
+      "ch": 496,
+      "sh": 506
+    },
+    "minFont": 11,
+    "smallClick": [],
+    "over": [],
+    "errors": 0
+  },
+  {
+    "view": "snip/history-edit",
+    "sw": 432,
+    "cw": 432,
+    "sh": 560,
+    "ch": 560,
+    "win": {
+      "w": 432,
+      "h": 560
+    },
+    "content": {
+      "ch": 496,
+      "sh": 496
+    },
+    "minFont": 11,
+    "smallClick": [],
+    "over": [],
+    "errors": 0
+  },
+  {
+    "view": "snip/overlay-modes",
+    "sw": 1440,
+    "cw": 1440,
+    "sh": 900,
+    "ch": 900,
+    "win": {
+      "w": 1280,
+      "h": 800
+    },
+    "content": null,
+    "minFont": 11,
+    "smallClick": [],
+    "over": [
+      ""
+    ],
+    "errors": 0
+  },
+  {
+    "view": "system/cpu",
+    "sw": 432,
+    "cw": 432,
+    "sh": 560,
+    "ch": 560,
+    "win": {
+      "w": 432,
+      "h": 560
+    },
+    "content": {
+      "ch": 496,
+      "sh": 496
+    },
+    "minFont": 11,
+    "smallClick": [],
+    "over": [],
+    "errors": 0
+  },
+  {
+    "view": "system/gpu",
+    "sw": 432,
+    "cw": 432,
+    "sh": 560,
+    "ch": 560,
+    "win": {
+      "w": 432,
+      "h": 560
+    },
+    "content": {
+      "ch": 496,
+      "sh": 496
+    },
+    "minFont": 11,
+    "smallClick": [],
+    "over": [],
+    "errors": 0
+  },
+  {
+    "view": "system/memory",
+    "sw": 432,
+    "cw": 432,
+    "sh": 560,
+    "ch": 560,
+    "win": {
+      "w": 432,
+      "h": 560
+    },
+    "content": {
+      "ch": 496,
+      "sh": 611
+    },
+    "minFont": 11,
+    "smallClick": [],
+    "over": [],
+    "errors": 0
+  },
+  {
+    "view": "system/disk",
+    "sw": 432,
+    "cw": 432,
+    "sh": 560,
+    "ch": 560,
+    "win": {
+      "w": 432,
+      "h": 560
+    },
+    "content": {
+      "ch": 496,
+      "sh": 496
+    },
+    "minFont": 11,
+    "smallClick": [],
+    "over": [],
+    "errors": 0
+  },
+  {
+    "view": "system/pressure",
+    "sw": 432,
+    "cw": 432,
+    "sh": 560,
+    "ch": 560,
+    "win": {
+      "w": 432,
+      "h": 560
+    },
+    "content": {
+      "ch": 496,
+      "sh": 653
+    },
+    "minFont": 11,
+    "smallClick": [],
+    "over": [],
+    "errors": 0
+  },
+  {
+    "view": "system/sensors",
+    "sw": 432,
+    "cw": 432,
+    "sh": 560,
+    "ch": 560,
+    "win": {
+      "w": 432,
+      "h": 560
+    },
+    "content": {
+      "ch": 496,
+      "sh": 717
+    },
+    "minFont": 11,
+    "smallClick": [],
+    "over": [],
+    "errors": 0
+  },
+  {
+    "view": "system/process-tree",
+    "sw": 432,
+    "cw": 432,
+    "sh": 560,
+    "ch": 560,
+    "win": {
+      "w": 432,
+      "h": 560
+    },
+    "content": {
+      "ch": 496,
+      "sh": 571
+    },
+    "minFont": 11,
+    "smallClick": [],
+    "over": [],
+    "errors": 0
+  },
+  {
+    "view": "system/history-export",
+    "sw": 432,
+    "cw": 432,
+    "sh": 560,
+    "ch": 560,
+    "win": {
+      "w": 432,
+      "h": 560
+    },
+    "content": {
+      "ch": 496,
+      "sh": 567
+    },
+    "minFont": 11,
+    "smallClick": [],
+    "over": [],
+    "errors": 0
+  },
+  {
+    "view": "system/process-detail",
+    "sw": 432,
+    "cw": 432,
+    "sh": 560,
+    "ch": 560,
+    "win": {
+      "w": 432,
+      "h": 560
+    },
+    "content": {
+      "ch": 496,
+      "sh": 496
+    },
+    "minFont": 11,
+    "smallClick": [],
+    "over": [],
+    "errors": 0
+  },
+  {
+    "view": "token/detail-cache",
+    "sw": 432,
+    "cw": 432,
+    "sh": 560,
+    "ch": 560,
+    "win": {
+      "w": 432,
+      "h": 560
+    },
+    "content": {
+      "ch": 496,
+      "sh": 496
+    },
+    "minFont": 11,
+    "smallClick": [],
+    "over": [],
+    "errors": 0
+  },
+  {
+    "view": "token/detail-bucket",
+    "sw": 432,
+    "cw": 432,
+    "sh": 560,
+    "ch": 560,
+    "win": {
+      "w": 432,
+      "h": 560
+    },
+    "content": {
+      "ch": 496,
+      "sh": 496
+    },
+    "minFont": 11,
+    "smallClick": [],
+    "over": [],
+    "errors": 0
+  },
+  {
+    "view": "token/detail-hourly",
+    "sw": 432,
+    "cw": 432,
+    "sh": 560,
+    "ch": 560,
+    "win": {
+      "w": 432,
+      "h": 560
+    },
+    "content": {
+      "ch": 496,
+      "sh": 496
+    },
+    "minFont": 11,
+    "smallClick": [],
+    "over": [],
+    "errors": 0
+  },
+  {
+    "view": "token/detail-trend",
+    "sw": 432,
+    "cw": 432,
+    "sh": 560,
+    "ch": 560,
+    "win": {
+      "w": 432,
+      "h": 560
+    },
+    "content": {
+      "ch": 496,
+      "sh": 496
+    },
+    "minFont": 11,
+    "smallClick": [],
+    "over": [],
+    "errors": 0
+  },
+  {
+    "view": "token/distro",
+    "sw": 432,
+    "cw": 432,
+    "sh": 560,
+    "ch": 560,
+    "win": {
+      "w": 432,
+      "h": 560
+    },
+    "content": {
+      "ch": 496,
+      "sh": 496
+    },
+    "minFont": 11,
+    "smallClick": [],
+    "over": [],
+    "errors": 0
+  }
+]

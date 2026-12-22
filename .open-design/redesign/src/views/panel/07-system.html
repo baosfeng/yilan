@@ -1,0 +1,133 @@
+<!-- view {"group":"panel","id":"system","title":"主面板 · 系统","kind":"panel","tab":"system","canvas":"432x560","flush":false,"domain":"panel"} -->
+<div class="rd rd-panel" data-view="panel/system">
+  <div class="ph-page ph-sys">
+    <div class="ph-sys-stack">
+      <div class="ph-head">
+        <h1 class="ph-h1">系统</h1>
+        <span class="ph-muted">采样 1s · 486 进程</span>
+        <span class="ph-spring"></span>
+        <div class="ph-sys-export">
+          <div class="ph-seg" role="group" aria-label="导出时间范围" data-export-range>
+            <button type="button" aria-pressed="false" data-span="1h">1h</button>
+            <button type="button" aria-pressed="false" data-span="6h">6h</button>
+            <button type="button" aria-pressed="true" data-span="24h">24h</button>
+            <button type="button" aria-pressed="false" data-span="7d">7d</button>
+          </div>
+          <button type="button" class="ph-btn" data-export="csv" title="导出历史采样为 CSV（先选目录）">CSV</button>
+          <button type="button" class="ph-btn" data-export="json" title="导出历史采样为 JSON（先选目录）">JSON</button>
+        </div>
+      </div>
+      <p class="ph-sys-msg" data-export-msg role="status" aria-live="polite" hidden></p>
+
+      <section class="ph-card ph-sys-quad" aria-label="关键读数">
+        <div class="ph-sys-cell"><span class="k">CPU</span><strong class="v blue">38.2%</strong></div>
+        <div class="ph-sys-cell"><span class="k">GPU</span><strong class="v violet">24%</strong></div>
+        <div class="ph-sys-cell"><span class="k">内存</span><strong class="v green">82%</strong></div>
+        <div class="ph-sys-cell"><span class="k">负载</span><strong class="v amber">2.14</strong></div>
+      </section>
+
+      <div class="ph-sys-duo">
+        <a class="ph-card ph-sys-card" href="system--gpu.html" data-keep-theme title="打开 GPU 详情">
+          <span class="ph-sys-chead"><span class="ph-sys-ctitle violet">GPU</span><span class="ph-muted">显存 24%</span></span>
+          <span class="ph-sys-tile"><strong class="ph-sys-mini violet">24%</strong><span class="ph-sys-meta">3.84 G / 16 G</span></span>
+          <span class="ph-sys-bar"><i class="violet" style="width:24%"></i></span>
+          <span class="ph-sys-meta">486 MHz · 52°C</span>
+        </a>
+        <a class="ph-card ph-sys-card" href="system--pressure.html" data-keep-theme title="打开压力详情">
+          <span class="ph-sys-chead"><span class="ph-sys-ctitle amber">压力</span><span class="ph-muted">5m 1.92 · 15m 1.40</span></span>
+          <span class="ph-sys-tile"><strong class="ph-sys-mini amber">2.14</strong><span class="ph-sys-meta">Top node 11.2%</span></span>
+          <span class="ph-sys-meta">内存压力 正常 · 交换 1.50 G / 4 G</span>
+        </a>
+      </div>
+
+      <div class="ph-sys-duo">
+        <a class="ph-card ph-sys-card" href="system--disk.html" data-keep-theme title="打开磁盘详情">
+          <span class="ph-sys-chead"><span class="ph-sys-ctitle cyan">磁盘</span><span class="ph-muted">412 IOPS</span></span>
+          <span class="ph-sys-pair"><span class="d">↓ 3.2 MB/s</span><span class="u">↑ 1.1 MB/s</span></span>
+          <span class="ph-sys-bar"><i class="cyan" style="width:40%"></i></span>
+          <span class="ph-sys-meta">容量 402 G / 1 T · 忙碌 18%</span>
+        </a>
+        <a class="ph-card ph-sys-card" href="system--memory.html" data-keep-theme title="打开内存详情">
+          <span class="ph-sys-chead"><span class="ph-sys-ctitle green">内存</span><span class="ph-sys-badge green">正常 34%</span></span>
+          <span class="ph-sys-segbar" aria-hidden="true"><i style="width:40%;background:var(--success-fill)"></i><i style="width:17%;background:var(--accent)"></i><i style="width:6%;background:var(--warning-fill)"></i><i style="width:14%;background:var(--teal-fill)"></i></span>
+          <span class="ph-sys-legend"><span><i style="background:var(--success-fill)"></i>应用 6.4 G</span><span><i style="background:var(--accent)"></i>联动 2.7 G</span><span><i style="background:var(--warning-fill)"></i>压缩 0.9 G</span><span><i style="background:var(--teal-fill)"></i>缓存 2.2 G</span></span>
+          <span class="ph-sys-meta">交换 1.50 G / 4 G</span>
+        </a>
+      </div>
+
+      <a class="ph-card ph-sys-card" href="system--cpu.html" data-keep-theme title="打开 CPU 详情">
+        <span class="ph-sys-chead"><span class="ph-sys-ctitle">CPU</span><span class="ph-muted">10 核</span></span>
+        <span class="ph-sys-cpu-body">
+          <strong class="ph-sys-mini blue">38.2%</strong>
+          <svg class="ph-sys-spark" viewBox="0 0 220 30" preserveAspectRatio="none" aria-hidden="true" data-cpu-spark></svg>
+        </span>
+        <span class="ph-sys-cores" aria-hidden="true">
+          <i style="--load:26%"></i><i style="--load:58%"></i><i style="--load:18%"></i><i style="--load:71%"></i><i style="--load:34%"></i>
+          <i style="--load:49%"></i><i style="--load:22%"></i><i style="--load:63%"></i><i style="--load:31%"></i><i style="--load:44%"></i>
+        </span>
+      </a>
+
+      <div class="ph-sys-duo">
+        <div class="ph-card ph-sys-card static" aria-label="电池">
+          <span class="ph-sys-chead"><span class="ph-sys-ctitle green">电池</span><span class="ph-sys-badge green">健康 92.8%</span></span>
+          <span class="ph-sys-tile"><strong class="ph-sys-mini green">86%</strong><span class="ph-sys-meta">剩余 5 小时 12 分 · 放电中</span></span>
+          <span class="ph-sys-kvline"><span>设计 6075 mAh</span><span>满充 5640 mAh</span></span>
+          <span class="ph-sys-kvline"><span>循环 89</span><span>电压 12.72 V</span></span>
+          <span class="ph-sys-kvline"><span>电流 −0.81 A</span><span>功率 −10.3 W</span></span>
+        </div>
+        <a class="ph-card ph-sys-card" href="system--sensors.html" data-keep-theme title="打开传感器详情（逐路读数与风扇）">
+          <span class="ph-sys-chead"><span class="ph-sys-ctitle amber">传感器</span><span class="ph-muted">8 / 9 路</span></span>
+          <span class="ph-sys-tile"><strong class="ph-sys-mini amber">55.1°C</strong><span class="ph-sys-meta">CPU 最高 · 点击看逐路</span></span>
+          <span class="ph-sys-kvline"><span>GPU —</span><span>SSD 42.1°C</span></span>
+          <span class="ph-sys-kvline"><span>电池 30.4°C</span><span>风扇 2334 / 2506</span></span>
+        </a>
+      </div>
+
+      <div class="ph-card ph-sys-hist" aria-label="电池历史">
+        <div class="ph-sys-chead"><span class="ph-sys-ctitle green">电池历史</span><span class="ph-muted">电量 % · 近 2 小时</span></div>
+        <svg viewBox="0 0 380 38" preserveAspectRatio="none" aria-hidden="true" data-battery-chart></svg>
+        <div class="axis"><span>20:38</span><span>2 小时前</span><span>22:38</span></div>
+      </div>
+
+      <section class="ph-card ph-sys-status" aria-label="状态带">
+        <div class="ph-sys-st"><span class="k">温度</span><strong class="v">51.2°C</strong></div>
+        <div class="ph-sys-st"><span class="k">电量</span><strong class="v">86%</strong></div>
+        <div class="ph-sys-st"><span class="k">功耗</span><strong class="v">3.6 W</strong></div>
+        <div class="ph-sys-st"><span class="k">Wi‑Fi</span><strong class="v" title="Wi‑Fi 已连接 · 信道 149 · −54 dBm（SSID 需定位权限，系统未下发）">已连接 −54 dBm</strong></div>
+      </section>
+    </div>
+  </div>
+  <script>(function () {
+    var root = document.querySelector('.rd[data-view="panel/system"]');
+    if (!root) return;
+    function rng(seed) { var s = seed >>> 0; return function () { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; }; }
+    var r = rng(29), vals = [], i, t;
+    for (i = 0; i < 40; i++) { t = i / 39; vals.push(0.24 + 0.2 * Math.sin(t * 6.4 + 0.6) + 0.08 * Math.sin(t * 17) + (r() - 0.5) * 0.12); }
+    var max = Math.max.apply(null, vals), pts = vals.map(function (v, idx) { return (idx ? "L" : "M") + (idx / (vals.length - 1) * 220).toFixed(1) + "," + (28 - v / max * 24).toFixed(1); }).join(" ");
+    root.querySelector("[data-cpu-spark]").innerHTML = '<path d="' + pts + '" fill="none" stroke="var(--accent)" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>';
+    var rb = rng(71), bv = [], j;
+    for (j = 0; j < 30; j++) { bv.push(92 - j * 0.22 + (rb() - 0.5) * 0.5); }
+    var bmax = 100, bpts = bv.map(function (v, idx) { return (idx ? "L" : "M") + (idx / (bv.length - 1) * 380).toFixed(1) + "," + (36 - v / bmax * 30).toFixed(1); }).join(" ");
+    var bsvg = root.querySelector("[data-battery-chart]");
+    bsvg.innerHTML = '<defs><linearGradient id="ph-bat-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--success-fill)" stop-opacity="0.22"/><stop offset="1" stop-color="var(--success-fill)" stop-opacity="0"/></linearGradient></defs>'
+      + '<line class="grid" x1="0" x2="380" y1="12" y2="12"/><line class="grid" x1="0" x2="380" y1="24" y2="24"/>'
+      + '<path d="' + bpts + ' L380,36 L0,36 Z" fill="url(#ph-bat-fill)"/>'
+      + '<path d="' + bpts + '" fill="none" stroke="var(--success-fill)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>';
+    var span = "24h";
+    root.querySelectorAll("[data-export-range] button").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        span = btn.getAttribute("data-span");
+        root.querySelectorAll("[data-export-range] button").forEach(function (b) { b.setAttribute("aria-pressed", b === btn ? "true" : "false"); });
+      });
+    });
+    var msg = root.querySelector("[data-export-msg]"), mt = 0;
+    root.querySelectorAll("[data-export]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var fmt = btn.getAttribute("data-export");
+        msg.textContent = "已选择目录 · 将导出近 " + span + " 历史采样为 " + fmt.toUpperCase() + "（原型演示：真实应用先弹目录选择器）";
+        msg.className = "ph-sys-msg"; msg.hidden = false;
+        clearTimeout(mt); mt = setTimeout(function () { msg.hidden = true; }, 2600);
+      });
+    });
+  })();</script>
+</div>

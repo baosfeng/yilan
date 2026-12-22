@@ -1,0 +1,210 @@
+<!-- view {"group":"snip","id":"toolbar","title":"截图工具条","kind":"free","tab":"none","canvas":"1280x800","domain":"snip"} -->
+<div class="rd rd-snip snip-free" data-view="snip/toolbar" id="tb-view">
+    <div class="snip-desk" aria-hidden="true"></div>
+
+  <div class="tb-show">
+    <div class="tb-show-head">
+      <h2>截图工具条</h2>
+      <p>Toolbar.svelte · 18 个标注工具（可经 snip.toolbar.actions / order / hidden 过滤排序）· 颜色 8 · 线宽 2/4/8 · 字号 14/18/24 · 快捷动作 · 底部提交栏</p>
+    </div>
+
+    <div class="tb-main-row">
+<div id="tb-main" class="snip-toolbar tier-0" role="toolbar" aria-label="截图标注工具条" style="">
+      <div class="tb-tools" role="group" aria-label="标注工具">
+        <button type="button" class="tb-tool" data-tool="select" title="选择（V）" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4l9 16 2.2-6.2L23 11z"/></svg><span class="lb">选择</span></button>
+        <button type="button" class="tb-tool" data-tool="rectangle" title="矩形（R）" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v12H4z"/></svg><span class="lb">矩形</span></button>
+        <button type="button" class="tb-tool" data-tool="ellipse" title="椭圆（O）" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6a6 6 0 1 0 0 12 6 6 0 0 0 0-12z"/></svg><span class="lb">椭圆</span></button>
+        <button type="button" class="tb-tool active" data-tool="arrow" title="箭头（A）" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 19 5M13 5h6v6"/></svg><span class="lb">箭头</span></button>
+        <button type="button" class="tb-tool" data-tool="line" title="直线（L）" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 19 5"/></svg><span class="lb">直线</span></button>
+        <button type="button" class="tb-tool" data-tool="freehand" title="画笔（F）" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 15c2-5 4 3 6 0s3-5 5-2 3 2 5-1"/></svg><span class="lb">画笔</span></button>
+        <button type="button" class="tb-tool" data-tool="text" title="文字（T）" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M12 6v12M9 18h6"/></svg><span class="lb">文字</span></button>
+        <button type="button" class="tb-tool" data-tool="number" title="序号（N）" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6a6 6 0 1 0 0 12 6 6 0 0 0 0-12z M11 10h1.6v5"/></svg><span class="lb">序号</span></button>
+        <button type="button" class="tb-tool" data-tool="mosaic" title="马赛克（M）" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/></svg><span class="lb">马赛克</span></button>
+        <button type="button" class="tb-tool" data-tool="blur" title="模糊（B）" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M8 8h8M10 16h4"/></svg><span class="lb">模糊</span></button>
+        <button type="button" class="tb-tool" data-tool="highlight" title="高亮（H）" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18h16M7 14l6-6 4 4-6 6H7z"/></svg><span class="lb">高亮</span></button>
+        <button type="button" class="tb-tool" data-tool="spotlight" title="聚光（S）" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM9 9h6v6H9z"/></svg><span class="lb">聚光</span></button>
+        <button type="button" class="tb-tool" data-tool="watermark" title="水印（W）" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M12 6v13M8 19h8"/></svg><span class="lb">水印</span></button>
+        <button type="button" class="tb-tool" data-tool="magnify" title="放大（G）" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 5a5 5 0 1 0 0 10 5 5 0 0 0 0-10zM14 14l5 5M10 8v4M8 10h4"/></svg><span class="lb">放大</span></button>
+        <button type="button" class="tb-tool" data-tool="bubble" title="气泡（P）" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v10H9l-4 4v-4H4z M7 10h10"/></svg><span class="lb">气泡</span></button>
+        <button type="button" class="tb-tool" data-tool="eraser" title="擦除（E）" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 19l-4-4 9-9 5 5-8 8H8z M12 8l5 5"/></svg><span class="lb">擦除</span></button>
+        <button type="button" class="tb-tool" data-tool="crop" title="裁剪（X）" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3v14h14M3 7h14v14"/></svg><span class="lb">裁剪</span></button>
+        <button type="button" class="tb-tool" data-tool="pick" title="取色（C）" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19l3-1 9-9-2-2-9 9zM15 5l4 4M14 4l2-2 4 4-2 2z"/></svg><span class="lb">取色</span></button>
+        <button type="button" class="tb-hint-toggle" data-hint title="切换提示档：图标 + 文字">Aa</button>
+      </div>
+      <div class="tb-styles" role="group" aria-label="样式">
+        <div class="tb-group" role="group" aria-label="颜色">
+          <button type="button" class="tb-swatch active" data-color="#FF3B30" title="颜色 #FF3B30" aria-label="颜色 #FF3B30"><i style="background:#FF3B30"></i></button>
+          <button type="button" class="tb-swatch" data-color="#FF9500" title="颜色 #FF9500" aria-label="颜色 #FF9500"><i style="background:#FF9500"></i></button>
+          <button type="button" class="tb-swatch" data-color="#FFD60A" title="颜色 #FFD60A" aria-label="颜色 #FFD60A"><i style="background:#FFD60A"></i></button>
+          <button type="button" class="tb-swatch" data-color="#34C759" title="颜色 #34C759" aria-label="颜色 #34C759"><i style="background:#34C759"></i></button>
+          <button type="button" class="tb-swatch" data-color="#0A84FF" title="颜色 #0A84FF" aria-label="颜色 #0A84FF"><i style="background:#0A84FF"></i></button>
+          <button type="button" class="tb-swatch" data-color="#BF5AF2" title="颜色 #BF5AF2" aria-label="颜色 #BF5AF2"><i style="background:#BF5AF2"></i></button>
+          <button type="button" class="tb-swatch" data-color="#FFFFFF" title="颜色 #FFFFFF" aria-label="颜色 #FFFFFF"><i style="background:#FFFFFF"></i></button>
+          <button type="button" class="tb-swatch" data-color="#1C1C1E" title="颜色 #1C1C1E" aria-label="颜色 #1C1C1E"><i style="background:#1C1C1E"></i></button>
+        </div>
+        <span class="tb-sep"></span>
+        <div class="tb-group" role="group" aria-label="线宽">
+          <button type="button" class="tb-bar-btn" data-width="2" title="线宽 2"><i style="height:2px"></i></button>
+          <button type="button" class="tb-bar-btn active" data-width="4" title="线宽 4"><i style="height:4px"></i></button>
+          <button type="button" class="tb-bar-btn" data-width="8" title="线宽 8"><i style="height:8px"></i></button>
+        </div>
+        <span class="tb-sep"></span>
+        <div class="tb-group" role="group" aria-label="字号">
+          <button type="button" class="tb-font-btn" data-size="14" title="字号 14">14</button>
+          <button type="button" class="tb-font-btn active" data-size="18" title="字号 18">18</button>
+          <button type="button" class="tb-font-btn" data-size="24" title="字号 24">24</button>
+        </div>
+        <span class="tb-sep"></span>
+        <div class="tb-group" role="group" aria-label="快捷动作">
+          <button type="button" class="tb-action wide" data-act="sticker" title="添加贴纸（PNG / JPEG，≤ 2 MB）">贴纸</button>
+          <button type="button" class="tb-action wide" data-act="scroll" title="滚动截图（长截图）">长截图</button>
+          <button type="button" class="tb-action wide" data-act="ocr" title="识别选区文字（⌘O / 或整屏识别）">识别</button>
+          <button type="button" class="tb-action wide" data-act="upload" title="上传截图（upload.json 脚本）">上传</button>
+          <button type="button" class="tb-action" data-act="undo" title="撤销（⌘Z）" aria-label="撤销">↶</button>
+          <button type="button" class="tb-action" data-act="redo" title="重做（⌘Y）" aria-label="重做" disabled>↷</button>
+          <button type="button" class="tb-action" data-act="clear" title="清空标注（⌘⇧Z）" aria-label="清空标注">⌫</button>
+        </div>
+        <span class="tb-grow"></span>
+      </div>
+<div class="tb-row tb-options" data-options><span class="tb-opt-label">箭头</span><button type="button" class="tb-opt active">经典</button><button type="button" class="tb-opt">双向</button><button type="button" class="tb-opt">实心</button></div>
+      <div class="tb-footer" role="group" aria-label="提交动作">
+        <button type="button" class="tb-text-btn cancel" data-act="cancel">取消</button>
+        <button type="button" class="tb-text-btn copy" data-act="copyonly" title="仅复制到剪贴板（⌘⇧C）；是否同时保存由「仅复制时同时保存」设置决定">仅复制</button>
+        <button type="button" class="tb-text-btn confirm" data-act="commit">完成</button>
+      </div>
+</div>
+      <aside class="tb-inspector" aria-label="工具条当前状态（说明）" data-demo-only="true">
+        <h4>当前状态</h4>
+        <div class="ti-row"><span>当前工具</span><b data-cur>箭头（A）</b></div>
+        <div class="ti-row"><span>选项行</span><b data-opts-label>箭头三式（经典 / 双向 / 实心）</b></div>
+        <div class="ti-row"><span>提示档</span><b data-tier>图标 + 文字</b></div>
+        <div class="ti-row"><span>可用工具</span><b>18 / 18（默认全部）</b></div>
+        <div class="ti-row"><span>撤销 / 重做</span><b>可撤销 · 无可重做</b></div>
+        <div class="ti-row"><span>快捷动作</span><b>贴纸 · 长截图 · 识别 · 上传</b></div>
+        <div class="ti-note">提示档三档（点 Aa 切换）：图标 + 文字 → 仅图标 + 悬停提示 → 仅图标，工具条宽度随之收缩。选择工具下只有选中对象时才启用复制 / 上移 / 下移 / 删除；贴图再标注（pinEdit）隐藏长截图、识别、上传与仅复制。</div>
+      </aside>
+    </div>
+
+    <div class="tb-options-grid" aria-label="各工具专属选项行（静态陈列）" data-demo-only="true">
+      <div class="tb-opt-card">
+        <div class="ocap"><b>箭头 · 三式</b><span>arrowStyle</span></div>
+        <div class="snip-toolbar tb-probe tier-0" role="group" aria-label="箭头 · 三式"><div class="tb-row tb-options" data-options><span class="tb-opt-label">箭头</span><button type="button" class="tb-opt active">经典</button><button type="button" class="tb-opt">双向</button><button type="button" class="tb-opt">实心</button></div></div>
+        <div class="onote">经典 / 双向 / 实心三式，与 core ArrowStyle::slug 同口径。</div>
+      </div>
+      <div class="tb-opt-card">
+        <div class="ocap"><b>画笔 · 高亮 · 平滑</b><span>smooth</span></div>
+        <div class="snip-toolbar tb-probe tier-0" role="group" aria-label="画笔 · 高亮 · 平滑"><div class="tb-row tb-options" data-options><span class="tb-opt-label">平滑</span><button type="button" class="tb-opt">关</button><span class="tb-opt-hint">二次曲线平滑笔迹</span></div></div>
+        <div class="onote">关 / 开：开时用二次曲线平滑笔迹，默认关（保持既有直线口径）。</div>
+      </div>
+      <div class="tb-opt-card">
+        <div class="ocap"><b>聚光灯 · 羽化</b><span>feather</span></div>
+        <div class="snip-toolbar tb-probe tier-0" role="group" aria-label="聚光灯 · 羽化"><div class="tb-row tb-options" data-options><span class="tb-opt-label">羽化</span><button type="button" class="tb-opt active">关</button><button type="button" class="tb-opt">16</button><button type="button" class="tb-opt">40</button><span class="tb-opt-hint">区域外压暗</span></div></div>
+        <div class="onote">羽化 0 / 16 / 40 pt；0 = 硬边，区域外压暗。</div>
+      </div>
+      <div class="tb-opt-card">
+        <div class="ocap"><b>水印 · 文字 / 透明度 / 位置</b><span>opacity · anchor</span></div>
+        <div class="snip-toolbar tb-probe tier-0" role="group" aria-label="水印 · 文字 / 透明度 / 位置"><div class="tb-row tb-options" data-options><input class="tb-opt-input" value="Yilan" placeholder="水印文字" aria-label="水印文字"></div><div class="tb-row tb-options" data-options><span class="tb-opt-label">透明度</span><button type="button" class="tb-opt">15%</button><button type="button" class="tb-opt active">30%</button><button type="button" class="tb-opt">50%</button></div><div class="tb-row tb-options" data-options><span class="tb-opt-label">位置</span><div class="tb-anchors" role="group" aria-label="水印九宫格位置"><button type="button" title="左上" aria-label="左上"></button><button type="button" title="上中" aria-label="上中"></button><button type="button" title="右上" aria-label="右上"></button><button type="button" title="左中" aria-label="左中"></button><button type="button" title="居中" aria-label="居中"></button><button type="button" title="右中" aria-label="右中"></button><button type="button" title="左下" aria-label="左下"></button><button type="button" title="下中" aria-label="下中"></button><button type="button" class="active" title="右下" aria-label="右下"></button></div></div></div>
+        <div class="onote">默认文字 Yilan（ASCII：合成端只用内置点阵字形）；透明度 15% / 30% / 50%；九宫格锚点默认右下。</div>
+      </div>
+      <div class="tb-opt-card">
+        <div class="ocap"><b>裁剪 · 拖动边框</b><span>crop</span></div>
+        <div class="snip-toolbar tb-probe tier-0" role="group" aria-label="裁剪 · 拖动边框"><div class="tb-row tb-options" data-options><span class="tb-opt-hint">拖动选区边框裁剪，标注随之平移</span></div></div>
+        <div class="onote">裁剪只改选区，已有标注随之平移。</div>
+      </div>
+      <div class="tb-opt-card">
+        <div class="ocap"><b>选择 · 对象操作</b><span>selected</span></div>
+        <div class="snip-toolbar tb-probe tier-0" role="group" aria-label="选择 · 对象操作"><div class="tb-row tb-options" data-options><span class="tb-opt-label">选中</span><button type="button" class="tb-opt">复制</button><button type="button" class="tb-opt">上移</button><button type="button" class="tb-opt">下移</button><button type="button" class="tb-opt">删除</button><span class="tb-opt-hint">拖四角缩放 · 双击改字</span></div></div>
+        <div class="onote">选中后复制（⌘D）/ 上移（⌘]）/ 下移（⌘[）/ 删除（Delete）；未选中时禁用并提示「点选标注后可缩放 / 复制 / 层级」。</div>
+      </div>
+    </div>
+
+    <div class="tb-extra" aria-label="工具条补充状态（说明）" data-demo-only="true">
+      <div class="tb-opt-card">
+        <div class="ocap"><b>贴图再标注 · 历史重新标注</b><span>pinEdit / historyEdit</span></div>
+        <div class="chip-row"><span class="chip on">贴纸</span><span class="chip off">长截图</span><span class="chip off">识别</span><span class="chip off">上传</span><span class="chip on">↶ 撤销</span><span class="chip on">↷ 重做</span><span class="chip on">⌫ 清空</span><span class="chip on">取消</span><span class="chip off">仅复制</span><span class="chip on">完成</span></div>
+        <div class="onote">贴图再标注（pinEdit）隐藏长截图、识别、上传与仅复制，只保留贴纸 / 撤销 / 重做 / 清空 / 取消 / 完成；历史重新标注保留完整样式行与仅复制，并显示顶部提示「历史重新标注 · 保存为新条目」。</div>
+      </div>
+      <div class="tb-opt-card">
+        <div class="ocap"><b>提示档与配置</b><span>Aa 循环三档</span></div>
+        <div class="tier-row"><span class="tier-chip active">图标 + 文字</span><span class="tier-chip">仅图标 + 悬停提示</span><span class="tier-chip">仅图标</span></div>
+        <div class="onote">工具列表可由设置 <code style="font-family:var(--font-mono);font-size:11px">snip.toolbar.actions / order / hidden</code> 过滤排序（默认全部 18 个、按 tools.ts 顺序）；提示档存于 <code style="font-family:var(--font-mono);font-size:11px">localStorage: yilan.snip.toolHintTier</code>，窄工具条不折行。</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="snip-toast" data-toast role="status"></div>
+</div>
+<script>
+(function(){
+  var root=document.getElementById('tb-view');
+  var bar=root.querySelector('#tb-main');
+  var OPT={};
+  OPT["select"]="<div class=\"tb-row tb-options\" data-options><span class=\"tb-opt-label\">选中</span><button type=\"button\" class=\"tb-opt\">复制</button><button type=\"button\" class=\"tb-opt\">上移</button><button type=\"button\" class=\"tb-opt\">下移</button><button type=\"button\" class=\"tb-opt\"" +
+    ">删除</button><span class=\"tb-opt-hint\">拖四角缩放 · 双击改字</span></div>";
+  OPT["rectangle"]="";
+  OPT["ellipse"]="";
+  OPT["arrow"]="<div class=\"tb-row tb-options\" data-options><span class=\"tb-opt-label\">箭头</span><button type=\"button\" class=\"tb-opt active\">经典</button><button type=\"button\" class=\"tb-opt\">双向</button><button type=\"button\" class=\"tb-opt\">实心</button></div>";
+  OPT["line"]="";
+  OPT["freehand"]="<div class=\"tb-row tb-options\" data-options><span class=\"tb-opt-label\">平滑</span><button type=\"button\" class=\"tb-opt\">关</button><span class=\"tb-opt-hint\">二次曲线平滑笔迹</span></div>";
+  OPT["text"]="";
+  OPT["number"]="";
+  OPT["mosaic"]="";
+  OPT["blur"]="";
+  OPT["highlight"]="<div class=\"tb-row tb-options\" data-options><span class=\"tb-opt-label\">平滑</span><button type=\"button\" class=\"tb-opt\">关</button><span class=\"tb-opt-hint\">二次曲线平滑笔迹</span></div>";
+  OPT["spotlight"]="<div class=\"tb-row tb-options\" data-options><span class=\"tb-opt-label\">羽化</span><button type=\"button\" class=\"tb-opt active\">关</button><button type=\"button\" class=\"tb-opt\">16</button><button type=\"button\" class=\"tb-opt\">40</button><span class=\"tb-opt-hint\">区域外压" +
+    "暗</span></div>";
+  OPT["watermark"]="<div class=\"tb-row tb-options\" data-options><input class=\"tb-opt-input\" value=\"Yilan\" placeholder=\"水印文字\" aria-label=\"水印文字\"></div><div class=\"tb-row tb-options\" data-options><span class=\"tb-opt-label\">透明度</span><button type=\"button\" class=\"tb-opt\">15%</button><" +
+    "button type=\"button\" class=\"tb-opt active\">30%</button><button type=\"button\" class=\"tb-opt\">50%</button></div><div class=\"tb-row tb-options\" data-options><span class=\"tb-opt-label\">位置</span><div class=\"tb-anchors\" role=\"group\" aria-label=\"水印九宫格位置\"><button type" +
+    "=\"button\" title=\"左上\" aria-label=\"左上\"></button><button type=\"button\" title=\"上中\" aria-label=\"上中\"></button><button type=\"button\" title=\"右上\" aria-label=\"右上\"></button><button type=\"button\" title=\"左中\" aria-label=\"左中\"></button><button type=\"button\" title=\"居中\" aria-la" +
+    "bel=\"居中\"></button><button type=\"button\" title=\"右中\" aria-label=\"右中\"></button><button type=\"button\" title=\"左下\" aria-label=\"左下\"></button><button type=\"button\" title=\"下中\" aria-label=\"下中\"></button><button type=\"button\" class=\"active\" title=\"右下\" aria-label=\"右下\"></bu" +
+    "tton></div></div>";
+  OPT["magnify"]="";
+  OPT["bubble"]="";
+  OPT["eraser"]="";
+  OPT["crop"]="<div class=\"tb-row tb-options\" data-options><span class=\"tb-opt-hint\">拖动选区边框裁剪，标注随之平移</span></div>";
+  OPT["pick"]="";
+  OPT["none"]="";
+  var LABEL={arrow:'箭头三式（经典 / 双向 / 实心）',freehand:'平滑开关（二次曲线笔迹）',highlight:'平滑开关（二次曲线笔迹）',spotlight:'羽化三档（关 / 16 / 40）',watermark:'文字 / 透明度三档 / 九宫格位置',crop:'裁剪提示（拖动选区边框）',select:'选中对象操作（复制 / 上移 / 下移 / 删除）'};
+  var toast=root.querySelector('[data-toast]'), timer;
+  function notify(m){ toast.textContent=m; toast.classList.add('show'); clearTimeout(timer); timer=setTimeout(function(){ toast.classList.remove('show'); },1700); }
+  var cur=root.querySelector('[data-cur]'), optLabel=root.querySelector('[data-opts-label]'), tierLabel=root.querySelector('[data-tier]');
+  bar.addEventListener('click', function(e){
+    var tool=e.target.closest('.tb-tool');
+    if(tool){
+      var k=tool.getAttribute('data-tool');
+      bar.querySelectorAll('.tb-tool').forEach(function(b){ var on=b===tool; b.classList.toggle('active', on); b.setAttribute('aria-pressed', on); });
+      cur.textContent=tool.title.replace(/（/,'（') + '';
+      cur.textContent=tool.querySelector('.lb').textContent + '（' + tool.title.replace(/.*（|）/g,'') + '）';
+      var opts=OPT[k]||'';
+      var rows=bar.querySelectorAll('[data-options]');
+      var footer=bar.querySelector('.tb-footer');
+      rows.forEach(function(r){ r.remove(); });
+      if(opts){
+        var tmp=document.createElement('div'); tmp.innerHTML=opts;
+        [].slice.call(tmp.children).forEach(function(n){ footer.before(n); });
+      }
+      optLabel.textContent=LABEL[k]||'该工具无专属选项行';
+      notify('当前工具：' + cur.textContent + (opts ? ' · 已显示专属选项行' : ' · 无专属选项行'));
+      return;
+    }
+    var opt=e.target.closest('.tb-opt'); if(opt && !opt.disabled){ var grp=opt.parentElement; grp.querySelectorAll('.tb-opt').forEach(function(b){ b.classList.toggle('active', b===opt); }); notify('选项：' + opt.textContent); return; }
+    var cell=e.target.closest('.tb-anchors button'); if(cell){ cell.parentElement.querySelectorAll('button').forEach(function(b){ b.classList.toggle('active', b===cell); }); notify('水印位置：' + cell.title); return; }
+    var sw=e.target.closest('[data-color]'); if(sw){ bar.querySelectorAll('[data-color]').forEach(function(b){ b.classList.toggle('active', b===sw); }); notify('颜色 ' + sw.getAttribute('data-color')); return; }
+    var w=e.target.closest('[data-width]'); if(w){ bar.querySelectorAll('[data-width]').forEach(function(b){ b.classList.toggle('active', b===w); }); notify('线宽 ' + w.getAttribute('data-width') + ' pt'); return; }
+    var f=e.target.closest('[data-size]'); if(f){ bar.querySelectorAll('[data-size]').forEach(function(b){ b.classList.toggle('active', b===f); }); notify('字号 ' + f.textContent + ' pt'); return; }
+    var hint=e.target.closest('[data-hint]'); if(hint){ var tiers=['tier-0','tier-1','tier-2']; var names=['图标 + 文字','仅图标 + 悬停提示','仅图标']; var idx=tiers.findIndex(function(t){ return bar.classList.contains(t); }); var next=(idx+1)%3; bar.classList.remove('tier-0','tier-1','tier-2'); bar.classList.add(tiers[next]); hint.title='切换提示档：' + names[next]; tierLabel.textContent=names[next]; notify('提示档：' + names[next]); return; }
+    var act=e.target.closest('[data-act]'); if(!act || act.disabled) return;
+    var a=act.getAttribute('data-act');
+    if(a==='commit') notify('已完成：保存并复制到剪贴板');
+    else if(a==='copyonly') notify('已仅复制到剪贴板');
+    else if(a==='cancel') notify('已取消本次截图');
+    else if(a==='ocr') notify('正在识别选区文字…');
+    else if(a==='scroll') notify('滚动截图：请滚动页面，定时抓帧并拼接');
+    else if(a==='upload') notify('正在上传截图…');
+    else if(a==='sticker') notify('选择 PNG / JPEG 贴纸（≤ 2 MB）');
+    else if(a==='undo') notify('已撤销上一步标注');
+    else if(a==='clear') notify('已清空标注');
+  });
+  bar.addEventListener('input', function(e){ if(e.target.classList.contains('tb-opt-input')) notify('水印文字：' + (e.target.value||'（空）')); });
+})();
+</script>

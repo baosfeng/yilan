@@ -1,0 +1,160 @@
+<!-- view {"group":"system","id":"cpu","title":"系统 · CPU 详情","kind":"panel","tab":"system","canvas":"432x560","flush":false,"domain":"system"} -->
+<div class="rd rd-system" data-view="system/cpu">
+  <header class="sys-head">
+    <a class="sys-back" href="panel--system.html" data-rd-keep-theme aria-label="返回系统总览" title="返回系统总览">
+      <svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="m10 3.6-4.4 4.4L10 12.4"/></svg><span>系统</span>
+    </a>
+    <span class="sys-sep" aria-hidden="true">/</span>
+    <h1 class="sys-title">CPU 详情</h1>
+    <span class="sys-sub">10 核</span>
+  </header>
+
+  <section class="sys-card" aria-label="CPU 总利用率">
+    <div class="sys-chead">
+      <span class="sys-ctitle"><i class="sys-dot blue"></i>总利用率</span>
+      <span class="sys-meta">当前采样 · 近 48s</span>
+    </div>
+    <div class="sys-cpu-hero">
+      <div class="sys-cpu-now">
+        <strong class="sys-hero t-blue" aria-label="当前 CPU 总利用率 39%">39<span class="sys-unit">%</span></strong>
+        <span class="sys-muted">10 核平均 · 1s 采样</span>
+      </div>
+      <svg class="sys-spark" viewBox="0 0 300 64" preserveAspectRatio="none" aria-hidden="true">
+        <path id="sys-cpu-spark" fill="none" stroke="var(--accent)" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke" d=""/>
+      </svg>
+    </div>
+    <div class="sys-facts">
+      <div class="sys-fact"><span class="sys-fact-k">48s 峰值</span><span class="sys-fact-v" id="sys-cpu-peak">—</span></div>
+      <div class="sys-fact"><span class="sys-fact-k">48s 均值</span><span class="sys-fact-v" id="sys-cpu-avg">—</span></div>
+      <div class="sys-fact"><span class="sys-fact-k">最忙核心</span><span class="sys-fact-v">核心 8 · 58%</span></div>
+    </div>
+  </section>
+
+  <a class="sys-loadstrip" href="system--pressure.html" data-rd-keep-theme aria-label="平均负载 1 分钟 2.94、5 分钟 2.18、15 分钟 1.96，打开压力详情">
+    <span class="sys-loadstrip-t"><i class="sys-dot amber"></i>平均负载</span>
+    <span class="sys-loadstrip-cells">
+      <span class="sys-loadstrip-cell"><b>2.94</b><i>1m</i></span>
+      <span class="sys-loadstrip-cell"><b>2.18</b><i>5m</i></span>
+      <span class="sys-loadstrip-cell"><b>1.96</b><i>15m</i></span>
+    </span>
+    <span class="sys-loadstrip-go">压力详情<svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3.6 4.4 4.4L6 12.4"/></svg></span>
+  </a>
+
+  <section class="sys-card sys-chart-card" data-chart="cpu-history" aria-label="CPU 历史">
+    <div class="sys-chead">
+      <span class="sys-ctitle"><i class="sys-dot blue"></i>CPU 历史</span>
+      <div class="sys-seg" role="group" aria-label="CPU 历史 时间范围">
+        <button type="button" data-range="1h" aria-pressed="false">1h</button>
+        <button type="button" data-range="6h" aria-pressed="false">6h</button>
+        <button type="button" data-range="24h" aria-pressed="true">24h</button>
+        <button type="button" data-range="7d" aria-pressed="false">7d</button>
+      </div>
+    </div>
+    <div class="sys-chart-sub">
+      <div class="sys-legend"><span class="sys-leg"><i style="background:var(--accent)"></i>总利用率 <b data-latest>39%</b></span></div>
+    </div>
+    <div class="sys-plot">
+      <span class="sys-ymax" data-ymax>100%</span>
+      <svg class="sys-chart" viewBox="0 0 300 88" preserveAspectRatio="none" role="img" aria-label="CPU 历史曲线">
+        <line class="grid" x1="0" x2="300" y1="22" y2="22"/>
+        <line class="grid" x1="0" x2="300" y1="44" y2="44"/>
+        <line class="grid" x1="0" x2="300" y1="66" y2="66"/>
+        <line class="base" x1="0" x2="300" y1="86" y2="86"/>
+        <path class="line" data-path stroke="var(--accent)" d=""/>
+      </svg>
+      <div class="sys-axis"><span data-t0>—</span><span class="hint" data-hint>近 24h</span><span data-t1>—</span></div>
+    </div>
+  </section>
+
+  <section class="sys-card" aria-label="每核热力">
+    <div class="sys-chead">
+      <span class="sys-ctitle"><i class="sys-dot cyan"></i>每核热力</span>
+      <span class="sys-meta">当前采样 · 10 核</span>
+    </div>
+    <div class="sys-heat">
+      <div class="sys-tile" style="--load:33%"><span class="sys-tile-idx">核心 0</span><strong class="sys-tile-val">33%</strong></div>
+      <div class="sys-tile" style="--load:54%"><span class="sys-tile-idx">核心 1</span><strong class="sys-tile-val">54%</strong></div>
+      <div class="sys-tile" style="--load:56%"><span class="sys-tile-idx">核心 2</span><strong class="sys-tile-val">56%</strong></div>
+      <div class="sys-tile" style="--load:37%"><span class="sys-tile-idx">核心 3</span><strong class="sys-tile-val">37%</strong></div>
+      <div class="sys-tile" style="--load:14%"><span class="sys-tile-idx">核心 4</span><strong class="sys-tile-val">14%</strong></div>
+      <div class="sys-tile" style="--load:9%"><span class="sys-tile-idx">核心 5</span><strong class="sys-tile-val">9%</strong></div>
+      <div class="sys-tile" style="--load:26%"><span class="sys-tile-idx">核心 6</span><strong class="sys-tile-val">26%</strong></div>
+      <div class="sys-tile" style="--load:49%"><span class="sys-tile-idx">核心 7</span><strong class="sys-tile-val">49%</strong></div>
+      <div class="sys-tile" style="--load:58%"><span class="sys-tile-idx">核心 8</span><strong class="sys-tile-val">58%</strong></div>
+      <div class="sys-tile" style="--load:43%"><span class="sys-tile-idx">核心 9</span><strong class="sys-tile-val">43%</strong></div>
+    </div>
+    <div class="sys-heat-foot">
+      <span>最忙 核心 8 · 58%</span>
+      <span class="sys-ramp">空闲<i style="background:color-mix(in srgb, var(--accent) 14%, var(--card))"></i><i style="background:color-mix(in srgb, var(--accent) 32%, var(--card))"></i><i style="background:color-mix(in srgb, var(--accent) 50%, var(--card))"></i>满载</span>
+    </div>
+  </section>
+
+  <script>
+  (function () {
+    var root = document.querySelector('[data-view="system/cpu"]');
+    if (!root) return;
+    var W = 300, H = 88, PAD = 2, TOP = 22;
+    var NOW = 0.39;
+    var SPANS = { "1h": 3600000, "6h": 21600000, "24h": 86400000, "7d": 604800000 };
+    function clamp01(v) { return Math.min(1, Math.max(0, v)); }
+    function linePath(values, yMax, w, h, pad, top) {
+      var n = values.length;
+      return values.map(function (v, i) {
+        var x = n > 1 ? (i / (n - 1)) * w : 0;
+        var y = h - pad - clamp01(v / yMax) * (h - pad - top);
+        return (i ? "L" : "M") + x.toFixed(2) + "," + y.toFixed(2);
+      }).join(" ");
+    }
+    function seriesFor(range) {
+      var n = range === "7d" ? 84 : 96;
+      var amp = range === "1h" ? 0.10 : range === "6h" ? 0.14 : range === "24h" ? 0.16 : 0.18;
+      var out = [];
+      for (var i = 0; i < n; i++) {
+        var t = i / (n - 1);
+        var v = 0.28 + amp * Math.sin(t * Math.PI * 2 * 1.15 + 0.4) + 0.05 * Math.sin(t * Math.PI * 2 * 3.6 + 1.1) + 0.03 * Math.sin(t * Math.PI * 2 * 8.2 + range.length);
+        out.push(clamp01(v));
+      }
+      var delta = NOW - out[out.length - 1];
+      return out.map(function (v, i) { return clamp01(v + delta * (i / (n - 1))); });
+    }
+    function fmtTime(ms, range) {
+      var d = new Date(ms);
+      function p(x) { return String(x).padStart(2, "0"); }
+      if (range === "24h" || range === "7d") return (d.getMonth() + 1) + "/" + d.getDate() + " " + p(d.getHours()) + ":" + p(d.getMinutes());
+      return p(d.getHours()) + ":" + p(d.getMinutes());
+    }
+    var spark = [];
+    for (var i = 0; i < 48; i++) {
+      var t = i / 47;
+      var v = 0.33 + 0.15 * Math.sin(t * Math.PI * 2 * 1.25 + 0.5) + 0.06 * Math.sin(t * Math.PI * 2 * 4.1 + 1.4) + (i % 7 === 0 ? 0.03 : 0);
+      spark.push(clamp01(v));
+    }
+    var delta = NOW - spark[spark.length - 1];
+    spark = spark.map(function (v, i) { return clamp01(v + delta * (i / 47)); });
+    var hi = Math.max.apply(null, spark);
+    root.querySelector("#sys-cpu-spark").setAttribute("d", linePath(spark, Math.max(hi, 0.01), 300, 64, 1, 1));
+    var sum = spark.reduce(function (a, b) { return a + b; }, 0);
+    root.querySelector("#sys-cpu-peak").textContent = Math.round(hi * 100) + "%";
+    root.querySelector("#sys-cpu-avg").textContent = Math.round((sum / spark.length) * 100) + "%";
+    var chart = root.querySelector('[data-chart="cpu-history"]');
+    var pathEl = chart.querySelector("[data-path]");
+    var t0 = chart.querySelector("[data-t0]");
+    var t1 = chart.querySelector("[data-t1]");
+    var hint = chart.querySelector("[data-hint]");
+    function render(range) {
+      var data = seriesFor(range);
+      pathEl.setAttribute("d", linePath(data, 1, W, H, PAD, TOP));
+      var now = Date.now();
+      t0.textContent = fmtTime(now - SPANS[range], range);
+      t1.textContent = fmtTime(now, range);
+      hint.textContent = "近 " + range;
+      chart.querySelectorAll("[data-range]").forEach(function (b) { b.setAttribute("aria-pressed", b.getAttribute("data-range") === range ? "true" : "false"); });
+    }
+    chart.addEventListener("click", function (e) {
+      var b = e.target.closest ? e.target.closest("[data-range]") : null;
+      if (b) render(b.getAttribute("data-range"));
+    });
+    render("24h");
+  })();
+  </script>
+</div>

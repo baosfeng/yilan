@@ -1,0 +1,260 @@
+<!-- view {"group":"system","id":"sensors","title":"系统 · 传感器","kind":"panel","tab":"system","canvas":"432x560","flush":false,"domain":"system"} -->
+<div class="rd rd-system" data-view="system/sensors">
+  <header class="sys-head">
+    <a class="sys-back" href="panel--system.html" data-rd-keep-theme aria-label="返回系统总览" title="返回系统总览">
+      <svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="m10 3.6-4.4 4.4L10 12.4"/></svg><span>系统</span>
+    </a>
+    <span class="sys-sep" aria-hidden="true">/</span>
+    <h1 class="sys-title">传感器</h1>
+    <span class="sys-sub">IOHID · 9 路 · 2 风扇</span>
+  </header>
+
+  <section class="sys-card" aria-label="重点传感器历史">
+    <div class="sys-chead">
+      <span class="sys-ctitle"><i class="sys-dot violet"></i>重点传感器历史</span>
+      <span class="sys-meta">5 路 · 10s 采样 · 24h</span>
+    </div>
+    <div class="sys-hrows">
+      <div class="sys-hrow"><span class="sys-hname" title="CPU · PMU TP0s">CPU · PMU TP0s</span><strong class="sys-hvalue">53°C</strong><svg class="sys-hspark" viewBox="0 0 64 24" preserveAspectRatio="none" aria-hidden="true"><path data-spark="tp0s" fill="none" stroke="var(--warning-fill)" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke" d=""/></svg></div>
+      <div class="sys-hrow"><span class="sys-hname" title="CPU · PMU tdie0">CPU · PMU tdie0</span><strong class="sys-hvalue">54°C</strong><svg class="sys-hspark" viewBox="0 0 64 24" preserveAspectRatio="none" aria-hidden="true"><path data-spark="tdie0" fill="none" stroke="var(--warning-fill)" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke" d=""/></svg></div>
+      <div class="sys-hrow"><span class="sys-hname" title="SSD · NAND CH0 temp">SSD · NAND CH0 temp</span><strong class="sys-hvalue">42°C</strong><svg class="sys-hspark" viewBox="0 0 64 24" preserveAspectRatio="none" aria-hidden="true"><path data-spark="nand" fill="none" stroke="var(--warning-fill)" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke" d=""/></svg></div>
+      <div class="sys-hrow"><span class="sys-hname" title="风扇 1">风扇 1</span><strong class="sys-hvalue">2334 RPM</strong><svg class="sys-hspark" viewBox="0 0 64 24" preserveAspectRatio="none" aria-hidden="true"><path data-spark="fan0" fill="none" stroke="var(--teal-fill)" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke" d=""/></svg></div>
+      <div class="sys-hrow"><span class="sys-hname" title="风扇 2">风扇 2</span><strong class="sys-hvalue">2506 RPM</strong><svg class="sys-hspark" viewBox="0 0 64 24" preserveAspectRatio="none" aria-hidden="true"><path data-spark="fan1" fill="none" stroke="var(--teal-fill)" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke" d=""/></svg></div>
+    </div>
+    <span class="sys-history-note">白名单：CPU 温度 ×2、GPU 温度、SSD 温度、风扇 RPM ×4；有读数才记，缺失显示「—」</span>
+  </section>
+
+  <div class="sys-histbar">
+    <span class="sys-histbar-label">历史</span>
+    <div class="sys-seg" role="group" aria-label="传感器历史类型">
+      <button type="button" data-hist="temp" aria-pressed="true">温度</button>
+      <button type="button" data-hist="fan" aria-pressed="false">风扇</button>
+    </div>
+  </div>
+
+  <section class="sys-card sys-chart-card" data-chart="sensor-temp" data-hist-card="temp" aria-label="温度历史">
+    <div class="sys-chead">
+      <span class="sys-ctitle"><i class="sys-dot amber"></i>温度历史</span>
+      <div class="sys-seg" role="group" aria-label="温度历史 时间范围">
+        <button type="button" data-range="1h" aria-pressed="false">1h</button>
+        <button type="button" data-range="6h" aria-pressed="false">6h</button>
+        <button type="button" data-range="24h" aria-pressed="true">24h</button>
+      </div>
+    </div>
+    <div class="sys-chart-sub">
+      <div class="sys-legend">
+        <span class="sys-leg"><i style="background:var(--accent)"></i>CPU · PMU TP0s <b>53°C</b></span>
+        <span class="sys-leg"><i style="background:var(--teal-fill)"></i>CPU · PMU tdie0 <b>54°C</b></span>
+        <span class="sys-leg"><i style="background:var(--purple-fill)"></i>SSD · NAND CH0 temp <b>42°C</b></span>
+      </div>
+    </div>
+    <div class="sys-plot">
+      <span class="sys-ymax" data-ymax>58°C</span>
+      <svg class="sys-chart" viewBox="0 0 300 88" preserveAspectRatio="none" role="img" aria-label="温度历史曲线">
+        <line class="grid" x1="0" x2="300" y1="22" y2="22"/>
+        <line class="grid" x1="0" x2="300" y1="44" y2="44"/>
+        <line class="grid" x1="0" x2="300" y1="66" y2="66"/>
+        <line class="base" x1="0" x2="300" y1="86" y2="86"/>
+        <path class="line" data-path="tp0s" stroke="var(--accent)" d=""/>
+        <path class="line" data-path="tdie0" stroke="var(--teal-fill)" d=""/>
+        <path class="line" data-path="nand" stroke="var(--purple-fill)" d=""/>
+      </svg>
+      <div class="sys-axis"><span data-t0>—</span><span class="hint" data-hint>近 24h</span><span data-t1>—</span></div>
+    </div>
+  </section>
+
+  <section class="sys-card sys-chart-card" data-chart="sensor-fan" data-hist-card="fan" aria-label="风扇历史" hidden>
+    <div class="sys-chead">
+      <span class="sys-ctitle"><i class="sys-dot cyan"></i>风扇历史</span>
+      <div class="sys-seg" role="group" aria-label="风扇历史 时间范围">
+        <button type="button" data-range="1h" aria-pressed="false">1h</button>
+        <button type="button" data-range="6h" aria-pressed="false">6h</button>
+        <button type="button" data-range="24h" aria-pressed="true">24h</button>
+      </div>
+    </div>
+    <div class="sys-chart-sub">
+      <div class="sys-legend">
+        <span class="sys-leg"><i style="background:var(--teal-fill)"></i>风扇 1 <b>2334 RPM</b></span>
+        <span class="sys-leg"><i style="background:var(--purple-fill)"></i>风扇 2 <b>2506 RPM</b></span>
+      </div>
+    </div>
+    <div class="sys-plot">
+      <span class="sys-ymax" data-ymax>2650 RPM</span>
+      <svg class="sys-chart" viewBox="0 0 300 88" preserveAspectRatio="none" role="img" aria-label="风扇历史曲线">
+        <line class="grid" x1="0" x2="300" y1="22" y2="22"/>
+        <line class="grid" x1="0" x2="300" y1="44" y2="44"/>
+        <line class="grid" x1="0" x2="300" y1="66" y2="66"/>
+        <line class="base" x1="0" x2="300" y1="86" y2="86"/>
+        <path class="line" data-path="fan0" stroke="var(--teal-fill)" d=""/>
+        <path class="line" data-path="fan1" stroke="var(--purple-fill)" d=""/>
+      </svg>
+      <div class="sys-axis"><span data-t0>—</span><span class="hint" data-hint>近 24h</span><span data-t1>—</span></div>
+    </div>
+  </section>
+
+  <section class="sys-card" aria-label="逐路读数">
+    <div class="sys-chead">
+      <span class="sys-ctitle"><i class="sys-dot blue"></i>逐路读数</span>
+      <span class="sys-meta">8 / 9 有读数</span>
+    </div>
+    <div class="sys-groups">
+      <button type="button" class="sys-group-head" data-group="cpu" aria-expanded="true" aria-controls="sys-srows-cpu">
+        <span class="sys-chev"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="m3.4 2 3.4 3-3.4 3"/></svg></span>
+        <span class="sys-group-label">CPU</span><span class="sys-group-meta">4 / 4 路有读数</span>
+      </button>
+      <div class="sys-srows" id="sys-srows-cpu" data-rows="cpu">
+        <button type="button" class="sys-srow" data-key="PMU tdie0" title="PMU tdie0 · 来源 CPU · temperature"><span class="sys-sname">PMU tdie0</span><span class="sys-ssrc">CPU</span><span class="sys-sval">54°C</span><span class="sys-scopy">复制</span></button>
+        <button type="button" class="sys-srow" data-key="PMU tdie1" title="PMU tdie1 · 来源 CPU · temperature"><span class="sys-sname">PMU tdie1</span><span class="sys-ssrc">CPU</span><span class="sys-sval">55°C</span><span class="sys-scopy">复制</span></button>
+        <button type="button" class="sys-srow" data-key="PMU tdie2" title="PMU tdie2 · 来源 CPU · temperature"><span class="sys-sname">PMU tdie2</span><span class="sys-ssrc">CPU</span><span class="sys-sval">53°C</span><span class="sys-scopy">复制</span></button>
+        <button type="button" class="sys-srow" data-key="PMU TP0s" title="PMU TP0s · 来源 CPU · temperature"><span class="sys-sname">PMU TP0s</span><span class="sys-ssrc">CPU</span><span class="sys-sval">53°C</span><span class="sys-scopy">复制</span></button>
+      </div>
+      <button type="button" class="sys-group-head" data-group="battery" aria-expanded="false" aria-controls="sys-srows-battery">
+        <span class="sys-chev"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="m3.4 2 3.4 3-3.4 3"/></svg></span>
+        <span class="sys-group-label">电池</span><span class="sys-group-meta">1 / 1 路有读数</span>
+      </button>
+      <div class="sys-srows" id="sys-srows-battery" data-rows="battery" hidden>
+        <button type="button" class="sys-srow" data-key="gas gauge battery" title="gas gauge battery · 来源 电池 · temperature"><span class="sys-sname">gas gauge battery</span><span class="sys-ssrc">电池</span><span class="sys-sval">30°C</span><span class="sys-scopy">复制</span></button>
+      </div>
+      <button type="button" class="sys-group-head" data-group="storage" aria-expanded="false" aria-controls="sys-srows-storage">
+        <span class="sys-chev"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="m3.4 2 3.4 3-3.4 3"/></svg></span>
+        <span class="sys-group-label">SSD</span><span class="sys-group-meta">1 / 1 路有读数</span>
+      </button>
+      <div class="sys-srows" id="sys-srows-storage" data-rows="storage" hidden>
+        <button type="button" class="sys-srow" data-key="NAND CH0 temp" title="NAND CH0 temp · 来源 SSD · temperature"><span class="sys-sname">NAND CH0 temp</span><span class="sys-ssrc">SSD</span><span class="sys-sval">42°C</span><span class="sys-scopy">复制</span></button>
+      </div>
+      <button type="button" class="sys-group-head" data-group="other" aria-expanded="false" aria-controls="sys-srows-other">
+        <span class="sys-chev"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="m3.4 2 3.4 3-3.4 3"/></svg></span>
+        <span class="sys-group-label">主板 / 电源轨</span><span class="sys-group-meta">2 / 3 路有读数</span>
+      </button>
+      <div class="sys-srows" id="sys-srows-other" data-rows="other" hidden>
+        <button type="button" class="sys-srow" data-key="PMU ibuck8" title="PMU ibuck8 · 来源 主板 / 电源轨 · current"><span class="sys-sname">PMU ibuck8</span><span class="sys-ssrc">主板 / 电源轨</span><span class="sys-sval missing">—</span><span class="sys-scopy">复制</span></button>
+        <button type="button" class="sys-srow" data-key="PMU vbuck7" title="PMU vbuck7 · 来源 主板 / 电源轨 · voltage"><span class="sys-sname">PMU vbuck7</span><span class="sys-ssrc">主板 / 电源轨</span><span class="sys-sval">16.21 V</span><span class="sys-scopy">复制</span></button>
+        <button type="button" class="sys-srow" data-key="PMU vldo4" title="PMU vldo4 · 来源 主板 / 电源轨 · voltage"><span class="sys-sname">PMU vldo4</span><span class="sys-ssrc">主板 / 电源轨</span><span class="sys-sval">3.30 V</span><span class="sys-scopy">复制</span></button>
+      </div>
+    </div>
+  </section>
+
+  <script>
+  (function () {
+    var root = document.querySelector('[data-view="system/sensors"]');
+    if (!root) return;
+    var W = 300, H = 88, PAD = 2, TOP = 22;
+    var SPANS = { "1h": 3600000, "6h": 21600000, "24h": 86400000 };
+    function clamp01(v) { return Math.min(1, Math.max(0, v)); }
+    function linePath(values, yMax, w, h, pad, top) {
+      var n = values.length;
+      return values.map(function (v, i) {
+        var x = n > 1 ? (i / (n - 1)) * w : 0;
+        var y = h - pad - clamp01(v / yMax) * (h - pad - top);
+        return (i ? "L" : "M") + x.toFixed(2) + "," + y.toFixed(2);
+      }).join(" ");
+    }
+    function gen(n, fn, end) {
+      var out = [];
+      for (var i = 0; i < n; i++) out.push(Math.max(0, fn(i / (n - 1))));
+      var delta = end - out[out.length - 1];
+      return out.map(function (v, i) { return Math.max(0, v + delta * (i / (n - 1))); });
+    }
+    function fmtTime(ms, range) {
+      var d = new Date(ms);
+      function p(x) { return String(x).padStart(2, "0"); }
+      if (range === "24h") return (d.getMonth() + 1) + "/" + d.getDate() + " " + p(d.getHours()) + ":" + p(d.getMinutes());
+      return p(d.getHours()) + ":" + p(d.getMinutes());
+    }
+    // 重点传感器历史每行 spark（64×24，自归一化）
+    var SPARKS = {
+      tp0s: { base: 50.4, amp: 2.6, phase: 0.3, end: 53.2 },
+      tdie0: { base: 49.8, amp: 3.0, phase: 0.6, end: 53.9 },
+      nand: { base: 41.6, amp: 0.8, phase: 0.2, end: 42.1 },
+      fan0: { base: 2270, amp: 160, phase: 0.4, end: 2334 },
+      fan1: { base: 2440, amp: 190, phase: 0.7, end: 2506 }
+    };
+    root.querySelectorAll("[data-spark]").forEach(function (el) {
+      var s = SPARKS[el.getAttribute("data-spark")];
+      if (!s) return;
+      var arr = gen(36, function (t) { return s.base + s.amp * Math.sin(t * Math.PI * 2 * 1.2 + s.phase) + s.amp * 0.3 * Math.sin(t * Math.PI * 2 * 4.1 + s.phase); }, s.end);
+      var hi = Math.max.apply(null, arr); if (hi <= 0) hi = 1;
+      el.setAttribute("d", arr.map(function (v, i) {
+        var x = (i / (arr.length - 1)) * 64;
+        var y = 24 - 2 - clamp01(v / hi) * 20;
+        return (i ? "L" : "M") + x.toFixed(1) + "," + y.toFixed(1);
+      }).join(" "));
+    });
+    // 历史曲线（温度 / 风扇 两卡切换；范围 1h / 6h / 24h）
+    var TEMP_SERIES = [
+      { key: "tp0s", color: "var(--accent)", base: 50.2, amp: 2.6, phase: 0.3, end: 53.2 },
+      { key: "tdie0", color: "var(--teal-fill)", base: 49.4, amp: 3.1, phase: 0.9, end: 53.9 },
+      { key: "nand", color: "var(--purple-fill)", base: 41.5, amp: 0.8, phase: 0.2, end: 42.1 }
+    ];
+    var FAN_SERIES = [
+      { key: "fan0", color: "var(--teal-fill)", base: 2270, amp: 150, phase: 0.4, end: 2334 },
+      { key: "fan1", color: "var(--purple-fill)", base: 2440, amp: 180, phase: 0.7, end: 2506 }
+    ];
+    var ranges = { "sensor-temp": "24h", "sensor-fan": "24h" };
+    function paint(chart) {
+      var name = chart.getAttribute("data-chart");
+      var range = ranges[name];
+      var series = name === "sensor-temp" ? TEMP_SERIES : FAN_SERIES;
+      var vals = {}; var max = 0;
+      series.forEach(function (s, idx) {
+        var arr = gen(96, function (t) {
+          return s.base + s.amp * Math.sin(t * Math.PI * 2 * (0.95 + idx * 0.18) + s.phase + range.length * 0.4) + s.amp * 0.25 * Math.sin(t * Math.PI * 2 * 3.4 + s.phase * 2);
+        }, s.end);
+        vals[s.key] = arr;
+        max = Math.max(max, Math.max.apply(null, arr));
+      });
+      var yMax = Math.max(1, max);
+      chart.querySelectorAll("[data-path]").forEach(function (el) {
+        var k = el.getAttribute("data-path");
+        if (vals[k]) el.setAttribute("d", linePath(vals[k], yMax, W, H, PAD, TOP));
+      });
+      chart.querySelector("[data-ymax]").textContent = name === "sensor-temp" ? Math.round(yMax) + "°C" : Math.round(yMax) + " RPM";
+      var now = Date.now();
+      chart.querySelector("[data-t0]").textContent = fmtTime(now - SPANS[range], range);
+      chart.querySelector("[data-t1]").textContent = fmtTime(now, range);
+      chart.querySelector("[data-hint]").textContent = "近 " + range;
+      chart.querySelectorAll("[data-range]").forEach(function (b) { b.setAttribute("aria-pressed", b.getAttribute("data-range") === range ? "true" : "false"); });
+    }
+    root.querySelectorAll("[data-chart]").forEach(function (chart) {
+      chart.addEventListener("click", function (e) {
+        var b = e.target.closest ? e.target.closest("[data-range]") : null;
+        if (!b) return;
+        ranges[chart.getAttribute("data-chart")] = b.getAttribute("data-range");
+        paint(chart);
+      });
+      paint(chart);
+    });
+    root.querySelectorAll("[data-hist]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        var kind = b.getAttribute("data-hist");
+        root.querySelectorAll("[data-hist]").forEach(function (x) { x.setAttribute("aria-pressed", x === b ? "true" : "false"); });
+        root.querySelectorAll("[data-hist-card]").forEach(function (c) { c.hidden = c.getAttribute("data-hist-card") !== kind; });
+      });
+    });
+    // 逐路读数：分组折叠 + 点击复制行反馈
+    root.querySelectorAll(".sys-group-head").forEach(function (head) {
+      head.addEventListener("click", function () {
+        var open = head.getAttribute("aria-expanded") === "true";
+        head.setAttribute("aria-expanded", open ? "false" : "true");
+        var rows = root.querySelector('[data-rows="' + head.getAttribute("data-group") + '"]');
+        if (rows) rows.hidden = open;
+      });
+    });
+    var copied = null; var timer = null;
+    root.querySelectorAll(".sys-srow").forEach(function (row) {
+      row.addEventListener("click", function () {
+        if (copied) { copied.classList.remove("copied"); var prev = copied.querySelector(".sys-scopy"); if (prev) prev.textContent = "复制"; }
+        clearTimeout(timer);
+        row.classList.add("copied");
+        var c = row.querySelector(".sys-scopy"); if (c) c.textContent = "已复制";
+        copied = row;
+        timer = setTimeout(function () {
+          row.classList.remove("copied");
+          var cc = row.querySelector(".sys-scopy"); if (cc) cc.textContent = "复制";
+          if (copied === row) copied = null;
+        }, 1200);
+      });
+    });
+  })();
+  </script>
+</div>

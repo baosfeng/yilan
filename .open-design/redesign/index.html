@@ -1,0 +1,840 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>一览 · 非设置页原型套件</title>
+<script>try{var q=new URLSearchParams(location.search).get("theme");if(q==="dark"||q==="light")document.documentElement.setAttribute("data-theme",q);}catch(e){}</script>
+<style>
+/* 一览 · 重设计原型 tokens
+   :root 与 :root[data-theme="dark"] 逐字拷贝自 ui/src/app.css（token 名不改）；
+   仅追加基础 reset 与桌面墙纸模拟背景。 */
+:root {
+  color-scheme: light;
+  /* — 材质层 — */
+  --window-veil: rgba(246, 247, 250, 0.56);
+  --chrome: rgba(252, 252, 254, 0.34);
+  --card: rgba(255, 255, 255, 0.58);
+  --raised: rgba(255, 255, 255, 0.82);
+  --control: rgba(255, 255, 255, 0.70);
+  --seg-active: rgba(255, 255, 255, 0.92);
+  --fill: rgba(0, 0, 0, 0.052);
+  --fill-2: rgba(0, 0, 0, 0.085);
+  --track: rgba(0, 0, 0, 0.075);
+  --hairline: rgba(0, 0, 0, 0.085);
+  --hairline-strong: rgba(0, 0, 0, 0.16);
+  --window-bevel: rgba(255, 255, 255, 0.60);
+  --window-edge: rgba(0, 0, 0, 0.12);
+  --card-highlight: rgba(255, 255, 255, 0.55);
+  --selected: rgba(0, 122, 255, 0.13);
+  --selected-ink: #0060d0;
+  --sidebar: rgba(255, 255, 255, 0.16);
+  --pane: rgba(252, 252, 254, 0.36);
+  /* — M18 主面板液态玻璃（仅 .panel 作用域消费；设置窗继续用上面的 --window-veil/--card 保可读） — */
+  --panel-veil: rgba(246, 247, 250, 0.32);
+  --panel-chrome: rgba(252, 252, 254, 0.20);
+  --panel-card: rgba(255, 255, 255, 0.46);
+  --panel-seg-active: rgba(255, 255, 255, 0.86);
+  --panel-fill: rgba(0, 0, 0, 0.048);
+  --panel-card-highlight: rgba(255, 255, 255, 0.72);
+  --glass-specular: rgba(255, 255, 255, 0.62);
+  --glass-rim: rgba(255, 255, 255, 0.78);
+  --glass-rim-inner: rgba(255, 255, 255, 0.20);
+  --glass-shade: rgba(0, 0, 0, 0.07);
+  /* — 文字 — */
+  --ink: #1c1c1e;
+  --ink-2: #4b4b50;
+  --ink-3: #5f5f66;
+  --ink-disabled: #a1a1a6;
+  /* — 强调 / 语义 — */
+  --accent: #007aff;
+  --accent-hover: #0068db;
+  --accent-ink: #0062cc;
+  --accent-tint: rgba(0, 122, 255, 0.12);
+  /* 白字实底（主按钮/实心选中）：与 #fff 对比 ≥5:1；--accent 只做图标/曲线/开关轨（设计师定）。 */
+  --accent-solid: #0066d6;
+  --accent-solid-hover: #0059bd;
+  --on-accent: #ffffff;
+  --success: #248a3d;
+  --success-fill: #34c759;
+  --success-tint: rgba(52, 199, 89, 0.16);
+  --warning: #9a4c00;
+  --warning-fill: #ff9500;
+  --warning-tint: rgba(255, 149, 0, 0.16);
+  --danger: #c50012;
+  --danger-fill: #ff3b30;
+  --danger-tint: rgba(255, 59, 48, 0.14);
+  --purple: #8944ab;
+  --purple-fill: #af52de;
+  --teal: #0071a4;
+  --teal-fill: #32ade6;
+  --series-down: #007aff;
+  --series-up: #af52de;
+  /* — 阴影 — */
+  --shadow-window: 0 26px 70px rgba(0, 0, 0, 0.26), 0 3px 10px rgba(0, 0, 0, 0.12);
+  --shadow-pop: 0 12px 32px rgba(0, 0, 0, 0.16);
+  --shadow-control: 0 1px 1.5px rgba(0, 0, 0, 0.10);
+  --control-highlight: inset 0 0.5px 0 rgba(255, 255, 255, 0.65);
+  --scrim: rgba(0, 0, 0, 0.28);
+  /* — 几何 — */
+  --r-window: 16px;
+  --r-card: 12px;
+  --r-control: 7px;
+  --r-pill: 999px;
+  --sp-1: 2px; --sp-2: 4px; --sp-3: 6px; --sp-4: 8px; --sp-5: 12px; --sp-6: 16px; --sp-7: 20px; --sp-8: 24px;
+  /* — 字体 — */
+  --font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "PingFang SC", "Hiragino Sans GB", "Helvetica Neue", sans-serif;
+  --font-num: "SF Pro Display", -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif;
+  --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
+  /* — 动效（仅状态过渡；无常驻动画） — */
+  --dur-fast: 120ms;
+  --dur-press: 90ms;
+  --dur-quick: 140ms;
+  --dur-exit: 100ms;
+  --dur: 180ms;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  /* — 旧 token 兼容映射：既有组件里的 var(--xxx) 一并换成新材质 — */
+  --bg: var(--window-veil);
+  --line: var(--hairline);
+  --blue: var(--accent);
+  --cyan: var(--teal);
+  --green: var(--success);
+  --violet: var(--purple);
+  --amber: var(--warning);
+  --red: var(--danger);
+  --set-surface: var(--window-veil);
+  --set-sidebar: var(--sidebar);
+  --set-card: var(--card);
+  --set-card-border: var(--hairline);
+  --set-card-highlight: var(--card-highlight);
+  --set-row-line: var(--hairline);
+  --set-band: var(--fill);
+  --set-selected: var(--selected);
+  --set-raised: var(--raised);
+  --set-control: var(--control);
+  --set-fill: var(--fill);
+  --set-track: var(--track);
+
+  font-family: var(--font-ui);
+  font-size: 13px;
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --window-veil: rgba(22, 23, 27, 0.58);
+  --chrome: rgba(255, 255, 255, 0.045);
+  --card: rgba(255, 255, 255, 0.07);
+  --raised: rgba(56, 57, 64, 0.82);
+  --control: rgba(255, 255, 255, 0.105);
+  --seg-active: rgba(255, 255, 255, 0.17);
+  --fill: rgba(255, 255, 255, 0.075);
+  --fill-2: rgba(255, 255, 255, 0.13);
+  --track: rgba(255, 255, 255, 0.10);
+  --hairline: rgba(255, 255, 255, 0.10);
+  --hairline-strong: rgba(255, 255, 255, 0.20);
+  --window-bevel: rgba(255, 255, 255, 0.16);
+  --window-edge: rgba(0, 0, 0, 0.55);
+  --card-highlight: rgba(255, 255, 255, 0.07);
+  --selected: rgba(10, 132, 255, 0.24);
+  --selected-ink: #7ab8ff;
+  --sidebar: rgba(255, 255, 255, 0.03);
+  --pane: rgba(36, 37, 43, 0.32);
+  --panel-veil: rgba(22, 23, 27, 0.36);
+  --panel-chrome: rgba(255, 255, 255, 0.035);
+  --panel-card: rgba(255, 255, 255, 0.085);
+  --panel-seg-active: rgba(255, 255, 255, 0.17);
+  --panel-fill: rgba(255, 255, 255, 0.075);
+  --panel-card-highlight: rgba(255, 255, 255, 0.12);
+  --glass-specular: rgba(255, 255, 255, 0.16);
+  --glass-rim: rgba(255, 255, 255, 0.24);
+  --glass-rim-inner: rgba(255, 255, 255, 0.055);
+  --glass-shade: rgba(0, 0, 0, 0.28);
+  --ink: #f2f2f7;
+  --ink-2: #b9b9c4;
+  --ink-3: #9696a2;
+  --ink-disabled: #5c5c66;
+  --accent: #0a84ff;
+  --accent-hover: #2894ff;
+  --accent-ink: #6fb2ff;
+  --accent-tint: rgba(10, 132, 255, 0.22);
+  --accent-solid: #0a6fd8;
+  --accent-solid-hover: #2484ea;
+  --on-accent: #ffffff;
+  --success: #32d74b;
+  --success-fill: #30d158;
+  --success-tint: rgba(48, 209, 88, 0.18);
+  --warning: #ffb340;
+  --warning-fill: #ff9f0a;
+  --warning-tint: rgba(255, 159, 10, 0.18);
+  --danger: #ff6961;
+  --danger-fill: #ff453a;
+  --danger-tint: rgba(255, 69, 58, 0.20);
+  --purple: #d0a3ff;
+  --purple-fill: #bf5af2;
+  --teal: #70d7ff;
+  --teal-fill: #64d2ff;
+  --series-down: #0a84ff;
+  --series-up: #bf5af2;
+  --shadow-window: 0 30px 80px rgba(0, 0, 0, 0.55), 0 3px 12px rgba(0, 0, 0, 0.35);
+  --shadow-pop: 0 14px 36px rgba(0, 0, 0, 0.42);
+  --shadow-control: 0 1px 1.5px rgba(0, 0, 0, 0.35);
+  --control-highlight: inset 0 0.5px 0 rgba(255, 255, 255, 0.10);
+  --scrim: rgba(0, 0, 0, 0.55);
+}
+
+/* ————————————————————————————————————————————————
+   以下为由 core 追加的原型底座 reset（token 块以上逐字拷贝自 ui/src/app.css，不改名）。
+   ———————————————————————————————————————————————— */
+*, *::before, *::after { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0; padding: 0;
+  font-family: var(--font-ui);
+  font-size: 13px;
+  line-height: 1.38;
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  font-synthesis: none;
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+  cursor: default;
+  /* 原型桌面墙纸模拟（取自 ui/src/app.css 的 is-mock 壁纸）：透出窗口半透明毛玻璃 */
+  background:
+    radial-gradient(120% 90% at 12% 8%, #9ec5ff 0%, transparent 46%),
+    radial-gradient(100% 80% at 92% 18%, #d7b8ff 0%, transparent 48%),
+    radial-gradient(110% 100% at 70% 100%, #ffd9b8 0%, transparent 52%),
+    linear-gradient(160deg, #dfe9f8 0%, #c9d8ee 38%, #b8c6e2 66%, #a9b8d6 100%);
+  background-attachment: fixed;
+  background-repeat: no-repeat;
+  background-size: cover;
+}
+html[data-theme="dark"] body {
+  background:
+    radial-gradient(120% 90% at 12% 8%, #1d3a66 0%, transparent 46%),
+    radial-gradient(100% 80% at 92% 18%, #452a66 0%, transparent 48%),
+    radial-gradient(110% 100% at 70% 100%, #5a3626 0%, transparent 52%),
+    linear-gradient(160deg, #12151c 0%, #171b25 42%, #10131a 100%);
+  background-attachment: fixed;
+  background-repeat: no-repeat;
+  background-size: cover;
+}
+button, input, select, textarea { font-family: inherit; }
+button { color: inherit; }
+h1, h2, h3, h4, p { margin: 0; }
+a { color: var(--accent-ink); }
+code, kbd, pre { font-family: var(--font-mono); }
+svg { overflow: visible; }
+img { max-width: 100%; }
+:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 62%, transparent); outline-offset: 1px; border-radius: 4px; }
+:disabled { cursor: default; }
+
+/* 原型辅助控件（dock）为演示件，不进产品；reduced-motion 下关闭一切动效 */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
+
+/* 一览 · 重设计原型底座壳层（core 维护；各域作者不要改本文件）
+   面板壳：432×560（剪贴板 432×620），顶部 4 页签 + 内容区 + 24px 底带；
+   free 舞台：按 canvas 原尺寸直接呈现片段根元素；index：总索引。
+   颜色全部走 tokens.css；卡片无外投影；不做常驻动画。 */
+
+/* ---------- 通用内联图标（片段可直接 <svg class="ic" viewBox="0 0 16 16">） ---------- */
+.ic { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; overflow: visible; }
+
+/* ---------- 舞台（桌面墙纸模拟由 tokens.css 的 body 背景提供） ---------- */
+.rd-stage { position: relative; width: 100%; min-height: 100vh; display: flex; padding: 24px; overflow: auto; }
+.rd-win, .rd-free { margin: auto; flex: none; }
+.rd-stage[data-kind="free"] { padding: 20px; }
+/* 视口贴近画布尺寸时去掉留白，避免 432×560 / 432×620 下出现滚动条 */
+@media (max-width: 432px), (max-height: 620px) { .rd-stage { padding: 0; } }
+
+/* ---------- 面板窗口（原型模拟原生 NSVisualEffectView 毛玻璃：仅窗口这一层使用 backdrop-filter） ---------- */
+.rd-win {
+  position: relative; width: var(--rd-w, 432px); height: var(--rd-h, 560px);
+  display: flex; flex-direction: column; overflow: hidden;
+  border-radius: var(--r-window); color: var(--ink);
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--glass-specular) 40%, transparent) 0%, transparent 54px),
+    var(--window-veil);
+  -webkit-backdrop-filter: blur(34px) saturate(180%) contrast(1.02);
+  backdrop-filter: blur(34px) saturate(180%) contrast(1.02);
+  box-shadow:
+    inset 0 1px 0 var(--glass-rim),
+    inset 0 0 0 0.5px var(--window-bevel),
+    inset 0 1px 16px color-mix(in srgb, var(--glass-rim-inner) 50%, transparent),
+    0 0 0 0.5px var(--window-edge),
+    var(--shadow-window);
+  isolation: isolate;
+}
+.rd-win::before {
+  content: ""; position: absolute; inset: 0 0 auto 0; height: 1px; z-index: 6; pointer-events: none;
+  background: linear-gradient(90deg, transparent 2%, var(--glass-rim) 28%, var(--glass-rim) 72%, transparent 98%);
+}
+
+/* ---------- 顶栏：4 页签（网络 / 额度 / Token / 系统），命中区 28px ---------- */
+.rd-tabs { flex: 0 0 auto; display: flex; align-items: center; height: 40px; padding: 4px 8px; position: relative; z-index: 5;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--glass-rim-inner) 55%, transparent), transparent); }
+.rd-seg { flex: 1 1 auto; display: flex; align-items: center; gap: 2px; height: 32px; padding: 2px; position: relative; border-radius: 9px;
+  background: var(--fill); box-shadow: inset 0 0.5px 0 color-mix(in srgb, var(--ink) 7%, transparent); }
+.rd-tab { position: relative; z-index: 1; flex: 1 1 0; min-width: 0; height: 28px; padding: 0 4px; border: 0; border-radius: 7px;
+  background: transparent; color: var(--ink-2); font: inherit; font-size: 11.5px; font-weight: 500; line-height: 1; letter-spacing: .005em;
+  display: inline-flex; align-items: center; justify-content: center; gap: 3px; white-space: nowrap; text-decoration: none; cursor: pointer;
+  transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease); }
+.rd-tab .ic { width: 14px; height: 14px; stroke-width: 1.35; opacity: .72; transition: color var(--dur-fast) var(--ease), opacity var(--dur-fast) var(--ease); }
+.rd-tab:not([aria-disabled="true"]):hover { color: var(--ink); }
+.rd-tab:not([aria-disabled="true"]):hover .ic { opacity: .9; }
+.rd-tab:active { background: var(--fill); }
+.rd-tab[aria-selected="true"] { color: var(--ink); font-weight: 600; background: var(--seg-active);
+  box-shadow: var(--control-highlight), 0 0.5px 2px rgba(0, 0, 0, .16), 0 0 0 0.5px color-mix(in srgb, var(--ink) 8%, transparent); }
+.rd-tab[aria-selected="true"] .ic { opacity: 1; color: var(--accent); }
+html[data-theme="dark"] .rd-tab[aria-selected="true"] { box-shadow: var(--control-highlight), 0 0.5px 1px rgba(0, 0, 0, .4), inset 0 0.5px 0 rgba(255, 255, 255, .12); }
+.rd-tab[aria-disabled="true"] { cursor: default; }
+
+/* ---------- 内容区：片段根 .rd 放在这里；flush 去内边距由片段自管滚动 ---------- */
+.rd { width: 100%; }
+.rd-content { flex: 1 1 auto; min-height: 0; position: relative; overflow-y: auto; padding: 6px 10px 8px;
+  scrollbar-width: thin; scrollbar-color: transparent transparent; }
+.rd-content:hover { scrollbar-color: color-mix(in srgb, var(--ink-3) 42%, transparent) transparent; }
+.rd-content::-webkit-scrollbar { width: 6px; height: 6px; }
+.rd-content::-webkit-scrollbar-track { background: transparent; }
+.rd-content::-webkit-scrollbar-thumb { background: transparent; border-radius: 3px; }
+.rd-content:hover::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--ink-3) 42%, transparent); }
+.rd-content.flush { padding: 0; overflow: hidden; }
+.rd-content > .rd { min-height: 100%; }
+.rd-content.flush > .rd { height: 100%; }
+
+/* ---------- 24px 底带：CPU / 内存微条 + 版本采样状态 + ? 速查 ---------- */
+.rd-band { flex: 0 0 auto; height: 24px; display: flex; align-items: center; gap: 10px; padding: 0 10px; position: relative; z-index: 4;
+  border-top: 0.5px solid var(--hairline); background: var(--chrome); font-size: 11px; line-height: 1; font-variant-numeric: tabular-nums; color: var(--ink-3); white-space: nowrap; }
+.rd-stat { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.rd-band b { font-weight: 600; color: var(--ink-2); }
+.rd-meter { display: inline-block; width: 28px; height: 3px; border-radius: 2px; background: var(--track); overflow: hidden; flex: none; vertical-align: middle; }
+.rd-meter i { display: block; height: 100%; border-radius: 2px; background: var(--accent); }
+.rd-stat + .rd-stat .rd-meter i { background: var(--success-fill); }
+.rd-spring { flex: 1 1 auto; }
+.rd-muted { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-3); font-size: 11px; }
+/* ? 按钮：视觉 18×18，命中区 28×28（向上覆盖内容区最底部，仍完全落在窗口内） */
+.rd-q { flex: none; width: 28px; height: 28px; margin: -4px -4px 0 0; padding: 0; border: 0; background: transparent; color: var(--ink-2); text-decoration: none;
+  display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+.rd-q-box { width: 18px; height: 18px; border: 1px solid var(--hairline); border-radius: 5px; background: var(--control); font: inherit; font-size: 11px; font-weight: 600; line-height: 1; display: inline-flex; align-items: center; justify-content: center; }
+.rd-q:not([aria-disabled="true"]):hover .rd-q-box { color: var(--ink); border-color: var(--hairline-strong); }
+.rd-q[aria-disabled="true"] { cursor: default; }
+
+/* ---------- free 舞台：按 canvas 原尺寸呈现片段根元素，不套面板 chrome ---------- */
+.rd-free { width: var(--rd-w, 1280px); height: var(--rd-h, 800px); position: relative; overflow: hidden; color: var(--ink); }
+.rd-free > .rd { width: 100%; height: 100%; }
+
+/* ---------- dock：页面最外层右下角的辅助控件（演示件，不属产品界面；窄视口隐藏） ---------- */
+.rd-dock { position: fixed; right: 12px; bottom: 12px; z-index: 400; display: flex; align-items: center; gap: 2px; padding: 2px; border-radius: 10px;
+  background: color-mix(in srgb, var(--raised) 86%, transparent); border: 1px solid var(--hairline); box-shadow: var(--shadow-pop), var(--control-highlight);
+  -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); opacity: .66; transition: opacity var(--dur-fast) var(--ease); }
+.rd-dock:hover, .rd-dock:focus-within { opacity: 1; }
+.rd-dock-btn { appearance: none; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--ink-2);
+  display: inline-flex; align-items: center; justify-content: center; font: inherit; font-size: 14px; line-height: 1; text-decoration: none; cursor: pointer; }
+.rd-dock-btn:hover { background: var(--fill); color: var(--ink); }
+.rd-dock-btn svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.rd-dock-btn .rd-ic-moon { display: none; }
+html[data-theme="dark"] .rd-dock-btn .rd-ic-sun { display: none; }
+html[data-theme="dark"] .rd-dock-btn .rd-ic-moon { display: inline; }
+@media (max-width: 520px), (max-height: 660px) { .rd-dock { display: none; } }
+
+/* ---------- 总索引（index.html） ---------- */
+.rd-index { max-width: 1180px; margin: 0 auto; padding: 28px 24px 56px; color: var(--ink); }
+.rd-idx-head { display: flex; align-items: flex-end; gap: 16px; flex-wrap: wrap; margin-bottom: 18px; }
+.rd-idx-title-wrap { flex: 1 1 auto; min-width: 220px; }
+.rd-idx-kicker { font-size: 11px; font-weight: 600; letter-spacing: .08em; color: var(--ink-3); margin-bottom: 4px; }
+.rd-idx-title { font-size: 26px; line-height: 1.2; font-weight: 650; letter-spacing: -.015em; }
+.rd-idx-sub { margin-top: 6px; font-size: 12px; line-height: 1.5; color: var(--ink-2); }
+.rd-idx-actions { display: flex; align-items: center; gap: 8px; flex: 1 1 320px; justify-content: flex-end; flex-wrap: wrap; }
+.rd-idx-search { display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px; border-radius: 9px; border: 1px solid var(--hairline); background: var(--control); box-shadow: inset 0 .5px 1px rgba(0, 0, 0, .05); flex: 1 1 200px; max-width: 300px; min-width: 160px; }
+.rd-idx-search svg { width: 14px; height: 14px; color: var(--ink-3); flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
+.rd-idx-search input { flex: 1 1 auto; min-width: 0; border: 0; background: transparent; outline: none; font: inherit; font-size: 12px; color: var(--ink); user-select: text; }
+.rd-idx-search input::placeholder { color: var(--ink-3); }
+.rd-idx-search:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-tint); }
+.rd-idx-theme { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px; border-radius: 9px; border: 1px solid var(--hairline); background: var(--control); color: var(--ink); font: inherit; font-size: 12px; cursor: pointer; white-space: nowrap; box-shadow: var(--shadow-control), var(--control-highlight); }
+.rd-idx-theme:hover { background: var(--raised); }
+.rd-idx-theme svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.rd-idx-theme .rd-ic-moon { display: none; }
+html[data-theme="dark"] .rd-idx-theme .rd-ic-sun { display: none; }
+html[data-theme="dark"] .rd-idx-theme .rd-ic-moon { display: inline; }
+.rd-idx-stats { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 18px; font-size: 12px; color: var(--ink-2); }
+.rd-idx-pill { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 9px; border-radius: var(--r-pill); background: var(--fill); color: var(--ink-2); font-size: 11.5px; white-space: nowrap; }
+.rd-idx-pill b { font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
+.rd-idx-shown { font-size: 11.5px; color: var(--ink-3); }
+.rd-idx-group { margin-top: 18px; }
+.rd-idx-group-head { display: flex; align-items: baseline; gap: 8px; margin: 0 2px 8px; min-width: 0; }
+.rd-idx-group-zh { font-size: 14px; font-weight: 650; letter-spacing: -.005em; color: var(--ink); white-space: nowrap; }
+.rd-idx-group-id { font-family: var(--font-mono); font-size: 11px; color: var(--ink-3); white-space: nowrap; }
+.rd-idx-group-count { font-size: 11px; color: var(--ink-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rd-idx-group-desc { font-size: 11.5px; color: var(--ink-3); margin-left: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.rd-idx-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(232px, 1fr)); gap: 8px; }
+.rd-idx-card { display: flex; flex-direction: column; gap: 5px; min-height: 76px; padding: 10px 12px; border-radius: var(--r-card); background: var(--card); border: 1px solid var(--hairline); color: var(--ink); text-decoration: none; box-shadow: inset 0 .5px 0 var(--card-highlight); transition: background var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease); }
+.rd-idx-card:hover { background: var(--raised); border-color: var(--hairline-strong); }
+.rd-idx-card-title { font-size: 13px; line-height: 18px; font-weight: 600; color: var(--ink); }
+.rd-idx-card-meta { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; font-size: 11px; line-height: 15px; color: var(--ink-3); }
+.rd-idx-card-meta span { display: inline-flex; align-items: center; height: 18px; padding: 0 5px; border-radius: 5px; background: var(--fill); font-size: 11px; white-space: nowrap; }
+.rd-idx-card-meta code { font-family: var(--font-mono); font-size: 11px; color: var(--ink-2); }
+.rd-idx-card-file { margin-top: auto; font-family: var(--font-mono); font-size: 11px; line-height: 15px; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rd-idx-empty { margin: 28px 0; padding: 24px; text-align: center; font-size: 12px; color: var(--ink-3); background: var(--card); border: 1px solid var(--hairline); border-radius: var(--r-card); }
+.rd-idx-card[hidden], .rd-idx-group[hidden], .rd-idx-empty[hidden] { display: none !important; }
+.rd-idx-foot { margin-top: 28px; font-size: 11px; line-height: 1.6; color: var(--ink-3); }
+.rd-idx-foot code { font-size: 11px; color: var(--ink-2); }
+
+/* ---------- 壳示例专用样式（sample/01-demo.html 自测用，仅 .rd-sample 作用域） ---------- */
+.rd-sample { display: flex; flex-direction: column; gap: 8px; }
+.rd-sample-back { display: flex; align-items: center; gap: 6px; min-height: 32px; }
+.rd-sample-backbtn { appearance: none; display: inline-flex; align-items: center; gap: 2px; height: 32px; padding: 0 8px 0 4px; border: 1px solid var(--hairline); border-radius: 8px; background: var(--control); color: var(--ink); font: inherit; font-size: 12px; font-weight: 500; line-height: 1; white-space: nowrap; cursor: pointer; box-shadow: var(--shadow-control), var(--control-highlight); }
+.rd-sample-backbtn:hover { background: var(--raised); }
+.rd-sample-backbtn .ic { width: 14px; height: 14px; color: var(--accent); }
+.rd-sample-crumb { color: var(--ink-3); font-size: 12px; }
+.rd-sample-crumbcur { font-size: 12px; font-weight: 600; color: var(--ink); }
+.rd-sample-grow { flex: 1 1 auto; }
+.rd-sample-tag { display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border-radius: 5px; background: var(--fill); color: var(--ink-2); font-size: 11px; line-height: 1; white-space: nowrap; }
+.rd-sample-card { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-radius: var(--r-card); background: var(--card); border: 1px solid var(--hairline); box-shadow: inset 0 .5px 0 var(--card-highlight); }
+.rd-sample-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 16px; }
+.rd-sample-title { font-size: 12px; line-height: 16px; font-weight: 600; color: var(--ink); }
+.rd-sample-meta { font-size: 11px; line-height: 15px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rd-sample-value { display: flex; align-items: baseline; gap: 3px; font-family: var(--font-num); font-variant-numeric: tabular-nums; }
+.rd-sample-num { font-size: 30px; line-height: 1.05; font-weight: 650; letter-spacing: -.02em; color: var(--ink); }
+.rd-sample-unit { font-size: 14px; font-weight: 500; color: var(--ink-3); }
+.rd-sample-progress { height: 6px; border-radius: 3px; background: var(--track); overflow: hidden; }
+.rd-sample-progress i { display: block; height: 100%; border-radius: 3px; background: var(--accent); }
+.rd-sample-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11px; line-height: 15px; color: var(--ink-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rd-sample-row { display: flex; align-items: center; gap: 8px; }
+.rd-sample-seg { display: inline-flex; align-items: center; gap: 1px; padding: 2px; height: 32px; border-radius: 8px; background: var(--fill); }
+.rd-sample-seg button { appearance: none; border: 0; height: 28px; padding: 0 9px; border-radius: 6px; background: transparent; color: var(--ink-2); font: inherit; font-size: 11.5px; line-height: 1; white-space: nowrap; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+.rd-sample-seg button:hover { color: var(--ink); }
+.rd-sample-seg button[aria-pressed="true"] { background: var(--seg-active); color: var(--ink); font-weight: 600; box-shadow: var(--control-highlight), 0 .5px 2px rgba(0, 0, 0, .16); }
+.rd-sample-btn { appearance: none; height: 32px; padding: 0 12px; border-radius: 8px; border: 1px solid transparent; background: var(--accent-solid); color: var(--on-accent); font: inherit; font-size: 12px; font-weight: 600; line-height: 1; white-space: nowrap; cursor: pointer; }
+.rd-sample-btn:hover { background: var(--accent-solid-hover); }
+.rd-sample-note { font-size: 11.5px; line-height: 1.6; color: var(--ink-3); }
+.rd-sample-note code { font-family: var(--font-mono); font-size: 11px; color: var(--ink-2); }
+.rd-sample-feedback { min-height: 18px; font-size: 11.5px; line-height: 1.5; color: var(--accent-ink); }
+.rd-sample-spacer { flex: 1 1 auto; }
+.rd-sample-footbar { padding-top: 8px; border-top: 1px solid var(--hairline); font-size: 11px; line-height: 1.5; color: var(--ink-3); }
+
+</style>
+</head>
+<body>
+<div class="rd-index" data-rd-index>
+  <header class="rd-idx-head">
+    <div class="rd-idx-title-wrap">
+      <div class="rd-idx-kicker">一览 · YILAN · REDESIGN PROTOTYPES</div>
+      <h1 class="rd-idx-title">非设置页原型套件</h1>
+      <p class="rd-idx-sub">桌面 432×560 / 432×620 · 浅色 + 深色 · 单文件自包含 · 仅原型演示，不进入生产</p>
+    </div>
+    <div class="rd-idx-actions">
+      <label class="rd-idx-search"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.2"/><path d="m10.2 10.2 3 3"/></svg><input type="search" data-rd-search placeholder="搜索标题 / group / id / 标签" aria-label="搜索视图" autocomplete="off"></label>
+      <button type="button" class="rd-idx-theme" data-rd-theme-toggle aria-label="切换深浅色" title="切换深浅色" aria-pressed="false">
+        <svg class="rd-ic-sun" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="2.6"/><path d="M8 1.8v1.4M8 12.8v1.4M1.8 8h1.4M12.8 8h1.4M3.6 3.6l1 1M11.4 11.4l1 1M12.4 3.6l-1 1M4.6 11.4l-1 1"/></svg>
+        <svg class="rd-ic-moon" viewBox="0 0 16 16" aria-hidden="true"><path d="M13.2 9.6A5.4 5.4 0 0 1 6.4 2.8a5.4 5.4 0 1 0 6.8 6.8z"/></svg>
+        <span data-rd-theme-label>深色</span>
+      </button>
+    </div>
+  </header>
+  <div class="rd-idx-stats">
+    <span class="rd-idx-pill">共 <b>50</b> 个视图</span>
+    <span class="rd-idx-pill"><b>8</b> 个分组</span>
+    <span class="rd-idx-pill">主面板 <b>11</b></span><span class="rd-idx-pill">系统详情 <b>9</b></span><span class="rd-idx-pill">额度二级 <b>3</b></span><span class="rd-idx-pill">Token 详情 <b>5</b></span><span class="rd-idx-pill">剪贴板 <b>10</b></span><span class="rd-idx-pill">截图覆盖层 <b>10</b></span><span class="rd-idx-pill">全局浮层 <b>1</b></span><span class="rd-idx-pill">壳示例 <b>1</b></span>
+    <span class="rd-idx-shown" data-rd-shown aria-live="polite"></span>
+  </div>
+  <section class="rd-idx-group" data-group="panel">
+    <div class="rd-idx-group-head">
+      <span class="rd-idx-group-zh">主面板</span>
+      <code class="rd-idx-group-id">panel</code>
+      <span class="rd-idx-group-count">11 个视图</span>
+      <span class="rd-idx-group-desc">六个主屏页：网络 / 额度 / Token / 系统 / 剪贴板 / 截图</span>
+    </div>
+    <div class="rd-idx-grid">
+      <a class="rd-idx-card" href="views/panel--network.html" data-rd-keep-theme data-group="panel" data-search="主面板 · 网络 panel network panel 432x560 network panel ">
+        <span class="rd-idx-card-title">主面板 · 网络</span>
+        <span class="rd-idx-card-meta"><span>panel/network</span><span>面板 432x560</span><span>tab network</span></span>
+        <span class="rd-idx-card-file">views/panel--network.html</span>
+      </a>
+      <a class="rd-idx-card" href="views/panel--network-process.html" data-rd-keep-theme data-group="panel" data-search="主面板 · 网络 · 进程详情 panel network-process panel 432x560 network panel ">
+        <span class="rd-idx-card-title">主面板 · 网络 · 进程详情</span>
+        <span class="rd-idx-card-meta"><span>panel/network-process</span><span>面板 432x560</span><span>tab network</span></span>
+        <span class="rd-idx-card-file">views/panel--network-process.html</span>
+      </a>
+      <a class="rd-idx-card" href="views/panel--billing.html" data-rd-keep-theme data-group="panel" data-search="主面板 · 额度 panel billing panel 432x560 billing panel ">
+        <span class="rd-idx-card-title">主面板 · 额度</span>
+        <span class="rd-idx-card-meta"><span>panel/billing</span><span>面板 432x560</span><span>tab billing</span></span>
+        <span class="rd-idx-card-file">views/panel--billing.html</span>
+      </a>
+      <a class="rd-idx-card" href="views/panel--billing-expanded.html" data-rd-keep-theme data-group="panel" data-search="主面板 · 额度 · 单卡展开 panel billing-expanded panel 432x560 billing panel ">
+        <span class="rd-idx-card-title">主面板 · 额度 · 单卡展开</span>
+        <span class="rd-idx-card-meta"><span>panel/billing-expanded</span><span>面板 432x560</span><span>tab billing</span></span>
+        <span class="rd-idx-card-file">views/panel--billing-expanded.html</span>
+      </a>
+      <a class="rd-idx-card" href="views/panel--billing-merged.html" data-rd-keep-theme data-group="panel" data-search="主面板 · 额度 · 合并卡展开 panel billing-merged panel 432x560 billing panel ">
+        <span class="rd-idx-card-title">主面板 · 额度 · 合并卡展开</span>
+        <span class="rd-idx-card-meta"><span>panel/billing-merged</span><span>面板 432x560</span><span>tab billing</span></span>
+        <span class="rd-idx-card-file">views/panel--billing-merged.html</span>
+      </a>
+      <a class="rd-idx-card" href="views/panel--token.html" data-rd-keep-theme data-group="panel" data-search="主面板 · token panel token panel 432x560 token panel ">
+        <span class="rd-idx-card-title">主面板 · Token</span>
+        <span class="rd-idx-card-meta"><span>panel/token</span><span>面板 432x560</span><span>tab token</span></span>
+        <span class="rd-idx-card-file">views/panel--token.html</span>
+      </a>
+      <a class="rd-idx-card" href="views/panel--system.html" data-rd-keep-theme data-group="panel" data-search="主面板 · 系统 panel system panel 432x560 system panel ">
+        <span class="rd-idx-card-title">主面板 · 系统</span>
+        <span class="rd-idx-card-meta"><span>panel/system</span><span>面板 432x560</span><span>tab system</span></span>
+        <span class="rd-idx-card-file">views/panel--system.html</span>
+      </a>
+      <a class="rd-idx-card" href="views/panel--clipboard.html" data-rd-keep-theme data-group="panel" data-search="主面板 · 剪贴板 panel clipboard panel 432x620 clipboard panel flush">
+        <span class="rd-idx-card-title">主面板 · 剪贴板</span>
+        <span class="rd-idx-card-meta"><span>panel/clipboard</span><span>面板 432x620</span><span>tab clipboard</span><span>flush</span></span>
+        <span class="rd-idx-card-file">views/panel--clipboard.html</span>
+      </a>
+      <a class="rd-idx-card" href="views/panel--clipboard-locked.html" data-rd-keep-theme data-group="panel" data-search="主面板 · 剪贴板 · 已锁定 panel clipboard-locked panel 432x620 clipboard panel flush">
+        <span class="rd-idx-card-title">主面板 · 剪贴板 · 已锁定</span>
+        <span class="rd-idx-card-meta"><span>panel/clipboard-locked</span><span>面板 432x620</span><span>tab clipboard</span><span>flush</span></span>
+        <span class="rd-idx-card-file">views/panel--clipboard-locked.html</span>
+      </a>
+      <a class="rd-idx-card" href="views/panel--snip.html" data-rd-keep-theme data-group="panel" data-search="主面板 · 截图 panel snip panel 432x560 snip panel ">
+        <span class="rd-idx-card-title">主面板 · 截图</span>
+        <span class="rd-idx-card-meta"><span>panel/snip</span><span>面板 432x560</span><span>tab snip</span></span>
+        <span class="rd-idx-card-file">views/panel--snip.html</span>
+      </a>
+      <a class="rd-idx-card" href="views/panel--billing-empty.html" data-rd-keep-theme data-group="panel" data-search="主面板 · 额度 · 空态 / 未配置 panel billing-empty panel 432x560 billing panel ">
+        <span class="rd-idx-card-title">主面板 · 额度 · 空态 / 未配置</span>
+        <span class="rd-idx-card-meta"><span>panel/billing-empty</span><span>面板 432x560</span><span>tab billing</span></span>
+        <span class="rd-idx-card-file">views/panel--billing-empty.html</span>
+      </a>
+    </div>
+  </section>
+  <section class="rd-idx-group" data-group="system">
+    <div class="rd-idx-group-head">
+      <span class="rd-idx-group-zh">系统详情</span>
+      <code class="rd-idx-group-id">system</code>
+      <span class="rd-idx-group-count">9 个视图</span>
+      <span class="rd-idx-group-desc">CPU / GPU / 内存 / 磁盘 / 压力 / 传感器 / 进程树 / 历史导出</span>
+    </div>
+    <div class="rd-idx-grid">
+      <a class="rd-idx-card" href="views/system--cpu.html" data-rd-keep-theme data-group="system" data-search="系统 · cpu 详情 system cpu panel 432x560 system system ">
+        <span class="rd-idx-card-title">系统 · CPU 详情</span>
+        <span class="rd-idx-card-meta"><span>system/cpu</span><span>面板 432x560</span><span>tab system</span></span>
+        <span class="rd-idx-card-file">views/system--cpu.html</span>
+      </a>
+      <a class="rd-idx-card" href="views/system--gpu.html" data-rd-keep-theme data-group="system" data-search="系统 · gpu 详情 system gpu panel 432x560 system system ">
+        <span class="rd-idx-card-title">系统 · GPU 详情</span>
+        <span class="rd-idx-card-meta"><span>system/gpu</span><span>面板 432x560</span><span>tab system</span></span>
+        <span class="rd-idx-card-file">views/system--gpu.html</span>
+      </a>
+      <a class="rd-idx-card" href="views/system--memory.html" data-rd-keep-theme data-group="system" data-search="系统 · 内存详情 system memory panel 432x560 system system ">
+        <span class="rd-idx-card-title">系统 · 内存详情</span>
+        <span class="rd-idx-card-meta"><span>system/memory</span><span>面板 432x560</span><span>tab system</span></span>
+        <span class="rd-idx-card-file">views/system--memory.html</span>
+      </a>
+      <a class="rd-idx-card" href="views/system--disk.html" data-rd-keep-theme data-group="system" data-search="系统 · 磁盘详情 system disk panel 432x560 system system ">
+        <span class="rd-idx-card-title">系统 · 磁盘详情</span>
+        <span class="rd-idx-card-meta"><span>system/disk</span><span>面板 432x560</span><span>tab system</span></span>
+        <span class="rd-idx-card-file">views/system--disk.html</span>
+      </a>
+      <a class="rd-idx-card" href="views/system--pressure.html" data-rd-keep-theme data-group="system" data-search="系统 · 压力详情 system pressure panel 432x560 system system ">
+        <span class="rd-idx-card-title">系统 · 压力详情</span>
+        <span class="rd-idx-card-meta"><span>system/pressure</span><span>面板 432x560</span><span>tab system</span></span>
+        <span class="rd-idx-card-file">views/system--pressure.html</span>
+      </a>
+      <a class="rd-idx-card" href="views/system--sensors.html" data-rd-keep-theme data-group="system" data-search="系统 · 传感器 system sensors panel 432x560 system system ">
+        <span class="rd-idx-card-title">系统 · 传感器</span>
+        <span class="rd-idx-card-meta"><span>system/sensors</span><span>面板 432x560</span><span>tab system</span></span>
+        <span class="rd-idx-card-file">views/system--sensors.html</span>
+      </a>
+      <a class="rd-idx-card" href="views/system--process-tree.html" data-rd-keep-theme data-group="system" data-search="系统 · 进程树 system process-tree panel 432x560 system system ">
+        <span class="rd-idx-card-title">系统 · 进程树</span>
+        <span class="rd-idx-card-meta"><span>system/process-tree</span><span>面板 432x560</span><span>tab system</span></span>
+        <span class="rd-idx-card-file">views/system--process-tree.html</span>
+      </a>
+      <a class="rd-idx-card" href="views/system--history-export.html" data-rd-keep-theme data-group="system" data-search="系统 · 历史导出 system history-export panel 432x560 system system ">
+        <span class="rd-idx-card-title">系统 · 历史导出</span>
+        <span class="rd-idx-card-meta"><span>system/history-export</span><span>面板 432x560</span><span>tab system</span></span>
+        <span class="rd-idx-card-file">views/system--history-export.html</span>
+      </a>
+      <a class="rd-idx-card" href="views/system--process-detail.html" data-rd-keep-theme data-group="system" data-search="系统 · 进程详情 system process-detail panel 432x560 system system ">
+        <span class="rd-idx-card-title">系统 · 进程详情</span>
+        <span class="rd-idx-card-meta"><span>system/process-detail</span><span>面板 432x560</span><span>tab system</span></span>
+        <span class="rd-idx-card-file">views/system--process-detail.html</span>
+      </a>
+    </div>
+  </section>
+  <section class="rd-idx-group" data-group="billing">
+    <div class="rd-idx-group-head">
+      <span class="rd-idx-group-zh">额度二级</span>
+      <code class="rd-idx-group-id">billing</code>
+      <span class="rd-idx-group-count">3 个视图</span>
+      <span class="rd-idx-group-desc">实例管理 / 凭据弹层 / 用量趋势</span>
+    </div>
+    <div class="rd-idx-grid">
+      <a class="rd-idx-card" href="views/billing--instances.html" data-rd-keep-theme data-group="billing" data-search="额度 · 实例管理 billing instances panel 432x560 billing billing ">
+        <span class="rd-idx-card-title">额度 · 实例管理</span>
+        <span class="rd-idx-card-meta"><span>billing/instances</span><span>面板 432x560</span><span>tab billing</span></span>
+        <span class="rd-idx-card-file">views/billing--instances.html</span>
+      </a>
+      <a class="rd-idx-card" href="views/billing--credential-dialog.html" data-rd-keep-theme data-group="billing" data-search="额度 · 凭据弹层 billing credential-dialog panel 432x560 billing billing ">
+        <span class="rd-idx-card-title">额度 · 凭据弹层</span>
+        <span class="rd-idx-card-meta"><span>billing/credential-dialog</span><span>面板 432x560</span><span>tab billing</span></span>
+        <span class="rd-idx-card-file">views/billing--credential-dialog.html</span>
+      </a>
+      <a class="rd-idx-card" href="views/billing--usage-chart.html" data-rd-keep-theme data-group="billing" data-search="额度 · 用量趋势读数 billing usage-chart panel 432x560 billing billing ">
+        <span class="rd-idx-card-title">额度 · 用量趋势读数</span>
+        <span class="rd-idx-card-meta"><span>billing/usage-chart</span><span>面板 432x560</span><span>tab billing</span></span>
+        <span class="rd-idx-card-file">views/billing--usage-chart.html</span>
+      </a>
+    </div>
+  </section>
+  <section class="rd-idx-group" data-group="token">
+    <div class="rd-idx-group-head">
+      <span class="rd-idx-group-zh">Token 详情</span>
+      <code class="rd-idx-group-id">token</code>
+      <span class="rd-idx-group-count">5 个视图</span>
+      <span class="rd-idx-group-desc">缓存 / 分桶 / 小时 / 趋势 / 分布</span>
+    </div>
+    <div class="rd-idx-grid">
+      <a class="rd-idx-card" href="views/token--detail-cache.html" data-rd-keep-theme data-group="token" data-search="token · 缓存命中详情 token detail-cache panel 432x560 token token ">
+        <span class="rd-idx-card-title">Token · 缓存命中详情</span>
+        <span class="rd-idx-card-meta"><span>token/detail-cache</span><span>面板 432x560</span><span>tab token</span></span>
+        <span class="rd-idx-card-file">views/token--detail-cache.html</span>
+      </a>
+      <a class="rd-idx-card" href="views/token--detail-bucket.html" data-rd-keep-theme data-group="token" data-search="token · 单桶详情 token detail-bucket panel 432x560 token token ">
+        <span class="rd-idx-card-title">Token · 单桶详情</span>
+        <span class="rd-idx-card-meta"><span>token/detail-bucket</span><span>面板 432x560</span><span>tab token</span></span>
+        <span class="rd-idx-card-file">views/token--detail-bucket.html</span>
+      </a>
+      <a class="rd-idx-card" href="views/token--detail-hourly.html" data-rd-keep-theme data-group="token" data-search="token · 按小时三段 token detail-hourly panel 432x560 token token ">
+        <span class="rd-idx-card-title">Token · 按小时三段</span>
+        <span class="rd-idx-card-meta"><span>token/detail-hourly</span><span>面板 432x560</span><span>tab token</span></span>
+        <span class="rd-idx-card-file">views/token--detail-hourly.html</span>
+      </a>
+      <a class="rd-idx-card" href="views/token--detail-trend.html" data-rd-keep-theme data-group="token" data-search="token · 天趋势明细 token detail-trend panel 432x560 token token ">
+        <span class="rd-idx-card-title">Token · 天趋势明细</span>
+        <span class="rd-idx-card-meta"><span>token/detail-trend</span><span>面板 432x560</span><span>tab token</span></span>
+        <span class="rd-idx-card-file">views/token--detail-trend.html</span>
+      </a>
+      <a class="rd-idx-card" href="views/token--distro.html" data-rd-keep-theme data-group="token" data-search="token · 分布屏 token distro panel 432x560 token token ">
+        <span class="rd-idx-card-title">Token · 分布屏</span>
+        <span class="rd-idx-card-meta"><span>token/distro</span><span>面板 432x560</span><span>tab token</span></span>
+        <span class="rd-idx-card-file">views/token--distro.html</span>
+      </a>
+    </div>
+  </section>
+  <section class="rd-idx-group" data-group="clipboard">
+    <div class="rd-idx-group-head">
+      <span class="rd-idx-group-zh">剪贴板</span>
+      <code class="rd-idx-group-id">clipboard</code>
+      <span class="rd-idx-group-count">10 个视图</span>
+      <span class="rd-idx-group-desc">详情条 / 多选 / 粘贴栈 / 片段 / 整理弹层 / 锁定</span>
+    </div>
+    <div class="rd-idx-grid">
+      <a class="rd-idx-card" href="views/clipboard--detail-strip.html" data-rd-keep-theme data-group="clipboard" data-search="剪贴板 · 详情条（多类型） clipboard detail-strip panel 432x620 clipboard clipboard flush">
+        <span class="rd-idx-card-title">剪贴板 · 详情条（多类型）</span>
+        <span class="rd-idx-card-meta"><span>clipboard/detail-strip</span><span>面板 432x620</span><span>tab clipboard</span><span>flush</span></span>
+        <span class="rd-idx-card-file">views/clipboard--detail-strip.html</span>
+      </a>
+      <a class="rd-idx-card" href="views/clipboard--batch-bar.html" data-rd-keep-theme data-group="clipboard" data-search="剪贴板 · 多选底栏 clipboard batch-bar panel 432x620 clipboard clipboard flush">
+        <span class="rd-idx-card-title">剪贴板 · 多选底栏</span>
+        <span class="rd-idx-card-meta"><span>clipboard/batch-bar</span><span>面板 432x620</span><span>tab clipboard</span><span>flush</span></span>
+        <span class="rd-idx-card-file">views/clipboard--batch-bar.html</span>
+      </a>
+      <a class="rd-idx-card" href="views/clipboard--stack-bar.html" data-rd-keep-theme data-group="clipboard" data-search="剪贴板 · 粘贴栈条 clipboard stack-bar panel 432x620 clipboard clipboard flush">
+        <span class="rd-idx-card-title">剪贴板 · 粘贴栈条</span>
+        <span class="rd-idx-card-meta"><span>clipboard/stack-bar</span><span>面板 432x620</span><span>tab clipboard</span><span>flush</span></span>
+        <span class="rd-idx-card-file">views/clipboard--stack-bar.html</span>
+      </a>
+      <a class="rd-idx-card" href="views/clipboard--snippets.html" data-rd-keep-theme data-group="clipboard" data-search="剪贴板 · 片段面板 clipboard snippets panel 432x620 clipboard clipboard flush">
+        <span class="rd-idx-card-title">剪贴板 · 片段面板</span>
+        <span class="rd-idx-card-meta"><span>clipboard/snippets</span><span>面板 432x620</span><span>tab clipboard</span><span>flush</span></span>
+        <span class="rd-idx-card-file">views/clipboard--snippets.html</span>
+      </a>
+      <a class="rd-idx-card" href="views/clipboard--organize-dialog.html" data-rd-keep-theme data-group="clipboard" data-search="剪贴板 · 整理条目弹层 clipboard organize-dialog panel 432x620 clipboard clipboard flush">
+        <span class="rd-idx-card-title">剪贴板 · 整理条目弹层</span>
+        <span class="rd-idx-card-meta"><span>clipboard/organize-dialog</span><span>面板 432x620</span><span>tab clipboard</span><span>flush</span></span>
+        <span class="rd-idx-card-file">views/clipboard--organize-dialog.html</span>
+      </a>
+      <a class="rd-idx-card" href="views/clipboard--trash-dialog.html" data-rd-keep-theme data-group="clipboard" data-search="剪贴板 · 最近删除弹层 clipboard trash-dialog panel 432x620 clipboard clipboard flush">
+        <span class="rd-idx-card-title">剪贴板 · 最近删除弹层</span>
+        <span class="rd-idx-card-meta"><span>clipboard/trash-dialog</span><span>面板 432x620</span><span>tab clipboard</span><span>flush</span></span>
+        <span class="rd-idx-card-file">views/clipboard--trash-dialog.html</span>
+      </a>
+      <a class="rd-idx-card" href="views/clipboard--confirm-dialog.html" data-rd-keep-theme data-group="clipboard" data-search="剪贴板 · 破坏性确认浮层 clipboard confirm-dialog panel 432x620 clipboard clipboard flush">
+        <span class="rd-idx-card-title">剪贴板 · 破坏性确认浮层</span>
+        <span class="rd-idx-card-meta"><span>clipboard/confirm-dialog</span><span>面板 432x620</span><span>tab clipboard</span><span>flush</span></span>
+        <span class="rd-idx-card-file">views/clipboard--confirm-dialog.html</span>
+      </a>
+      <a class="rd-idx-card" href="views/clipboard--import-confirm.html" data-rd-keep-theme data-group="clipboard" data-search="剪贴板 · 导入确认弹层 clipboard import-confirm panel 432x620 clipboard clipboard flush">
+        <span class="rd-idx-card-title">剪贴板 · 导入确认弹层</span>
+        <span class="rd-idx-card-meta"><span>clipboard/import-confirm</span><span>面板 432x620</span><span>tab clipboard</span><span>flush</span></span>
+        <span class="rd-idx-card-file">views/clipboard--import-confirm.html</span>
+      </a>
+      <a class="rd-idx-card" href="views/clipboard--backup-bar.html" data-rd-keep-theme data-group="clipboard" data-search="剪贴板 · 导出导入结果条 clipboard backup-bar panel 432x620 clipboard clipboard flush">
+        <span class="rd-idx-card-title">剪贴板 · 导出导入结果条</span>
+        <span class="rd-idx-card-meta"><span>clipboard/backup-bar</span><span>面板 432x620</span><span>tab clipboard</span><span>flush</span></span>
+        <span class="rd-idx-card-file">views/clipboard--backup-bar.html</span>
+      </a>
+      <a class="rd-idx-card" href="views/clipboard--lock.html" data-rd-keep-theme data-group="clipboard" data-search="剪贴板 · 锁定与解锁 clipboard lock panel 432x620 clipboard clipboard flush">
+        <span class="rd-idx-card-title">剪贴板 · 锁定与解锁</span>
+        <span class="rd-idx-card-meta"><span>clipboard/lock</span><span>面板 432x620</span><span>tab clipboard</span><span>flush</span></span>
+        <span class="rd-idx-card-file">views/clipboard--lock.html</span>
+      </a>
+    </div>
+  </section>
+  <section class="rd-idx-group" data-group="snip">
+    <div class="rd-idx-group-head">
+      <span class="rd-idx-group-zh">截图覆盖层</span>
+      <code class="rd-idx-group-id">snip</code>
+      <span class="rd-idx-group-count">10 个视图</span>
+      <span class="rd-idx-group-desc">框选 / 标注 / 贴图 / OCR / 工具条 / 放大镜 / 贴图管理</span>
+    </div>
+    <div class="rd-idx-grid">
+      <a class="rd-idx-card" href="views/snip--overlay-select.html" data-rd-keep-theme data-group="snip" data-search="截图覆盖层 · 框选态 snip overlay-select free 1280x800 none snip ">
+        <span class="rd-idx-card-title">截图覆盖层 · 框选态</span>
+        <span class="rd-idx-card-meta"><span>snip/overlay-select</span><span>独立画布 1280x800</span></span>
+        <span class="rd-idx-card-file">views/snip--overlay-select.html</span>
+      </a>
+      <a class="rd-idx-card" href="views/snip--overlay-annotate.html" data-rd-keep-theme data-group="snip" data-search="截图覆盖层 · 标注态 snip overlay-annotate free 1280x800 none snip ">
+        <span class="rd-idx-card-title">截图覆盖层 · 标注态</span>
+        <span class="rd-idx-card-meta"><span>snip/overlay-annotate</span><span>独立画布 1280x800</span></span>
+        <span class="rd-idx-card-file">views/snip--overlay-annotate.html</span>
+      </a>
+      <a class="rd-idx-card" href="views/snip--overlay-pin.html" data-rd-keep-theme data-group="snip" data-search="截图覆盖层 · 贴图窗口与贴图再标注 snip overlay-pin free 1280x800 none snip ">
+        <span class="rd-idx-card-title">截图覆盖层 · 贴图窗口与贴图再标注</span>
+        <span class="rd-idx-card-meta"><span>snip/overlay-pin</span><span>独立画布 1280x800</span></span>
+        <span class="rd-idx-card-file">views/snip--overlay-pin.html</span>
+      </a>
+      <a class="rd-idx-card" href="views/snip--overlay-ocr-flow.html" data-rd-keep-theme data-group="snip" data-search="截图覆盖层 · ocr 识别流程 snip overlay-ocr-flow free 1280x800 none snip ">
+        <span class="rd-idx-card-title">截图覆盖层 · OCR 识别流程</span>
+        <span class="rd-idx-card-meta"><span>snip/overlay-ocr-flow</span><span>独立画布 1280x800</span></span>
+        <span class="rd-idx-card-file">views/snip--overlay-ocr-flow.html</span>
+      </a>
+      <a class="rd-idx-card" href="views/snip--ocr-panel.html" data-rd-keep-theme data-group="snip" data-search="ocr 结果面板 snip ocr-panel free 1280x860 none snip ">
+        <span class="rd-idx-card-title">OCR 结果面板</span>
+        <span class="rd-idx-card-meta"><span>snip/ocr-panel</span><span>独立画布 1280x860</span></span>
+        <span class="rd-idx-card-file">views/snip--ocr-panel.html</span>
+      </a>
+      <a class="rd-idx-card" href="views/snip--toolbar.html" data-rd-keep-theme data-group="snip" data-search="截图工具条 snip toolbar free 1280x800 none snip ">
+        <span class="rd-idx-card-title">截图工具条</span>
+        <span class="rd-idx-card-meta"><span>snip/toolbar</span><span>独立画布 1280x800</span></span>
+        <span class="rd-idx-card-file">views/snip--toolbar.html</span>
+      </a>
+      <a class="rd-idx-card" href="views/snip--magnifier.html" data-rd-keep-theme data-group="snip" data-search="截图放大镜（120pt · 8× · rgb/hex） snip magnifier free 1080x680 none snip ">
+        <span class="rd-idx-card-title">截图放大镜（120pt · 8× · RGB/Hex）</span>
+        <span class="rd-idx-card-meta"><span>snip/magnifier</span><span>独立画布 1080x680</span></span>
+        <span class="rd-idx-card-file">views/snip--magnifier.html</span>
+      </a>
+      <a class="rd-idx-card" href="views/snip--pin-manager.html" data-rd-keep-theme data-group="snip" data-search="截图 · 贴图管理 snip pin-manager panel 432x560 none snip ">
+        <span class="rd-idx-card-title">截图 · 贴图管理</span>
+        <span class="rd-idx-card-meta"><span>snip/pin-manager</span><span>面板 432x560</span></span>
+        <span class="rd-idx-card-file">views/snip--pin-manager.html</span>
+      </a>
+      <a class="rd-idx-card" href="views/snip--history-edit.html" data-rd-keep-theme data-group="snip" data-search="截图 · 历史编辑、合并与更多操作 snip history-edit panel 432x560 none snip ">
+        <span class="rd-idx-card-title">截图 · 历史编辑、合并与更多操作</span>
+        <span class="rd-idx-card-meta"><span>snip/history-edit</span><span>面板 432x560</span></span>
+        <span class="rd-idx-card-file">views/snip--history-edit.html</span>
+      </a>
+      <a class="rd-idx-card" href="views/snip--overlay-modes.html" data-rd-keep-theme data-group="snip" data-search="截图覆盖层 · 倒计时 / 多选拼合 / 长截图 / 快速动作 snip overlay-modes free 1280x800 none snip ">
+        <span class="rd-idx-card-title">截图覆盖层 · 倒计时 / 多选拼合 / 长截图 / 快速动作</span>
+        <span class="rd-idx-card-meta"><span>snip/overlay-modes</span><span>独立画布 1280x800</span></span>
+        <span class="rd-idx-card-file">views/snip--overlay-modes.html</span>
+      </a>
+    </div>
+  </section>
+  <section class="rd-idx-group" data-group="global">
+    <div class="rd-idx-group-head">
+      <span class="rd-idx-group-zh">全局浮层</span>
+      <code class="rd-idx-group-id">global</code>
+      <span class="rd-idx-group-count">1 个视图</span>
+      <span class="rd-idx-group-desc">快捷键速查等面板内模态</span>
+    </div>
+    <div class="rd-idx-grid">
+      <a class="rd-idx-card" href="views/global--shortcuts-sheet.html" data-rd-keep-theme data-group="global" data-search="全局浮层 · 快捷键速查 global shortcuts-sheet panel 432x560 none global ">
+        <span class="rd-idx-card-title">全局浮层 · 快捷键速查</span>
+        <span class="rd-idx-card-meta"><span>global/shortcuts-sheet</span><span>面板 432x560</span></span>
+        <span class="rd-idx-card-file">views/global--shortcuts-sheet.html</span>
+      </a>
+    </div>
+  </section>
+  <section class="rd-idx-group" data-group="sample">
+    <div class="rd-idx-group-head">
+      <span class="rd-idx-group-zh">壳示例</span>
+      <code class="rd-idx-group-id">sample</code>
+      <span class="rd-idx-group-count">1 个视图</span>
+      <span class="rd-idx-group-desc">底座自测片段（仅用于验证外壳）</span>
+    </div>
+    <div class="rd-idx-grid">
+      <a class="rd-idx-card" href="views/sample--demo.html" data-rd-keep-theme data-group="sample" data-search="壳示例 sample demo panel 432x560 network sample ">
+        <span class="rd-idx-card-title">壳示例</span>
+        <span class="rd-idx-card-meta"><span>sample/demo</span><span>面板 432x560</span><span>tab network</span></span>
+        <span class="rd-idx-card-file">views/sample--demo.html</span>
+      </a>
+    </div>
+  </section>
+  <div class="rd-idx-empty" data-rd-empty hidden>没有匹配的视图，换个关键词试试。</div>
+  <footer class="rd-idx-foot">重新生成：<code>node .open-design/redesign/build.mjs</code> · 片段源：<code>src/views/&lt;group&gt;/&lt;NN-id&gt;.html</code> · 域样式：<code>src/domains/&lt;domain&gt;.css</code></footer>
+</div>
+<script>
+(function () {
+  var root = document.documentElement;
+  var total = document.querySelectorAll(".rd-idx-card").length;
+  function currentTheme() { return root.getAttribute("data-theme") === "dark" ? "dark" : "light"; }
+  function syncUrl(theme) {
+    try {
+      var url = new URL(location.href);
+      if (theme === "dark") url.searchParams.set("theme", "dark"); else url.searchParams.delete("theme");
+      history.replaceState(null, "", url.pathname + url.search + url.hash);
+    } catch (e) {}
+  }
+  function syncChrome() {
+    var dark = currentTheme() === "dark";
+    document.querySelectorAll("a[data-rd-keep-theme]").forEach(function (a) {
+      if (!a.dataset.rdBaseHref) a.dataset.rdBaseHref = a.getAttribute("href") || "";
+      var base = a.dataset.rdBaseHref;
+      a.setAttribute("href", dark ? base + "?theme=dark" : base);
+    });
+    var btn = document.querySelector("[data-rd-theme-toggle]");
+    if (btn) {
+      btn.setAttribute("aria-pressed", dark ? "true" : "false");
+      btn.setAttribute("title", dark ? "当前深色，点击切换到浅色" : "当前浅色，点击切换到深色");
+      btn.setAttribute("aria-label", btn.getAttribute("title"));
+    }
+    var label = document.querySelector("[data-rd-theme-label]");
+    if (label) label.textContent = dark ? "浅色" : "深色";
+  }
+  document.addEventListener("click", function (e) {
+    var btn = e.target && e.target.closest ? e.target.closest("[data-rd-theme-toggle]") : null;
+    if (!btn) return;
+    var next = currentTheme() === "dark" ? "light" : "dark";
+    root.setAttribute("data-theme", next);
+    syncUrl(next);
+    syncChrome();
+  });
+  var input = document.querySelector("[data-rd-search]");
+  if (input) {
+    input.addEventListener("input", function () {
+      var terms = input.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+      var visible = 0;
+      document.querySelectorAll(".rd-idx-card").forEach(function (card) {
+        var hay = card.getAttribute("data-search") || "";
+        var ok = terms.every(function (t) { return hay.indexOf(t) !== -1; });
+        card.hidden = !ok;
+        if (ok) visible++;
+      });
+      document.querySelectorAll(".rd-idx-group").forEach(function (sec) {
+        sec.hidden = !sec.querySelector(".rd-idx-card:not([hidden])");
+      });
+      var empty = document.querySelector("[data-rd-empty]");
+      if (empty) empty.hidden = visible !== 0;
+      var shown = document.querySelector("[data-rd-shown]");
+      if (shown) shown.textContent = terms.length ? "显示 " + visible + " / " + total : "";
+    });
+  }
+  syncChrome();
+})();
+</script>
+</body>
+</html>

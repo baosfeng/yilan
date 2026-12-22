@@ -1,0 +1,36 @@
+/* 一览 · 重设计原型 · 全局浮层：快捷键速查（domain=global，作用域 .rd-global）
+   参考 ui/src/lib/ShortcutsSheet.svelte + shortcuts.ts。片段脚本把根提升到 .rd-win 直接子级以覆盖顶栏与底带。 */
+
+.rd-global.g-host { position: absolute; inset: 0; z-index: 40; display: block; }
+.rd-global .g-under { position: absolute; inset: 0; padding: 46px 10px 30px; display: flex; flex-direction: column; gap: 4px; overflow: hidden; pointer-events: none; }
+.rd-global .g-under .ph-card { pointer-events: none; }
+.rd-global .g-layer { position: absolute; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; padding: 20px 16px; }
+.rd-global .g-layer[hidden] { display: none; }
+.rd-global .g-scrim { position: absolute; inset: 0; background: var(--scrim); }
+.rd-global .g-sheet { position: relative; display: flex; flex-direction: column; width: min(392px, 100%); max-height: calc(100% - 8px); border-radius: var(--r-card); border: 1px solid var(--hairline); background: linear-gradient(var(--raised), var(--raised)), var(--raised); color: var(--ink); box-shadow: var(--shadow-pop); overflow: hidden; outline: none; }
+.rd-global .g-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-bottom: 4px; scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--ink-3) 40%, transparent) transparent; }
+.rd-global .g-body::-webkit-scrollbar { width: 6px; }
+.rd-global .g-body::-webkit-scrollbar-thumb { border-radius: 3px; background: color-mix(in srgb, var(--ink-3) 36%, transparent); }
+.rd-global .g-head { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 8px; padding: 10px 12px 8px; border-bottom: 1px solid var(--hairline); background: var(--raised); }
+.rd-global .g-head h2 { flex: 1 1 auto; margin: 0; font-size: 14px; font-weight: 700; letter-spacing: -.005em; line-height: 1.3; color: var(--ink); }
+.rd-global .g-close { appearance: none; flex: 0 0 auto; width: 28px; height: 28px; margin: -3px -3px -3px 0; padding: 0; border: 1px solid var(--hairline); border-radius: 7px; background: var(--control); color: var(--ink-2); font: inherit; font-size: 12px; line-height: 1; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+.rd-global .g-close:hover { color: var(--ink); border-color: var(--hairline-strong); }
+.rd-global .g-group { padding: 7px 12px 0; }
+.rd-global .g-group + .g-group { margin-top: 4px; padding-top: 7px; border-top: 1px solid var(--hairline); }
+.rd-global .g-group h3 { margin: 0 0 2px; font-size: 11.5px; font-weight: 600; letter-spacing: .02em; color: var(--ink-3); display: flex; align-items: center; gap: 6px; }
+.rd-global .g-group h3 span { font-weight: 400; color: var(--ink-3); letter-spacing: 0; }
+.rd-global .g-rows { list-style: none; margin: 0; padding: 0; }
+.rd-global .g-row { display: flex; align-items: flex-start; gap: 8px; padding: 2px 0; }
+.rd-global .g-keys { flex: 0 0 auto; display: inline-flex; flex-wrap: wrap; justify-content: flex-end; gap: 3px; max-width: 168px; padding-top: 1px; }
+.rd-global .g-label { flex: 1 1 auto; min-width: 0; font-size: 12px; line-height: 1.45; color: var(--ink-2); overflow-wrap: anywhere; }
+.rd-global kbd { font-family: var(--font-mono); font-size: 11px; font-weight: 500; line-height: 1.35; padding: 1px 5px; border-radius: 5px; border: 1px solid var(--hairline); background: var(--control); box-shadow: var(--control-highlight); color: var(--ink); white-space: nowrap; }
+.rd-global .g-foot { flex: 0 0 auto; display: flex; justify-content: flex-end; gap: 12px; padding: 6px 12px 7px; border-top: 1px solid var(--hairline); background: var(--raised); font-size: 11px; color: var(--ink-3); }
+.rd-global .g-foot span { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.rd-global .g-foot kbd { padding: 0 4px; }
+.rd-global .g-reopen { position: absolute; left: 50%; bottom: 42px; transform: translateX(-50%); z-index: 30; height: 32px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--hairline-strong); background: var(--raised); color: var(--ink); font: inherit; font-size: 12px; font-weight: 500; line-height: 1; cursor: pointer; box-shadow: var(--shadow-pop), var(--control-highlight); white-space: nowrap; }
+.rd-global .g-reopen:hover { background: color-mix(in srgb, var(--raised) 88%, var(--control)); }
+.rd-global .g-reopen[hidden] { display: none; }
+.rd-global .g-closed-hint { position: absolute; left: 50%; bottom: 82px; transform: translateX(-50%); z-index: 29; font-size: 11px; color: var(--ink-2); white-space: nowrap; text-shadow: 0 1px 2px var(--raised); }
+.rd-global .g-closed-hint[hidden] { display: none; }
+.rd-global [hidden] { display: none !important; }
+.rd-global .g-reopen[hidden], .rd-global .g-layer[hidden] { display: none !important; }

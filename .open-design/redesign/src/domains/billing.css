@@ -1,0 +1,197 @@
+/* 一览 · 重设计原型 · 额度二级域（scoped .rd-billing；供 instances / credential-dialog / usage-chart 使用） */
+.rd-billing { height: 100%; }
+.rd-billing .bt-view { position: relative; height: 100%; display: flex; flex-direction: column; min-height: 0; gap: 6px; }
+.rd-billing .bt-bar { flex: 0 0 auto; display: flex; align-items: center; gap: 6px; min-height: 32px; min-width: 0; }
+.rd-billing .bt-back { appearance: none; display: inline-flex; align-items: center; gap: 1px; height: 30px; padding: 0 9px 0 5px; border: 0.5px solid var(--hairline); border-radius: 8px; background: var(--control); color: var(--ink-2); font: inherit; font-size: 12px; font-weight: 600; line-height: 1; text-decoration: none; cursor: pointer; box-shadow: var(--shadow-control), var(--control-highlight); white-space: nowrap; flex: none; }
+.rd-billing .bt-back:hover { color: var(--ink); background: var(--raised); border-color: var(--hairline-strong); }
+.rd-billing .bt-back .ic { width: 13px; height: 13px; }
+.rd-billing .bt-h2 { margin: 0; font-size: 14px; font-weight: 700; letter-spacing: -.01em; line-height: 1.2; white-space: nowrap; }
+.rd-billing .bt-count { font-size: 11px; color: var(--ink-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rd-billing .bt-push { margin-left: auto; }
+.rd-billing .bt-iconbtn { appearance: none; width: 30px; height: 30px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border: 0.5px solid var(--hairline); border-radius: 8px; background: var(--control); color: var(--ink-2); cursor: pointer; box-shadow: var(--control-highlight); flex: none; }
+.rd-billing .bt-iconbtn:hover { color: var(--ink); border-color: var(--hairline-strong); }
+.rd-billing .bt-iconbtn .ic { width: 14px; height: 14px; }
+.rd-billing .bt-card { flex: 0 0 auto; background: var(--card); border: 0.5px solid var(--hairline); border-radius: var(--r-card); box-shadow: inset 0 0.5px 0 var(--card-highlight); min-width: 0; }
+.rd-billing .bt-ghead { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+.rd-billing .bt-gtitle { font-size: 12px; font-weight: 650; color: var(--ink); white-space: nowrap; }
+.rd-billing .bt-gsub { font-size: 11px; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+
+/* ---- 提醒开关 ---- */
+.rd-billing .bt-prefs { padding: 7px 10px 8px; display: flex; flex-direction: column; gap: 6px; }
+.rd-billing .bt-prefrow { display: flex; align-items: center; gap: 5px; flex-wrap: nowrap; min-width: 0; }
+.rd-billing .bt-chip { appearance: none; height: 28px; padding: 0 10px; border-radius: var(--r-control); border: 0.5px solid var(--hairline); background: var(--control); color: var(--ink-2); font: inherit; font-size: 11.5px; font-weight: 500; line-height: 1; white-space: nowrap; cursor: pointer; box-shadow: var(--control-highlight); display: inline-flex; align-items: center; gap: 5px; flex: none; }
+.rd-billing .bt-chip:hover { color: var(--ink); border-color: var(--hairline-strong); }
+.rd-billing .bt-chip.on { border-color: color-mix(in srgb, var(--accent) 45%, var(--hairline)); background: var(--accent-tint); color: var(--accent-ink); font-weight: 650; }
+.rd-billing .bt-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--ink-3); opacity: .55; flex: none; }
+.rd-billing .bt-chip.on .bt-dot { background: var(--accent); opacity: 1; }
+.rd-billing .bt-thr { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: var(--ink-2); margin-left: auto; white-space: nowrap; }
+.rd-billing .bt-thr.off { opacity: .5; }
+.rd-billing .bt-thr input { width: 42px; height: 28px; border: 0.5px solid var(--hairline); border-radius: 7px; background: var(--control); font: inherit; font-size: 12px; font-weight: 600; text-align: center; color: var(--ink); padding: 0 2px; font-variant-numeric: tabular-nums; -moz-appearance: textfield; appearance: textfield; }
+.rd-billing .bt-thr input::-webkit-outer-spin-button, .rd-billing .bt-thr input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.rd-billing .bt-thr input:disabled { opacity: .75; }
+.rd-billing .bt-thrbox { display: inline-flex; align-items: center; justify-content: center; width: 42px; height: 28px; border: 0.5px solid var(--hairline); border-radius: 7px; background: var(--control); font-size: 12px; font-weight: 600; color: var(--ink); }
+
+/* ---- 实例列表 ---- */
+.rd-billing .bt-listcard { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; padding: 7px 0 6px; overflow: hidden; }
+.rd-billing .bt-listhead { padding: 0 10px 4px; flex: none; }
+.rd-billing .bt-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 0 6px; scrollbar-width: thin; scrollbar-color: transparent transparent; }
+.rd-billing .bt-list:hover { scrollbar-color: color-mix(in srgb, var(--ink-3) 40%, transparent) transparent; }
+.rd-billing .bt-list::-webkit-scrollbar { width: 5px; }
+.rd-billing .bt-list::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--ink-3) 35%, transparent); border-radius: 3px; }
+.rd-billing .bt-row { display: flex; align-items: center; gap: 4px; min-height: 40px; padding: 0 3px; border-radius: 8px; min-width: 0; }
+.rd-billing .bt-row + .bt-row { border-top: 0.5px solid color-mix(in srgb, var(--hairline) 72%, transparent); border-top-left-radius: 0; border-top-right-radius: 0; }
+.rd-billing .bt-row:hover { background: color-mix(in srgb, var(--ink) 4%, transparent); }
+.rd-billing .bt-row.dim .bt-meta, .rd-billing .bt-row.dim .bt-sym, .rd-billing .bt-row.dim .bt-status { opacity: .55; }
+.rd-billing .bt-switch { appearance: none; position: relative; flex: none; width: 32px; height: 28px; padding: 0; border: 0; background: transparent; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+.rd-billing .bt-switch::before { content: ""; position: absolute; width: 26px; height: 16px; border-radius: 999px; background: var(--hairline-strong); transition: background var(--dur-fast) var(--ease); }
+.rd-billing .bt-switch i { position: relative; z-index: 1; display: block; width: 12px; height: 12px; border-radius: 50%; background: var(--on-accent); box-shadow: 0 0.5px 1.5px color-mix(in srgb, var(--ink) 34%, transparent); transform: translateX(-5px); transition: transform var(--dur-fast) var(--ease); }
+.rd-billing .bt-switch.on::before { background: var(--accent); }
+.rd-billing .bt-switch.on i { transform: translateX(5px); }
+.rd-billing .bt-switch:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 62%, transparent); outline-offset: 0; border-radius: 8px; }
+.rd-billing .bt-sym { flex: none; width: 20px; height: 20px; display: inline-flex; align-items: center; justify-content: center; color: var(--ink-2); opacity: .85; }
+.rd-billing .bt-sym .ic { width: 14px; height: 14px; }
+.rd-billing .bt-meta { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 0; }
+.rd-billing .bt-name { font-size: 12px; line-height: 1.3; font-weight: 600; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rd-billing .bt-sub { font-size: 11px; line-height: 1.3; color: var(--ink-3); font-family: var(--font-mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rd-billing .bt-status { flex: none; font-size: 11px; line-height: 1; padding: 4px 6px; border-radius: 5px; background: var(--fill); color: var(--ink-3); white-space: nowrap; font-weight: 550; }
+.rd-billing .bt-status.on { background: var(--success-tint); color: var(--success); }
+.rd-billing .bt-ops { display: flex; align-items: center; gap: 0; flex: none; }
+.rd-billing .bt-ops button { appearance: none; width: 28px; height: 28px; padding: 0; border: 0; background: transparent; color: var(--ink-3); border-radius: 7px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; flex: none; }
+.rd-billing .bt-ops button:hover { background: color-mix(in srgb, var(--ink) 7%, transparent); color: var(--ink); }
+.rd-billing .bt-ops button.danger:hover { color: var(--danger); background: var(--danger-tint); }
+.rd-billing .bt-ops button:disabled { opacity: .28; cursor: default; background: transparent; color: var(--ink-3); }
+.rd-billing .bt-ops .ic { width: 14px; height: 14px; }
+.rd-billing .bt-rename { display: flex; align-items: center; gap: 4px; flex: 1 1 auto; min-width: 0; }
+.rd-billing .bt-rinput { flex: 1 1 auto; min-width: 0; height: 30px; border: 0.5px solid color-mix(in srgb, var(--accent) 55%, var(--hairline)); border-radius: 7px; background: var(--control); font: inherit; font-size: 12px; padding: 0 8px; color: var(--ink); box-shadow: 0 0 0 3px var(--accent-tint); outline: 0; user-select: text; }
+.rd-billing .bt-mini { appearance: none; font: inherit; font-size: 11.5px; font-weight: 500; height: 28px; padding: 0 10px; border-radius: 7px; border: 0.5px solid var(--hairline); background: var(--control); color: var(--ink-2); cursor: pointer; white-space: nowrap; flex: none; box-shadow: var(--control-highlight); }
+.rd-billing .bt-mini:hover { color: var(--ink); border-color: var(--hairline-strong); }
+.rd-billing .bt-mini.primary { border-color: transparent; background: var(--accent-solid); color: var(--on-accent); font-weight: 600; }
+.rd-billing .bt-mini.primary:hover { background: var(--accent-solid-hover); }
+.rd-billing .bt-mini.danger { border-color: transparent; background: var(--danger); color: var(--on-accent); font-weight: 600; }
+.rd-billing .bt-mini:disabled { opacity: .45; cursor: default; }
+.rd-billing .bt-confirm { display: flex; align-items: center; gap: 6px; margin: 2px 4px 6px; padding: 5px 6px 5px 9px; border-radius: 9px; border: 0.5px solid color-mix(in srgb, var(--danger) 34%, var(--hairline)); background: var(--danger-tint); font-size: 11.5px; line-height: 1.35; color: var(--danger); }
+.rd-billing .bt-confirm span { flex: 1 1 auto; min-width: 0; }
+.rd-billing .bt-addbtn { flex: none; width: calc(100% - 20px); margin: 6px 10px 0; height: 32px; display: flex; align-items: center; justify-content: center; gap: 5px; border: 1px dashed var(--hairline-strong); border-radius: 10px; background: transparent; color: var(--ink-2); font: inherit; font-size: 12px; font-weight: 500; cursor: pointer; }
+.rd-billing .bt-addbtn:hover { color: var(--accent-ink); border-color: color-mix(in srgb, var(--accent) 45%, var(--hairline)); background: color-mix(in srgb, var(--accent) 5%, transparent); }
+.rd-billing .bt-addbtn .ic { width: 13px; height: 13px; }
+.rd-billing .bt-addform { flex: none; margin: 6px 10px 0; padding: 7px 8px; border: 0.5px solid var(--hairline-strong); border-radius: 10px; background: var(--raised); display: flex; flex-direction: column; gap: 6px; box-shadow: var(--shadow-control), var(--control-highlight); }
+.rd-billing .bt-addrow { display: flex; gap: 5px; min-width: 0; }
+.rd-billing .bt-addrow select, .rd-billing .bt-addrow input { height: 30px; font: inherit; font-size: 11.5px; border: 0.5px solid var(--hairline); border-radius: 7px; background: var(--control); color: var(--ink); padding: 0 7px; min-width: 0; }
+.rd-billing .bt-addrow select { width: 106px; flex: none; }
+.rd-billing .bt-addrow input { flex: 1 1 0; user-select: text; }
+.rd-billing .bt-addrow input::placeholder { color: var(--ink-3); }
+.rd-billing .bt-addrow input:focus, .rd-billing .bt-addrow select:focus { outline: 0; border-color: color-mix(in srgb, var(--accent) 60%, var(--hairline)); box-shadow: 0 0 0 3px var(--accent-tint); }
+.rd-billing .bt-adderr { display: none; font-size: 11px; line-height: 1.35; color: var(--danger); }
+.rd-billing .bt-adderr.show { display: block; }
+.rd-billing .bt-addactions { display: flex; justify-content: flex-end; gap: 5px; }
+.rd-billing .bt-toast { position: absolute; left: 50%; bottom: 6px; transform: translateX(-50%) translateY(6px); padding: 6px 12px; border-radius: var(--r-pill); background: var(--raised); border: 0.5px solid var(--hairline-strong); box-shadow: var(--shadow-pop), var(--control-highlight); font-size: 11.5px; font-weight: 550; color: var(--ink); white-space: nowrap; opacity: 0; pointer-events: none; transition: opacity var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease); z-index: 20; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.rd-billing .bt-toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+/* ---- 凭据弹层 ---- */
+.rd-billing .bt-cred { position: relative; }
+.rd-billing .bt-under { height: 100%; display: flex; flex-direction: column; gap: 6px; min-height: 0; }
+.rd-billing .bt-under .bt-listcard { pointer-events: none; }
+.rd-billing .bt-under .bt-row { opacity: .92; }
+.rd-billing .bt-under .bt-ops { display: none; }
+.rd-billing .bt-scrim { position: absolute; inset: -6px -10px -8px; background: var(--scrim); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 16px; z-index: 10; }
+.rd-billing .bt-cred.is-closed .bt-scrim { display: none; }
+.rd-billing .bt-demo { display: flex; align-items: center; gap: 2px; padding: 2px; border-radius: 9px; background: color-mix(in srgb, var(--raised) 90%, transparent); border: 0.5px solid var(--hairline-strong); box-shadow: var(--shadow-pop), var(--control-highlight); }
+.rd-billing .bt-demo-label { font-size: 11px; color: var(--ink-3); padding: 0 6px 0 8px; white-space: nowrap; }
+.rd-billing .bt-demo button { appearance: none; height: 28px; padding: 0 10px; border: 0; border-radius: 7px; background: transparent; color: var(--ink-2); font: inherit; font-size: 11px; font-weight: 500; cursor: pointer; white-space: nowrap; }
+.rd-billing .bt-demo button:hover { color: var(--ink); }
+.rd-billing .bt-demo button.on { background: var(--seg-active); color: var(--ink); font-weight: 650; box-shadow: var(--control-highlight), 0 0.5px 2px color-mix(in srgb, var(--ink) 14%, transparent); }
+.rd-billing .bt-dialog { width: 100%; max-width: 384px; background: var(--raised); border: 0.5px solid var(--hairline-strong); border-radius: 14px; box-shadow: var(--shadow-pop), var(--control-highlight); padding: 12px 14px 12px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.rd-billing .bt-dhead { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 28px; }
+.rd-billing .bt-dtitle { margin: 0; font-size: 13.5px; font-weight: 650; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.rd-billing .bt-dchip { flex: none; font-size: 11px; line-height: 1; padding: 4px 7px; border-radius: 5px; background: var(--success-tint); color: var(--success); font-weight: 600; white-space: nowrap; }
+.rd-billing .bt-dchip.off { background: var(--fill); color: var(--ink-3); }
+.rd-billing .bt-close { margin-left: auto; appearance: none; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 7px; background: transparent; color: var(--ink-3); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; flex: none; }
+.rd-billing .bt-close:hover { background: color-mix(in srgb, var(--ink) 7%, transparent); color: var(--ink); }
+.rd-billing .bt-close .ic { width: 14px; height: 14px; }
+.rd-billing .bt-note { margin: 0; font-size: 11.5px; line-height: 1.5; color: var(--ink-3); }
+.rd-billing .bt-field { display: flex; flex-direction: column; gap: 4px; }
+.rd-billing .bt-flabel { font-size: 11.5px; font-weight: 500; color: var(--ink-2); }
+.rd-billing .bt-input { width: 100%; height: 34px; border: 0.5px solid var(--hairline-strong); border-radius: 8px; background: var(--control); padding: 0 10px; font: inherit; font-family: var(--font-mono); font-size: 12px; color: var(--ink); user-select: text; box-shadow: inset 0 0.5px 1px color-mix(in srgb, var(--ink) 5%, transparent); }
+.rd-billing .bt-input::placeholder { color: var(--ink-3); font-family: var(--font-ui); font-size: 11.5px; }
+.rd-billing .bt-input:focus { outline: 0; border-color: color-mix(in srgb, var(--accent) 62%, var(--hairline)); box-shadow: 0 0 0 3px var(--accent-tint); }
+.rd-billing .bt-input.err { border-color: color-mix(in srgb, var(--danger) 70%, var(--hairline)); box-shadow: 0 0 0 3px var(--danger-tint); }
+.rd-billing .bt-msg { display: none; align-items: center; gap: 5px; font-size: 11.5px; line-height: 1.4; margin: 0; }
+.rd-billing .bt-msg.show { display: flex; }
+.rd-billing .bt-msg.err { color: var(--danger); }
+.rd-billing .bt-msg.ok { color: var(--success); }
+.rd-billing .bt-msg .ic { width: 13px; height: 13px; flex: none; }
+.rd-billing .bt-safe { margin: 0; display: flex; align-items: flex-start; gap: 5px; font-size: 11px; line-height: 1.45; color: var(--ink-3); }
+.rd-billing .bt-safe .ic { width: 12px; height: 12px; margin-top: 2px; flex: none; }
+.rd-billing .bt-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 2px; }
+.rd-billing .bt-ahint { margin-right: auto; font-size: 11px; color: var(--ink-3); white-space: nowrap; }
+.rd-billing .bt-btn { appearance: none; font: inherit; font-size: 12px; font-weight: 550; height: 32px; padding: 0 14px; border-radius: var(--r-control); cursor: pointer; white-space: nowrap; box-shadow: var(--control-highlight); }
+.rd-billing .bt-btn.ghost { border: 0.5px solid var(--hairline); background: var(--control); color: var(--ink-2); }
+.rd-billing .bt-btn.ghost:hover { color: var(--ink); border-color: var(--hairline-strong); }
+.rd-billing .bt-btn.primary { border: 0; background: var(--accent-solid); color: var(--on-accent); font-weight: 600; }
+.rd-billing .bt-btn.primary:hover { background: var(--accent-solid-hover); }
+.rd-billing .bt-btn.primary:disabled { opacity: .45; cursor: default; background: var(--accent-solid); }
+.rd-billing .bt-closed { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: none; flex-direction: column; align-items: center; gap: 8px; padding: 12px 16px; border-radius: 12px; background: var(--raised); border: 0.5px solid var(--hairline-strong); box-shadow: var(--shadow-pop), var(--control-highlight); z-index: 12; white-space: nowrap; }
+.rd-billing .bt-cred.is-closed .bt-closed { display: flex; }
+.rd-billing .bt-closed-title { font-size: 12.5px; font-weight: 650; color: var(--ink); }
+.rd-billing .bt-closed-sub { font-size: 11px; color: var(--ink-3); }
+.rd-billing .bt-closed-row { display: flex; align-items: center; gap: 8px; margin-top: 2px; }
+.rd-billing .bt-closed-row a { font-size: 11.5px; color: var(--accent-ink); text-decoration: none; height: 32px; display: inline-flex; align-items: center; padding: 0 6px; border-radius: 7px; }
+.rd-billing .bt-closed-row a:hover { text-decoration: underline; }
+
+/* ---- 用量趋势（UsageChart 原型） ---- */
+.rd-billing .bt-chartcard { padding: 8px 10px 8px; display: flex; flex-direction: column; gap: 4px; }
+.rd-billing .bt-chead { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.rd-billing .bt-ctitle { font-size: 12px; font-weight: 650; color: var(--ink); white-space: nowrap; }
+.rd-billing .bt-cmeta { font-size: 11px; color: var(--ink-3); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; margin-left: auto; }
+.rd-billing .bt-seg { display: inline-flex; align-items: center; gap: 1px; padding: 2px; height: 32px; border-radius: 8px; background: var(--fill); box-shadow: inset 0 0.5px 0 color-mix(in srgb, var(--ink) 7%, transparent); flex: none; }
+.rd-billing .bt-seg button { appearance: none; border: 0; height: 28px; padding: 0 8px; border-radius: 6px; background: transparent; color: var(--ink-2); font: inherit; font-size: 11px; font-weight: 500; line-height: 1; white-space: nowrap; cursor: pointer; }
+.rd-billing .bt-seg button:hover:not(.on) { color: var(--ink); background: color-mix(in srgb, var(--ink) 6%, transparent); }
+.rd-billing .bt-seg button.on { background: var(--seg-active); color: var(--ink); font-weight: 650; box-shadow: var(--control-highlight), 0 0.5px 2px color-mix(in srgb, var(--ink) 14%, transparent); }
+.rd-billing .bt-plot { position: relative; display: flex; flex-direction: column; gap: 2px; width: 100%; min-width: 0; cursor: crosshair; touch-action: pan-y; user-select: none; }
+.rd-billing .bt-readout { display: flex; align-items: baseline; gap: 4px; height: 16px; font-size: 11px; line-height: 16px; color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; min-width: 0; }
+.rd-billing .bt-readout b { font-family: var(--font-num); font-weight: 650; color: var(--ink); }
+.rd-billing .bt-readout .sp { flex: 1; min-width: 4px; }
+.rd-billing .bt-picked { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rd-billing .bt-picked b { color: var(--accent-ink); }
+.rd-billing .bt-trend { display: block; width: 100%; height: 80px; overflow: visible; }
+.rd-billing .bt-trend .baseline { stroke: var(--hairline); stroke-width: 1; }
+.rd-billing .bt-trend .line { fill: none; stroke: var(--accent); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.rd-billing .bt-trend .fill-top { stop-color: var(--accent); stop-opacity: 0.28; }
+.rd-billing .bt-trend .fill-mid { stop-color: var(--accent); stop-opacity: 0.08; }
+.rd-billing .bt-trend .fill-bottom { stop-color: var(--accent); stop-opacity: 0; }
+.rd-billing .bt-trend .point { fill: var(--accent); }
+.rd-billing .bt-trend .last-halo { fill: color-mix(in srgb, var(--accent) 20%, transparent); }
+.rd-billing .bt-trend .last-dot, .rd-billing .bt-trend .active-dot { fill: var(--accent); stroke: var(--card); stroke-width: 1.5; }
+.rd-billing .bt-trend .active-dot { stroke: var(--raised); }
+.rd-billing .bt-trend .crosshair { stroke: var(--ink-3); stroke-width: 1; stroke-dasharray: 2 2; opacity: .6; pointer-events: none; }
+.rd-billing .bt-trend .zero-mark { fill: var(--ink-3); opacity: .55; }
+.rd-billing .bt-axis { display: flex; align-items: center; justify-content: space-between; font-size: 11px; line-height: 14px; color: var(--ink-3); font-variant-numeric: tabular-nums; padding: 0 1px; }
+.rd-billing .bt-legend { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 11px; line-height: 1.4; color: var(--ink-3); }
+.rd-billing .bt-legend .key { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.rd-billing .bt-legend .dash { width: 12px; height: 0; border-top: 1px dashed var(--ink-3); opacity: .7; display: inline-block; }
+.rd-billing .bt-legend .dotk { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); display: inline-block; }
+.rd-billing .bt-detailcard { padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; }
+.rd-billing .bt-dheadline { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+.rd-billing .bt-dtitle { font-size: 12px; font-weight: 650; color: var(--ink); white-space: nowrap; }
+.rd-billing .bt-dtag { font-size: 11px; line-height: 1; padding: 3px 6px; border-radius: 5px; background: var(--accent-tint); color: var(--accent-ink); font-weight: 600; white-space: nowrap; margin-left: auto; flex: none; }
+.rd-billing .bt-dtag.zero { background: var(--fill); color: var(--ink-3); }
+.rd-billing .bt-metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; background: var(--fill); border-radius: 8px; padding: 6px 8px; }
+.rd-billing .bt-metric { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.rd-billing .bt-metric span { font-size: 11px; line-height: 1.25; color: var(--ink-3); white-space: nowrap; }
+.rd-billing .bt-metric b { font-family: var(--font-num); font-size: 12.5px; line-height: 1.25; font-weight: 650; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rd-billing .bt-inlinemeta { display: flex; align-items: baseline; gap: 4px 10px; flex-wrap: wrap; font-size: 11px; line-height: 1.4; color: var(--ink-3); padding: 0 2px; }
+.rd-billing .bt-inlinemeta b { color: var(--ink-2); font-weight: 600; font-family: var(--font-num); }
+.rd-billing .bt-zero-note { margin: 0; font-size: 11.5px; line-height: 1.45; color: var(--ink-2); background: var(--fill); border-radius: 8px; padding: 6px 8px; }
+.rd-billing .bt-models { display: flex; flex-direction: column; gap: 3px; }
+.rd-billing .bt-mrow { display: flex; align-items: center; gap: 6px; height: 20px; font-size: 11.5px; }
+.rd-billing .bt-mname { flex: 0 0 128px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); }
+.rd-billing .bt-mbar { flex: 1 1 auto; height: 4px; border-radius: 2px; background: var(--track); overflow: hidden; }
+.rd-billing .bt-mbar i { display: block; height: 100%; border-radius: 2px; background: var(--accent); }
+.rd-billing .bt-mshare { flex: 0 0 38px; text-align: right; font-size: 11px; color: var(--ink-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rd-billing .bt-mval { flex: 0 0 54px; text-align: right; font-family: var(--font-num); font-size: 11.5px; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rd-billing .bt-rules { padding: 7px 10px 8px; display: flex; flex-direction: column; gap: 3px; }
+.rd-billing .bt-rules .bt-ghead { margin-bottom: 1px; }
+.rd-billing .bt-rules ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 2px; }
+.rd-billing .bt-rules li { position: relative; padding-left: 10px; font-size: 11px; line-height: 1.4; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rd-billing .bt-rules li::before { content: ""; position: absolute; left: 1px; top: 6px; width: 4px; height: 4px; border-radius: 50%; background: var(--ink-3); opacity: .55; }
+.rd-billing .bt-rules li b { font-weight: 600; color: var(--ink-2); }

@@ -1,0 +1,180 @@
+<!-- view {"group":"clipboard","id":"import-confirm","title":"剪贴板 · 导入确认弹层","kind":"panel","tab":"clipboard","canvas":"432x620","flush":true,"domain":"clipboard"} -->
+<div class="rd rd-clipboard" data-view="clipboard/import-confirm">
+  <div class="cb-page" data-bg inert aria-hidden="true">
+    <header class="cb-head">
+      <h1>剪贴板</h1><span class="cb-count" title="历史条数 / 上限">9 / 500</span>
+      <div class="cb-head-actions">
+        <span class="cb-tbtn" title="立即采集当前剪贴板">立即采集</span>
+        <span class="cb-tbtn" title="片段（Snippets）">片段</span>
+        <span class="cb-iconbtn" aria-label="多选" aria-pressed="false" title="多选批量"><svg class="cb-ic" viewBox="0 0 14 14" aria-hidden="true"><rect x="2" y="2" width="10" height="10" rx="2.2"/><path d="m4.3 7.1 1.8 1.8 3.6-3.7"/></svg></span>
+        <span class="cb-iconbtn" aria-label="导入导出备份" title="导入 / 导出（整库备份）"><svg class="cb-ic" viewBox="0 0 14 14" aria-hidden="true"><circle cx="3" cy="7" r="1.15" fill="currentColor" stroke="none"/><circle cx="7" cy="7" r="1.15" fill="currentColor" stroke="none"/><circle cx="11" cy="7" r="1.15" fill="currentColor" stroke="none"/></svg></span>
+        <span class="cb-iconbtn" aria-label="搜索剪贴板" title="搜索（⌘F）"><svg class="cb-ic" viewBox="0 0 14 14" aria-hidden="true"><circle cx="6.2" cy="6.2" r="4"/><path d="m9.4 9.4 3 3"/></svg></span>
+      </div>
+    </header>
+    <div class="cb-filters" role="group" aria-label="剪贴板筛选">
+      <span class="cb-chip is-on">全部</span>
+      <span class="cb-chip">文本</span>
+      <span class="cb-chip">图片</span>
+      <span class="cb-chip">文件</span>
+      <span class="cb-chip">收藏</span>
+      <span class="cb-chip">来源<svg viewBox="0 0 8 8" aria-hidden="true"><path d="M1.4 3 4 5.6 6.6 3"/></svg></span>
+      <span class="cb-chip">标签<svg viewBox="0 0 8 8" aria-hidden="true"><path d="M1.4 3 4 5.6 6.6 3"/></svg></span>
+      <span class="cb-chip">集合<svg viewBox="0 0 8 8" aria-hidden="true"><path d="M1.4 3 4 5.6 6.6 3"/></svg></span>
+    </div>
+    <div class="cb-sort"><span>排序</span><span class="cb-select">最近复制 ▾</span><span class="cb-sortnote">9 条</span></div>
+    <div class="cb-backup" data-result hidden role="status">
+      <div class="cb-backup-main">
+        <span class="cb-backup-tag"><svg class="cb-ic" viewBox="0 0 14 14" aria-hidden="true"><path d="m2.6 7.4 2.8 2.8 6-6.2"/></svg>已导入</span>
+        <span class="cb-backup-text" data-result-text title="已导入 9 条（跳过 0 条重复）">已导入 9 条（跳过 0 条重复）</span>
+        <button type="button" class="cb-backup-x" data-result-close aria-label="关闭提示">×</button>
+      </div>
+      <div class="cb-backup-path">
+        <code data-result-path title="/Users/bsfeng/Downloads/yilan-clipboard/yilan-clipboard-20261222-2130">/Users/bsfeng/Downloads/yilan-clipboard/yilan-clipboard-20261222-2130</code>
+        <button type="button" class="cb-backup-reveal" data-result-reveal>在访达中显示</button>
+      </div>
+    </div>
+    <div class="cb-list" aria-label="剪贴板条目">
+      <div class="cb-row"><span class="cb-row-top"><span class="cb-src">Safari</span><span class="cb-badge cb-badge--secret" title="敏感内容：默认掩码，复制 / 粘贴仍是原文">敏感</span><span class="cb-time">30 秒前</span></span><span class="cb-row-main"><span class="cb-glyph" aria-hidden="true"><svg class="cb-ic" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 3h8M2 6h8M2 9h5"/></svg></span><span class="cb-preview">•••••• 已隐藏</span><span class="cb-hits">×1</span></span></div>
+      <div class="cb-row is-selected"><span class="cb-row-top"><span class="cb-src">Terminal</span><span class="cb-time">45 秒前</span></span><span class="cb-row-main"><span class="cb-glyph" aria-hidden="true"><svg class="cb-ic" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 3h8M2 6h8M2 9h5"/></svg></span><span class="cb-preview is-mono">pnpm --dir ui check &amp;&amp; pnpm --dir ui build</span><span class="cb-hits">×5</span></span><span class="cb-row-meta"><span class="cb-tag">#命令</span><span class="cb-tag">#开发</span><span class="cb-tag cb-tag--coll">◇ 开发</span></span></div>
+      <div class="cb-row"><span class="cb-row-top"><span class="cb-src">Safari</span><span class="cb-badge cb-badge--pin" title="已收藏">★</span><span class="cb-time">2 分钟前</span></span><span class="cb-row-main"><span class="cb-glyph" aria-hidden="true"><svg class="cb-ic" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 3h8M2 6h8M2 9h5"/></svg></span><span class="cb-preview">https://github.com/yilan/app/releases/tag/v0.2.0</span><span class="cb-hits">×2</span></span><span class="cb-row-meta"><span class="cb-tag">#链接</span><span class="cb-tag">#收藏</span><span class="cb-tag cb-tag--coll">◇ 收藏</span></span></div>
+      <div class="cb-row"><span class="cb-row-top"><span class="cb-src">Terminal</span><span class="cb-time">5 分钟前</span></span><span class="cb-row-main"><span class="cb-glyph" aria-hidden="true"><svg class="cb-ic" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 3h8M2 6h8M2 9h5"/></svg></span><span class="cb-preview is-mono">{&quot;capture_mode&quot;:&quot;polling&quot;,&quot;paused&quot;:false,&quot;max_items&quot;:500}</span><span class="cb-hits">×1</span></span><span class="cb-row-meta"><span class="cb-tag">#开发</span></span></div>
+      <div class="cb-row"><span class="cb-row-top"><span class="cb-src">截图</span><span class="cb-time">15 分钟前</span></span><span class="cb-row-main"><span class="cb-mini" aria-hidden="true"></span><span class="cb-preview">截图 3024 × 1964</span><span class="cb-hits">×1</span></span></div>
+      <div class="cb-row"><span class="cb-row-top"><span class="cb-src">备忘录</span><span class="cb-time">30 分钟前</span></span><span class="cb-row-main"><span class="cb-glyph" aria-hidden="true"><svg class="cb-ic" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 3h8M2 6h8M2 9h5"/></svg></span><span class="cb-preview">M3 剪贴板前端验收清单：页头条数/上限、类型过滤、卡片流、底部常驻详情区…</span><span class="cb-badge cb-badge--rich">富文本</span><span class="cb-hits">×3</span></span><span class="cb-row-meta"><span class="cb-tag">#写作</span><span class="cb-tag cb-tag--coll">◇ 写作</span></span></div>
+      <div class="cb-row"><span class="cb-row-top"><span class="cb-src">Finder</span><span class="cb-time">1 小时前</span></span><span class="cb-row-main"><span class="cb-glyph" aria-hidden="true"><svg class="cb-ic" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 1.6h4L9.4 4v6.4H3z"/><path d="M6.8 1.8v2.4h2.4"/></svg></span><span class="cb-preview">3 个文件 · PNG</span><span class="cb-hits">×1</span></span></div>
+      <div class="cb-row"><span class="cb-row-top"><span class="cb-src">预览</span><span class="cb-time">2 小时前</span></span><span class="cb-row-main"><span class="cb-mini cb-mini--green" aria-hidden="true"></span><span class="cb-preview">设计稿 1440 × 900</span><span class="cb-hits">×2</span></span></div>
+      <div class="cb-row"><span class="cb-row-top"><span class="cb-src">Visual Studio Code</span><span class="cb-time">1 天前</span></span><span class="cb-row-main"><span class="cb-glyph" aria-hidden="true"><svg class="cb-ic" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 3h8M2 6h8M2 9h5"/></svg></span><span class="cb-preview is-mono">const items = await invoke&lt;ClipItem[]&gt;(&quot;clipboard_list&quot;, { kind: &quot;text&quot;…</span><span class="cb-hits">×7</span></span><span class="cb-row-meta"><span class="cb-tag">#开发</span></span></div>
+    </div>
+  </div>
+  <div class="cb-mask" data-mask>
+    <div class="cb-sheet cb-import-sheet" role="dialog" aria-modal="true" aria-labelledby="import-title">
+      <div class="cb-sheet-head">
+        <div>
+          <h2 id="import-title">导入备份</h2>
+          <p class="cb-lead">合并导入：同内容按哈希跳过，不会覆盖已有条目；导入前自动备份现有库。</p>
+        </div>
+        <button type="button" class="cb-close" data-close aria-label="关闭导入确认">×</button>
+      </div>
+      <dl class="cb-import-dl">
+        <div class="cb-import-row">
+          <dt>来源</dt>
+          <dd class="cb-import-path" data-dir title="/Users/bsfeng/Downloads/yilan-clipboard/yilan-clipboard-20261222-2130">/Users/bsfeng/Downloads/yilan-clipboard/yilan-clipboard-20261222-2130</dd>
+        </div>
+        <div class="cb-import-row">
+          <dt>内容</dt>
+          <dd data-count><span class="cb-import-count">9</span> 条 · 图片 <span class="cb-import-count">2</span> 张</dd>
+        </div>
+        <div class="cb-import-row">
+          <dt>导入前备份</dt>
+          <dd class="cb-import-path" data-backup title="/Users/bsfeng/Library/Application Support/yilan/backup-20261222-2218.db">/Users/bsfeng/Library/Application Support/yilan/backup-20261222-2218.db</dd>
+        </div>
+      </dl>
+      <p class="cb-error" data-error role="alert" hidden></p>
+      <div class="cb-actions">
+        <button type="button" class="cb-btn" data-cancel>取消</button>
+        <button type="button" class="cb-btn cb-btn--primary" data-ok>开始导入</button>
+      </div>
+    </div>
+    <div class="cb-demo cb-demo--overlay" data-od-id="demo-only:import-states">
+      <span class="cb-demo-label">演示</span>
+      <div class="cb-seg" role="group" aria-label="切换导入确认状态">
+        <button type="button" data-state="ok" aria-pressed="true">可导入</button>
+        <button type="button" data-state="fail" aria-pressed="false">校验失败</button>
+        <button type="button" data-state="busy" aria-pressed="false">导入中</button>
+      </div>
+    </div>
+  </div>
+  <button type="button" class="cb-reopen" data-reopen hidden>重新打开导入确认</button>
+  <div class="cb-toast" data-cb-toast role="status" aria-live="polite" hidden></div>
+</div>
+<script>
+(function () {
+  var root = document.querySelector(".rd-clipboard");
+  if (!root) return;
+  var mask = root.querySelector("[data-mask]");
+  var bg = root.querySelector("[data-bg]");
+  var reopen = root.querySelector("[data-reopen]");
+  var result = root.querySelector("[data-result]");
+  var dirEl = root.querySelector("[data-dir]");
+  var countEl = root.querySelector("[data-count]");
+  var backupEl = root.querySelector("[data-backup]");
+  var errorEl = root.querySelector("[data-error]");
+  var okBtn = root.querySelector("[data-ok]");
+  var cancelBtn = root.querySelector("[data-cancel]");
+  var toastEl = root.querySelector("[data-cb-toast]");
+  var toastTimer, importTimer;
+  var busyTimer;
+  var IMPORT_DIR = "/Users/bsfeng/Downloads/yilan-clipboard/yilan-clipboard-20261222-2130";
+  var BACKUP_PATH = "/Users/bsfeng/Library/Application Support/yilan/backup-20261222-2218.db";
+  var FAIL_MSG = "/Users/bsfeng/Downloads/yilan-clipboard 下没有可导入的 yilan-clipboard-* 备份包";
+  var current = "ok";
+  var done = false;
+  function toast(msg) {
+    toastEl.textContent = msg; toastEl.hidden = false;
+    clearTimeout(toastTimer); toastTimer = setTimeout(function () { toastEl.hidden = true; }, 1900);
+  }
+  function apply(state) {
+    clearTimeout(importTimer); clearTimeout(busyTimer);
+    current = state;
+    root.querySelectorAll("[data-state]").forEach(function (b) { b.setAttribute("aria-pressed", b.getAttribute("data-state") === state ? "true" : "false"); });
+    if (state === "fail") {
+      dirEl.textContent = "—"; dirEl.title = "";
+      countEl.textContent = "—";
+      backupEl.textContent = "—"; backupEl.title = "";
+      errorEl.textContent = FAIL_MSG; errorEl.hidden = false;
+      okBtn.textContent = "开始导入"; okBtn.disabled = true; cancelBtn.disabled = false;
+      return;
+    }
+    dirEl.textContent = IMPORT_DIR; dirEl.title = IMPORT_DIR;
+    countEl.innerHTML = "<span class=\"cb-import-count\">9</span> 条 · 图片 <span class=\"cb-import-count\">2</span> 张";
+    backupEl.textContent = BACKUP_PATH; backupEl.title = BACKUP_PATH;
+    errorEl.hidden = true; errorEl.textContent = "";
+    if (state === "busy") {
+      okBtn.textContent = "导入中…"; okBtn.disabled = true; cancelBtn.disabled = false;
+    } else {
+      okBtn.textContent = "开始导入"; okBtn.disabled = false; cancelBtn.disabled = false;
+    }
+  }
+  function showResult() {
+    done = true;
+    mask.hidden = true;
+    reopen.hidden = true;
+    bg.removeAttribute("inert"); bg.removeAttribute("aria-hidden");
+    result.hidden = false;
+    toast("已导入 9 条（标签 / 片段不随包迁移）");
+  }
+  function closePanel() {
+    clearTimeout(importTimer); clearTimeout(busyTimer);
+    mask.hidden = true;
+    result.hidden = true;
+    bg.setAttribute("inert", ""); bg.setAttribute("aria-hidden", "true");
+    reopen.hidden = false;
+  }
+  function openPanel() {
+    mask.hidden = false; reopen.hidden = true; result.hidden = true;
+    bg.setAttribute("inert", ""); bg.setAttribute("aria-hidden", "true");
+    done = false;
+    apply("ok");
+  }
+  root.addEventListener("click", function (e) {
+    var t = e.target;
+    if (!(t instanceof Element)) return;
+    if (t.closest("[data-reopen]")) { openPanel(); return; }
+    if (t.closest("[data-result-close]")) { result.hidden = true; bg.setAttribute("inert", ""); bg.setAttribute("aria-hidden", "true"); reopen.hidden = false; return; }
+    if (t.closest("[data-result-reveal]")) { toast("已在访达中显示：" + IMPORT_DIR); return; }
+    if (mask.hidden) return;
+    var st = t.closest("[data-state]");
+    if (st) { apply(st.getAttribute("data-state")); return; }
+    if (t.closest("[data-cancel]") || t.closest("[data-close]") || t === mask) { closePanel(); return; }
+    if (t.closest("[data-ok]")) {
+      if (current === "fail") return;
+      apply("busy");
+      importTimer = setTimeout(function () { apply("ok"); showResult(); }, 1200);
+      return;
+    }
+  });
+  document.addEventListener("keydown", function (e) {
+    if (e.key !== "Escape" || mask.hidden) return;
+    e.preventDefault(); closePanel();
+  });
+})();
+</script>

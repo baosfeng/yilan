@@ -1,0 +1,388 @@
+<!-- view {"group":"clipboard","id":"detail-strip","title":"剪贴板 · 详情条（多类型）","kind":"panel","tab":"clipboard","canvas":"432x620","flush":true,"domain":"clipboard"} -->
+<div class="rd rd-clipboard" data-view="clipboard/detail-strip">
+  <div class="cb-page">
+    <header class="cb-head">
+      <h1>剪贴板</h1><span class="cb-count" title="历史条数 / 上限">9 / 500</span>
+      <div class="cb-head-actions">
+        <button type="button" class="cb-tbtn" data-toast="已采集当前剪贴板" title="立即采集当前剪贴板">立即采集</button>
+        <button type="button" class="cb-tbtn" data-toast="片段面板见 04-snippets" title="片段（Snippets）">片段</button>
+        <button type="button" class="cb-iconbtn" aria-label="多选" aria-pressed="false" title="多选批量" data-toast="多选（演示）"><svg class="cb-ic" viewBox="0 0 14 14" aria-hidden="true"><rect x="2" y="2" width="10" height="10" rx="2.2"/><path d="m4.3 7.1 1.8 1.8 3.6-3.7"/></svg></button>
+        <button type="button" class="cb-iconbtn" aria-label="导入导出备份" data-toast="导入 / 导出备份（演示）" title="导入 / 导出（整库备份）"><svg class="cb-ic" viewBox="0 0 14 14" aria-hidden="true"><circle cx="3" cy="7" r="1.15" fill="currentColor" stroke="none"/><circle cx="7" cy="7" r="1.15" fill="currentColor" stroke="none"/><circle cx="11" cy="7" r="1.15" fill="currentColor" stroke="none"/></svg></button>
+        <button type="button" class="cb-iconbtn" aria-label="搜索剪贴板" data-toast="搜索（⌘F，演示）" title="搜索（⌘F）"><svg class="cb-ic" viewBox="0 0 14 14" aria-hidden="true"><circle cx="6.2" cy="6.2" r="4"/><path d="m9.4 9.4 3 3"/></svg></button>
+      </div>
+    </header>
+    <div class="cb-filters" role="group" aria-label="剪贴板筛选">
+      <button type="button" class="cb-chip is-on" aria-pressed="true" data-toast="筛选：全部（演示）">全部</button>
+      <button type="button" class="cb-chip" aria-pressed="false" data-toast="筛选：文本（演示）">文本</button>
+      <button type="button" class="cb-chip" aria-pressed="false" data-toast="筛选：图片（演示）">图片</button>
+      <button type="button" class="cb-chip" aria-pressed="false" data-toast="筛选：文件（演示）">文件</button>
+      <button type="button" class="cb-chip" aria-pressed="false" data-toast="筛选：收藏（演示）">收藏</button>
+      <button type="button" class="cb-chip" title="按来源 App 过滤" aria-haspopup="menu" data-toast="按来源 App 过滤（演示）">来源<svg viewBox="0 0 8 8" aria-hidden="true"><path d="M1.4 3 4 5.6 6.6 3"/></svg></button>
+      <button type="button" class="cb-chip" title="按标签过滤" aria-haspopup="menu" data-toast="按标签过滤（演示）">标签<svg viewBox="0 0 8 8" aria-hidden="true"><path d="M1.4 3 4 5.6 6.6 3"/></svg></button>
+      <button type="button" class="cb-chip" title="按集合过滤" aria-haspopup="menu" data-toast="按集合过滤（演示）">集合<svg viewBox="0 0 8 8" aria-hidden="true"><path d="M1.4 3 4 5.6 6.6 3"/></svg></button>
+    </div>
+    <div class="cb-sort"><span>排序</span><span class="cb-select">最近复制 ▾</span><span class="cb-sortnote">9 条</span></div>
+    <div class="cb-demo" data-od-id="demo-only:detail-types">
+      <span class="cb-demo-label">详情条类型</span>
+      <div class="cb-seg" role="group" aria-label="切换详情条类型">
+        <button type="button" data-kind="link" aria-pressed="true">链接</button>
+        <button type="button" data-kind="text" aria-pressed="false">文本</button>
+        <button type="button" data-kind="image" aria-pressed="false">图片</button>
+        <button type="button" data-kind="file" aria-pressed="false">文件</button>
+        <button type="button" data-kind="secret" aria-pressed="false">敏感</button>
+      </div>
+    </div>
+    <div class="cb-list" role="list" data-cb-list aria-label="剪贴板条目">
+      <button type="button" class="cb-row" data-panel-kind="secret" data-default="true" data-row-id="clip-09"><span class="cb-row-top"><span class="cb-src">Safari</span><span class="cb-badge cb-badge--secret" title="敏感内容：默认掩码，复制 / 粘贴仍是原文">敏感</span><span class="cb-time">30 秒前</span></span><span class="cb-row-main"><span class="cb-glyph" aria-hidden="true"><svg class="cb-ic" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 3h8M2 6h8M2 9h5"/></svg></span><span class="cb-preview">•••••• 已隐藏</span><span class="cb-hits">×1</span></span></button>
+      <button type="button" class="cb-row" data-panel-kind="text" data-row-id="clip-02"><span class="cb-row-top"><span class="cb-src">Terminal</span><span class="cb-time">45 秒前</span></span><span class="cb-row-main"><span class="cb-glyph" aria-hidden="true"><svg class="cb-ic" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 3h8M2 6h8M2 9h5"/></svg></span><span class="cb-preview is-mono">pnpm --dir ui check &amp;&amp; pnpm --dir ui build</span><span class="cb-hits">×5</span></span><span class="cb-row-meta"><span class="cb-tag">#命令</span><span class="cb-tag">#开发</span><span class="cb-tag cb-tag--coll">◇ 开发</span></span></button>
+      <button type="button" class="cb-row is-selected" data-panel-kind="link" data-default="true" data-row-id="clip-01"><span class="cb-row-top"><span class="cb-src">Safari</span><span class="cb-badge cb-badge--pin" title="已收藏">★</span><span class="cb-time">2 分钟前</span></span><span class="cb-row-main"><span class="cb-glyph" aria-hidden="true"><svg class="cb-ic" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 3h8M2 6h8M2 9h5"/></svg></span><span class="cb-preview">https://github.com/yilan/app/releases/tag/v0.2.0</span><span class="cb-hits">×2</span></span><span class="cb-row-meta"><span class="cb-tag">#链接</span><span class="cb-tag">#收藏</span><span class="cb-tag cb-tag--coll">◇ 收藏</span></span></button>
+      <button type="button" class="cb-row" data-panel-kind="text" data-row-id="clip-03"><span class="cb-row-top"><span class="cb-src">Terminal</span><span class="cb-time">5 分钟前</span></span><span class="cb-row-main"><span class="cb-glyph" aria-hidden="true"><svg class="cb-ic" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 3h8M2 6h8M2 9h5"/></svg></span><span class="cb-preview is-mono">{&quot;capture_mode&quot;:&quot;polling&quot;,&quot;paused&quot;:false,&quot;max_items&quot;:500}</span><span class="cb-hits">×1</span></span><span class="cb-row-meta"><span class="cb-tag">#开发</span></span></button>
+      <button type="button" class="cb-row" data-panel-kind="image" data-default="true" data-row-id="clip-04"><span class="cb-row-top"><span class="cb-src">截图</span><span class="cb-time">15 分钟前</span></span><span class="cb-row-main"><span class="cb-mini" aria-hidden="true"></span><span class="cb-preview">截图 3024 × 1964</span><span class="cb-hits">×1</span></span></button>
+      <button type="button" class="cb-row" data-panel-kind="text" data-default="true" data-row-id="clip-05"><span class="cb-row-top"><span class="cb-src">备忘录</span><span class="cb-time">30 分钟前</span></span><span class="cb-row-main"><span class="cb-glyph" aria-hidden="true"><svg class="cb-ic" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 3h8M2 6h8M2 9h5"/></svg></span><span class="cb-preview">M3 剪贴板前端验收清单：页头条数/上限、类型过滤、卡片流、底部常驻详情区…</span><span class="cb-badge cb-badge--rich">富文本</span><span class="cb-hits">×3</span></span><span class="cb-row-meta"><span class="cb-tag">#写作</span><span class="cb-tag cb-tag--coll">◇ 写作</span></span></button>
+      <button type="button" class="cb-row" data-panel-kind="file" data-default="true" data-row-id="clip-06"><span class="cb-row-top"><span class="cb-src">Finder</span><span class="cb-time">1 小时前</span></span><span class="cb-row-main"><span class="cb-glyph" aria-hidden="true"><svg class="cb-ic" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 1.6h4L9.4 4v6.4H3z"/><path d="M6.8 1.8v2.4h2.4"/></svg></span><span class="cb-preview">3 个文件 · PNG</span><span class="cb-hits">×1</span></span></button>
+      <button type="button" class="cb-row" data-panel-kind="image" data-row-id="clip-07"><span class="cb-row-top"><span class="cb-src">预览</span><span class="cb-time">2 小时前</span></span><span class="cb-row-main"><span class="cb-mini cb-mini--green" aria-hidden="true"></span><span class="cb-preview">设计稿 1440 × 900</span><span class="cb-hits">×2</span></span></button>
+      <button type="button" class="cb-row" data-panel-kind="text" data-row-id="clip-08"><span class="cb-row-top"><span class="cb-src">Visual Studio Code</span><span class="cb-time">1 天前</span></span><span class="cb-row-main"><span class="cb-glyph" aria-hidden="true"><svg class="cb-ic" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 3h8M2 6h8M2 9h5"/></svg></span><span class="cb-preview is-mono">const items = await invoke&lt;ClipItem[]&gt;(&quot;clipboard_list&quot;, { kind: &quot;text&quot;…</span><span class="cb-hits">×7</span></span><span class="cb-row-meta"><span class="cb-tag">#开发</span></span></button>
+    </div>
+    <section class="cb-strip" data-cb-strip aria-label="详情条">
+      <div class="cb-strip-panel" data-panel="link">
+        <div class="cb-strip-meta">
+          <span>复制 2 次</span><span class="cb-sep">·</span><span>文本</span><span class="cb-sep">·</span><span>2 分钟前</span><span class="cb-sep">·</span><span class="cb-strip-src" title="com.apple.Safari">Safari</span>
+          <span class="cb-strip-tags"><span class="cb-tag cb-tag--warn">★ 已收藏</span></span>
+        </div>
+        <div class="cb-strip-body">
+          <div class="cb-link" title="https://github.com/yilan/app/releases/tag/v0.2.0">
+            <span class="cb-link-thumb" aria-hidden="true"><svg class="cb-ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M6.5 9.5 9.5 6.5"/><path d="M5.5 8.5 4 10a2.4 2.4 0 0 0 3.4 3.4l1.5-1.5"/><path d="M10.5 7.5 12 6a2.4 2.4 0 0 0-3.4-3.4L7.1 4.1"/></svg></span>
+            <div class="cb-link-info">
+              <div class="cb-link-site"><svg class="cb-ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M6.5 9.5 9.5 6.5"/><path d="M5.5 8.5 4 10a2.4 2.4 0 0 0 3.4 3.4l1.5-1.5"/><path d="M10.5 7.5 12 6a2.4 2.4 0 0 0-3.4-3.4L7.1 4.1"/></svg><span>github.com</span></div>
+              <div class="cb-link-title">Release v0.2.0 · yilan/app</div>
+              <div class="cb-link-url">https://github.com/yilan/app/releases/tag/v0.2.0</div>
+            </div>
+          </div>
+        </div>
+        <div class="cb-strip-actions">
+          <button type="button" class="cb-act" data-act="copy">复制</button>
+          <button type="button" class="cb-act cb-act--primary" data-act="paste">粘贴</button>
+          <button type="button" class="cb-act" data-act="plain" title="⇧↵ 同效：只粘纯文本，丢掉加粗与链接">纯文本</button>
+          <button type="button" class="cb-act" data-act="pin" title="把这一条贴到屏幕上">贴到屏幕</button>
+          <button type="button" class="cb-act" data-act="push">入栈</button>
+          <button type="button" class="cb-act" data-act="organize" title="标签 / 集合">整理</button>
+          <button type="button" class="cb-act cb-act--more" data-act="more" aria-haspopup="menu" aria-expanded="false" aria-label="更多操作">⋯</button>
+        </div>
+      </div>
+      <div class="cb-strip-panel" data-panel="text" hidden>
+        <div class="cb-strip-meta">
+          <span data-text-count>复制 3 次</span><span class="cb-sep">·</span><span>文本</span><span class="cb-sep">·</span><span data-text-time>30 分钟前</span><span class="cb-sep">·</span><span class="cb-strip-src" data-text-src title="com.apple.Notes">备忘录</span>
+          <span class="cb-strip-tags" data-text-tags><span class="cb-tag cb-tag--accent" title="保留了 RTF / HTML 原文，粘贴默认带格式">富文本</span></span>
+        </div>
+        <div class="cb-strip-body">
+          <pre class="cb-text" data-text-body>M3 剪贴板前端验收清单：页头条数/上限、类型过滤、卡片流、底部常驻详情区（102pt）、Paste Stack、键盘导航、空态与降级。面板外框固定 520×620，内容区滚动不为详情区让位。</pre>
+        </div>
+        <div class="cb-strip-actions">
+          <button type="button" class="cb-act" data-act="copy">复制</button>
+          <button type="button" class="cb-act cb-act--primary" data-act="paste">粘贴</button>
+          <button type="button" class="cb-act" data-act="plain" title="⇧↵ 同效：只粘纯文本，丢掉加粗与链接">纯文本</button>
+          <button type="button" class="cb-act" data-act="pin" title="把这一条贴到屏幕上">贴到屏幕</button>
+          <button type="button" class="cb-act" data-act="push">入栈</button>
+          <button type="button" class="cb-act" data-act="organize" title="标签 / 集合">整理</button>
+          <button type="button" class="cb-act cb-act--more" data-act="more" aria-haspopup="menu" aria-expanded="false" aria-label="更多操作">⋯</button>
+        </div>
+      </div>
+      <div class="cb-strip-panel" data-panel="image" hidden>
+        <div class="cb-strip-meta">
+          <span data-img-count>复制 1 次</span><span class="cb-sep">·</span><span>图片</span><span class="cb-sep">·</span><span data-img-time>15 分钟前</span><span class="cb-sep">·</span><span class="cb-strip-src" data-img-src title="com.apple.screencaptureui">截图</span>
+        </div>
+        <div class="cb-strip-body">
+          <div class="cb-imgbody">
+            <div class="cb-thumb" data-img-thumb role="img" aria-label="截图 3024 × 1964 缩略图">截图</div>
+            <div class="cb-imgmeta">
+              <strong data-img-dim>3024 × 1964 · 1.2 MB</strong>
+              <span class="cb-muted" data-img-muted>截图 3024 × 1964</span>
+            </div>
+          </div>
+          <div class="cb-ocr" data-testid="clip-ocr" data-img-ocr>
+            <div class="cb-ocr-head"><span class="cb-ocr-title">图片文字</span><button type="button" class="cb-ocr-copy" data-act="ocr-copy">复制文字</button></div>
+            <pre class="cb-ocr-text" data-img-ocr-text>发票 INV-2026
+金额 ¥128.00
+购买方：一览科技</pre>
+          </div>
+        </div>
+        <div class="cb-strip-actions">
+          <button type="button" class="cb-act" data-act="copy">复制</button>
+          <button type="button" class="cb-act cb-act--primary" data-act="paste">粘贴</button>
+          <button type="button" class="cb-act" data-act="plain" disabled>纯文本</button>
+          <button type="button" class="cb-act" data-act="pin" title="把这一条贴到屏幕上">贴到屏幕</button>
+          <button type="button" class="cb-act" data-act="push">入栈</button>
+          <button type="button" class="cb-act" data-act="organize" title="标签 / 集合">整理</button>
+          <button type="button" class="cb-act" data-act="save-image" title="把原图另存到目录">另存</button>
+          <button type="button" class="cb-act cb-act--more" data-act="more" aria-haspopup="menu" aria-expanded="false" aria-label="更多操作">⋯</button>
+        </div>
+      </div>
+      <div class="cb-strip-panel" data-panel="file" hidden>
+        <div class="cb-strip-meta">
+          <span>复制 1 次</span><span class="cb-sep">·</span><span>文件</span><span class="cb-sep">·</span><span>1 小时前</span><span class="cb-sep">·</span><span class="cb-strip-src" title="com.apple.finder">Finder</span>
+        </div>
+        <div class="cb-strip-body">
+          <ul class="cb-paths">
+            <li>/Users/bsfeng/Desktop/design/shot-01.png</li>
+            <li>/Users/bsfeng/Desktop/design/shot-02.png</li>
+            <li>/Users/bsfeng/Desktop/design/shot-03.png</li>
+          </ul>
+        </div>
+        <div class="cb-strip-actions">
+          <button type="button" class="cb-act" data-act="copy">复制</button>
+          <button type="button" class="cb-act cb-act--primary" data-act="paste">粘贴</button>
+          <button type="button" class="cb-act" data-act="plain" disabled>纯文本</button>
+          <button type="button" class="cb-act" data-act="pin" title="把这一条贴到屏幕上">贴到屏幕</button>
+          <button type="button" class="cb-act" data-act="push">入栈</button>
+          <button type="button" class="cb-act" data-act="organize" title="标签 / 集合">整理</button>
+          <button type="button" class="cb-act cb-act--more" data-act="more" aria-haspopup="menu" aria-expanded="false" aria-label="更多操作">⋯</button>
+        </div>
+      </div>
+      <div class="cb-strip-panel" data-panel="secret" hidden>
+        <div class="cb-strip-meta">
+          <span>复制 1 次</span><span class="cb-sep">·</span><span>文本</span><span class="cb-sep">·</span><span>30 秒前</span><span class="cb-sep">·</span><span class="cb-strip-src" title="com.apple.Safari">Safari</span>
+          <span class="cb-strip-tags"><span class="cb-tag cb-tag--secret" title="敏感内容：列表与搜索只下发掩码，复制 / 粘贴仍是原文">敏感</span></span>
+        </div>
+        <div class="cb-strip-body">
+          <div class="cb-secret">
+            <span class="cb-secret-dots" data-secret-dots>•••••• 已隐藏</span>
+            <span class="cb-text" data-secret-real hidden>示例敏感文本：一次性验证码 482913（mock）</span>
+            <span class="cb-muted" data-secret-hint>敏感内容 · 点「显示」查看 30 秒</span>
+          </div>
+        </div>
+        <div class="cb-strip-actions">
+          <button type="button" class="cb-act" data-act="copy">复制</button>
+          <button type="button" class="cb-act cb-act--primary" data-act="paste">粘贴</button>
+          <button type="button" class="cb-act" data-act="reveal" title="显式显示 30 秒，到期自动回掩码">显示</button>
+          <button type="button" class="cb-act" data-act="pin" title="把这一条贴到屏幕上">贴到屏幕</button>
+          <button type="button" class="cb-act" data-act="push">入栈</button>
+          <button type="button" class="cb-act" data-act="organize" title="标签 / 集合">整理</button>
+          <button type="button" class="cb-act cb-act--more" data-act="more" aria-haspopup="menu" aria-expanded="false" aria-label="更多操作">⋯</button>
+        </div>
+      </div>
+      <div class="cb-strip-panel" data-panel="edit" hidden>
+        <div class="cb-strip-meta">
+          <span>编辑正文</span><span class="cb-sep">·</span><span class="cb-strip-src" data-edit-src>备忘录</span>
+          <span class="cb-strip-tags"><span class="cb-tag cb-tag--plain">Esc 取消</span></span>
+        </div>
+        <div class="cb-strip-body">
+          <textarea class="cb-editor" data-edit-input aria-label="编辑条目正文" spellcheck="false"></textarea>
+        </div>
+        <div class="cb-strip-actions">
+          <span class="cb-edit-error" data-edit-error role="alert" hidden>正文不能为空</span>
+          <button type="button" class="cb-act" data-edit-cancel>取消</button>
+          <button type="button" class="cb-act cb-act--primary" data-edit-save>保存</button>
+        </div>
+      </div>
+      <div class="cb-more-menu" data-cb-menu hidden role="menu" aria-label="更多操作"></div>
+    </section>
+  </div>
+  <div class="cb-toast" data-cb-toast role="status" aria-live="polite" hidden></div>
+</div>
+<script>
+(function () {
+  var root = document.querySelector(".rd-clipboard");
+  if (!root) return;
+  var strip = root.querySelector("[data-cb-strip]");
+  var menu = root.querySelector("[data-cb-menu]");
+  var toastEl = root.querySelector("[data-cb-toast]");
+  var toastTimer;
+  var current = "link";
+  var editing = false;
+  var editKind = "text";
+  var editRowEl = null;
+  var secretShown = false;
+  var TEXT_ROWS = {
+    "clip-02": { count: 5, time: "45 秒前", src: "Terminal", title: "com.apple.Terminal", mono: true, tags: "", body: "pnpm --dir ui check && pnpm --dir ui build" },
+    "clip-03": { count: 1, time: "5 分钟前", src: "Terminal", title: "com.apple.Terminal", mono: true, tags: "", body: "{\n  \"capture_mode\": \"polling\",\n  \"paused\": false,\n  \"max_items\": 500,\n  \"retention_days\": 30\n}" },
+    "clip-05": { count: 3, time: "30 分钟前", src: "备忘录", title: "com.apple.Notes", mono: false, tags: "<span class=\"cb-tag cb-tag--accent\" title=\"保留了 RTF / HTML 原文，粘贴默认带格式\">富文本</span>", body: "M3 剪贴板前端验收清单：页头条数/上限、类型过滤、卡片流、底部常驻详情区（102pt）、Paste Stack、键盘导航、空态与降级。面板外框固定 520×620，内容区滚动不为详情区让位。" },
+    "clip-08": { count: 7, time: "1 天前", src: "Visual Studio Code", title: "com.microsoft.VSCode", mono: true, tags: "", body: "const items = await invoke<ClipItem[]>(\"clipboard_list\", { kind: \"text\", limit: 200 });\nconst next = items.find((item) => item.id === selectedId);\nif (next) detail = next;" }
+  };
+  var IMAGE_ROWS = {
+    "clip-04": { count: 1, time: "15 分钟前", src: "截图", title: "com.apple.screencaptureui", dim: "3024 × 1964 · 1.2 MB", muted: "截图 3024 × 1964", thumb: "截图", ocr: "发票 INV-2026\n金额 ¥128.00\n购买方：一览科技" },
+    "clip-07": { count: 2, time: "2 小时前", src: "预览", title: "com.apple.Preview", dim: "1440 × 900 · 486 KB", muted: "设计稿 1440 × 900", thumb: "设计稿", ocr: "" }
+  };
+  function rowElFor(kind, row) {
+    if (row) return row;
+    return root.querySelector("[data-cb-list] [data-panel-kind=" + kind + "][data-default=true]");
+  }
+  function applyTextRow(id) {
+    var d = TEXT_ROWS[id] || TEXT_ROWS["clip-05"];
+    var p = strip.querySelector("[data-panel=text]");
+    p.querySelector("[data-text-count]").textContent = "复制 " + d.count + " 次";
+    p.querySelector("[data-text-time]").textContent = d.time;
+    var src = p.querySelector("[data-text-src]");
+    src.textContent = d.src; src.title = d.title;
+    p.querySelector("[data-text-tags]").innerHTML = d.tags;
+    var body = p.querySelector("[data-text-body]");
+    body.textContent = d.body;
+    body.classList.toggle("is-mono", d.mono);
+  }
+  function applyImageRow(id) {
+    var d = IMAGE_ROWS[id] || IMAGE_ROWS["clip-04"];
+    var p = strip.querySelector("[data-panel=image]");
+    p.querySelector("[data-img-count]").textContent = "复制 " + d.count + " 次";
+    p.querySelector("[data-img-time]").textContent = d.time;
+    var src = p.querySelector("[data-img-src]");
+    src.textContent = d.src; src.title = d.title;
+    p.querySelector("[data-img-dim]").textContent = d.dim;
+    p.querySelector("[data-img-muted]").textContent = d.muted;
+    var th = p.querySelector("[data-img-thumb]");
+    th.textContent = d.thumb; th.setAttribute("aria-label", d.muted + " 缩略图");
+    var ocr = p.querySelector("[data-img-ocr]");
+    ocr.hidden = !d.ocr;
+    if (d.ocr) p.querySelector("[data-img-ocr-text]").textContent = d.ocr;
+  }
+  function toast(msg) {
+    if (!toastEl) return;
+    toastEl.textContent = msg;
+    toastEl.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { toastEl.hidden = true; }, 1900);
+  }
+  function panels() { return root.querySelectorAll(".cb-strip-panel"); }
+  function closeMenu() {
+    if (!menu) return;
+    menu.hidden = true;
+    root.querySelectorAll("[data-act=more]").forEach(function (b) { b.setAttribute("aria-expanded", "false"); });
+  }
+  function resetSecret() {
+    secretShown = false;
+    var sp = strip.querySelector("[data-panel=secret]");
+    if (!sp) return;
+    sp.querySelector("[data-secret-dots]").hidden = false;
+    sp.querySelector("[data-secret-real]").hidden = true;
+    sp.querySelector("[data-secret-hint]").hidden = false;
+    var rb = sp.querySelector("[data-act=reveal]");
+    if (rb) rb.textContent = "显示";
+  }
+  function showPanel(kind, row) {
+    editing = false;
+    strip.classList.remove("is-editing");
+    strip.classList.toggle("is-tall", kind === "image");
+    panels().forEach(function (p) { p.hidden = p.getAttribute("data-panel") !== kind; });
+    current = kind;
+    if (kind === "secret") resetSecret();
+    var target = rowElFor(kind, row);
+    root.querySelectorAll(".cb-seg [data-kind]").forEach(function (b) { b.setAttribute("aria-pressed", b.getAttribute("data-kind") === kind ? "true" : "false"); });
+    root.querySelectorAll("[data-cb-list] [data-panel-kind]").forEach(function (r) { r.classList.toggle("is-selected", r === target); });
+    if (kind === "text") applyTextRow(target ? target.getAttribute("data-row-id") : "clip-05");
+    if (kind === "image") applyImageRow(target ? target.getAttribute("data-row-id") : "clip-04");
+    closeMenu();
+  }
+  function menuItems(kind) {
+    if (kind === "secret") return [["unsecret", "取消敏感"], ["delete", "删除", true]];
+    if (kind === "image") return [["save-image", "另存到目录"], ["secretize", "标为敏感"], ["delete", "删除", true]];
+    if (kind === "link" || kind === "text") return [["edit", "编辑正文"], ["secretize", "标为敏感"], ["delete", "删除", true]];
+    return [["secretize", "标为敏感"], ["delete", "删除", true]];
+  }
+  function openMenu(btn) {
+    menu.innerHTML = "";
+    menuItems(current).forEach(function (it) {
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "cb-more-item" + (it[2] ? " cb-more-item--danger" : "");
+      b.setAttribute("role", "menuitem");
+      b.setAttribute("data-menu", it[0]);
+      b.textContent = it[1];
+      menu.appendChild(b);
+    });
+    menu.hidden = false;
+    if (btn) btn.setAttribute("aria-expanded", "true");
+  }
+  function startEdit() {
+    if (current !== "link" && current !== "text") return;
+    editKind = current;
+    editRowEl = root.querySelector("[data-cb-list] .is-selected");
+    editing = true;
+    closeMenu();
+    var panel = strip.querySelector("[data-panel=edit]");
+    var input = panel.querySelector("[data-edit-input]");
+    if (current === "text") {
+      input.value = (strip.querySelector("[data-panel=text] [data-text-body]") || {}).textContent || "";
+      panel.querySelector("[data-edit-src]").textContent = strip.querySelector("[data-panel=text] [data-text-src]").textContent;
+    } else {
+      input.value = "https://github.com/yilan/app/releases/tag/v0.2.0";
+      panel.querySelector("[data-edit-src]").textContent = "Safari · 链接";
+    }
+    panel.querySelector("[data-edit-error]").hidden = true;
+    strip.classList.remove("is-tall");
+    strip.classList.add("is-editing");
+    panels().forEach(function (p) { p.hidden = p.getAttribute("data-panel") !== "edit"; });
+    setTimeout(function () { input.focus(); }, 0);
+  }
+  function cancelEdit() { showPanel(editKind, editRowEl); }
+  function toggleSecret(btn) {
+    var panel = strip.querySelector("[data-panel=secret]");
+    secretShown = !secretShown;
+    panel.querySelector("[data-secret-dots]").hidden = secretShown;
+    panel.querySelector("[data-secret-real]").hidden = !secretShown;
+    panel.querySelector("[data-secret-hint]").hidden = secretShown;
+    if (btn) btn.textContent = secretShown ? "隐藏" : "显示";
+    toast(secretShown ? "已显示敏感内容，30 秒后自动隐藏" : "已立即隐藏");
+  }
+  root.addEventListener("click", function (e) {
+    var t = e.target;
+    if (!(t instanceof Element)) return;
+    var seg = t.closest(".cb-seg [data-kind]");
+    if (seg) { showPanel(seg.getAttribute("data-kind")); return; }
+    var row = t.closest("[data-cb-list] [data-panel-kind]");
+    if (row) { showPanel(row.getAttribute("data-panel-kind"), row); return; }
+    var editCancel = t.closest("[data-edit-cancel]");
+    if (editCancel) { cancelEdit(); return; }
+    var editSave = t.closest("[data-edit-save]");
+    if (editSave) {
+      var ep = strip.querySelector("[data-panel=edit]");
+      var input = ep.querySelector("[data-edit-input]");
+      var err = ep.querySelector("[data-edit-error]");
+      if (!input.value.trim()) { err.hidden = false; input.focus(); return; }
+      if (editKind === "text" && editRowEl) {
+        var rid = editRowEl.getAttribute("data-row-id");
+        if (TEXT_ROWS[rid]) TEXT_ROWS[rid].body = input.value;
+      }
+      showPanel(editKind, editRowEl);
+      toast("已保存修改");
+      return;
+    }
+    var menuBtn = t.closest("[data-menu]");
+    if (menuBtn) {
+      var m = menuBtn.getAttribute("data-menu");
+      closeMenu();
+      if (m === "edit") startEdit();
+      else if (m === "secretize") { showPanel("secret"); toast("已标为敏感，默认掩码"); }
+      else if (m === "unsecret") { showPanel("text"); toast("已取消敏感标记"); }
+      else if (m === "delete") toast("已移入最近删除，7 天内可恢复");
+      else if (m === "save-image") toast("已把原图另存到 Downloads");
+      return;
+    }
+    var actBtn = t.closest("[data-act]");
+    if (actBtn) {
+      var act = actBtn.getAttribute("data-act");
+      if (act === "more") { if (menu.hidden) openMenu(actBtn); else closeMenu(); return; }
+      if (act === "copy" || act === "ocr-copy") {
+        var label = actBtn.textContent;
+        actBtn.textContent = "已复制";
+        setTimeout(function () { actBtn.textContent = label; }, 1200);
+        toast(act === "ocr-copy" ? "已复制图片文字" : "已复制到剪贴板");
+        return;
+      }
+      if (act === "paste") { toast("已粘贴到 Safari"); return; }
+      if (act === "plain") { toast("已粘贴为纯文本"); return; }
+      if (act === "pin") { toast("已贴到屏幕（置顶浮窗）"); return; }
+      if (act === "push") { toast("已加入粘贴栈 · 第 4 位"); return; }
+      if (act === "organize") { toast("整理弹层见 05-organize-dialog"); return; }
+      if (act === "reveal") { toggleSecret(actBtn); return; }
+      if (act === "save-image") { toast("已把原图另存到 Downloads"); return; }
+      return;
+    }
+    if (!menu.hidden) closeMenu();
+  });
+  document.addEventListener("keydown", function (e) {
+    if (e.key !== "Escape") return;
+    if (!menu.hidden) { closeMenu(); return; }
+    if (editing) { e.preventDefault(); cancelEdit(); }
+  });
+  var toastButtons = root.querySelectorAll("[data-toast]");
+  toastButtons.forEach(function (b) { b.addEventListener("click", function () { toast(b.getAttribute("data-toast")); }); });
+})();
+</script>

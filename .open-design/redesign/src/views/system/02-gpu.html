@@ -1,0 +1,49 @@
+<!-- view {"group":"system","id":"gpu","title":"系统 · GPU 详情","kind":"panel","tab":"system","canvas":"432x560","flush":false,"domain":"system"} -->
+<div class="rd rd-system" data-view="system/gpu">
+  <header class="sys-head">
+    <a class="sys-back" href="panel--system.html" data-rd-keep-theme aria-label="返回系统总览" title="返回系统总览">
+      <svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="m10 3.6-4.4 4.4L10 12.4"/></svg><span>系统</span>
+    </a>
+    <span class="sys-sep" aria-hidden="true">/</span>
+    <h1 class="sys-title">GPU 详情</h1>
+    <span class="sys-sub">IOAccelerator</span>
+  </header>
+
+  <section class="sys-card" aria-label="GPU 利用率">
+    <div class="sys-chead">
+      <span class="sys-ctitle"><i class="sys-dot violet"></i>利用率</span>
+      <span class="sys-meta">当前采样 · 1s 窗口</span>
+    </div>
+    <div class="sys-hero-row">
+      <strong class="sys-hero t-violet" aria-label="当前 GPU 利用率 51%">51<span class="sys-unit">%</span></strong>
+      <div class="sys-track" role="progressbar" aria-label="GPU 利用率" aria-valuemin="0" aria-valuemax="100" aria-valuenow="51"><span class="sys-fill violet" style="width:51%"></span></div>
+    </div>
+  </section>
+
+  <section class="sys-card" aria-label="GPU 显存">
+    <div class="sys-chead">
+      <span class="sys-ctitle"><i class="sys-dot cyan"></i>显存</span>
+      <span class="sys-meta">已用占比 29%</span>
+    </div>
+    <div class="sys-memline">
+      <strong class="sys-hero-sm t-cyan">4.67 G</strong>
+      <span class="sys-muted">/ 16.0 G</span>
+      <span class="sys-muted" style="margin-left:auto">余 11.3 G</span>
+    </div>
+    <div class="sys-track" role="progressbar" aria-label="GPU 显存已用占比" aria-valuemin="0" aria-valuemax="100" aria-valuenow="29"><span class="sys-fill cyan" style="width:29%"></span></div>
+  </section>
+
+  <section class="sys-card" aria-label="GPU 运行状态">
+    <div class="sys-chead">
+      <span class="sys-ctitle"><i class="sys-dot amber"></i>运行状态</span>
+      <span class="sys-meta">IOReport · SMC</span>
+    </div>
+    <div class="sys-stats">
+      <div class="sys-stat"><span class="sys-stat-label">频率</span><strong class="sys-stat-value">740<small>MHz</small></strong></div>
+      <div class="sys-stat"><span class="sys-stat-label">温度</span><strong class="sys-stat-value">56<small>°C</small></strong></div>
+      <div class="sys-stat"><span class="sys-stat-label">功率</span><strong class="sys-stat-value">3.5<small>W</small></strong></div>
+    </div>
+  </section>
+
+  <p class="sys-note">数据源：<b>IOAccelerator</b> 提供利用率与显存；频率来自 <b>IOReport</b>，温度与功率来自 <b>SMC</b>。读不到时显示「—」。</p>
+</div>

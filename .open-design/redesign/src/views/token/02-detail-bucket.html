@@ -1,0 +1,130 @@
+<!-- view {"group":"token","id":"detail-bucket","title":"Token · 单桶详情","kind":"panel","tab":"token","canvas":"432x560","flush":false,"domain":"token"} -->
+<div class="rd rd-token" data-view="token/detail-bucket">
+  <div class="tk-view">
+    <header class="tk-bar">
+      <a class="tk-back" href="panel--token.html" data-rd-keep-theme title="返回 Token（Esc）" aria-label="返回 Token"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M9.8 3.4 5.2 8l4.6 4.6"/></svg></a>
+      <span class="tk-crumb">Token</span><span class="tk-sep" aria-hidden="true">›</span>
+      <h1 class="tk-h1">单桶详情</h1>
+      <span class="tk-sub">今日 · 点击的柱</span>
+      <span class="tk-nav tk-nav-fixed">
+        <button type="button" class="tk-navbtn" id="tk-prev" aria-label="上一桶" title="上一桶"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M9.8 3.4 5.2 8l4.6 4.6"/></svg></button>
+        <button type="button" class="tk-navbtn" id="tk-next" aria-label="下一桶" title="下一桶（含空桶演示）"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M6.2 3.4 10.8 8l-4.6 4.6"/></svg></button>
+      </span>
+    </header>
+    <div class="tk-body" id="tk-body"></div>
+  </div>
+  <script>
+  (function () {
+    var root = document.querySelector('.rd-token[data-view="token/detail-bucket"]');
+    if (!root) return;
+    var HOURS = [
+{"label":"00:00","req":0,"usage":null,"prev":{"uncached_in":0,"output":0,"cache_read":0,"cache_write":0}},
+{"label":"01:00","req":0,"usage":null,"prev":{"uncached_in":0,"output":0,"cache_read":0,"cache_write":0}},
+{"label":"02:00","req":0,"usage":null,"prev":{"uncached_in":0,"output":0,"cache_read":0,"cache_write":0}},
+{"label":"03:00","req":0,"usage":null,"prev":{"uncached_in":0,"output":0,"cache_read":0,"cache_write":0}},
+{"label":"04:00","req":0,"usage":null,"prev":{"uncached_in":0,"output":0,"cache_read":0,"cache_write":0}},
+{"label":"05:00","req":0,"usage":null,"prev":{"uncached_in":0,"output":0,"cache_read":0,"cache_write":0}},
+{"label":"06:00","req":0,"usage":null,"prev":{"uncached_in":0,"output":0,"cache_read":0,"cache_write":0}},
+{"label":"07:00","req":0,"usage":null,"prev":{"uncached_in":38031,"output":16230,"cache_read":4575628,"cache_write":0}},
+{"label":"08:00","req":248,"usage":{"uncached_in":121659,"output":53758,"cache_read":9525855,"cache_write":0},"prev":{"uncached_in":133109,"output":56806,"cache_read":16014699,"cache_write":0}},
+{"label":"09:00","req":566,"usage":{"uncached_in":278079,"output":122876,"cache_read":22034266,"cache_write":0},"prev":{"uncached_in":304249,"output":129842,"cache_read":36605027,"cache_write":0}},
+{"label":"10:00","req":920,"usage":{"uncached_in":451878,"output":199674,"cache_read":35430497,"cache_write":0},"prev":{"uncached_in":494405,"output":210994,"cache_read":59483169,"cache_write":0}},
+{"label":"11:00","req":1132,"usage":{"uncached_in":556157,"output":245753,"cache_read":43997983,"cache_write":0},"prev":{"uncached_in":608498,"output":259684,"cache_read":73210054,"cache_write":0}},
+{"label":"12:00","req":0,"usage":null,"prev":{"uncached_in":456374,"output":194763,"cache_read":54907540,"cache_write":0}},
+{"label":"13:00","req":601,"usage":{"uncached_in":295459,"output":130556,"cache_read":23106728,"cache_write":0},"prev":{"uncached_in":323265,"output":137957,"cache_read":38892841,"cache_write":0}},
+{"label":"14:00","req":1026,"usage":{"uncached_in":504018,"output":222713,"cache_read":39603498,"cache_write":0},"prev":{"uncached_in":551451,"output":235339,"cache_read":66346611,"cache_write":0}},
+{"label":"15:00","req":1238,"usage":{"uncached_in":608297,"output":268792,"cache_read":47832768,"cache_write":0},"prev":{"uncached_in":665545,"output":284030,"cache_read":80073496,"cache_write":0}},
+{"label":"16:00","req":0,"usage":null,"prev":{"uncached_in":513420,"output":219109,"cache_read":61770983,"cache_write":0}},
+{"label":"17:00","req":0,"usage":null,"prev":{"uncached_in":380311,"output":162303,"cache_read":45756284,"cache_write":0}},
+{"label":"18:00","req":0,"usage":null,"prev":{"uncached_in":285234,"output":121727,"cache_read":34317213,"cache_write":0}},
+{"label":"19:00","req":389,"usage":{"uncached_in":191179,"output":84477,"cache_read":15115406,"cache_write":0},"prev":{"uncached_in":209171,"output":89267,"cache_read":25165956,"cache_write":0}},
+{"label":"20:00","req":283,"usage":{"uncached_in":139039,"output":61438,"cache_read":10820345,"cache_write":0},"prev":{"uncached_in":152125,"output":64921,"cache_read":18302513,"cache_write":0}},
+{"label":"21:00","req":212,"usage":{"uncached_in":104280,"output":46079,"cache_read":8110987,"cache_write":0},"prev":{"uncached_in":114093,"output":48691,"cache_read":13726885,"cache_write":0}},
+{"label":"22:00","req":124,"usage":{"uncached_in":60830,"output":26879,"cache_read":4759773,"cache_write":0},"prev":{"uncached_in":66554,"output":28403,"cache_read":8007350,"cache_write":0}},
+{"label":"23:00","req":0,"usage":null,"prev":{"uncached_in":28523,"output":12173,"cache_read":3431721,"cache_write":0}}
+    ];
+    var BUCKETS = [14, 15, 16, 19, 20];
+    var pos = 1;
+    var MODELS = [
+      { label: "deepseek-account/deepseek-flash", share: 0.42 },
+      { label: "ollama/deepseek-v4.1-flash", share: 0.31 },
+      { label: "ollama-flash/deepseek-v4.1-flash:cloud", share: 0.20 }
+    ];
+    function fmtCount(v) { return v == null || !isFinite(v) ? "—" : Math.round(v).toLocaleString("en-US"); }
+    function fmtShort(v) {
+      if (v == null || !isFinite(v)) return "—";
+      var un = ["", "K", "M", "B", "T"], u = 0, n = Math.abs(v);
+      while (n >= 1000 && u < un.length - 1) { n /= 1000; u += 1; }
+      var sign = v < 0 ? "-" : "";
+      if (u === 0) return sign + Math.round(n);
+      if (n >= 100) return sign + n.toFixed(0) + un[u];
+      if (n >= 10) return sign + n.toFixed(1) + un[u];
+      return sign + n.toFixed(2) + un[u];
+    }
+    function formatShare(r) { return r == null || !isFinite(r) ? "—" : (r * 100).toFixed(1) + "%"; }
+    function totalOf(u) { return u ? u.uncached_in + u.output + u.cache_read + u.cache_write : 0; }
+    var bodyEl = root.querySelector("#tk-body");
+    function render() {
+      var hourIndex = BUCKETS[pos];
+      var h = HOURS[hourIndex];
+      var usage = h.usage;
+      var req = h.req;
+      var prev = h.prev;
+      var total = totalOf(usage);
+      var prevTotal = totalOf(prev);
+      var delta = usage && prev && prevTotal > 0 ? (total - prevTotal) / prevTotal : null;
+      var totalHtml = usage == null ? "—" : fmtShort(total) + '<em>tok</em>';
+      var deltaHtml = delta == null ? "—" : (delta > 0 ? "↑ " : delta < 0 ? "↓ " : "持平 ") + (delta === 0 ? "" : Math.abs(delta * 100).toFixed(1) + "%");
+      var deltaCls = delta != null && delta > 0 ? " up" : delta != null && delta < 0 ? " down" : "";
+      var html = '<section class="tk-card tk-bhero" aria-label="单桶汇总">' +
+        '<div class="tk-bmain"><span class="tk-blabel">' + h.label + ' · 单桶明细</span><span class="tk-btotal' + (usage == null ? " missing" : "") + '">' + totalHtml + '</span></div>' +
+        '<div class="tk-bside"><span class="tk-breq">' + fmtCount(req) + ' 请求</span><span class="tk-bprev">昨日同时段 ' + (usage == null ? "—" : fmtShort(prevTotal)) + '</span><span class="tk-bdelta' + deltaCls + '">' + deltaHtml + '</span></div>' +
+        '</section>';
+      if (usage == null) {
+        html += '<section class="tk-card tk-empty" role="status"><span class="tk-empty-title">该桶无数据（—）</span><span class="tk-empty-sub">这一桶没有会话落地，图上按空列处理；不补 0、不插值。</span></section>' +
+          '<p class="tk-note">单桶 = 该小时 / 该天窗口内的事件合计；provider 只在悬停文案里给出。</p>';
+        bodyEl.innerHTML = html;
+        return;
+      }
+      var rows = [
+        { label: "缓存读", value: usage.cache_read, color: "var(--purple-fill)", share: total > 0 ? usage.cache_read / total : null },
+        { label: "未缓存输入", value: usage.uncached_in, color: "var(--blue)", share: total > 0 ? usage.uncached_in / total : null },
+        { label: "输出", value: usage.output, color: "var(--green)", share: total > 0 ? usage.output / total : null },
+        { label: "缓存写", value: usage.cache_write, color: "var(--ink-3)", share: total > 0 ? usage.cache_write / total : null }
+      ];
+      html += '<section class="tk-card tk-split" aria-label="四桶拆解">' +
+        rows.map(function (r) {
+          return '<div class="tk-srow"><i class="tk-dot" style="background:' + r.color + '"></i><span class="tk-sname">' + r.label + '</span>' +
+            '<span class="tk-sbar">' + (r.share != null ? '<i style="width:' + (r.share * 100).toFixed(1) + '%;background:' + r.color + '"></i>' : '') + '</span>' +
+            '<span class="tk-sshare">' + (r.share == null ? "—" : formatShare(r.share)) + '</span>' +
+            '<span class="tk-svalue" title="' + fmtCount(r.value) + '">' + fmtShort(r.value) + '</span></div>';
+        }).join("") +
+        '<div class="tk-srow tk-meta"><span class="tk-sname">起始</span><span class="tk-mvalue">' + h.label + ' · UTC+8</span><span class="tk-svalue">' + fmtCount(req) + ' req</span></div>' +
+        '</section>';
+      var maxShare = MODELS.reduce(function (m, x) { return Math.max(m, x.share); }, 0.0001);
+      html += '<section class="tk-card tk-models" aria-label="Top 模型">' +
+        '<div class="tk-mhead"><span class="tk-mtitle">Top 模型</span><span class="tk-msub">按本桶四桶合计</span></div>' +
+        MODELS.map(function (m) {
+          var mTotal = total * m.share * 1.8;
+          return '<div class="tk-model"><div class="tk-mrow"><span class="tk-mname" title="' + m.label + '">' + m.label + '</span>' +
+            '<span class="tk-mshare">' + formatShare(m.share) + '</span><span class="tk-mval">' + fmtShort(mTotal) + '</span></div>' +
+            '<span class="tk-mbar"><i style="width:' + Math.max(3, (m.share / maxShare) * 100).toFixed(1) + '%"></i></span></div>';
+        }).join("") +
+        '</section>';
+      html += '<p class="tk-note">单桶 = 该小时 / 该天窗口内的事件合计；provider 只在悬停文案里给出。</p>';
+      bodyEl.innerHTML = html;
+    }
+    function step(dir) { pos = (pos + dir + BUCKETS.length) % BUCKETS.length; render(); }
+    root.querySelector("#tk-prev").addEventListener("click", function () { step(-1); });
+    root.querySelector("#tk-next").addEventListener("click", function () { step(1); });
+    root.querySelector("#tk-prev").setAttribute("title", "上一桶");
+    root.querySelector("#tk-next").setAttribute("title", "下一桶（含空桶演示）");
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "Escape") location.href = "panel--token.html" + location.search;
+      if (e.key === "ArrowLeft") step(-1);
+      if (e.key === "ArrowRight") step(1);
+    });
+    render();
+  })();
+  </script>
+</div>

@@ -1,0 +1,289 @@
+<!-- view {"group":"panel","id":"token","title":"主面板 · Token","kind":"panel","tab":"token","canvas":"432x560","flush":false,"domain":"panel"} -->
+<div class="rd rd-panel" data-view="panel/token">
+  <div class="ph-tk-page">
+    <header class="ph-head">
+      <h1 class="ph-h1">Token</h1>
+      <span class="ph-tk-source" data-src-badge title="数据源：DSH · Claude Code · Codex · OpenCode · OpenClaw（本机会话事件流）">全部来源</span>
+      <span class="ph-tk-sessions">8,942 会话</span>
+      <span class="ph-tk-head-act">
+        <div class="ph-seg" role="group" aria-label="统计范围" data-range-seg>
+          <button type="button" aria-pressed="true" data-range="today">今日</button>
+          <button type="button" aria-pressed="false" data-range="days7">近 7 天</button>
+          <button type="button" aria-pressed="false" data-range="days30">近 30 天</button>
+        </div>
+        <button type="button" class="ph-btn icon" aria-label="刷新 Token 索引" title="刷新索引（增量）" data-refresh><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.6-3.7M13 2.6V6h-3.4"/></svg></button>
+      </span>
+    </header>
+
+    <div class="ph-tk-switch">
+      <div class="ph-tk-switch-row">
+        <div class="ph-seg" role="group" aria-label="切换 Token 屏：总览 / 分布" data-screen-seg>
+          <button type="button" aria-pressed="true" data-screen="overview">总览</button>
+          <button type="button" aria-pressed="false" data-screen="distro">分布</button>
+        </div>
+        <span class="ph-muted" data-screen-hint>总览 · 用量 / 缓存 / 5h 窗口</span>
+      </div>
+      <div class="ph-tk-srcbar" role="group" aria-label="按来源筛选" data-srcbar>
+        <button type="button" class="ph-tk-srcchip active" aria-pressed="true" data-src="all" title="全部来源">全部</button>
+        <button type="button" class="ph-tk-srcchip" aria-pressed="false" data-src="dsh" title="DSH · 1.24 亿 tok">DSH</button>
+        <button type="button" class="ph-tk-srcchip" aria-pressed="false" data-src="claude-code" title="Claude Code · 9,842 万 tok">Claude Code</button>
+        <button type="button" class="ph-tk-srcchip" aria-pressed="false" data-src="codex" title="Codex · 5,208 万 tok">Codex</button>
+        <button type="button" class="ph-tk-srcchip" aria-pressed="false" data-src="opencode" title="OpenCode · 1,684 万 tok">OpenCode</button>
+        <button type="button" class="ph-tk-srcchip" aria-pressed="false" data-src="openclaw" title="OpenClaw · 420 万 tok">OpenClaw</button>
+      </div>
+    </div>
+
+    <div class="ph-tk-overview" data-pane="overview">
+      <div class="ph-card ph-tk-hero">
+        <div class="ph-tk-hero-main">
+          <span class="ph-tk-hero-label" data-hero-label>总 Token · 今日</span>
+          <span class="ph-tk-hero-value"><span data-hero>4.86 亿</span><em>tok</em></span>
+        </div>
+        <div class="ph-tk-hero-side">
+          <span class="ph-tk-delta up" data-delta>较上一周期 +12.4%</span>
+          <span class="ph-tk-sub" data-sub>成本 $18.62 · 12,458 请求 · 97.8% 命中</span>
+        </div>
+      </div>
+      <div class="ph-tk-families">
+        <div class="ph-card ph-tk-fam">
+          <div class="ph-tk-fam-text"><span class="ph-tk-fam-label">未缓存输入</span><span class="ph-tk-fam-line"><span class="ph-tk-fam-value" data-fam="uncached">1,409 万</span><span class="ph-tk-fam-share" data-share="uncached">占 2.9%</span></span></div>
+          <svg class="ph-tk-spark" viewBox="0 0 70 26" preserveAspectRatio="none" aria-hidden="true" data-spark="uncached"></svg>
+        </div>
+        <div class="ph-card ph-tk-fam">
+          <div class="ph-tk-fam-text"><span class="ph-tk-fam-label">输出</span><span class="ph-tk-fam-line"><span class="ph-tk-fam-value" data-fam="output">486 万</span><span class="ph-tk-fam-share" data-share="output">占 1.0%</span></span></div>
+          <svg class="ph-tk-spark" viewBox="0 0 70 26" preserveAspectRatio="none" aria-hidden="true" data-spark="output"></svg>
+        </div>
+        <div class="ph-card ph-tk-fam">
+          <div class="ph-tk-fam-text"><span class="ph-tk-fam-label">缓存读</span><span class="ph-tk-fam-line"><span class="ph-tk-fam-value" data-fam="cache">4.67 亿</span><span class="ph-tk-fam-share" data-share="cache">占 96.1%</span></span></div>
+          <svg class="ph-tk-spark" viewBox="0 0 70 26" preserveAspectRatio="none" aria-hidden="true" data-spark="cache"></svg>
+        </div>
+        <div class="ph-card ph-tk-fam">
+          <div class="ph-tk-fam-text"><span class="ph-tk-fam-label">请求数</span><span class="ph-tk-fam-line"><span class="ph-tk-fam-value" data-fam="requests">12,458</span><span class="ph-tk-fam-share" data-share="requests">窗口内</span></span></div>
+          <svg class="ph-tk-spark" viewBox="0 0 70 26" preserveAspectRatio="none" aria-hidden="true" data-spark="requests"></svg>
+        </div>
+      </div>
+      <button type="button" class="ph-card ph-tk-cache" data-cache-strip title="查看缓存命中详情（对应 token/detail-cache）">
+        <svg class="ring" viewBox="0 0 30 30" aria-hidden="true"><circle cx="15" cy="15" r="12.4" fill="none" stroke="var(--track)" stroke-width="3.2"/><circle cx="15" cy="15" r="12.4" fill="none" stroke="var(--accent)" stroke-width="3.2" stroke-linecap="round" stroke-dasharray="77.9" stroke-dashoffset="1.7" transform="rotate(-90 15 15)" data-ring/></svg>
+        <span class="ph-tk-cache-rate" data-hit>97.8%</span>
+        <span class="ph-tk-cache-label">命中率</span>
+        <span class="ph-tk-cache-parts" title="命中率 97.8% · 缓存读 / 未缓存 = 33.2×">缓存 <b data-cache-read>4.67 亿</b> · 未缓存 <b data-cache-uncached>1,409 万</b> · 省 <b data-cache-saved>$26.40</b></span>
+        <svg class="ph-tk-chev" viewBox="0 0 16 16" aria-hidden="true"><path d="m6.5 4 4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <div class="ph-card ph-tk-block" data-block>
+        <div class="ph-tk-bk-head">
+          <span class="ph-tk-bk-title">5h 窗口</span>
+          <span class="ph-tk-bk-range">20:00–次日 01:00</span>
+          <span class="ph-tk-bk-remain">剩 2 小时 22 分</span>
+          <div class="ph-tk-bk-stats">
+            <span class="ph-tk-bk-stat"><i>已用</i><b>1.84 亿</b><em>$7.12</em></span>
+            <span class="ph-tk-bk-stat"><i>burn</i><b>48.2 万/min</b><em>$0.92/h</em></span>
+            <span class="ph-tk-bk-stat"><i>预测</i><b>2.31 亿</b><em>$8.94</em></span>
+          </div>
+        </div>
+        <div class="ph-tk-bk-hours" aria-hidden="true">
+          <span class="ph-tk-bk-cell"><i style="height:9px"></i><em>20</em></span>
+          <span class="ph-tk-bk-cell"><i style="height:15px"></i><em>21</em></span>
+          <span class="ph-tk-bk-cell"><i style="height:8px"></i><em>22</em></span>
+          <span class="ph-tk-bk-cell"><i class="empty" style="height:2px"></i><em>23</em></span>
+          <span class="ph-tk-bk-cell"><i class="empty" style="height:2px"></i><em>00</em></span>
+        </div>
+      </div>
+      <div class="ph-card ph-tk-chart">
+        <div class="ph-tk-chart-head">
+          <span class="ph-tk-chart-title">用量走势</span>
+          <div class="ph-seg" role="group" aria-label="主序列" data-primary-seg>
+            <button type="button" aria-pressed="true" data-primary="current">今日</button>
+            <button type="button" aria-pressed="false" data-primary="previous">昨日</button>
+          </div>
+          <button type="button" class="ph-tk-tiny" data-mode-toggle title="切换堆叠 / 对比">堆叠</button>
+          <button type="button" class="ph-tk-tiny" data-metric-toggle title="切换指标：Token / 请求数">Token</button>
+          <a class="ph-tk-link" href="token--detail-hourly.html" data-keep-theme title="按小时三段明细">按小时三段 ›</a>
+          <a class="ph-tk-link trend" href="token--detail-trend.html" data-keep-theme title="14 天趋势明细">14 天 ›</a>
+        </div>
+        <div class="ph-tk-chart-body">
+          <svg class="ph-tk-bars" viewBox="0 0 392 72" preserveAspectRatio="none" role="img" aria-label="Token 用量走势（按小时堆叠柱）" data-bars></svg>
+          <div class="ph-tk-axis" data-bars-axis><span>00:00</span><span>04:00</span><span>08:00</span><span>12:00</span><span>16:00</span><span>20:00</span><span class="now">现在</span></div>
+        </div>
+        <div class="ph-tk-chart-foot">
+          <span data-keys style="display:inline-flex;align-items:center;gap:8px"></span>
+          <span class="ph-tk-foot-hint" data-foot-hint>每柱可点开明细</span>
+          <span class="ph-tk-warn" title="gpt-oss:120b / kimi-k2.5">未定价 2 个模型</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="ph-card ph-tk-distro" data-pane="distro" hidden>
+      <div class="ph-tk-distro-row"><span class="nm">DSH</span><span class="amt">2.07 亿 tok</span><span class="ph-tk-dbar"><i style="width:42.6%"></i></span><span class="pct">42.6%</span></div>
+      <div class="ph-tk-distro-row"><span class="nm">Claude Code</span><span class="amt">1.38 亿 tok</span><span class="ph-tk-dbar"><i style="width:28.4%"></i></span><span class="pct">28.4%</span></div>
+      <div class="ph-tk-distro-row"><span class="nm">Codex</span><span class="amt">7,868 万 tok</span><span class="ph-tk-dbar"><i style="width:16.2%"></i></span><span class="pct">16.2%</span></div>
+      <div class="ph-tk-distro-row"><span class="nm">OpenCode</span><span class="amt">4,228 万 tok</span><span class="ph-tk-dbar"><i style="width:8.7%"></i></span><span class="pct">8.7%</span></div>
+      <div class="ph-tk-distro-row"><span class="nm">OpenClaw</span><span class="amt">1,993 万 tok</span><span class="ph-tk-dbar"><i style="width:4.1%"></i></span><span class="pct">4.1%</span></div>
+      <p class="ph-tk-distro-note">按来源分布 · 当前范围「<span data-distro-range>今日</span>」· 维度切换（项目 / 模型 / 来源）与明细见「分布」二级屏。</p>
+    </div>
+
+    <div class="ph-tk-status" title="已索引 1,284 / 1,302 文件 · 38,412 事件 · 上次扫描 2 分钟前">
+      <span class="left">已索引 1,284 / 1,302 文件 · 38,412 事件 · 上次扫描 2 分钟前</span>
+      <span class="right">生成于 22:38 · Asia/Shanghai</span>
+    </div>
+  </div>
+  <script>(function () {
+    var root = document.querySelector('.rd[data-view="panel/token"]');
+    if (!root) return;
+    var DATA = {
+      today: { rangeLabel: "今日", heroLabel: "总 Token · 今日", hero: "4.86 亿", delta: "较上一周期 +12.4%", tone: "up", sub: "成本 $18.62 · 12,458 请求 · 97.8% 命中", uncached: "1,409 万", uncachedShare: "占 2.9%", output: "486 万", outputShare: "占 1.0%", cache: "4.67 亿", cacheShare: "占 96.1%", reqs: "12,458", reqShare: "窗口内", hit: "97.8%", hitPct: 97.8, cacheRead: "4.67 亿", cacheUncached: "1,409 万", cacheSaved: "$26.40", ratio: "33.2×", curLabel: "今日", prevLabel: "昨日", totalTok: 4.86e8, axis: ["00:00","04:00","08:00","12:00","16:00","20:00","现在"] },
+      days7: { rangeLabel: "近 7 天", heroLabel: "总 Token · 近 7 天", hero: "31.6 亿", delta: "较上一周期 +8.7%", tone: "up", sub: "成本 $121.40 · 82,610 请求 · 97.4% 命中", uncached: "8,216 万", uncachedShare: "占 2.6%", output: "3,162 万", outputShare: "占 1.0%", cache: "30.46 亿", cacheShare: "占 96.4%", reqs: "82,610", reqShare: "窗口内", hit: "97.4%", hitPct: 97.4, cacheRead: "30.46 亿", cacheUncached: "8,216 万", cacheSaved: "$168.20", ratio: "27.4×", curLabel: "本期", prevLabel: "上期", totalTok: 3.16e9, axis: ["12-16","12-17","12-18","12-19","12-20","12-21","现在"] },
+      days30: { rangeLabel: "近 30 天", heroLabel: "总 Token · 近 30 天", hero: "128.4 亿", delta: "较上一周期 +5.2%", tone: "up", sub: "成本 $486.20 · 341,280 请求 · 97.6% 命中", uncached: "3.08 亿", uncachedShare: "占 2.4%", output: "1.28 亿", outputShare: "占 1.0%", cache: "124.04 亿", cacheShare: "占 96.6%", reqs: "341,280", reqShare: "窗口内", hit: "97.6%", hitPct: 97.6, cacheRead: "124.04 亿", cacheUncached: "3.08 亿", cacheSaved: "$702.80", ratio: "31.6×", curLabel: "本期", prevLabel: "上期", totalTok: 1.284e10, axis: ["11-23","11-28","12-03","12-08","12-13","12-18","现在"] }
+    };
+    var HOURS = [0,0,0,0,0,0,0,0.2,0.7,1.6,2.6,3.2,2.4,1.7,2.9,3.5,2.7,2.0,1.5,1.1,0.8,0.6,0.35,null];
+    var SPARKS = {
+      uncached: [3,5,4,6,5,8,7,9,8,11,10,12,11,12],
+      output: [2,3,3,4,4,5,5,5,6,6,7,7,8,8],
+      cache: [28,34,31,42,45,52,49,58,62,66,61,70,74,78],
+      requests: [4,6,5,8,7,9,8,10,12,11,13,12,14,15]
+    };
+    var SPARK_COLOR = { uncached: "var(--accent)", output: "var(--success-fill)", cache: "var(--purple-fill)", requests: "var(--warning-fill)" };
+    var SOURCE_LABEL = { all: "全部来源", dsh: "DSH", "claude-code": "Claude Code", codex: "Codex", opencode: "OpenCode", openclaw: "OpenClaw" };
+    var state = { range: "today", primary: "current", mode: "stacked", metric: "tokens", pick: null, source: "all", screen: "overview" };
+    function rng(seed) { var s = seed >>> 0; return function () { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; }; }
+    function weightsFor(range) {
+      if (range === "today") return HOURS.slice();
+      if (range === "days7") return [0.71, 0.92, 1, 0.64, 1.12, 0.98, 0.82];
+      var r = rng(7), out = [];
+      for (var i = 0; i < 30; i++) out.push(i === 0 ? 0.5 : 0.55 + 0.45 * Math.abs(Math.sin(i * 0.9)) + (r() - 0.5) * 0.2);
+      return out;
+    }
+    function prevWeightsFor(range) {
+      var cur = weightsFor(range);
+      if (range === "days30") { var r = rng(19), out = []; for (var i = 0; i < 30; i++) out.push(0.5 + 0.4 * Math.abs(Math.sin(i * 0.8 + 0.5)) + (r() - 0.5) * 0.2); return out; }
+      return cur.map(function (w) { return w === null ? null : w * 0.87; });
+    }
+    function fmtShort(v) { if (v >= 1e8) return (v / 1e8).toFixed(2) + " 亿"; if (v >= 1e4) return Math.round(v / 1e4).toLocaleString("en-US") + " 万"; return String(Math.round(v)); }
+    function setText(sel, text) { root.querySelectorAll(sel).forEach(function (el) { el.textContent = text; }); }
+    function spark(key, arr) {
+      var el = root.querySelector('[data-spark="' + key + '"]'); if (!el) return;
+      var max = Math.max.apply(null, arr), min = Math.min.apply(null, arr), span = Math.max(1, max - min);
+      var pts = arr.map(function (v, i) { var x = i / (arr.length - 1) * 70; var y = 24 - (v - min) / span * 20; return (i ? "L" : "M") + x.toFixed(1) + "," + y.toFixed(1); }).join(" ");
+      el.innerHTML = '<path d="' + pts + '" fill="none" stroke="' + SPARK_COLOR[key] + '" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>';
+    }
+    function drawBars() {
+      var d = DATA[state.range], cur = weightsFor(state.range), prev = prevWeightsFor(state.range), n = cur.length;
+      var svg = root.querySelector("[data-bars]");
+      var W = 392, H = 72, BASE = 70, TOP = 4, step = W / n, bw = Math.max(2, Math.min(18, step * 0.58));
+      var maxW = 0; cur.concat(prev).forEach(function (w) { if (w !== null && w > maxW) maxW = w; });
+      var out = [];
+      for (var i = 0; i < n; i++) {
+        var x = i * step + (step - bw) / 2, w = cur[i];
+        if (w === null) { out.push('<rect class="empty-col" x="' + x.toFixed(1) + '" y="68" width="' + bw.toFixed(1) + '" height="2" rx="1"/>'); continue; }
+        var h = Math.max(2, w / maxW * (BASE - TOP));
+        if (state.mode === "compare") {
+          var half = Math.max(1.5, bw / 2 - 0.5), pw = prev[i] === null ? 0 : Math.max(0, prev[i] / maxW * (BASE - TOP));
+          out.push('<rect x="' + x.toFixed(1) + '" y="' + (BASE - h).toFixed(1) + '" width="' + half.toFixed(1) + '" height="' + h.toFixed(1) + '" rx="1.2" fill="var(--accent)"/>');
+          if (pw > 0) out.push('<rect x="' + (x + half + 1).toFixed(1) + '" y="' + (BASE - pw).toFixed(1) + '" width="' + half.toFixed(1) + '" height="' + pw.toFixed(1) + '" rx="1.2" fill="var(--ink-3)" opacity="0.45"/>');
+        } else if (state.metric === "requests") {
+          out.push('<rect x="' + x.toFixed(1) + '" y="' + (BASE - h).toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + h.toFixed(1) + '" rx="1.5" fill="var(--accent-solid)"/>');
+        } else {
+          var hc = Math.max(0.8, h * 0.961), ho = Math.max(0.8, h * 0.010), hu = Math.max(0.8, h - hc - ho);
+          var dim = state.primary === "previous";
+          out.push('<g opacity="' + (dim ? 0.35 : 1) + '">'
+            + '<rect x="' + x.toFixed(1) + '" y="' + (BASE - hc).toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + hc.toFixed(1) + '" fill="var(--purple-fill)"/>'
+            + '<rect x="' + x.toFixed(1) + '" y="' + (BASE - hc - ho).toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + ho.toFixed(1) + '" fill="var(--success-fill)"/>'
+            + '<rect x="' + x.toFixed(1) + '" y="' + (BASE - h).toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + hu.toFixed(1) + '"/>'
+            + '</g>');
+        }
+        out.push('<rect x="' + (i * step).toFixed(1) + '" y="0" width="' + step.toFixed(1) + '" height="72" fill="transparent" data-bar="' + i + '"/>');
+      }
+      svg.innerHTML = out.join("");
+      svg.querySelectorAll("[data-bar]").forEach(function (hit) {
+        hit.addEventListener("click", function () {
+          var idx = Number(hit.getAttribute("data-bar"));
+          state.pick = state.pick === idx ? null : idx;
+          var hint = root.querySelector("[data-foot-hint]");
+          if (state.pick === null) { hint.textContent = "每柱可点开明细"; return; }
+          var label = state.range === "today" ? String(idx).padStart(2, "0") + ":00" : (state.range === "days7" ? ["12-16","12-17","12-18","12-19","12-20","12-21","12-22"][idx] : "11-" + String(23 + idx).slice(-2));
+          var sum = 0; cur.forEach(function (v) { if (v !== null) sum += v; });
+          hint.textContent = label + " · " + fmtShort(d.totalTok * cur[idx] / sum) + " tok";
+        });
+      });
+    }
+    function renderAxis() {
+      var d = DATA[state.range], el = root.querySelector("[data-bars-axis]");
+      el.innerHTML = d.axis.map(function (t, i) { return '<span' + (i === d.axis.length - 1 ? ' class="now"' : "") + '>' + t + '</span>'; }).join("");
+    }
+    function renderFoot() {
+      var keys = root.querySelector("[data-keys]");
+      if (state.mode === "compare") {
+        keys.innerHTML = '<span class="ph-tk-key"><i style="background:var(--accent)"></i>本期</span><span class="ph-tk-key"><i style="background:var(--ink-3);opacity:.45"></i>上期</span>';
+      } else {
+        keys.innerHTML = '<span class="ph-tk-key"><i style="background:var(--accent)"></i>未缓存输入</span><span class="ph-tk-key"><i style="background:var(--success-fill)"></i>输出</span><span class="ph-tk-key"><i style="background:var(--purple-fill)"></i>缓存读</span>';
+      }
+    }
+    function renderRange() {
+      var d = DATA[state.range];
+      setText("[data-hero-label]", d.heroLabel); setText("[data-hero]", d.hero);
+      var delta = root.querySelector("[data-delta]"); delta.textContent = d.delta; delta.className = "ph-tk-delta " + d.tone;
+      setText("[data-sub]", d.sub);
+      setText('[data-fam="uncached"]', d.uncached); setText('[data-share="uncached"]', d.uncachedShare);
+      setText('[data-fam="output"]', d.output); setText('[data-share="output"]', d.outputShare);
+      setText('[data-fam="cache"]', d.cache); setText('[data-share="cache"]', d.cacheShare);
+      setText('[data-fam="requests"]', d.reqs); setText('[data-share="requests"]', d.reqShare);
+      setText("[data-hit]", d.hit); setText("[data-cache-read]", d.cacheRead); setText("[data-cache-uncached]", d.cacheUncached); setText("[data-cache-saved]", d.cacheSaved); setText("[data-ratio]", d.ratio);
+      setText("[data-distro-range]", d.rangeLabel);
+      var seg = root.querySelector("[data-primary-seg]");
+      seg.children[0].textContent = d.curLabel; seg.children[1].textContent = d.prevLabel;
+      var ring = root.querySelector("[data-ring]"), C = 2 * Math.PI * 12.4;
+      ring.setAttribute("stroke-dasharray", C.toFixed(1)); ring.setAttribute("stroke-dashoffset", (C * (1 - d.hitPct / 100)).toFixed(1));
+      var r = rng(state.range.length * 13 + 5);
+      Object.keys(SPARKS).forEach(function (k) { spark(k, SPARKS[k].map(function (v) { return v * (0.85 + r() * 0.3); })); });
+      state.pick = null; root.querySelector("[data-foot-hint]").textContent = "每柱可点开明细";
+      renderAxis(); drawBars(); renderFoot();
+    }
+    root.querySelectorAll("[data-range-seg] button").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        state.range = btn.getAttribute("data-range");
+        root.querySelectorAll("[data-range-seg] button").forEach(function (b) { b.setAttribute("aria-pressed", b === btn ? "true" : "false"); });
+        renderRange();
+      });
+    });
+    root.querySelectorAll("[data-primary-seg] button").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        if (state.mode === "compare") return;
+        state.primary = btn.getAttribute("data-primary");
+        root.querySelectorAll("[data-primary-seg] button").forEach(function (b) { b.setAttribute("aria-pressed", b === btn ? "true" : "false"); });
+        drawBars();
+      });
+    });
+    root.querySelector("[data-mode-toggle]").addEventListener("click", function (e) {
+      var btn = e.currentTarget; state.mode = state.mode === "stacked" ? "compare" : "stacked";
+      btn.textContent = state.mode === "stacked" ? "堆叠" : "对比"; btn.classList.toggle("active", state.mode === "compare");
+      root.querySelectorAll("[data-primary-seg] button").forEach(function (b) { b.disabled = state.mode === "compare"; });
+      renderFoot(); drawBars();
+    });
+    root.querySelector("[data-metric-toggle]").addEventListener("click", function (e) {
+      var btn = e.currentTarget; state.metric = state.metric === "tokens" ? "requests" : "tokens";
+      btn.textContent = state.metric === "tokens" ? "Token" : "请求数"; btn.classList.toggle("active", state.metric === "requests");
+      drawBars();
+    });
+    root.querySelectorAll("[data-screen-seg] button").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        state.screen = btn.getAttribute("data-screen");
+        root.querySelectorAll("[data-screen-seg] button").forEach(function (b) { b.setAttribute("aria-pressed", b === btn ? "true" : "false"); });
+        root.querySelector('[data-pane="overview"]').hidden = state.screen !== "overview";
+        root.querySelector('[data-pane="distro"]').hidden = state.screen !== "distro";
+        root.querySelector("[data-screen-hint]").textContent = state.screen === "overview" ? "总览 · 用量 / 缓存 / 5h 窗口" : "分布 · 按来源占比";
+      });
+    });
+    root.querySelectorAll("[data-srcbar] [data-src]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        state.source = btn.getAttribute("data-src");
+        root.querySelectorAll("[data-srcbar] [data-src]").forEach(function (b) { b.classList.toggle("active", b === btn); b.setAttribute("aria-pressed", b === btn ? "true" : "false"); });
+        var badge = root.querySelector("[data-src-badge]"); badge.textContent = SOURCE_LABEL[state.source];
+        badge.title = "当前来源：" + SOURCE_LABEL[state.source] + "（点击下方来源可切换）";
+      });
+    });
+    root.querySelector("[data-cache-strip]").addEventListener("click", function (e) {
+      var hint = root.querySelector("[data-foot-hint]"); hint.textContent = "缓存命中 " + DATA[state.range].hit + " · 详情见 token/detail-cache";
+      setTimeout(function () { hint.textContent = "每柱可点开明细"; }, 1800);
+    });
+    renderRange();
+  })();</script>
+</div>

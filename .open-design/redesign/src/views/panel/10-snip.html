@@ -1,0 +1,242 @@
+<!-- view {"group":"panel","id":"snip","title":"主面板 · 截图","kind":"panel","tab":"snip","canvas":"432x560","flush":false,"domain":"panel"} -->
+<div class="rd rd-panel" data-view="panel/snip">
+  <div class="ph-sn" data-sn>
+    <header class="ph-head">
+      <h1 class="ph-h1">截图</h1>
+      <span class="ph-muted">最近 20 张 · 可重新打开继续标注</span>
+      <span class="ph-spring"></span>
+      <span class="ph-sn-count">3 / 20</span>
+      <button type="button" class="ph-sn-ghostbtn" data-refresh>刷新</button>
+    </header>
+
+    <div class="ph-sn-delayrow">
+      <span class="ph-sn-k">延时截图</span>
+      <div class="ph-sn-optgrid" role="group" aria-label="延时截图">
+        <button type="button" class="ph-sn-opt" data-delay="3" title="3 秒后抓取全屏（含菜单栏与已展开菜单）并进入选区">3 秒</button>
+        <button type="button" class="ph-sn-opt" data-delay="5" title="5 秒后抓取全屏并进入选区">5 秒</button>
+        <button type="button" class="ph-sn-opt" data-delay="10" title="10 秒后抓取全屏并进入选区">10 秒</button>
+      </div>
+      <span class="ph-sn-desc">倒计时后可打开菜单</span>
+    </div>
+
+    <section class="ph-card ph-sn-card" aria-label="输出增强">
+      <div class="ph-sn-chead">
+        <span class="ph-sn-ctitle violet">输出增强</span>
+        <span class="ph-spring"></span>
+        <span class="ph-sn-desc" data-preset-desc title="保持原图，不加修饰">保持原图，不加修饰</span>
+      </div>
+      <div class="ph-sn-optgrid" role="radiogroup" aria-label="默认输出增强预设">
+        <button type="button" class="ph-sn-opt active" role="radio" aria-checked="true" data-preset="none" title="保持原图，不加修饰">无</button>
+        <button type="button" class="ph-sn-opt" role="radio" aria-checked="false" data-preset="padding" title="四周加背景留白">留白</button>
+        <button type="button" class="ph-sn-opt" role="radio" aria-checked="false" data-preset="rounded" title="留白 + 原图圆角">圆角留白</button>
+        <button type="button" class="ph-sn-opt" role="radio" aria-checked="false" data-preset="shadow" title="留白 + 柔和投影">阴影留白</button>
+        <button type="button" class="ph-sn-opt" role="radio" aria-checked="false" data-preset="card" title="留白 + 圆角 + 投影">卡片</button>
+      </div>
+      <div class="ph-sn-tplrow">
+        <label class="ph-sn-k" for="ph-sn-tpl">命名模板</label>
+        <input id="ph-sn-tpl" class="ph-sn-tplinput" value="Snipaste_{date}_{time}" spellcheck="false" placeholder="Snipaste_{date}_{time}" aria-label="截图命名模板" data-tpl>
+      </div>
+      <div class="ph-sn-preview" data-tpl-preview title="Snipaste_2026-12-22_22-38-05.png">→ Snipaste_2026-12-22_22-38-05.png</div>
+      <p class="ph-sn-hint">占位符 <code>{date}</code> <code>{time}</code> <code>{datetime}</code> <code>{timestamp}</code> <code>{seq}</code>；同秒冲突自动追加 _2。默认「无」保持原图字节不变。</p>
+    </section>
+
+    <section class="ph-card ph-sn-card" aria-label="最近截图">
+      <div class="ph-sn-chead">
+        <span class="ph-sn-ctitle">最近截图</span>
+        <span class="ph-spring"></span>
+        <button type="button" class="ph-sn-ghostbtn" data-combine-toggle aria-expanded="false" aria-controls="ph-sn-combine">多选合并</button>
+        <span class="ph-sn-count" data-picked-pill hidden>已选 0 张</span>
+      </div>
+      <div class="ph-sn-combine" id="ph-sn-combine" role="group" aria-label="多图合并" data-combine hidden>
+        <select class="ph-sn-cselect" aria-label="合并布局" data-combine-layout>
+          <option value="vertical">纵向排列</option>
+          <option value="horizontal">横向排列</option>
+          <option value="grid2">2×2 网格</option>
+        </select>
+        <label class="ph-sn-field">间距<input class="ph-sn-cinput" type="number" min="0" max="200" step="1" value="16" aria-label="合并间距（px）" data-combine-gap>px</label>
+        <label class="ph-sn-field">背景<input class="ph-sn-cinput bg" type="text" spellcheck="false" placeholder="#F2F2F7" aria-label="合并背景色（#RRGGBB）" data-combine-bg></label>
+        <button type="button" class="ph-sn-primary" data-combine-go disabled>合并为新条目</button>
+      </div>
+      <div class="ph-sn-list" data-history></div>
+    </section>
+
+    <section class="ph-card ph-sn-card" aria-label="贴图管理">
+      <div class="ph-sn-chead">
+        <span class="ph-sn-ctitle amber">贴图管理</span>
+        <span class="ph-spring"></span>
+        <span class="ph-sn-count" data-pin-count>2 张</span>
+        <button type="button" class="ph-sn-ghostbtn" data-pin-all="hide">全部隐藏</button>
+        <button type="button" class="ph-sn-ghostbtn" data-pin-all="show">恢复显示</button>
+      </div>
+      <div data-pins></div>
+    </section>
+
+    <p class="ph-sn-hint">历史原图 / 标注 sidecar 存在 <code>&lt;config_dir&gt;/yilan/snips/</code>；最多 20 条，超出自动清理最旧条目（不删你的成品文件）。</p>
+  </div>
+  <div class="ph-sn-menu" role="menu" data-menu hidden></div>
+  <div class="ph-sn-toast" data-toast role="status" aria-live="polite" hidden></div>
+  <script>(function () {
+    var root = document.querySelector('.rd[data-view="panel/snip"]');
+    if (!root) return;
+    var sn = root.querySelector("[data-sn]"), win = root.closest(".rd-win") || root;
+    var toastEl = root.querySelector("[data-toast]");
+    if (win !== root && win.appendChild) win.appendChild(toastEl);
+    var PRESETS = { none: ["无", "保持原图，不加修饰"], padding: ["留白", "四周加背景留白"], rounded: ["圆角留白", "留白 + 原图圆角"], shadow: ["阴影留白", "留白 + 柔和投影"], card: ["卡片", "留白 + 圆角 + 投影"] };
+    var ENTRIES = [
+      { id: "mock-6", name: "Snipaste_2026-12-22_22-14-33.png", rel: "刚刚", dim: "640 × 400 px", mode: "区域", preset: "卡片", anno: 3, thumb: "blue", exists: true, orig: true, picked: true, scale: 100 },
+      { id: "mock-5", name: "Snipaste_2026-12-22_22-08-12.png", rel: "6 分钟前", dim: "800 × 480 px", mode: "窗口", preset: "无", anno: 1, thumb: "green", exists: true, orig: true, picked: true, scale: 100 },
+      { id: "mock-4", name: "Snipaste_2026-12-22_19-14-02.png", rel: "3 小时前", dim: "520 × 300 px", mode: "区域", preset: "阴影留白", anno: 2, thumb: "amber", exists: true, orig: true, picked: false, scale: 100 }
+    ];
+    var PINS = [
+      { id: 1, type: "图片", geo: "320 × 200 pt", pos: "x 220 · y 180", alpha: 100, group: "参考图", ct: false, hidden: false, rot: 0 },
+      { id: 2, type: "图片", geo: "240 × 150 pt", pos: "x 640 · y 260", alpha: 85, group: null, ct: true, hidden: false, rot: 0 },
+      { id: 3, type: "图片", geo: "180 × 120 pt", pos: "x 980 · y 140", alpha: 100, group: null, ct: false, hidden: true, rot: 90 }
+    ];
+    var state = { preset: "none", combineOpen: false, menuFor: null, confirming: null };
+    var tt = 0;
+    function toast(text) { toastEl.textContent = text; toastEl.hidden = false; clearTimeout(tt); tt = setTimeout(function () { toastEl.hidden = true; }, 2000); }
+    function esc(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;"); }
+    function picked() { return ENTRIES.filter(function (e) { return e.picked; }); }
+    function tplPreview(raw) {
+      var src = raw.trim() || "Snipaste_{date}_{time}";
+      var d = "2026-12-22", t = "22-38-05";
+      var out = src.split("{datetime}").join(d + "_" + t).split("{date}").join(d).split("{time}").join(t).split("{timestamp}").join("1797949085").split("{seq}").join("");
+      out = out.replace(/[\\/:*?"<>|]/g, "_").replace(/[. ]+$/, "");
+      return (out || "Snipaste_") + ".png";
+    }
+    function renderEntries() {
+      var host = sn.querySelector("[data-history]"), list = picked().length;
+      host.innerHTML = ENTRIES.map(function (e) {
+        var tag = e.anno ? '<span class="ph-sn-tag purple">' + e.anno + ' 标注</span>' : '';
+        return '<div class="ph-sn-item" data-entry="' + e.id + '">'
+          + '<button type="button" class="ph-sn-check' + (e.picked ? " on" : "") + '" data-pick aria-pressed="' + e.picked + '" aria-label="选择 ' + esc(e.name) + ' 用于合并" title="勾选后可合并为新条目"><span class="box">' + (e.picked ? "✓" : "") + '</span></button>'
+          + '<span class="ph-sn-thumb ' + e.thumb + '" aria-hidden="true"></span>'
+          + '<span class="ph-sn-meta"><span class="ph-sn-name" title="' + esc(e.name) + '">' + esc(e.name) + '</span><span class="ph-sn-sub">' + e.rel + ' · ' + e.dim.replace(" px", "") + ' · ' + e.mode + '·' + e.preset + tag + '</span></span>'
+          + '<span class="ph-sn-actions"><button type="button" class="ph-sn-primary" data-reopen title="打开到标注窗，恢复原图与当时标注">继续标注</button><button type="button" class="ph-sn-morebtn" data-more aria-label="更多操作：' + esc(e.name) + '" aria-haspopup="menu" aria-expanded="' + (state.menuFor === e.id) + '" title="更多操作：复制 / Finder / 旋转 90° / 缩放另存 / 删除">⋯</button></span>'
+          + '</div>';
+      }).join("");
+      host.querySelectorAll("[data-entry]").forEach(function (row) {
+        var id = row.getAttribute("data-entry"), e = ENTRIES.filter(function (x) { return x.id === id; })[0];
+        row.querySelector("[data-pick]").addEventListener("click", function () { e.picked = !e.picked; ensureCombine(); renderEntries(); });
+        row.querySelector("[data-reopen]").addEventListener("click", function () { toast("已打开标注窗，恢复原图与 " + e.anno + " 条标注（原型演示：真实应用弹出标注窗）"); });
+        row.querySelector("[data-more]").addEventListener("click", function (ev) { ev.stopPropagation(); state.menuFor = state.menuFor === id ? null : id; state.confirming = null; renderMenu(); renderEntries(); });
+      });
+      var pill = sn.querySelector("[data-picked-pill]");
+      pill.hidden = list === 0; pill.textContent = "已选 " + list + " 张";
+      sn.querySelector("[data-combine-go]").disabled = list < 2;
+      sn.querySelector("[data-combine-toggle]").setAttribute("aria-expanded", state.combineOpen ? "true" : "false");
+      sn.querySelector("[data-combine-toggle]").textContent = state.combineOpen ? "收起合并" : "多选合并";
+    }
+    function ensureCombine() {
+      if (picked().length >= 2) state.combineOpen = true;
+      sn.querySelector("[data-combine]").hidden = !state.combineOpen;
+    }
+    function renderMenu() {
+      var m = root.querySelector("[data-menu]"), e = ENTRIES.filter(function (x) { return x.id === state.menuFor; })[0];
+      m.hidden = !state.menuFor || !e;
+      if (m.hidden) return;
+      if (state.confirming === e.id) {
+        m.innerHTML = '<p class="note">只删历史，成品保留</p><div class="ph-sn-confirm"><button type="button" class="mi danger" data-confirm-del>确认删除</button><button type="button" class="mi" data-cancel-del>取消</button></div>';
+      } else {
+        m.innerHTML = '<button type="button" role="menuitem" class="mi" data-mact="copy">复制</button><button type="button" role="menuitem" class="mi" data-mact="finder">Finder</button><div class="sep"></div><button type="button" role="menuitem" class="mi" data-mact="rotate">旋转 90°</button><div class="scale">缩放<input type="number" min="10" max="400" step="10" value="' + e.scale + '" aria-label="缩放比例（%）" data-scale-input>%<button type="button" role="menuitem" class="mi" data-mact="scale">缩放另存</button></div><div class="sep"></div><button type="button" role="menuitem" class="mi danger" data-mact="delete">删除</button>';
+      }
+      var btn = sn.querySelector('[data-entry="' + e.id + '"] [data-more]');
+      if (btn) {
+        var r = btn.getBoundingClientRect(), s = sn.getBoundingClientRect();
+        var top = r.bottom - s.top + 4;
+        if (top + 230 > win.getBoundingClientRect().height) top = Math.max(4, r.top - s.top - 218);
+        m.style.top = top + "px";
+        m.style.left = Math.max(6, Math.min(win.getBoundingClientRect().width - 210, r.right - s.left - 200)) + "px";
+        m.style.right = "auto";
+      }
+      m.querySelectorAll("[data-mact]").forEach(function (b) {
+        b.addEventListener("click", function () {
+          var a = b.getAttribute("data-mact");
+          if (a === "delete") { state.confirming = e.id; renderMenu(); return; }
+          state.menuFor = null; state.confirming = null; renderMenu(); renderEntries();
+          if (a === "copy") toast("已复制成品图到剪贴板");
+          else if (a === "finder") toast("已在 Finder 中显示：" + e.name);
+          else if (a === "rotate") toast("已顺时针旋转 90° 并另存为新条目");
+          else if (a === "scale") { var v = m.querySelector("[data-scale-input]"); toast("已按 " + (v ? v.value : e.scale) + "% 缩放并另存为新条目"); }
+        });
+      });
+      m.querySelectorAll("[data-confirm-del], [data-cancel-del]").forEach(function (b) {
+        b.addEventListener("click", function () {
+          if (b.hasAttribute("data-cancel-del")) { state.confirming = null; renderMenu(); return; }
+          var idx = ENTRIES.indexOf(e); if (idx >= 0) ENTRIES.splice(idx, 1);
+          state.menuFor = null; state.confirming = null; renderMenu(); ensureCombine(); renderEntries(); renderMenu();
+          sn.querySelector(".ph-sn-count").textContent = ENTRIES.length + " / 20";
+          toast("已删除历史条目，成品文件保留");
+        });
+      });
+    }
+    function renderPins() {
+      var host = sn.querySelector("[data-pins]"), vis = PINS.filter(function (p) { return !p.hidden; }).length;
+      sn.querySelector("[data-pin-count]").textContent = vis + " 张";
+      if (!PINS.length) { host.innerHTML = '<p class="ph-sn-hint">没有贴图。截图后点工具条的「贴图」，或在剪贴板详情条点「贴到屏幕」。</p>'; return; }
+      host.innerHTML = PINS.map(function (p) {
+        var tags = '<span class="ph-sn-tag">' + p.type + '</span>' + (p.group ? '<span class="ph-sn-tag purple">' + esc(p.group) + '</span>' : '') + (p.ct ? '<span class="ph-sn-tag">点击穿透</span>' : '') + (p.hidden ? '<span class="ph-sn-tag warn">已隐藏</span>' : '') + (p.rot > 0 ? '<span class="ph-sn-tag">' + p.rot + '°</span>' : '');
+        return '<div class="ph-sn-pinrow' + (p.hidden ? " is-hidden" : "") + '" data-pin="' + p.id + '"><span class="ph-sn-pininfo"><span class="ph-sn-pinid">#' + p.id + '</span>' + tags + '<span>' + p.geo + '</span><span>' + p.pos + '</span><span>透明度 ' + p.alpha + '%</span></span><span class="ph-sn-actions"><button type="button" class="ph-sn-mini" data-pact="focus">显示</button><button type="button" class="ph-sn-mini" data-pact="ct">' + (p.ct ? "找回穿透" : "穿透") + '</button><button type="button" class="ph-sn-mini quiet" data-pact="close">关闭</button></span></div>';
+      }).join("");
+      host.querySelectorAll("[data-pin]").forEach(function (row) {
+        var id = Number(row.getAttribute("data-pin")), p = PINS.filter(function (x) { return x.id === id; })[0];
+        row.querySelectorAll("[data-pact]").forEach(function (b) {
+          b.addEventListener("click", function () {
+            var a = b.getAttribute("data-pact");
+            if (a === "focus") { p.hidden = false; toast("已定位贴图 #" + p.id); }
+            else if (a === "ct") { p.ct = !p.ct; toast(p.ct ? "已开启点击穿透" : "已恢复鼠标交互"); }
+            else if (a === "close") { var i = PINS.indexOf(p); if (i >= 0) PINS.splice(i, 1); toast("已关闭贴图 #" + p.id); }
+            renderPins();
+          });
+        });
+      });
+    }
+    sn.querySelectorAll("[data-preset]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        state.preset = b.getAttribute("data-preset");
+        sn.querySelectorAll("[data-preset]").forEach(function (x) { var on = x === b; x.classList.toggle("active", on); x.setAttribute("aria-checked", on ? "true" : "false"); });
+        var p = PRESETS[state.preset], desc = sn.querySelector("[data-preset-desc]");
+        desc.textContent = p[1]; desc.title = p[1];
+        toast("默认输出预设：" + p[0]);
+      });
+    });
+    var tpl = sn.querySelector("[data-tpl]"), tplPrev = sn.querySelector("[data-tpl-preview]");
+    function refreshTpl() { var out = tplPreview(tpl.value); tplPrev.textContent = "→ " + out; tplPrev.title = out; }
+    tpl.addEventListener("input", refreshTpl);
+    tpl.addEventListener("change", function () { toast("命名模板已保存"); });
+    refreshTpl();
+    sn.querySelectorAll("[data-delay]").forEach(function (b) {
+      b.addEventListener("click", function () { toast(b.getAttribute("data-delay") + " 秒后抓取全屏（含菜单栏与已展开菜单）并进入选区"); });
+    });
+    sn.querySelector("[data-refresh]").addEventListener("click", function () { toast("已刷新最近截图与贴图列表"); });
+    sn.querySelector("[data-combine-toggle]").addEventListener("click", function () { state.combineOpen = !state.combineOpen; ensureCombine(); renderEntries(); });
+    sn.querySelector("[data-combine-go]").addEventListener("click", function () {
+      var sel = picked(), layout = sn.querySelector("[data-combine-layout]");
+      var label = layout.options[layout.selectedIndex].textContent;
+      var gap = sn.querySelector("[data-combine-gap]").value || "16";
+      toast("已合并 " + sel.length + " 张为新条目（" + label + " · 间距 " + gap + " px）");
+      var id = "combine-" + Date.now();
+      ENTRIES.unshift({ id: id, name: "Snipaste_2026-12-22_22-38-05.png", rel: "刚刚", dim: "640 × 1100 px", mode: "合并", preset: "无", anno: 0, thumb: "green", exists: true, orig: true, picked: false, scale: 100 });
+      ENTRIES.forEach(function (e) { e.picked = false; });
+      sn.querySelector(".ph-sn-count").textContent = ENTRIES.length + " / 20";
+      state.combineOpen = false; ensureCombine(); renderEntries();
+    });
+    sn.querySelectorAll("[data-pin-all]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        var hide = b.getAttribute("data-pin-all") === "hide";
+        PINS.forEach(function (p) { p.hidden = hide; });
+        renderPins(); toast(hide ? "已隐藏全部贴图" : "已恢复显示全部贴图");
+      });
+    });
+    document.addEventListener("click", function (ev) {
+      var t = ev.target;
+      if (!(t instanceof Element)) return;
+      if (t.closest("[data-menu]") || t.closest("[data-more]")) return;
+      if (state.menuFor) { state.menuFor = null; state.confirming = null; renderMenu(); renderEntries(); }
+    });
+    document.addEventListener("keydown", function (ev) {
+      if (ev.key === "Escape" && state.menuFor) { state.menuFor = null; state.confirming = null; renderMenu(); renderEntries(); }
+    });
+    ensureCombine(); renderEntries(); renderPins();
+  })();</script>
+</div>

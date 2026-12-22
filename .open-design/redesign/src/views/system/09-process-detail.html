@@ -1,0 +1,74 @@
+<!-- view {"group":"system","id":"process-detail","title":"系统 · 进程详情","kind":"panel","tab":"system","canvas":"432x560","flush":false,"domain":"system"} -->
+<div class="rd rd-system" data-view="system/process-detail">
+  <header class="sys-head">
+    <a class="sys-back" href="system--process-tree.html" data-rd-keep-theme aria-label="返回进程树" title="返回进程树">
+      <svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="m10 3.6-4.4 4.4L10 12.4"/></svg><span>进程树</span>
+    </a>
+    <span class="sys-sep" aria-hidden="true">/</span>
+    <h1 class="sys-title">进程详情</h1>
+    <span class="sys-sub">pid 421</span>
+  </header>
+
+  <p class="sys-note">入口：<b>压力详情 → 进程树 → 点击进程行</b>；在树卡片内显示，选中行高亮，点击 × 关闭。</p>
+
+  <section class="sys-card" aria-label="进程详情" data-state="normal">
+    <div class="sys-pd-head">
+      <span class="sys-pd-name">Google Chrome</span>
+      <span class="sys-meta">pid 421 · ppid 420</span>
+      <button type="button" class="sys-iconbtn" aria-label="关闭进程详情（原型无操作）" title="在进程树卡片内关闭详情"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8"/></svg></button>
+    </div>
+    <div class="sys-pd-body" data-body>
+      <div class="sys-pd-grid">
+        <div class="sys-pd-cell"><span class="sys-pd-k">CPU</span><span class="sys-pd-v">12%</span></div>
+        <div class="sys-pd-cell"><span class="sys-pd-k">内存</span><span class="sys-pd-v">1.24 G</span></div>
+        <div class="sys-pd-cell"><span class="sys-pd-k">线程</span><span class="sys-pd-v">32</span></div>
+        <div class="sys-pd-cell"><span class="sys-pd-k">打开文件</span><span class="sys-pd-v">148</span></div>
+        <div class="sys-pd-cell"><span class="sys-pd-k">GPU 占比</span><span class="sys-pd-v">32%</span></div>
+        <div class="sys-pd-cell"><span class="sys-pd-k">GPU 累计</span><span class="sys-pd-v">14.2 s</span></div>
+        <div class="sys-pd-cell"><span class="sys-pd-k">磁盘读（累计）</span><span class="sys-pd-v">240 M</span></div>
+        <div class="sys-pd-cell"><span class="sys-pd-k">磁盘写（累计）</span><span class="sys-pd-v">18.0 M</span></div>
+      </div>
+      <div class="sys-pd-paths">
+        <span class="sys-pd-pl">启动</span><span class="sys-pd-pv">12-22 21:12</span>
+        <span class="sys-pd-pl">路径</span><span class="sys-pd-pv mono wrap">/Applications/Google Chrome.app/Contents/MacOS/Google Chrome</span>
+        <span class="sys-pd-pl">命令行</span><span class="sys-pd-pv mono wrap">/Applications/Google Chrome.app/Contents/MacOS/Google Chrome --no-startup-window</span>
+      </div>
+    </div>
+    <p class="sys-proc-loading" data-state-loading hidden>读取中…</p>
+    <p class="sys-proc-empty" data-state-exited hidden>进程已退出</p>
+  </section>
+
+  <section class="sys-card" aria-label="详情状态演示">
+    <div class="sys-chead">
+      <span class="sys-ctitle"><i class="sys-dot blue"></i>详情状态</span>
+      <span class="sys-meta">原型演示 · 对应 ProcessTree.detail 三态</span>
+    </div>
+    <div class="sys-seg sys-seg--fill" role="group" aria-label="进程详情状态切换" data-demo-only="true">
+      <button type="button" data-state-btn="normal" aria-pressed="true">正常</button>
+      <button type="button" data-state-btn="loading" aria-pressed="false">读取中…</button>
+      <button type="button" data-state-btn="exited" aria-pressed="false">进程已退出</button>
+    </div>
+    <p class="sys-smart-note">读取中：详情请求未返回；已退出：按 pid 查不到进程，卡片显示「进程已退出」。字段缺失时保持「—」，不填 0。</p>
+  </section>
+
+  <script>
+  (function () {
+    var root = document.querySelector('[data-view="system/process-detail"]');
+    if (!root) return;
+    var card = root.querySelector('[data-state]');
+    var body = root.querySelector("[data-body]");
+    var loading = root.querySelector("[data-state-loading]");
+    var exited = root.querySelector("[data-state-exited]");
+    function show(state) {
+      card.setAttribute("data-state", state);
+      body.hidden = state !== "normal";
+      loading.hidden = state !== "loading";
+      exited.hidden = state !== "exited";
+      root.querySelectorAll("[data-state-btn]").forEach(function (b) { b.setAttribute("aria-pressed", b.getAttribute("data-state-btn") === state ? "true" : "false"); });
+    }
+    root.querySelectorAll("[data-state-btn]").forEach(function (b) {
+      b.addEventListener("click", function () { show(b.getAttribute("data-state-btn")); });
+    });
+  })();
+  </script>
+</div>

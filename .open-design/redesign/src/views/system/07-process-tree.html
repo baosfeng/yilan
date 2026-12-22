@@ -1,0 +1,214 @@
+<!-- view {"group":"system","id":"process-tree","title":"系统 · 进程树","kind":"panel","tab":"system","canvas":"432x560","flush":false,"domain":"system"} -->
+<div class="rd rd-system" data-view="system/process-tree">
+  <header class="sys-head">
+    <a class="sys-back" href="system--pressure.html" data-rd-keep-theme aria-label="返回压力详情" title="返回压力详情">
+      <svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="m10 3.6-4.4 4.4L10 12.4"/></svg><span>压力详情</span>
+    </a>
+    <span class="sys-sep" aria-hidden="true">/</span>
+    <h1 class="sys-title">进程树</h1>
+    <span class="sys-sub" data-count>8 节点</span>
+  </header>
+
+  <p class="sys-note">入口：<b>系统 → 压力 → 进程树</b>（压力详情内嵌卡片）。默认折叠，点箭头展开子进程，点进程行看详情；搜索时自动展开命中分支。</p>
+
+  <section class="sys-card" aria-label="进程树">
+    <div class="sys-chead">
+      <span class="sys-ctitle"><i class="sys-dot blue"></i>进程树</span>
+      <span class="sys-meta">默认折叠 · 点进程看详情</span>
+    </div>
+    <div class="sys-proc-toolbar">
+      <label class="sys-search">
+        <svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.2"/><path d="m10.2 10.2 3 3"/></svg>
+        <input type="search" data-search placeholder="搜索进程名 / pid" aria-label="搜索进程" autocomplete="off">
+        <button type="button" class="sys-search-clear" aria-label="清空搜索" title="清空搜索"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8"/></svg></button>
+      </label>
+      <button type="button" class="sys-btn" data-refresh>刷新</button>
+    </div>
+    <p class="sys-proc-error" data-error hidden>进程树读取失败：无法连接指标服务</p>
+    <p class="sys-proc-loading" data-loading hidden>读取中…</p>
+    <div class="sys-proc" data-tree role="tree" aria-label="进程树"></div>
+    <p class="sys-proc-empty" data-empty hidden>没有匹配的进程</p>
+    <div class="sys-pd" data-pd hidden></div>
+  </section>
+
+  <p class="sys-note">可试试：搜索 <b>chrome</b> 或 <b>700</b> 看命中分支；搜索不存在的名称看空态；刷新看读取中。</p>
+
+  <script>
+  (function () {
+    var root = document.querySelector('[data-view="system/process-tree"]');
+    if (!root) return;
+    // 进程树节点数据取自 ui/src/lib/system/api.ts 的 mockTree（8 个节点）
+    var TREE = [
+      { pid: 1, ppid: 0, name: "launchd", cpu: 0.01, mem: 12000000, read: 3000000, write: 1000000, gpu: null, gpuTime: null, children: [
+        { pid: 420, ppid: 1, name: "WindowServer", cpu: 0.08, mem: 320000000, read: 86000000, write: 12000000, gpu: 0.18, gpuTime: 9800000000, children: [
+          { pid: 421, ppid: 420, name: "Google Chrome", cpu: 0.12, mem: 1240000000, read: 240000000, write: 18000000, gpu: 0.32, gpuTime: 14200000000, children: [
+            { pid: 422, ppid: 421, name: "Google Chrome Helper (Renderer)", cpu: 0.05, mem: 420000000, read: 22000000, write: 4000000, gpu: 0.12, gpuTime: 2400000000, children: [] },
+            { pid: 423, ppid: 421, name: "Google Chrome Helper (GPU)", cpu: 0.02, mem: 180000000, read: null, write: null, gpu: 0.40, gpuTime: 5600000000, children: [] }
+          ] }
+        ] },
+        { pid: 610, ppid: 1, name: "node", cpu: 0.04, mem: 260000000, read: 1200000, write: 30000000, gpu: null, gpuTime: null, children: [
+          { pid: 611, ppid: 610, name: "worker", cpu: 0.03, mem: 90000000, read: null, write: null, gpu: null, gpuTime: null, children: [] }
+        ] },
+        { pid: 700, ppid: 1, name: "com.apple.WebKit.Networking", cpu: 0.01, mem: 80000000, read: 0, write: 0, gpu: null, gpuTime: null, children: [] }
+      ] }
+    ];
+    var DETAIL = {
+      1: { threads: 4, openFiles: 18, start: "12-18 09:12", exe: "/sbin/launchd", cmd: "/sbin/launchd" },
+      420: { threads: 12, openFiles: 86, start: "12-22 09:02", exe: "/System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer", cmd: "WindowServer -daemon" },
+      421: { threads: 32, openFiles: 148, start: "12-22 21:12", exe: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", cmd: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome --no-startup-window" },
+      422: { threads: 18, openFiles: 64, start: "12-22 21:12", exe: "/Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Versions/Current/Helpers/Google Chrome Helper (Renderer).app/Contents/MacOS/Google Chrome Helper (Renderer)", cmd: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome --type=renderer --lang=zh-CN" },
+      423: { threads: 9, openFiles: 52, start: "12-22 21:12", exe: "/Applications/Google Chrome.app/Contents/Frameworks/Google Chrome Framework.framework/Versions/Current/Helpers/Google Chrome Helper (GPU).app/Contents/MacOS/Google Chrome Helper (GPU)", cmd: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome --type=gpu-process" },
+      610: { threads: 11, openFiles: 37, start: "12-22 20:40", exe: "/opt/homebrew/bin/node", cmd: "/opt/homebrew/bin/node vite --host 127.0.0.1" },
+      611: { threads: 4, openFiles: 14, start: "12-22 20:40", exe: "/opt/homebrew/bin/node", cmd: "node worker.js" },
+      700: { threads: 6, openFiles: 21, start: "12-22 09:03", exe: "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.Networking.xpc/Contents/MacOS/com.apple.WebKit.Networking", cmd: "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.Networking.xpc/Contents/MacOS/com.apple.WebKit.Networking" }
+    };
+    var expanded = new Set([1, 420]);
+    var selected = 421;
+    var query = "";
+    var treeEl = root.querySelector("[data-tree]");
+    var emptyEl = root.querySelector("[data-empty]");
+    var countEls = root.querySelectorAll("[data-count]");
+    var searchEl = root.querySelector("[data-search]");
+    var pdEl = root.querySelector("[data-pd]");
+    var loadingEl = root.querySelector("[data-loading]");
+    var refreshBtn = root.querySelector("[data-refresh]");
+    var searchWrap = searchEl ? searchEl.closest(".sys-search") : null;
+    var clearBtn = root.querySelector(".sys-search-clear");
+    if (!treeEl) return;
+    function esc(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
+    function fmtBytesShort(bytes) {
+      var units = ["B", "K", "M", "G", "T"]; var v = bytes; var u = 0;
+      while (v >= 1000 && u < units.length - 1) { v /= 1000; u += 1; }
+      if (u === 0) return Math.round(v) + " " + units[u];
+      if (v >= 100) return v.toFixed(0) + " " + units[u];
+      if (v >= 10) return v.toFixed(1) + " " + units[u];
+      return v.toFixed(2) + " " + units[u];
+    }
+    function pct(v) { return v != null ? Math.round(v * 100) + "%" : "—"; }
+    function bytes(v) { return v != null ? fmtBytesShort(v) : "—"; }
+    function countNodes(nodes) { return nodes.reduce(function (s, n) { return s + 1 + countNodes(n.children); }, 0); }
+    function flatten(nodes, exp, q) {
+      var kw = q.trim().toLowerCase();
+      function keep(n) {
+        if (!kw) return true;
+        if (n.name.toLowerCase().indexOf(kw) !== -1 || String(n.pid) === kw) return true;
+        return n.children.some(keep);
+      }
+      var out = [];
+      function walk(list, depth) {
+        list.forEach(function (n) {
+          if (!keep(n)) return;
+          var has = n.children.length > 0;
+          out.push({ node: n, depth: depth, hasChildren: has });
+          if (has && (kw ? true : exp.has(n.pid))) walk(n.children, depth + 1);
+        });
+      }
+      walk(nodes, 0);
+      return out;
+    }
+    function findNode(pid) {
+      var found = null;
+      (function walk(list) {
+        list.forEach(function (n) { if (n.pid === pid) found = n; else walk(n.children); });
+      })(TREE);
+      return found;
+    }
+    function rowHtml(row) {
+      var n = row.node;
+      var isOpen = expanded.has(n.pid);
+      var caret = row.hasChildren
+        ? '<button type="button" class="sys-caret' + (isOpen ? " open" : "") + '" data-toggle="' + n.pid + '" aria-label="' + (isOpen ? "折叠" : "展开") + ' ' + esc(n.name) + '" aria-expanded="' + (isOpen ? "true" : "false") + '"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="m3.4 2 3.4 3-3.4 3"/></svg></button>'
+        : '<button type="button" class="sys-caret" disabled tabindex="-1" aria-label="叶子节点"><span class="dotmark"></span></button>';
+      var gpuCls = n.gpu != null ? "v gpu" : "v miss";
+      return '<div class="sys-prow' + (selected === n.pid ? " selected" : "") + '" data-pid="' + n.pid + '" style="--depth:' + row.depth + '">' +
+        caret +
+        '<button type="button" class="sys-pmain" data-open="' + n.pid + '" title="' + esc(n.name) + '">' +
+          '<span class="sys-pmain-l1"><span class="sys-pmain-name">' + esc(n.name) + '</span><span class="sys-pmain-cpu">' + pct(n.cpu) + '</span></span>' +
+          '<span class="sys-pmain-l2">' +
+            '<span><span class="k">PID</span><span class="v">' + n.pid + '</span></span>' +
+            '<span><span class="k">GPU</span><span class="' + gpuCls + '">' + pct(n.gpu) + '</span></span>' +
+            '<span><span class="k">内存</span><span class="v">' + bytes(n.mem) + '</span></span>' +
+            '<span class="sp"></span>' +
+            '<span><span class="k">↓</span><span class="v">' + bytes(n.read) + '</span></span>' +
+            '<span><span class="k">↑</span><span class="v">' + bytes(n.write) + '</span></span>' +
+          '</span>' +
+        '</button>' +
+      '</div>';
+    }
+    function cell(k, v) { return '<div class="sys-pd-cell"><span class="sys-pd-k">' + k + '</span><span class="sys-pd-v" title="' + esc(v) + '">' + esc(v) + '</span></div>'; }
+    function renderDetail() {
+      if (!pdEl) return;
+      if (selected === null) { pdEl.hidden = true; pdEl.innerHTML = ""; return; }
+      var n = findNode(selected);
+      if (!n) { pdEl.hidden = true; pdEl.innerHTML = ""; return; }
+      var d = DETAIL[n.pid] || {};
+      pdEl.hidden = false;
+      pdEl.innerHTML =
+        '<div class="sys-pd-head"><strong class="sys-pd-name" title="' + esc(n.name) + '">' + esc(n.name) + '</strong><span class="sys-meta">pid ' + n.pid + ' · ppid ' + n.ppid + '</span><button type="button" class="sys-iconbtn" data-close-detail aria-label="关闭进程详情" title="关闭进程详情"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8"/></svg></button></div>' +
+        '<div class="sys-pd-grid">' +
+          cell("CPU", pct(n.cpu)) + cell("内存", bytes(n.mem)) +
+          cell("线程", d.threads != null ? String(d.threads) : "—") + cell("打开文件", d.openFiles != null ? String(d.openFiles) : "—") +
+          cell("GPU 占比", pct(n.gpu)) + cell("GPU 累计", n.gpuTime != null ? (n.gpuTime / 1000000000).toFixed(1) + " s" : "—") +
+          cell("磁盘读（累计）", bytes(n.read)) + cell("磁盘写（累计）", bytes(n.write)) +
+        '</div>' +
+        '<div class="sys-pd-paths">' +
+          '<span class="sys-pd-pl">启动</span><span class="sys-pd-pv">' + (d.start || "—") + '</span>' +
+          '<span class="sys-pd-pl">路径</span><span class="sys-pd-pv mono" title="' + esc(d.exe || "") + '">' + esc(d.exe || "—") + '</span>' +
+          '<span class="sys-pd-pl">命令行</span><span class="sys-pd-pv mono" title="' + esc(d.cmd || "") + '">' + esc(d.cmd || "—") + '</span>' +
+        '</div>';
+    }
+    function renderTree() {
+      var rows = flatten(TREE, expanded, query);
+      if (rows.length === 0) { treeEl.innerHTML = ""; if (emptyEl) emptyEl.hidden = false; }
+      else { if (emptyEl) emptyEl.hidden = true; treeEl.innerHTML = rows.map(rowHtml).join(""); }
+      renderDetail();
+    }
+    treeEl.addEventListener("click", function (e) {
+      var t = e.target.closest ? e.target.closest("[data-toggle], [data-open]") : null;
+      if (!t) return;
+      if (t.hasAttribute("data-toggle")) {
+        var pid = Number(t.getAttribute("data-toggle"));
+        if (expanded.has(pid)) expanded.delete(pid); else expanded.add(pid);
+        renderTree();
+        return;
+      }
+      if (t.hasAttribute("data-open")) { selected = Number(t.getAttribute("data-open")); renderTree(); }
+    });
+    if (pdEl) pdEl.addEventListener("click", function (e) {
+      var t = e.target.closest ? e.target.closest("[data-close-detail]") : null;
+      if (!t) return;
+      selected = null; renderTree();
+    });
+    if (searchEl) {
+      searchEl.addEventListener("input", function () {
+        query = searchEl.value;
+        if (searchWrap) searchWrap.classList.toggle("has-value", query.length > 0);
+        renderTree();
+      });
+    }
+    if (clearBtn) {
+      clearBtn.addEventListener("click", function () {
+        if (!searchEl) return;
+        searchEl.value = ""; query = "";
+        if (searchWrap) searchWrap.classList.remove("has-value");
+        searchEl.focus(); renderTree();
+      });
+    }
+    countEls.forEach(function (el) { el.textContent = countNodes(TREE) + " 节点"; });
+    if (refreshBtn) {
+      refreshBtn.addEventListener("click", function () {
+        if (refreshBtn.disabled) return;
+        refreshBtn.disabled = true; refreshBtn.textContent = "读取中…";
+        if (loadingEl) loadingEl.hidden = false;
+        treeEl.style.visibility = "hidden";
+        setTimeout(function () {
+          refreshBtn.disabled = false; refreshBtn.textContent = "刷新";
+          if (loadingEl) loadingEl.hidden = true;
+          treeEl.style.visibility = ""; renderTree();
+        }, 650);
+      });
+    }
+    renderTree();
+  })();
+  </script>
+</div>

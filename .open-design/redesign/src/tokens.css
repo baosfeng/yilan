@@ -1,0 +1,232 @@
+/* 一览 · 重设计原型 tokens
+   :root 与 :root[data-theme="dark"] 逐字拷贝自 ui/src/app.css（token 名不改）；
+   仅追加基础 reset 与桌面墙纸模拟背景。 */
+:root {
+  color-scheme: light;
+  /* — 材质层 — */
+  --window-veil: rgba(246, 247, 250, 0.56);
+  --chrome: rgba(252, 252, 254, 0.34);
+  --card: rgba(255, 255, 255, 0.58);
+  --raised: rgba(255, 255, 255, 0.82);
+  --control: rgba(255, 255, 255, 0.70);
+  --seg-active: rgba(255, 255, 255, 0.92);
+  --fill: rgba(0, 0, 0, 0.052);
+  --fill-2: rgba(0, 0, 0, 0.085);
+  --track: rgba(0, 0, 0, 0.075);
+  --hairline: rgba(0, 0, 0, 0.085);
+  --hairline-strong: rgba(0, 0, 0, 0.16);
+  --window-bevel: rgba(255, 255, 255, 0.60);
+  --window-edge: rgba(0, 0, 0, 0.12);
+  --card-highlight: rgba(255, 255, 255, 0.55);
+  --selected: rgba(0, 122, 255, 0.13);
+  --selected-ink: #0060d0;
+  --sidebar: rgba(255, 255, 255, 0.16);
+  --pane: rgba(252, 252, 254, 0.36);
+  /* — M18 主面板液态玻璃（仅 .panel 作用域消费；设置窗继续用上面的 --window-veil/--card 保可读） — */
+  --panel-veil: rgba(246, 247, 250, 0.32);
+  --panel-chrome: rgba(252, 252, 254, 0.20);
+  --panel-card: rgba(255, 255, 255, 0.46);
+  --panel-seg-active: rgba(255, 255, 255, 0.86);
+  --panel-fill: rgba(0, 0, 0, 0.048);
+  --panel-card-highlight: rgba(255, 255, 255, 0.72);
+  --glass-specular: rgba(255, 255, 255, 0.62);
+  --glass-rim: rgba(255, 255, 255, 0.78);
+  --glass-rim-inner: rgba(255, 255, 255, 0.20);
+  --glass-shade: rgba(0, 0, 0, 0.07);
+  /* — 文字 — */
+  --ink: #1c1c1e;
+  --ink-2: #4b4b50;
+  --ink-3: #5f5f66;
+  --ink-disabled: #a1a1a6;
+  /* — 强调 / 语义 — */
+  --accent: #007aff;
+  --accent-hover: #0068db;
+  --accent-ink: #0062cc;
+  --accent-tint: rgba(0, 122, 255, 0.12);
+  /* 白字实底（主按钮/实心选中）：与 #fff 对比 ≥5:1；--accent 只做图标/曲线/开关轨（设计师定）。 */
+  --accent-solid: #0066d6;
+  --accent-solid-hover: #0059bd;
+  --on-accent: #ffffff;
+  --success: #248a3d;
+  --success-fill: #34c759;
+  --success-tint: rgba(52, 199, 89, 0.16);
+  --warning: #9a4c00;
+  --warning-fill: #ff9500;
+  --warning-tint: rgba(255, 149, 0, 0.16);
+  --danger: #c50012;
+  --danger-fill: #ff3b30;
+  --danger-tint: rgba(255, 59, 48, 0.14);
+  --purple: #8944ab;
+  --purple-fill: #af52de;
+  --teal: #0071a4;
+  --teal-fill: #32ade6;
+  --series-down: #007aff;
+  --series-up: #af52de;
+  /* — 阴影 — */
+  --shadow-window: 0 26px 70px rgba(0, 0, 0, 0.26), 0 3px 10px rgba(0, 0, 0, 0.12);
+  --shadow-pop: 0 12px 32px rgba(0, 0, 0, 0.16);
+  --shadow-control: 0 1px 1.5px rgba(0, 0, 0, 0.10);
+  --control-highlight: inset 0 0.5px 0 rgba(255, 255, 255, 0.65);
+  --scrim: rgba(0, 0, 0, 0.28);
+  /* — 几何 — */
+  --r-window: 16px;
+  --r-card: 12px;
+  --r-control: 7px;
+  --r-pill: 999px;
+  --sp-1: 2px; --sp-2: 4px; --sp-3: 6px; --sp-4: 8px; --sp-5: 12px; --sp-6: 16px; --sp-7: 20px; --sp-8: 24px;
+  /* — 字体 — */
+  --font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "PingFang SC", "Hiragino Sans GB", "Helvetica Neue", sans-serif;
+  --font-num: "SF Pro Display", -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif;
+  --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
+  /* — 动效（仅状态过渡；无常驻动画） — */
+  --dur-fast: 120ms;
+  --dur-press: 90ms;
+  --dur-quick: 140ms;
+  --dur-exit: 100ms;
+  --dur: 180ms;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  /* — 旧 token 兼容映射：既有组件里的 var(--xxx) 一并换成新材质 — */
+  --bg: var(--window-veil);
+  --line: var(--hairline);
+  --blue: var(--accent);
+  --cyan: var(--teal);
+  --green: var(--success);
+  --violet: var(--purple);
+  --amber: var(--warning);
+  --red: var(--danger);
+  --set-surface: var(--window-veil);
+  --set-sidebar: var(--sidebar);
+  --set-card: var(--card);
+  --set-card-border: var(--hairline);
+  --set-card-highlight: var(--card-highlight);
+  --set-row-line: var(--hairline);
+  --set-band: var(--fill);
+  --set-selected: var(--selected);
+  --set-raised: var(--raised);
+  --set-control: var(--control);
+  --set-fill: var(--fill);
+  --set-track: var(--track);
+
+  font-family: var(--font-ui);
+  font-size: 13px;
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --window-veil: rgba(22, 23, 27, 0.58);
+  --chrome: rgba(255, 255, 255, 0.045);
+  --card: rgba(255, 255, 255, 0.07);
+  --raised: rgba(56, 57, 64, 0.82);
+  --control: rgba(255, 255, 255, 0.105);
+  --seg-active: rgba(255, 255, 255, 0.17);
+  --fill: rgba(255, 255, 255, 0.075);
+  --fill-2: rgba(255, 255, 255, 0.13);
+  --track: rgba(255, 255, 255, 0.10);
+  --hairline: rgba(255, 255, 255, 0.10);
+  --hairline-strong: rgba(255, 255, 255, 0.20);
+  --window-bevel: rgba(255, 255, 255, 0.16);
+  --window-edge: rgba(0, 0, 0, 0.55);
+  --card-highlight: rgba(255, 255, 255, 0.07);
+  --selected: rgba(10, 132, 255, 0.24);
+  --selected-ink: #7ab8ff;
+  --sidebar: rgba(255, 255, 255, 0.03);
+  --pane: rgba(36, 37, 43, 0.32);
+  --panel-veil: rgba(22, 23, 27, 0.36);
+  --panel-chrome: rgba(255, 255, 255, 0.035);
+  --panel-card: rgba(255, 255, 255, 0.085);
+  --panel-seg-active: rgba(255, 255, 255, 0.17);
+  --panel-fill: rgba(255, 255, 255, 0.075);
+  --panel-card-highlight: rgba(255, 255, 255, 0.12);
+  --glass-specular: rgba(255, 255, 255, 0.16);
+  --glass-rim: rgba(255, 255, 255, 0.24);
+  --glass-rim-inner: rgba(255, 255, 255, 0.055);
+  --glass-shade: rgba(0, 0, 0, 0.28);
+  --ink: #f2f2f7;
+  --ink-2: #b9b9c4;
+  --ink-3: #9696a2;
+  --ink-disabled: #5c5c66;
+  --accent: #0a84ff;
+  --accent-hover: #2894ff;
+  --accent-ink: #6fb2ff;
+  --accent-tint: rgba(10, 132, 255, 0.22);
+  --accent-solid: #0a6fd8;
+  --accent-solid-hover: #2484ea;
+  --on-accent: #ffffff;
+  --success: #32d74b;
+  --success-fill: #30d158;
+  --success-tint: rgba(48, 209, 88, 0.18);
+  --warning: #ffb340;
+  --warning-fill: #ff9f0a;
+  --warning-tint: rgba(255, 159, 10, 0.18);
+  --danger: #ff6961;
+  --danger-fill: #ff453a;
+  --danger-tint: rgba(255, 69, 58, 0.20);
+  --purple: #d0a3ff;
+  --purple-fill: #bf5af2;
+  --teal: #70d7ff;
+  --teal-fill: #64d2ff;
+  --series-down: #0a84ff;
+  --series-up: #bf5af2;
+  --shadow-window: 0 30px 80px rgba(0, 0, 0, 0.55), 0 3px 12px rgba(0, 0, 0, 0.35);
+  --shadow-pop: 0 14px 36px rgba(0, 0, 0, 0.42);
+  --shadow-control: 0 1px 1.5px rgba(0, 0, 0, 0.35);
+  --control-highlight: inset 0 0.5px 0 rgba(255, 255, 255, 0.10);
+  --scrim: rgba(0, 0, 0, 0.55);
+}
+
+/* ————————————————————————————————————————————————
+   以下为由 core 追加的原型底座 reset（token 块以上逐字拷贝自 ui/src/app.css，不改名）。
+   ———————————————————————————————————————————————— */
+*, *::before, *::after { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0; padding: 0;
+  font-family: var(--font-ui);
+  font-size: 13px;
+  line-height: 1.38;
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  font-synthesis: none;
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+  cursor: default;
+  /* 原型桌面墙纸模拟（取自 ui/src/app.css 的 is-mock 壁纸）：透出窗口半透明毛玻璃 */
+  background:
+    radial-gradient(120% 90% at 12% 8%, #9ec5ff 0%, transparent 46%),
+    radial-gradient(100% 80% at 92% 18%, #d7b8ff 0%, transparent 48%),
+    radial-gradient(110% 100% at 70% 100%, #ffd9b8 0%, transparent 52%),
+    linear-gradient(160deg, #dfe9f8 0%, #c9d8ee 38%, #b8c6e2 66%, #a9b8d6 100%);
+  background-attachment: fixed;
+  background-repeat: no-repeat;
+  background-size: cover;
+}
+html[data-theme="dark"] body {
+  background:
+    radial-gradient(120% 90% at 12% 8%, #1d3a66 0%, transparent 46%),
+    radial-gradient(100% 80% at 92% 18%, #452a66 0%, transparent 48%),
+    radial-gradient(110% 100% at 70% 100%, #5a3626 0%, transparent 52%),
+    linear-gradient(160deg, #12151c 0%, #171b25 42%, #10131a 100%);
+  background-attachment: fixed;
+  background-repeat: no-repeat;
+  background-size: cover;
+}
+button, input, select, textarea { font-family: inherit; }
+button { color: inherit; }
+h1, h2, h3, h4, p { margin: 0; }
+a { color: var(--accent-ink); }
+code, kbd, pre { font-family: var(--font-mono); }
+svg { overflow: visible; }
+img { max-width: 100%; }
+:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 62%, transparent); outline-offset: 1px; border-radius: 4px; }
+:disabled { cursor: default; }
+
+/* 原型辅助控件（dock）为演示件，不进产品；reduced-motion 下关闭一切动效 */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}

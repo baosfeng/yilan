@@ -1,0 +1,92 @@
+<!-- view {"group":"panel","id":"network-process","title":"主面板 · 网络 · 进程详情","kind":"panel","tab":"network","canvas":"432x560","flush":false,"domain":"panel"} -->
+<div class="rd rd-panel" data-view="panel/network-process">
+  <div class="ph-page ph-net">
+    <div class="ph-n-backbar">
+      <a class="ph-btn ghost" href="panel--network.html" data-keep-theme aria-label="返回进程流量列表"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5"/></svg>进程流量</a>
+      <span class="ph-n-crumb">按应用 / <b data-detail-name>Google Chrome Helper</b></span>
+      <span class="ph-spring"></span>
+      <a class="ph-n-detail-close" href="panel--network.html" data-keep-theme aria-label="关闭进程详情" title="关闭并返回网络页">×</a>
+    </div>
+
+    <section class="ph-card ph-n-detail" aria-label="进程流量详情">
+      <div class="ph-n-detail-head">
+        <div class="ph-n-detail-title">
+          <strong data-detail-name>Google Chrome Helper</strong>
+          <span class="ph-muted" data-detail-sub>同名合并 · 4 个进程</span>
+        </div>
+      </div>
+      <div class="ph-n-dmetrics">
+        <div class="ph-n-metric"><span>当前下行</span><strong class="rx">8.34 MB/s</strong></div>
+        <div class="ph-n-metric"><span>当前上行</span><strong class="tx">2.38 MB/s</strong></div>
+        <div class="ph-n-metric"><span>近 5 分钟 ↓</span><strong>412 MB</strong></div>
+        <div class="ph-n-metric"><span>近 5 分钟 ↑</span><strong>118 MB</strong></div>
+      </div>
+      <div class="ph-n-curve">
+        <span class="ymax" data-curve-max>9.6 MB/s</span>
+        <svg viewBox="0 0 300 88" preserveAspectRatio="none" role="img" aria-label="Google Chrome Helper 近 5 分钟下行 / 上行速率" data-curve></svg>
+        <div class="axis"><span>22:33</span><span class="hint"><i class="dot down"></i>下行 <i class="dot up"></i>上行</span><span>22:38</span></div>
+      </div>
+      <p class="ph-n-note-line"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.6"/><path d="M8 7.2v3.4M8 5.2v.3"/></svg><span><b>同名合并</b>：按应用聚合时，4 个 Chrome Helper 进程（渲染 / GPU / 网络 / 工具）的实时速率相加为一条；切到「按进程」可按 PID 查看各自的曲线。</span></p>
+    </section>
+
+    <section class="ph-card ph-n-proc" aria-label="进程流量列表">
+      <div class="ph-n-card-head">
+        <span class="ph-block-title">进程流量</span>
+        <span class="ph-muted">按实时速率 · Top 10 · 点击切换详情</span>
+      </div>
+      <div class="ph-n-toplist" data-detail-list></div>
+    </section>
+  </div>
+  <script>(function () {
+    var root = document.querySelector('.rd[data-view="panel/network-process"]');
+    if (!root) return;
+    var APPS = [
+      ["Google Chrome Helper","1.32 M","397 K",4,8.34,2.38],["Google Chrome","804 K","241 K",2,0.80,0.24],["node","638 K","192 K",3,0.64,0.19],
+      ["Safari","281 K","84.3 K",2,0.28,0.08],["Spotify","182 K","54.5 K",1,0.18,0.05],["Dropbox","87.3 K","26.2 K",1,0.09,0.03],
+      ["com.apple.WebKit.Networking","48.2 K","14.5 K",1,0.05,0.01],["Mail","41.5 K","12.1 K",1,0.04,0.01],["Slack","36.8 K","9.4 K",1,0.04,0.01],["Telegram","28.4 K","7.8 K",1,0.03,0.01]
+    ];
+    var selected = 0;
+    function rng(seed) { var s = seed >>> 0; return function () { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; }; }
+    function drawCurve(rxMax, txMax) {
+      var svg = root.querySelector("[data-curve]"), r = rng(101 + selected * 7), n = 60, rx = [], tx = [], i, t;
+      for (i = 0; i < n; i++) {
+        t = i / (n - 1);
+        var env = 0.42 + 0.34 * Math.sin(t * 5.4 + selected) + 0.2 * Math.sin(t * 13 + 1.1);
+        var bump = Math.exp(-Math.pow((t - 0.62) / 0.09, 2)) * 0.55;
+        rx.push(Math.max(0.04, Math.min(1, env * 0.62 + bump + (r() - 0.5) * 0.09)));
+        tx.push(Math.max(0.03, Math.min(0.6, env * 0.22 + bump * 0.28 + (r() - 0.5) * 0.05)));
+      }
+      var W = 300, H = 88, PAD = 2, TOP = 22, yMax = 0;
+      rx.concat(tx).forEach(function (v) { yMax = Math.max(yMax, v); });
+      function pts(arr) { return arr.map(function (v, idx) { return (idx ? "L" : "M") + (idx / (arr.length - 1) * W).toFixed(1) + "," + (H - PAD - Math.min(1, v / yMax) * (H - PAD - TOP)).toFixed(1); }).join(" "); }
+      var grid = "";
+      [0.25, 0.5, 0.75].forEach(function (k) { grid += '<line class="grid" x1="0" x2="300" y1="' + (H * k) + '" y2="' + (H * k) + '"/>'; });
+      svg.innerHTML = grid + '<line class="base" x1="0" x2="300" y1="86" y2="86"/>'
+        + '<path d="' + pts(tx) + '" fill="none" stroke="var(--series-up)" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>'
+        + '<path d="' + pts(rx) + '" fill="none" stroke="var(--series-down)" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>';
+      root.querySelector("[data-curve-max]").textContent = (rxMax * 1.16).toFixed(1) + " MB/s";
+    }
+    function render() {
+      var list = root.querySelector("[data-detail-list]"), rows = "";
+      APPS.forEach(function (a, idx) {
+        rows += '<button type="button" class="ph-n-toprow' + (idx === selected ? " selected" : "") + '" data-pick="' + idx + '" aria-pressed="' + (idx === selected) + '" title="' + a[0] + ' · 同名合并 ' + a[3] + ' 个进程"><span class="ph-n-rank">' + (idx + 1) + '</span><span class="ph-n-pname">' + a[0] + '</span><span class="ph-n-pval"><span class="rx">↓' + a[1] + '</span><span class="tx">↑' + a[2] + '</span></span></button>';
+      });
+      list.innerHTML = rows;
+      list.querySelectorAll("[data-pick]").forEach(function (row) {
+        row.addEventListener("click", function () {
+          selected = Number(row.getAttribute("data-pick"));
+          var a = APPS[selected];
+          root.querySelectorAll("[data-detail-name]").forEach(function (el) { el.textContent = a[0]; });
+          root.querySelector("[data-detail-sub]").textContent = "同名合并 · " + a[3] + " 个进程";
+          var vals = root.querySelectorAll(".ph-n-metric strong");
+          vals[0].textContent = a[4].toFixed(2) + " MB/s";
+          vals[1].textContent = a[5].toFixed(2) + " MB/s";
+          drawCurve(a[4], a[5]);
+          render();
+        });
+      });
+    }
+    drawCurve(8.34, 2.38);
+    render();
+  })();</script>
+</div>

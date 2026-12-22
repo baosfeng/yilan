@@ -1,0 +1,72 @@
+<!-- view {"group":"sample","id":"demo","title":"壳示例","kind":"panel","tab":"network","canvas":"432x560","flush":false,"domain":"sample"} -->
+<div class="rd rd-sample" data-view="sample/demo">
+  <div class="rd-sample-back" role="group" aria-label="二级返回条示例">
+    <button type="button" class="rd-sample-backbtn" data-rd-demo-back aria-label="返回系统总览（示例）">
+      <svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="m10 3.6-4.4 4.4L10 12.4"/></svg>
+      <span>系统</span>
+    </button>
+    <span class="rd-sample-crumb" aria-hidden="true">/</span>
+    <span class="rd-sample-crumbcur">壳示例</span>
+    <span class="rd-sample-grow"></span>
+    <span class="rd-sample-tag">二级页</span>
+  </div>
+
+  <section class="rd-sample-card" aria-label="实时指标示例">
+    <div class="rd-sample-head">
+      <span class="rd-sample-title">CPU 使用率</span>
+      <span class="rd-sample-meta">壳示例 · 仅自测</span>
+    </div>
+    <div class="rd-sample-value"><span class="rd-sample-num">38</span><span class="rd-sample-unit">%</span></div>
+    <div class="rd-sample-progress" role="progressbar" aria-valuenow="38" aria-valuemin="0" aria-valuemax="100" aria-label="CPU 使用率">
+      <i style="width:38%"></i>
+    </div>
+    <div class="rd-sample-foot"><span>用户 24% · 系统 14%</span><span>8 核 · 12 个进程活跃</span></div>
+  </section>
+
+  <section class="rd-sample-card" aria-label="分段切换与反馈示例">
+    <div class="rd-sample-head">
+      <span class="rd-sample-title">演示控件</span>
+      <span class="rd-sample-meta" data-rd-demo-state>状态：默认</span>
+    </div>
+    <div class="rd-sample-row">
+      <div class="rd-sample-seg" role="group" aria-label="时间范围示例">
+        <button type="button" aria-pressed="true">1 分钟</button>
+        <button type="button" aria-pressed="false">5 分钟</button>
+        <button type="button" aria-pressed="false">1 小时</button>
+      </div>
+      <button type="button" class="rd-sample-btn" data-rd-demo-toast>点一下试试</button>
+    </div>
+    <p class="rd-sample-note">这是壳层自测片段：验证 panel 外壳、二级返回条、卡片与进度条。真实视图由各域作者写入 <code>src/views/&lt;group&gt;/</code>，样式写入 <code>src/domains/&lt;domain&gt;.css</code>。</p>
+    <p class="rd-sample-feedback" data-rd-demo-feedback role="status" aria-live="polite">返回条与分段可点击。</p>
+  </section>
+
+  <div class="rd-sample-spacer"></div>
+  <div class="rd-sample-footbar">壳示例 · 片段只写内容，页签与底带由外壳生成</div>
+
+  <script>
+  (function () {
+    var root = document.querySelector(".rd-sample");
+    if (!root) return;
+    var feedback = root.querySelector("[data-rd-demo-feedback]");
+    var state = root.querySelector("[data-rd-demo-state]");
+    root.addEventListener("click", function (e) {
+      var t = e.target;
+      if (!t || !t.closest) return;
+      var seg = t.closest(".rd-sample-seg button");
+      if (seg && root.contains(seg)) {
+        root.querySelectorAll(".rd-sample-seg button").forEach(function (b) { b.setAttribute("aria-pressed", b === seg ? "true" : "false"); });
+        if (state) state.textContent = "状态：已切换";
+        if (feedback) feedback.textContent = "已切换时间范围：" + seg.textContent + "（示例）";
+        return;
+      }
+      var back = t.closest("[data-rd-demo-back]");
+      if (back) { if (feedback) feedback.textContent = "点击了返回条：将回到系统总览（示例）"; return; }
+      var toast = t.closest("[data-rd-demo-toast]");
+      if (toast) {
+        if (state) state.textContent = "状态：已触发";
+        if (feedback) feedback.textContent = "已触发示例操作 · " + new Date().toLocaleTimeString("zh-CN", { hour12: false });
+      }
+    });
+  })();
+  </script>
+</div>

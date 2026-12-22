@@ -1,0 +1,48 @@
+<!-- view {"group":"panel","id":"clipboard-locked","title":"主面板 · 剪贴板 · 已锁定","kind":"panel","tab":"clipboard","canvas":"432x620","flush":true,"domain":"panel"} -->
+<div class="rd rd-panel" data-view="panel/clipboard-locked">
+  <div class="ph-cl">
+    <div class="ph-cl-lockscreen" role="dialog" aria-modal="true" aria-label="剪贴板已锁定">
+      <div class="ph-cl-lockcard">
+        <span class="ph-cl-lockicon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="9.5" rx="2.4"/><path d="M8.2 10.5V8a3.8 3.8 0 0 1 7.6 0v2.5"/><circle cx="12" cy="15.2" r="1.2" fill="currentColor" stroke="none"/></svg></span>
+        <h2>已锁定</h2>
+        <p class="ph-cl-locksub">输入口令解锁剪贴板</p>
+        <input class="ph-cl-lockinput" type="password" placeholder="口令" aria-label="锁屏口令" autocomplete="off" spellcheck="false" value="0000" data-pass>
+        <p class="ph-cl-lockerror" role="alert" data-err>口令错误，请重试</p>
+        <button type="button" class="ph-cl-lockbtn" data-unlock disabled>解锁</button>
+        <p class="ph-cl-lockhint" data-retry>请 12 秒后再试</p>
+        <p class="ph-cl-lockfoot">锁定时暂停采集，解锁后恢复</p>
+      </div>
+    </div>
+  </div>
+  <script>(function () {
+    var root = document.querySelector('.rd[data-view="panel/clipboard-locked"]');
+    if (!root) return;
+    var input = root.querySelector("[data-pass]"), btn = root.querySelector("[data-unlock]"), err = root.querySelector("[data-err]"), retry = root.querySelector("[data-retry]");
+    var cooling = true;
+    input.addEventListener("input", function () {
+      err.hidden = true; err.textContent = "";
+      cooling = false;
+      retry.hidden = true;
+      btn.disabled = input.value.length === 0;
+    });
+    function fail() {
+      err.textContent = "口令错误，请重试"; err.hidden = false;
+      retry.textContent = "请 12 秒后再试"; retry.hidden = false;
+      cooling = true; btn.disabled = true;
+    }
+    function submit() {
+      if (btn.disabled) return;
+      btn.disabled = true; btn.textContent = "解锁中…";
+      setTimeout(function () {
+        if (input.value === "yilan") {
+          var dark = document.documentElement.getAttribute("data-theme") === "dark";
+          window.location.href = "panel--clipboard.html" + (dark ? "?theme=dark" : "");
+          return;
+        }
+        btn.textContent = "解锁"; fail();
+      }, 280);
+    }
+    btn.addEventListener("click", submit);
+    input.addEventListener("keydown", function (e) { if (e.key === "Enter") submit(); });
+  })();</script>
+</div>

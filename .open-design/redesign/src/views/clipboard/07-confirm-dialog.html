@@ -1,0 +1,116 @@
+<!-- view {"group":"clipboard","id":"confirm-dialog","title":"剪贴板 · 破坏性确认浮层","kind":"panel","tab":"clipboard","canvas":"432x620","flush":true,"domain":"clipboard"} -->
+<div class="rd rd-clipboard" data-view="clipboard/confirm-dialog">
+  <div class="cb-page" inert aria-hidden="true">
+    <header class="cb-head">
+      <h1>剪贴板</h1><span class="cb-count" title="历史条数 / 上限">9 / 500</span>
+      <div class="cb-head-actions">
+        <span class="cb-tbtn" title="立即采集当前剪贴板">立即采集</span>
+        <span class="cb-tbtn" title="片段（Snippets）">片段</span>
+        <span class="cb-iconbtn" aria-label="多选" aria-pressed="false" title="多选批量"><svg class="cb-ic" viewBox="0 0 14 14" aria-hidden="true"><rect x="2" y="2" width="10" height="10" rx="2.2"/><path d="m4.3 7.1 1.8 1.8 3.6-3.7"/></svg></span>
+        <span class="cb-iconbtn" aria-label="导入导出备份" title="导入 / 导出（整库备份）"><svg class="cb-ic" viewBox="0 0 14 14" aria-hidden="true"><circle cx="3" cy="7" r="1.15" fill="currentColor" stroke="none"/><circle cx="7" cy="7" r="1.15" fill="currentColor" stroke="none"/><circle cx="11" cy="7" r="1.15" fill="currentColor" stroke="none"/></svg></span>
+        <span class="cb-iconbtn" aria-label="搜索剪贴板" title="搜索（⌘F）"><svg class="cb-ic" viewBox="0 0 14 14" aria-hidden="true"><circle cx="6.2" cy="6.2" r="4"/><path d="m9.4 9.4 3 3"/></svg></span>
+      </div>
+    </header>
+    <div class="cb-filters" role="group" aria-label="剪贴板筛选">
+      <span class="cb-chip is-on">全部</span>
+      <span class="cb-chip">文本</span>
+      <span class="cb-chip">图片</span>
+      <span class="cb-chip">文件</span>
+      <span class="cb-chip">收藏</span>
+      <span class="cb-chip">来源<svg viewBox="0 0 8 8" aria-hidden="true"><path d="M1.4 3 4 5.6 6.6 3"/></svg></span>
+      <span class="cb-chip">标签<svg viewBox="0 0 8 8" aria-hidden="true"><path d="M1.4 3 4 5.6 6.6 3"/></svg></span>
+      <span class="cb-chip">集合<svg viewBox="0 0 8 8" aria-hidden="true"><path d="M1.4 3 4 5.6 6.6 3"/></svg></span>
+    </div>
+    <div class="cb-sort"><span>排序</span><span class="cb-select">最近复制 ▾</span><span class="cb-sortnote">9 条</span></div>
+    <div class="cb-list" aria-label="剪贴板条目（多选）">
+      <div class="cb-row"><span class="cb-row-top"><span class="cb-src">Safari</span><span class="cb-badge cb-badge--secret" title="敏感内容：默认掩码，复制 / 粘贴仍是原文">敏感</span><span class="cb-time">30 秒前</span><span class="cb-check" aria-hidden="true"></span></span><span class="cb-row-main"><span class="cb-glyph" aria-hidden="true"><svg class="cb-ic" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 3h8M2 6h8M2 9h5"/></svg></span><span class="cb-preview">•••••• 已隐藏</span><span class="cb-hits">×1</span></span></div>
+      <div class="cb-row is-checked"><span class="cb-row-top"><span class="cb-src">Terminal</span><span class="cb-time">45 秒前</span><span class="cb-check" aria-hidden="true"></span></span><span class="cb-row-main"><span class="cb-glyph" aria-hidden="true"><svg class="cb-ic" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 3h8M2 6h8M2 9h5"/></svg></span><span class="cb-preview is-mono">pnpm --dir ui check &amp;&amp; pnpm --dir ui build</span><span class="cb-hits">×5</span></span><span class="cb-row-meta"><span class="cb-tag">#命令</span><span class="cb-tag">#开发</span><span class="cb-tag cb-tag--coll">◇ 开发</span></span></div>
+      <div class="cb-row is-checked"><span class="cb-row-top"><span class="cb-src">Safari</span><span class="cb-badge cb-badge--pin" title="已收藏">★</span><span class="cb-time">2 分钟前</span><span class="cb-check" aria-hidden="true"></span></span><span class="cb-row-main"><span class="cb-glyph" aria-hidden="true"><svg class="cb-ic" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 3h8M2 6h8M2 9h5"/></svg></span><span class="cb-preview">https://github.com/yilan/app/releases/tag/v0.2.0</span><span class="cb-hits">×2</span></span><span class="cb-row-meta"><span class="cb-tag">#链接</span><span class="cb-tag">#收藏</span><span class="cb-tag cb-tag--coll">◇ 收藏</span></span></div>
+      <div class="cb-row"><span class="cb-row-top"><span class="cb-src">Terminal</span><span class="cb-time">5 分钟前</span><span class="cb-check" aria-hidden="true"></span></span><span class="cb-row-main"><span class="cb-glyph" aria-hidden="true"><svg class="cb-ic" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 3h8M2 6h8M2 9h5"/></svg></span><span class="cb-preview is-mono">{&quot;capture_mode&quot;:&quot;polling&quot;,&quot;paused&quot;:false,&quot;max_items&quot;:500}</span><span class="cb-hits">×1</span></span><span class="cb-row-meta"><span class="cb-tag">#开发</span></span></div>
+      <div class="cb-row is-checked"><span class="cb-row-top"><span class="cb-src">截图</span><span class="cb-time">15 分钟前</span><span class="cb-check" aria-hidden="true"></span></span><span class="cb-row-main"><span class="cb-mini" aria-hidden="true"></span><span class="cb-preview">截图 3024 × 1964</span><span class="cb-hits">×1</span></span></div>
+      <div class="cb-row"><span class="cb-row-top"><span class="cb-src">备忘录</span><span class="cb-time">30 分钟前</span><span class="cb-check" aria-hidden="true"></span></span><span class="cb-row-main"><span class="cb-glyph" aria-hidden="true"><svg class="cb-ic" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 3h8M2 6h8M2 9h5"/></svg></span><span class="cb-preview">M3 剪贴板前端验收清单：页头条数/上限、类型过滤、卡片流、底部常驻详情区…</span><span class="cb-badge cb-badge--rich">富文本</span><span class="cb-hits">×3</span></span><span class="cb-row-meta"><span class="cb-tag">#写作</span><span class="cb-tag cb-tag--coll">◇ 写作</span></span></div>
+      <div class="cb-row"><span class="cb-row-top"><span class="cb-src">Finder</span><span class="cb-time">1 小时前</span><span class="cb-check" aria-hidden="true"></span></span><span class="cb-row-main"><span class="cb-glyph" aria-hidden="true"><svg class="cb-ic" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 1.6h4L9.4 4v6.4H3z"/><path d="M6.8 1.8v2.4h2.4"/></svg></span><span class="cb-preview">3 个文件 · PNG</span><span class="cb-hits">×1</span></span></div>
+      <div class="cb-row"><span class="cb-row-top"><span class="cb-src">预览</span><span class="cb-time">2 小时前</span><span class="cb-check" aria-hidden="true"></span></span><span class="cb-row-main"><span class="cb-mini cb-mini--green" aria-hidden="true"></span><span class="cb-preview">设计稿 1440 × 900</span><span class="cb-hits">×2</span></span></div>
+      <div class="cb-row"><span class="cb-row-top"><span class="cb-src">Visual Studio Code</span><span class="cb-time">1 天前</span><span class="cb-check" aria-hidden="true"></span></span><span class="cb-row-main"><span class="cb-glyph" aria-hidden="true"><svg class="cb-ic" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 3h8M2 6h8M2 9h5"/></svg></span><span class="cb-preview is-mono">const items = await invoke&lt;ClipItem[]&gt;(&quot;clipboard_list&quot;, { kind: &quot;text&quot;…</span><span class="cb-hits">×7</span></span><span class="cb-row-meta"><span class="cb-tag">#开发</span></span></div>
+    </div>
+    <section class="cb-batch" aria-hidden="true">
+      <div class="cb-batch-row"><strong>已选 3 / 9 条</strong><span class="cb-linkbtn">全选</span><span class="cb-batch-hint">⌘A 全选 · 点卡片切换</span></div>
+      <div class="cb-batch-actions"><span class="cb-btn">收藏</span><span class="cb-btn">取消收藏</span><span class="cb-btn cb-btn--danger">删除</span><span class="cb-btn cb-btn--primary">完成</span></div>
+    </section>
+  </div>
+  <div class="cb-mask" data-mask>
+    <div class="cb-confirm" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+      <h2 id="confirm-title" data-title>删除所选条目</h2>
+      <p class="cb-confirm-lead" data-lead>将 3 条移入最近删除，7 天内可恢复；图片不会被立即回收。</p>
+      <div class="cb-actions">
+        <button type="button" class="cb-btn" data-cancel>取消</button>
+        <button type="button" class="cb-btn cb-btn--danger-solid" data-ok>移入最近删除</button>
+      </div>
+    </div>
+    <div class="cb-demo cb-demo--overlay" data-od-id="demo-only:confirm-states">
+      <span class="cb-demo-label">演示</span>
+      <div class="cb-seg" role="group" aria-label="切换确认浮层状态">
+        <button type="button" data-state="delete" aria-pressed="true">删除所选</button>
+        <button type="button" data-state="purge" aria-pressed="false">清空最近删除</button>
+        <button type="button" data-state="busy" aria-pressed="false">处理中</button>
+      </div>
+    </div>
+  </div>
+  <button type="button" class="cb-reopen" data-reopen hidden>重新打开确认浮层</button>
+  <div class="cb-toast" data-cb-toast role="status" aria-live="polite" hidden></div>
+</div>
+<script>
+(function () {
+  var root = document.querySelector(".rd-clipboard");
+  if (!root) return;
+  var mask = root.querySelector("[data-mask]");
+  var reopen = root.querySelector("[data-reopen]");
+  var titleEl = root.querySelector("[data-title]");
+  var leadEl = root.querySelector("[data-lead]");
+  var okBtn = root.querySelector("[data-ok]");
+  var cancelBtn = root.querySelector("[data-cancel]");
+  var toastEl = root.querySelector("[data-cb-toast]");
+  var toastTimer;
+  var states = {
+    "delete": { title: "删除所选条目", lead: "将 3 条移入最近删除，7 天内可恢复；图片不会被立即回收。", ok: "移入最近删除", toast: "已移入最近删除 3 条，7 天内可恢复", busy: false },
+    "purge": { title: "清空最近删除", lead: "将永久删除 3 条并回收对应图片，无法恢复。", ok: "永久删除", toast: "已永久删除 3 条（图片文件同时回收）", busy: false },
+    "busy": { title: "删除所选条目", lead: "将 3 条移入最近删除，7 天内可恢复；图片不会被立即回收。", ok: "处理中…", toast: "", busy: true }
+  };
+  var current = "delete";
+  function toast(msg) {
+    if (!msg) return;
+    toastEl.textContent = msg; toastEl.hidden = false;
+    clearTimeout(toastTimer); toastTimer = setTimeout(function () { toastEl.hidden = true; }, 1900);
+  }
+  function apply(state) {
+    current = state;
+    var s = states[state];
+    titleEl.textContent = s.title;
+    leadEl.textContent = s.lead;
+    okBtn.textContent = s.ok;
+    okBtn.disabled = s.busy;
+    cancelBtn.disabled = s.busy;
+    root.querySelectorAll("[data-state]").forEach(function (b) { b.setAttribute("aria-pressed", b.getAttribute("data-state") === state ? "true" : "false"); });
+  }
+  function closePanel() { mask.hidden = true; reopen.hidden = false; }
+  function openPanel() { mask.hidden = false; reopen.hidden = true; apply("delete"); }
+  root.addEventListener("click", function (e) {
+    var t = e.target;
+    if (!(t instanceof Element)) return;
+    if (t.closest("[data-reopen]")) { openPanel(); return; }
+    if (mask.hidden) return;
+    var st = t.closest("[data-state]");
+    if (st) { apply(st.getAttribute("data-state")); return; }
+    if (t.closest("[data-cancel]") || t === mask) { closePanel(); return; }
+    if (t.closest("[data-ok]")) {
+      var s = states[current];
+      if (s.busy) return;
+      closePanel(); toast(s.toast); return;
+    }
+  });
+  document.addEventListener("keydown", function (e) {
+    if (e.key !== "Escape" || mask.hidden) return;
+    e.preventDefault(); closePanel();
+  });
+})();
+</script>

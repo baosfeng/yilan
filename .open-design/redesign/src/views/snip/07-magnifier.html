@@ -1,0 +1,136 @@
+<!-- view {"group":"snip","id":"magnifier","title":"截图放大镜（120pt · 8× · RGB/Hex）","kind":"free","tab":"none","canvas":"1080x680","domain":"snip"} -->
+<div class="rd rd-snip snip-free" data-view="snip/magnifier" id="mag-view">
+    <div class="snip-desk" aria-hidden="true"></div>
+
+  <div class="mag-layout">
+    <section class="mag-stage" id="mag-stage" aria-label="放大镜取色演示区（移动指针 / 按住 Shift 切换 Hex 与 RGB）">
+      <div class="ms-bg" aria-hidden="true"></div>
+      <div class="mag-card">
+        <div class="mc-head"><i></i><i></i><i></i><b>示例窗口 · 合成像素图</b></div>
+        <div class="mc-body">
+          <h3>取色示例</h3>
+          <p>在下方示例色块上移动指针，放大镜实时显示 15 × 15 像素邻域（每格 8pt，放大 8×）；按住 Shift 在 Hex 与 rgb() 之间切换。</p>
+          <div class="mc-sample" id="mag-sample" role="img" aria-label="取色示例：按钮、色块与调色板"></div>
+        </div>
+      </div>
+      <div class="snip-mag" id="mag-lens" aria-hidden="true">
+        <div class="lens"><svg viewBox="0 0 15 15" id="mag-svg"></svg><div class="grid"></div><div class="cross-h"></div><div class="cross-v"></div><div class="pix"></div></div>
+        <div class="readout"><div class="line"><span class="coord" id="mag-coord">150, 82</span><span class="swatch" id="mag-swatch" style="background:#0a84ff"></span></div><div class="line"><span class="value" id="mag-value">#0A84FF</span><span class="sw" id="mag-mode">⇧ RGB</span></div></div>
+      </div>
+    </section>
+
+    <aside class="mag-specs" aria-label="放大镜规格说明" data-demo-only="true">
+      <div class="spec-card">
+        <h4><span class="dot"></span>放大镜规格</h4>
+        <div class="spec-grid">
+          <div class="spec-cell"><span>镜片尺寸</span><b>120 × 120 pt</b></div>
+          <div class="spec-cell"><span>放大倍率</span><b>8×</b></div>
+          <div class="spec-cell"><span>像素网格</span><b>15 × 15</b></div>
+          <div class="spec-cell"><span>每格大小</span><b>8 × 8 pt</b></div>
+          <div class="spec-cell"><span>采样来源</span><b>已抓取底图</b></div>
+          <div class="spec-cell"><span>网格线</span><b>0.5pt · 16% 白</b></div>
+        </div>
+        <div class="spec-note">从已抓取底图采样（不实时截屏）；每个底图像素显示为一格，取色时能看清落点。</div>
+      </div>
+      <div class="spec-card">
+        <h4><span class="dot"></span>读数</h4>
+        <div class="readout-demo">
+          <div class="rm"><div class="l"><span class="c">150, 82</span><span class="sw" style="background:#0a84ff"></span></div><div class="l"><span class="v">#0A84FF</span><span class="s">⇧ RGB</span></div></div>
+          <span class="cap">默认 Hex</span>
+        </div>
+        <div class="readout-demo">
+          <div class="rm"><div class="l"><span class="c">150, 82</span><span class="sw" style="background:#0a84ff"></span></div><div class="l"><span class="v">rgb(10, 132, 255)</span><span class="s">⇧ Hex</span></div></div>
+          <span class="cap">按住 Shift</span>
+        </div>
+        <div class="spec-note">坐标为本地点（四舍五入）；第一行坐标 + 当前像素色块，第二行色值 + Shift 切换提示。取色成功时底部浮出 <code>已复制 #RRGGBB</code> 提示。</div>
+      </div>
+      <div class="spec-card">
+        <h4><span class="dot"></span>显示时机与定位</h4>
+        <div class="spec-note">显示条件：框选前拖拽中，或取色工具（<code>C</code>）启用时；有选区且非取色工具时隐藏。默认跟随指针右下 18pt，靠近画布边缘自动翻转到左上 / 上方，不遮挡当前像素。</div>
+      </div>
+    </aside>
+  </div>
+
+  <div class="snip-toast" data-toast role="status"></div>
+</div>
+<script>
+(function(){
+  var root=document.getElementById('mag-view');
+  var stage=document.getElementById('mag-stage');
+  var sample=document.getElementById('mag-sample');
+  var lens=root.querySelector('#mag-lens');
+  var svg=root.querySelector('#mag-svg');
+  var coord=root.querySelector('#mag-coord'), swatch=root.querySelector('#mag-swatch'), value=root.querySelector('#mag-value'), mode=root.querySelector('#mag-mode');
+  var toast=root.querySelector('[data-toast]'), timer;
+  function notify(m){ toast.textContent=m; toast.classList.add('show'); clearTimeout(timer); timer=setTimeout(function(){ toast.classList.remove('show'); },1700); }
+  var W=568, H=300;
+  var rects=[
+    {x:0,y:0,w:568,h:40,c:'#1c1c1e'},
+    {x:24,y:64,w:140,h:44,c:'#0a84ff'},
+    {x:180,y:64,w:96,h:44,c:'#34c759'},
+    {x:292,y:64,w:88,h:44,c:'#ff9500'},
+    {x:24,y:128,w:380,h:3,c:'#d1d5db'},
+    {x:24,y:152,w:280,h:12,c:'#4b4b50'},
+    {x:24,y:178,w:200,h:12,c:'#8e8e93'},
+    {x:24,y:204,w:320,h:12,c:'#c7c7cc'},
+    {x:420,y:128,w:48,h:48,c:'#af52de'},
+    {x:480,y:128,w:48,h:48,c:'#32ade6'}
+  ];
+  var pal=['#ff3b30','#ff9500','#ffd60a','#34c759','#0a84ff','#bf5af2','#ffffff','#1c1c1e','#8e8e93','#32ade6','#ff2d55','#30d158'];
+  pal.forEach(function(c,i){ rects.push({x:24+i*30,y:236,w:30,h:28,c:c}); });
+  var labels=[{x:78,y:80,t:'导出'},{x:204,y:80,t:'完成'},{x:312,y:80,t:'警告'}];
+  var html='';
+  rects.forEach(function(r){ html+='<div class="pixrect" style="left:'+r.x+'px;top:'+r.y+'px;width:'+r.w+'px;height:'+r.h+'px;background:'+r.c+'"></div>'; });
+  labels.forEach(function(l){ html+='<div class="pixlabel" style="left:'+l.x+'px;top:'+l.y+'px;color:#ffffff">'+l.t+'</div>'; });
+  html+='<div class="pixlabel" style="left:14px;top:11px;color:#f5f5f7;font-weight:500">示例窗口 · 预览 / 代码</div>';
+  sample.innerHTML=html;
+  function colorAt(x,y){
+    x=Math.max(0,Math.min(W-1,Math.floor(x))); y=Math.max(0,Math.min(H-1,Math.floor(y)));
+    for(var i=rects.length-1;i>=0;i--){ var r=rects[i]; if(x>=r.x && x<r.x+r.w && y>=r.y && y<r.y+r.h) return r.c; }
+    return '#f5f5f7';
+  }
+  function hex2rgb(h){ h=h.replace('#',''); return [parseInt(h.slice(0,2),16),parseInt(h.slice(2,4),16),parseInt(h.slice(4,6),16)]; }
+  function rgb2hex(r,g,b){ return '#'+[r,g,b].map(function(v){ return v.toString(16).padStart(2,'0'); }).join('').toUpperCase(); }
+  var cursor={x:150,y:82}, shift=false;
+  function render(){
+    var cx=Math.max(0,Math.min(W-1,Math.floor(cursor.x))), cy=Math.max(0,Math.min(H-1,Math.floor(cursor.y)));
+    var s='';
+    for(var j=-7;j<=7;j++) for(var i=-7;i<=7;i++){
+      var px=Math.max(0,Math.min(W-1,cx+i)), py=Math.max(0,Math.min(H-1,cy+j));
+      s+='<rect x="'+(i+7)+'" y="'+(j+7)+'" width="1.02" height="1.02" fill="'+colorAt(px,py)+'"/>';
+    }
+    svg.innerHTML=s;
+    var hex=colorAt(cx,cy), rgb=hex2rgb(hex);
+    swatch.style.background=hex;
+    coord.textContent=Math.round(cursor.x)+', '+Math.round(cursor.y);
+    value.textContent = shift ? 'rgb('+rgb[0]+', '+rgb[1]+', '+rgb[2]+')' : rgb2hex(rgb[0],rgb[1],rgb[2]);
+    mode.textContent = shift ? '⇧ Hex' : '⇧ RGB';
+    var sr=sample.getBoundingClientRect(), st=stage.getBoundingClientRect();
+    var sx=sr.left-st.left+cursor.x, sy=sr.top-st.top+cursor.y;
+    var left=sx+18, top=sy+18, above=false;
+    if(left+120 > st.width-8) left=sx-138;
+    if(top+124+58 > st.height-8){ above=true; top=sy-18-120; if(top<8) top=sy+18; }
+    left=Math.max(8,Math.min(st.width-128,left));
+    lens.style.left=left+'px'; lens.style.top=Math.max(8,top)+'px';
+    lens.classList.toggle('above', above);
+  }
+  function move(e){
+    var r=sample.getBoundingClientRect();
+    cursor.x=Math.max(0,Math.min(W-1,e.clientX-r.left));
+    cursor.y=Math.max(0,Math.min(H-1,e.clientY-r.top));
+    render();
+  }
+  stage.addEventListener('pointermove', move);
+  stage.addEventListener('pointerdown', function(e){
+    var r=sample.getBoundingClientRect();
+    cursor.x=Math.max(0,Math.min(W-1,e.clientX-r.left)); cursor.y=Math.max(0,Math.min(H-1,e.clientY-r.top)); render();
+    var rgb=hex2rgb(colorAt(cursor.x,cursor.y)), hex=rgb2hex(rgb[0],rgb[1],rgb[2]);
+    notify('已复制 ' + (shift ? 'rgb('+rgb.join(', ')+')' : hex));
+  });
+  sample.addEventListener('pointerleave', function(){ notify('指针离开示例区 · 保持最后读数'); });
+  document.addEventListener('keydown', function(e){ if(e.key==='Shift'){ shift=true; render(); } });
+  document.addEventListener('keyup', function(e){ if(e.key==='Shift'){ shift=false; render(); } });
+  window.addEventListener('resize', render);
+  render();
+})();
+</script>

@@ -1,0 +1,108 @@
+/* 一览 · 重设计原型 · Token 总览主屏（domain=panel，作用域 .rd-panel）
+   参考 ui/src/lib/token/{TokenPage,OverviewScreen}.svelte。 */
+
+.rd-panel .ph-tk-page { display: flex; flex-direction: column; gap: 3px; min-height: 100%; }
+.rd-panel .ph-tk-source { flex: none; font-size: 11px; line-height: 1.4; color: var(--accent-ink); padding: 1px 5px; border-radius: 5px; background: var(--accent-tint); white-space: nowrap; }
+.rd-panel .ph-tk-sessions { font-size: 11px; color: var(--ink-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rd-panel .ph-tk-head-act { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; }
+.rd-panel .ph-tk-head-act .ph-seg button { padding: 0 7px; font-size: 11px; }
+
+.rd-panel .ph-tk-switch { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.rd-panel .ph-tk-switch-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.rd-panel .ph-tk-srcbar { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; min-width: 0; }
+.rd-panel .ph-tk-srcchip { appearance: none; flex: none; height: 28px; padding: 0 8px; border: 1px solid var(--hairline); border-radius: 7px; background: var(--control); color: var(--ink-2); font: inherit; font-size: 11.5px; letter-spacing: -.01em; line-height: 1; white-space: nowrap; cursor: pointer; }
+.rd-panel .ph-tk-srcchip:hover { color: var(--ink); border-color: var(--hairline-strong); }
+.rd-panel .ph-tk-srcchip.active { color: var(--accent-ink); border-color: color-mix(in srgb, var(--accent) 42%, var(--hairline)); background: var(--accent-tint); font-weight: 600; }
+
+.rd-panel .ph-tk-hero { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 3px 10px; }
+.rd-panel .ph-tk-hero-main { display: flex; flex-direction: column; gap: 0; min-width: 0; }
+.rd-panel .ph-tk-hero-label { font-size: 11px; line-height: 1.2; color: var(--ink-2); white-space: nowrap; }
+.rd-panel .ph-tk-hero-value { font-family: var(--font-num); font-size: 21px; font-weight: 680; line-height: 1.05; font-variant-numeric: tabular-nums; letter-spacing: -.02em; white-space: nowrap; }
+.rd-panel .ph-tk-hero-value em { font-style: normal; font-family: var(--font-ui); font-size: 11.5px; font-weight: 500; color: var(--ink-3); margin-left: 4px; }
+.rd-panel .ph-tk-hero-side { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; min-width: 0; }
+.rd-panel .ph-tk-delta { font-size: 11px; line-height: 1.3; font-weight: 500; color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rd-panel .ph-tk-delta.up { color: var(--warning); }
+.rd-panel .ph-tk-delta.down { color: var(--success); }
+.rd-panel .ph-tk-sub { font-size: 11px; line-height: 1.25; color: var(--ink-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+.rd-panel .ph-tk-families { flex: none; display: grid; grid-template-columns: 1fr 1fr; gap: 3px; }
+.rd-panel .ph-tk-fam { display: flex; align-items: center; justify-content: space-between; gap: 4px; padding: 2px 10px 3px; min-width: 0; }
+.rd-panel .ph-tk-fam-text { display: flex; flex-direction: column; min-width: 0; }
+.rd-panel .ph-tk-fam-label { font-size: 11px; line-height: 1.2; color: var(--ink-3); white-space: nowrap; }
+.rd-panel .ph-tk-fam-line { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+.rd-panel .ph-tk-fam-value { font-family: var(--font-num); font-size: 16px; font-weight: 650; line-height: 1.08; letter-spacing: -.01em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rd-panel .ph-tk-fam-share { font-size: 11px; line-height: 1.2; color: var(--ink-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rd-panel .ph-tk-spark { flex: none; width: 70px; height: 26px; display: block; overflow: visible; }
+
+.rd-panel .ph-tk-cache { appearance: none; flex: none; min-height: 32px; display: flex; align-items: center; gap: 6px; padding: 2px 10px; width: 100%; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.rd-panel .ph-tk-cache:hover { border-color: color-mix(in srgb, var(--purple) 35%, var(--hairline)); background: color-mix(in srgb, var(--purple) 5%, var(--card)); }
+.rd-panel .ph-tk-cache .ring { flex: none; width: 30px; height: 30px; }
+.rd-panel .ph-tk-cache-rate { font-family: var(--font-num); font-size: 17px; font-weight: 680; line-height: 1; font-variant-numeric: tabular-nums; letter-spacing: -.01em; min-width: 50px; white-space: nowrap; }
+.rd-panel .ph-tk-cache-label { font-size: 11px; color: var(--ink-2); white-space: nowrap; }
+.rd-panel .ph-tk-cache-parts { flex: 1 1 auto; min-width: 0; font-size: 11px; color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; }
+.rd-panel .ph-tk-cache-parts b { font-weight: 600; color: var(--ink); }
+.rd-panel .ph-tk-cache-parts .ratio { color: var(--ink-3); margin-left: 2px; }
+.rd-panel .ph-tk-chev { width: 14px; height: 14px; color: var(--ink-3); flex: none; }
+
+.rd-panel .ph-tk-block { flex: none; display: flex; flex-direction: column; gap: 2px; padding: 3px 10px 4px; }
+.rd-panel .ph-tk-bk-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 1px 6px; min-width: 0; }
+.rd-panel .ph-tk-bk-title { font-size: 12px; line-height: 1.15; font-weight: 600; white-space: nowrap; }
+.rd-panel .ph-tk-bk-range { font-size: 11px; color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rd-panel .ph-tk-bk-remain { font-size: 11px; color: var(--ink-3); white-space: nowrap; }
+.rd-panel .ph-tk-bk-stats { flex: 1 1 100%; justify-content: space-between; display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.rd-panel .ph-tk-bk-stat { display: inline-flex; align-items: baseline; gap: 3px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.rd-panel .ph-tk-bk-stat i { font-style: normal; font-size: 11px; color: var(--ink-3); }
+.rd-panel .ph-tk-bk-stat b { font-family: var(--font-num); font-size: 12px; font-weight: 620; color: var(--ink); line-height: 1.15; }
+.rd-panel .ph-tk-bk-stat em { font-style: normal; font-size: 11px; color: var(--ink-2); }
+.rd-panel .ph-tk-bk-hours { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; align-items: end; }
+.rd-panel .ph-tk-bk-cell { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 1px; min-width: 0; }
+.rd-panel .ph-tk-bk-cell i { width: 58%; border-radius: 2px; background: color-mix(in srgb, var(--accent) 55%, transparent); }
+.rd-panel .ph-tk-bk-cell i.empty { background: color-mix(in srgb, var(--ink-3) 16%, transparent); }
+.rd-panel .ph-tk-bk-cell em { font-style: normal; font-size: 11px; line-height: 1.15; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+
+.rd-panel .ph-tk-chart { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 1px; padding: 3px 9px 3px; }
+.rd-panel .ph-tk-chart-head { flex: none; display: flex; align-items: center; gap: 3px; min-height: 28px; min-width: 0; }
+.rd-panel .ph-tk-chart-title { font-size: 12px; font-weight: 600; margin-right: 2px; white-space: nowrap; }
+.rd-panel .ph-tk-chart-head .ph-seg { height: 28px; padding: 0 1px; }
+.rd-panel .ph-tk-chart-head .ph-seg button { height: 28px; padding: 0 6px; font-size: 11px; }
+.rd-panel .ph-tk-tiny { appearance: none; border: 1px solid var(--hairline); background: var(--control); color: var(--ink-2); font: inherit; font-size: 11px; line-height: 1; height: 28px; padding: 0 6px; border-radius: 6px; cursor: pointer; white-space: nowrap; }
+.rd-panel .ph-tk-tiny:hover { color: var(--ink); border-color: var(--hairline-strong); }
+.rd-panel .ph-tk-tiny.active { color: var(--accent-ink); border-color: color-mix(in srgb, var(--accent) 42%, var(--hairline)); background: var(--accent-tint); }
+.rd-panel .ph-tk-link { appearance: none; border: 0; background: transparent; color: var(--accent-ink); font: inherit; font-size: 11px; padding: 0 3px; height: 28px; border-radius: 6px; cursor: pointer; white-space: nowrap; display: inline-flex; align-items: center; }
+.rd-panel .ph-tk-link:hover { background: var(--accent-tint); }
+.rd-panel .ph-tk-link.trend { margin-left: auto; }
+.rd-panel .ph-tk-chart-body { flex: 1 1 auto; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
+.rd-panel .ph-tk-bars { display: block; width: 100%; flex: 1 1 auto; min-height: 0; height: 86px; }
+.rd-panel .ph-tk-bars .empty-col { fill: var(--track); }
+.rd-panel .ph-tk-chart-foot { flex: none; display: flex; align-items: center; gap: 8px; font-size: 11px; line-height: 1.2; color: var(--ink-3); white-space: nowrap; min-height: 14px; }
+.rd-panel .ph-tk-key { display: inline-flex; align-items: center; gap: 4px; }
+.rd-panel .ph-tk-key i { width: 6px; height: 6px; border-radius: 2px; display: inline-block; }
+.rd-panel .ph-tk-foot-hint { margin-left: auto; }
+.rd-panel .ph-tk-warn { color: var(--warning); white-space: nowrap; }
+
+.rd-panel .ph-tk-distro { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px 9px; }
+.rd-panel .ph-tk-distro-row { display: grid; grid-template-columns: 92px 64px 1fr 56px; align-items: center; gap: 6px; font-size: 11.5px; }
+.rd-panel .ph-tk-distro-row .nm { font-weight: 600; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rd-panel .ph-tk-distro-row .amt { font-family: var(--font-num); font-variant-numeric: tabular-nums; color: var(--ink-2); }
+.rd-panel .ph-tk-distro-row .pct { text-align: right; font-family: var(--font-num); font-weight: 650; font-variant-numeric: tabular-nums; }
+.rd-panel .ph-tk-dbar { height: 6px; border-radius: 3px; background: var(--track); overflow: hidden; }
+.rd-panel .ph-tk-dbar i { display: block; height: 100%; border-radius: 3px; background: var(--accent); }
+.rd-panel .ph-tk-distro-row:nth-child(2) .ph-tk-dbar i { background: var(--purple-fill); }
+.rd-panel .ph-tk-distro-row:nth-child(3) .ph-tk-dbar i { background: var(--teal-fill); }
+.rd-panel .ph-tk-distro-row:nth-child(4) .ph-tk-dbar i { background: var(--success-fill); }
+.rd-panel .ph-tk-distro-row:nth-child(5) .ph-tk-dbar i { background: var(--warning-fill); }
+.rd-panel .ph-tk-status { flex: none; display: flex; align-items: center; gap: 10px; padding: 1px 2px; font-size: 11px; color: var(--ink-3); min-height: 16px; }
+.rd-panel .ph-tk-status .left { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rd-panel .ph-tk-status .right { margin-left: auto; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.rd-panel .ph-tk-distro-note { margin: 0; font-size: 11px; line-height: 1.5; color: var(--ink-3); }
+.rd-panel .ph-tk-overview { display: flex; flex-direction: column; gap: 3px; flex: 1 1 auto; min-height: 0; min-width: 0; }
+.rd-panel .ph-tk-axis { display: flex; justify-content: space-between; align-items: center; font-size: 11px; line-height: 14px; color: var(--ink-3); font-variant-numeric: tabular-nums; white-space: nowrap; padding: 0 1px; }
+.rd-panel .ph-tk-axis .now { color: var(--ink-2); font-weight: 500; }
+.rd-panel .ph-tk-cache-parts { white-space: normal; overflow-wrap: anywhere; }
+.rd-panel .ph-tk-srcbar .ph-tk-srcchip { max-width: 100%; }
+.rd-panel .ph-tk-cache-rate { min-width: 46px; }
+/* 一屏高度预算：chart 不再伸展，按内容固定 */
+.rd-panel .ph-tk-page { gap: 2px; }
+.rd-panel .ph-tk-hero { padding: 2px 10px 3px; }
+.rd-panel .ph-tk-chart { flex: 0 0 auto; }
+.rd-panel .ph-tk-bars { flex: 0 0 auto; height: 64px; }

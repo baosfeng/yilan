@@ -1,0 +1,167 @@
+<!-- view {"group":"panel","id":"network","title":"主面板 · 网络","kind":"panel","tab":"network","canvas":"432x560","flush":false,"domain":"panel"} -->
+<div class="rd rd-panel" data-view="panel/network">
+  <div class="ph-page ph-net">
+    <section class="ph-card ph-n-hero" aria-label="实时速率、速率历史与今日流量">
+      <div class="ph-n-hero-head">
+        <span class="ph-block-title">实时速率</span>
+        <span class="ph-muted">采样 1s · 486 进程</span>
+        <span class="ph-muted ph-n-total">合计 <b>10.7 MB/s</b></span>
+      </div>
+      <div class="ph-n-live-row">
+        <div class="ph-n-live">
+          <span class="ph-n-live-k down"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v9M4.5 8.5 8 12l3.5-3.5"/></svg>下行</span>
+          <div class="ph-n-live-v down">8.30<span class="ph-n-unit">MB/s</span></div>
+        </div>
+        <div class="ph-n-live">
+          <span class="ph-n-live-k up"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 13V4M4.5 7.5 8 4l3.5 3.5"/></svg>上行</span>
+          <div class="ph-n-live-v up">2.38<span class="ph-n-unit">MB/s</span></div>
+        </div>
+      </div>
+      <div class="ph-n-hist-head">
+        <span class="ph-block-title">速率历史</span>
+        <span class="ph-n-legend"><i class="ph-n-ld down"></i>下行<i class="ph-n-ld up"></i>上行</span>
+        <div class="ph-seg" role="group" aria-label="速率历史时间范围" data-net-range>
+          <button type="button" aria-pressed="false" data-range="1h">1h</button>
+          <button type="button" aria-pressed="false" data-range="6h">6h</button>
+          <button type="button" aria-pressed="true" data-range="24h">24h</button>
+          <button type="button" aria-pressed="false" data-range="7d">7d</button>
+        </div>
+      </div>
+      <svg class="ph-nchart" viewBox="0 0 300 50" preserveAspectRatio="none" role="img" aria-label="速率历史曲线（下行 / 上行）" data-net-chart></svg>
+      <div class="ph-n-axis"><span data-net-from>12-22 00:00</span><span data-net-mid>近 24 小时</span><span class="now">现在</span></div>
+      <div class="ph-n-today">
+        <div class="ph-n-today-line">
+          <span class="ph-n-today-t">今日流量</span>
+          <span class="ph-n-leg down"><i></i>下行 <b>3.22 G</b><em>87%</em></span>
+          <span class="ph-n-leg up"><i></i>上行 <b>465 M</b><em>13%</em></span>
+          <span class="ph-n-today-total">合计 3.69 G</span>
+        </div>
+        <div class="ph-n-segbar" aria-hidden="true"><i class="d" style="width:87%"></i><i class="u" style="width:13%"></i></div>
+      </div>
+    </section>
+
+    <section class="ph-card ph-n-proc" aria-label="进程流量">
+      <div class="ph-n-card-head">
+        <span class="ph-block-title">进程流量</span>
+        <span class="ph-muted">按实时速率 · Top 10 · 点击展开近 5 分钟曲线</span>
+      </div>
+      <div class="ph-n-proc-ctl">
+        <div class="ph-n-modes" role="group" aria-label="进程流量聚合方式" data-net-mode>
+          <button type="button" aria-pressed="true" data-mode="app">按应用</button>
+          <button type="button" aria-pressed="false" data-mode="process">按进程</button>
+        </div>
+        <label class="ph-n-search">
+          <svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.2"/><path d="m10.2 10.2 3 3"/></svg>
+          <input type="search" placeholder="搜索进程名或 PID" aria-label="搜索进程流量" data-net-search autocomplete="off" spellcheck="false">
+        </label>
+      </div>
+      <div class="ph-n-toplist" data-net-list></div>
+      <p class="ph-n-empty" data-net-empty hidden>没有匹配的进程</p>
+    </section>
+
+    <section class="ph-card ph-n-wifi" aria-label="Wi‑Fi 链路" title="已连接（系统未授予定位权限，SSID 不下发）">
+      <span class="ph-n-wico"><svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M2.2 5.8a8.6 8.6 0 0 1 11.6 0M4.5 8.3a5.2 5.2 0 0 1 7 0M6.6 10.6a2.1 2.1 0 0 1 2.8 0"/><circle cx="8" cy="12.6" r=".7" fill="currentColor" stroke="none"/></svg></span>
+      <span class="ph-n-wname">Wi‑Fi</span>
+      <span class="ph-n-wstate"><i></i>已连接</span>
+      <span class="ph-n-wmeta">
+        <span>信道 149</span><span>−54 dBm</span><span>866.7 Mbps</span>
+        <span class="ph-n-sig" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i></span>
+      </span>
+    </section>
+  </div>
+  <script>(function () {
+    var root = document.querySelector('.rd[data-view="panel/network"]');
+    if (!root) return;
+    var APPS = [
+      ["Google Chrome Helper","1.32 M","397 K",4],["Google Chrome","804 K","241 K",2],["node","638 K","192 K",3],
+      ["Safari","281 K","84.3 K",2],["Spotify","182 K","54.5 K",1],["Dropbox","87.3 K","26.2 K",1],
+      ["com.apple.WebKit.Networking","48.2 K","14.5 K",1],["Mail","41.5 K","12.1 K",1],["Slack","36.8 K","9.4 K",1],["Telegram","28.4 K","7.8 K",1]
+    ];
+    var PROCS = [
+      ["Google Chrome Helper",5312,"1.32 M","397 K"],["Google Chrome",4280,"804 K","241 K"],["node",9041,"638 K","192 K"],
+      ["Google Chrome Helper",5377,"312 K","96.4 K"],["Safari",2204,"281 K","84.3 K"],["Google Chrome Helper",5402,"198 K","61.2 K"],
+      ["Spotify",7710,"182 K","54.5 K"],["Dropbox",3318,"87.3 K","26.2 K"],["com.apple.WebKit.Networking",2290,"48.2 K","14.5 K"],["Mail",1156,"41.5 K","12.1 K"]
+    ];
+    var RANGES = {
+      "1h": { n: 60, seed: 11, amp: .55, mid: "近 1 小时", from: "21:38", peaks: [[.56, .95], [.76, .55]] },
+      "6h": { n: 72, seed: 23, amp: .45, mid: "近 6 小时", from: "16:38", peaks: [[.28, .85], [.66, .58]] },
+      "24h": { n: 96, seed: 37, amp: .42, mid: "近 24 小时", from: "12-22 00:00", peaks: [[.31, .92], [.58, .55], [.76, .44]] },
+      "7d": { n: 84, seed: 53, amp: .38, mid: "近 7 天", from: "12-16", peaks: [[.2, .7], [.52, .96], [.8, .62]] }
+    };
+    function rng(seed) { var s = seed >>> 0; return function () { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; }; }
+    var svg = root.querySelector("[data-net-chart]");
+    function build(range) {
+      var cfg = RANGES[range];
+      var r = rng(cfg.seed), rx = [], tx = [], i, t;
+      for (i = 0; i < cfg.n; i++) {
+        t = i / (cfg.n - 1);
+        var base = 0.16 + cfg.amp * 0.3 * Math.sin(t * 7.2 + cfg.seed) + cfg.amp * 0.18 * Math.sin(t * 23 + cfg.seed * 0.7);
+        var noise = (r() - 0.5) * 0.16 * cfg.amp;
+        var spike = 0;
+        for (var k = 0; k < cfg.peaks.length; k++) { var p = cfg.peaks[k]; spike = Math.max(spike, p[1] * Math.exp(-Math.pow((t - p[0]) / 0.055, 2))); }
+        rx.push(Math.max(0.03, Math.min(1, base + Math.abs(noise) + spike * 0.72)));
+        tx.push(Math.max(0.02, Math.min(0.6, base * 0.32 + Math.abs(r() - 0.5) * 0.1 + spike * 0.18)));
+      }
+      var W = 300, H = 50, PAD = 2, TOP = 2, yMax = 0;
+      rx.concat(tx).forEach(function (v) { yMax = Math.max(yMax, v); });
+      function pts(arr) { return arr.map(function (v, idx) { var x = idx / (arr.length - 1) * W; var y = H - PAD - Math.min(1, v / yMax) * (H - PAD - TOP); return (idx ? "L" : "M") + x.toFixed(1) + "," + y.toFixed(1); }).join(" "); }
+      var pRx = pts(rx), pTx = pts(tx);
+      var area = pRx + " L" + W + "," + (H - PAD) + " L0," + (H - PAD) + " Z";
+      var endRx = rx[rx.length - 1] / yMax, endTx = tx[tx.length - 1] / yMax;
+      var cy = function (v) { return (H - PAD - Math.min(1, v) * (H - PAD - TOP)).toFixed(1); };
+      svg.innerHTML = '<defs><linearGradient id="ph-net-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--series-down)" stop-opacity="0.22"/><stop offset="1" stop-color="var(--series-down)" stop-opacity="0"/></linearGradient></defs>'
+        + '<line class="ph-ngrid" x1="0" x2="300" y1="16.5" y2="16.5"/><line class="ph-ngrid" x1="0" x2="300" y1="33.5" y2="33.5"/>'
+        + '<path d="' + area + '" fill="url(#ph-net-fill)"/>'
+        + '<path d="' + pTx + '" fill="none" stroke="var(--series-up)" stroke-width="1.5" stroke-linecap="round" vector-effect="non-scaling-stroke"/>'
+        + '<path d="' + pRx + '" fill="none" stroke="var(--series-down)" stroke-width="1.8" stroke-linecap="round" vector-effect="non-scaling-stroke"/>'
+        + '<circle cx="300" cy="' + cy(endRx) + '" r="2.6" fill="var(--series-down)" stroke="var(--card)" stroke-width="1"/>'
+        + '<circle cx="300" cy="' + cy(endTx) + '" r="2.2" fill="var(--series-up)" stroke="var(--card)" stroke-width="1"/>';
+      root.querySelector("[data-net-mid]").textContent = cfg.mid;
+      root.querySelector("[data-net-from]").textContent = cfg.from;
+    }
+    root.querySelectorAll("[data-net-range] button").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        root.querySelectorAll("[data-net-range] button").forEach(function (b) { b.setAttribute("aria-pressed", b === btn ? "true" : "false"); });
+        build(btn.getAttribute("data-range"));
+      });
+    });
+    build("24h");
+    var mode = "app", query = "";
+    function esc(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;"); }
+    function render() {
+      var list = root.querySelector("[data-net-list]"), empty = root.querySelector("[data-net-empty]");
+      var q = query.trim().toLowerCase();
+      var rows = [];
+      if (mode === "app") {
+        APPS.forEach(function (a) {
+          if (q && a[0].toLowerCase().indexOf(q) === -1) return;
+          rows.push('<button type="button" class="ph-n-toprow" data-open-proc="1" title="' + esc(a[0]) + ' · 同名合并 ' + a[3] + ' 个进程，点击展开近 5 分钟曲线"><span class="ph-n-rank">' + (rows.length + 1) + '</span><span class="ph-n-pname">' + esc(a[0]) + '</span><span class="ph-n-pval"><span class="rx">↓' + a[1].replace(" ", "") + '</span><span class="tx">↑' + a[2].replace(" ", "") + '</span></span></button>');
+        });
+      } else {
+        PROCS.forEach(function (p) {
+          if (q && p[0].toLowerCase().indexOf(q) === -1 && String(p[1]).indexOf(q) === -1) return;
+          rows.push('<button type="button" class="ph-n-toprow" data-open-proc="1" title="' + esc(p[0]) + ' · PID ' + p[1] + '，点击展开近 5 分钟曲线"><span class="ph-n-rank">' + (rows.length + 1) + '</span><span class="ph-n-pname">' + esc(p[0]) + '<em>#' + p[1] + '</em></span><span class="ph-n-pval"><span class="rx">↓' + p[2] + '</span><span class="tx">↑' + p[3] + '</span></span></button>');
+        });
+      }
+      list.innerHTML = rows.join("");
+      list.hidden = rows.length === 0;
+      empty.hidden = rows.length !== 0;
+      list.querySelectorAll("[data-open-proc]").forEach(function (row) {
+        row.addEventListener("click", function () {
+          var dark = document.documentElement.getAttribute("data-theme") === "dark";
+          window.location.href = "panel--network-process.html" + (dark ? "?theme=dark" : "");
+        });
+      });
+    }
+    root.querySelectorAll("[data-net-mode] button").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        mode = btn.getAttribute("data-mode");
+        root.querySelectorAll("[data-net-mode] button").forEach(function (b) { b.setAttribute("aria-pressed", b === btn ? "true" : "false"); });
+        render();
+      });
+    });
+    var search = root.querySelector("[data-net-search]");
+    search.addEventListener("input", function () { query = search.value; render(); });
+    render();
+  })();</script>
+</div>

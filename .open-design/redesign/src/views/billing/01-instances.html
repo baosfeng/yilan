@@ -1,0 +1,203 @@
+<!-- view {"group":"billing","id":"instances","title":"额度 · 实例管理","kind":"panel","tab":"billing","canvas":"432x560","flush":false,"domain":"billing"} -->
+<div class="rd rd-billing" data-view="billing/instances">
+  <div class="bt-view">
+    <header class="bt-bar">
+      <a class="bt-back" href="panel--billing.html" data-rd-keep-theme title="返回额度" aria-label="返回额度"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M9.8 3.4 5.2 8l4.6 4.6"/></svg><span>额度</span></a>
+      <h2 class="bt-h2">额度来源</h2>
+      <span class="bt-count" id="bt-count">18 / 19 已配置</span>
+      <button type="button" class="bt-iconbtn bt-push" id="bt-refresh" aria-label="刷新额度" title="刷新额度"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.6-3.7M13 2.6V6h-3.4"/></svg></button>
+    </header>
+
+    <section class="bt-card bt-prefs" aria-label="提醒开关">
+      <div class="bt-ghead"><span class="bt-gtitle">数据源</span><span class="bt-gsub">提醒开关 · 同一额度同周期只提醒一次</span></div>
+      <div class="bt-prefrow">
+        <button type="button" class="bt-chip on" data-pref="exhausted" aria-pressed="true"><i class="bt-dot"></i>用尽 / 偏低</button>
+        <button type="button" class="bt-chip on" data-pref="recovered" aria-pressed="true"><i class="bt-dot"></i>恢复</button>
+        <button type="button" class="bt-chip" data-pref="recovery" aria-pressed="false"><i class="bt-dot"></i>回升</button>
+        <label class="bt-thr off" id="bt-thr" for="bt-thrv">回升 ≥ <input id="bt-thrv" type="number" min="1" max="50" value="10" inputmode="numeric" aria-label="回升提醒阈值（百分点）" disabled> 个百分点</label>
+      </div>
+    </section>
+
+    <section class="bt-card bt-listcard" aria-label="额度实例">
+      <div class="bt-listhead bt-ghead"><span class="bt-gtitle">实例</span><span class="bt-gsub">未配置只在「已启用」后才会出现在额度页</span></div>
+      <div class="bt-list" id="bt-list"></div>
+      <div id="bt-addslot"></div>
+    </section>
+    <div class="bt-toast" id="bt-toast" role="status" aria-live="polite"></div>
+  </div>
+  <script>
+  (function () {
+    var root = document.querySelector('.rd-billing[data-view="billing/instances"]');
+    if (!root) return;
+  var SYMBOL = { claude: "sparkles", codex: "terminal", cursor: "cursor", deepseek: "brain", moonshot: "moon", openrouter: "branch", ollama: "cloud", "open-design": "palette", "opencode-go": "terminal", copilot: "copilot", gemini: "gemini", zai: "zai", grok: "grok", amp: "amp", devin: "devin", muse: "muse" };
+  var EXTRA = {"plus":"<path d=\"M8 3.2v9.6M3.2 8h9.6\"/>","pencil":"<path d=\"M10.8 2.6l2.6 2.6-7.6 7.6-3.2.6.6-3.2z\"/><path d=\"M9.4 4l2.6 2.6\"/>","key":"<circle cx=\"5.4\" cy=\"10.6\" r=\"2.4\"/><path d=\"M7.1 8.9l5.6-5.6M10.6 5.4l1.8 1.8M9.3 6.7l1.4 1.4\"/>","x":"<path d=\"M4 4l8 8M12 4l-8 8\"/>","trash":"<path d=\"M3 4.6h10M6.2 4.6V3.2h3.6v1.4M4.4 4.6l.6 8.2h6l.6-8.2M6.8 7v3.6M9.2 7v3.6\"/>"};
+  var ICON = {"sparkles":"<path d=\"M8 2l1.2 3.3L12.5 6.5 9.2 7.7 8 11l-1.2-3.3L3.5 6.5l3.3-1.2z\"/><path d=\"M12.5 11l.5 1.3 1.3.5-1.3.5-.5 1.3-.5-1.3-1.3-.5 1.3-.5z\"/>","terminal":"<path d=\"M2.8 4.5l3.4 3.5-3.4 3.5M8.2 11.8h5\"/>","cursor":"<path d=\"M3.5 2.5l8.5 4.6-3.6 1.1-1.3 3.6z\"/><path d=\"M8.6 9.2l3 3.3\"/>","brain":"<circle cx=\"6\" cy=\"8\" r=\"3.2\"/><circle cx=\"10\" cy=\"8\" r=\"3.2\"/><path d=\"M8 4.8v6.4\"/>","moon":"<path d=\"M12.5 10.2A5.3 5.3 0 0 1 5.8 3.5a5.3 5.3 0 1 0 6.7 6.7z\"/>","branch":"<circle cx=\"4\" cy=\"3.5\" r=\"1.4\"/><circle cx=\"12\" cy=\"4.5\" r=\"1.4\"/><circle cx=\"4\" cy=\"12.5\" r=\"1.4\"/><path d=\"M4 4.9v6.2M12 5.9c0 3-4 2.5-5.8 3.6\"/>","cloud":"<path d=\"M4.8 12h6.6a2.6 2.6 0 0 0 .4-5.2A3.6 3.6 0 0 0 5 5.9 3 3 0 0 0 4.8 12z\"/>","palette":"<path d=\"M8 2.2a5.8 5.8 0 1 0 0 11.6c1 0 1.4-.7 1.1-1.4-.3-.8.2-1.4 1-1.4h1.4a2.3 2.3 0 0 0 2.3-2.3C13.6 5 11 2.2 8 2.2z\"/><circle cx=\"5.4\" cy=\"7\" r=\".6\" fill=\"currentColor\" stroke=\"none\"/><circle cx=\"7.6\" cy=\"4.9\" r=\".6\" fill=\"currentColor\" stroke=\"none\"/><circle cx=\"10.4\" cy=\"6\" r=\".6\" fill=\"currentColor\" stroke=\"none\"/>","copilot":"<rect x=\"2.2\" y=\"4.2\" width=\"11.6\" height=\"8\" rx=\"2.6\"/><path d=\"M5.5 8.6h.01M10.5 8.6h.01\" stroke-width=\"2\"/><path d=\"M5.6 4.4V3.2M10.4 4.4V3.2\"/>","gemini":"<path d=\"M8 1.8l1.5 4.7 4.7 1.5-4.7 1.5L8 14.2l-1.5-4.7L1.8 8l4.7-1.5z\"/>","zai":"<circle cx=\"8\" cy=\"8\" r=\"5.4\"/><path d=\"M5.2 8h5.6M8 5.2v5.6\"/>","grok":"<circle cx=\"8\" cy=\"8\" r=\"5.4\"/><path d=\"M4.6 11.4l6.8-6.8\"/>","amp":"<path d=\"M8.8 1.8L3.6 8.8h3.6l-.8 5.4 5.2-7h-3.6z\"/>","devin":"<rect x=\"3\" y=\"4\" width=\"10\" height=\"8\" rx=\"2\"/><path d=\"M5.8 7v2M10.2 7v2M8 2.4v1.6M6 12.4l-1 1.4M10 12.4l1 1.4\"/>","muse":"<path d=\"M5 5.2c-1.8 0-3 1.2-3 2.8s1.2 2.8 3 2.8c2.4 0 3.6-5.6 6-5.6 1.8 0 3 1.2 3 2.8s-1.2 2.8-3 2.8c-2.4 0-3.6-5.6-6-5.6z\"/>"};
+  var items = [{"id":"claude","kind":"claude","title":"Claude","configured":true,"enabled":true,"err":false},{"id":"codex","kind":"codex","title":"Codex","configured":true,"enabled":true,"err":false},{"id":"cursor","kind":"cursor","title":"Cursor","configured":true,"enabled":true,"err":false},{"id":"deepseek","kind":"deepseek","title":"DeepSeek","configured":true,"enabled":true,"err":false},{"id":"moonshot","kind":"moonshot","title":"Moonshot / Kimi","configured":true,"enabled":true,"err":false},{"id":"openrouter","kind":"openrouter","title":"OpenRouter","configured":true,"enabled":true,"err":false},{"id":"ollama","kind":"ollama","title":"Ollama","configured":true,"enabled":true,"err":false},{"id":"open-design","kind":"open-design","title":"Open Design","configured":true,"enabled":true,"err":true},{"id":"opencode-go","kind":"opencode-go","title":"OpenCode Go","configured":true,"enabled":true,"err":false},{"id":"copilot","kind":"copilot","title":"GitHub Copilot","configured":true,"enabled":true,"err":false},{"id":"gemini","kind":"gemini","title":"Gemini (Antigravity)","configured":true,"enabled":true,"err":false},{"id":"zai","kind":"zai","title":"Z.ai","configured":true,"enabled":true,"err":false},{"id":"grok","kind":"grok","title":"Grok","configured":true,"enabled":true,"err":false},{"id":"amp","kind":"amp","title":"Amp","configured":true,"enabled":true,"err":false},{"id":"devin","kind":"devin","title":"Devin","configured":true,"enabled":true,"err":false},{"id":"muse","kind":"muse","title":"Muse Code","configured":true,"enabled":true,"err":false},{"id":"claude::work","kind":"claude","title":"Claude · 工作号","configured":true,"enabled":true,"err":false},{"id":"deepseek::work","kind":"deepseek","title":"DeepSeek · 公司","configured":false,"enabled":true,"err":false},{"id":"zai::team","kind":"zai","title":"Z.ai · 团队号","configured":true,"enabled":true,"err":false}];
+  var PROVIDERS = [{"kind":"claude","name":"Claude"},{"kind":"codex","name":"Codex"},{"kind":"cursor","name":"Cursor"},{"kind":"deepseek","name":"DeepSeek"},{"kind":"moonshot","name":"Moonshot / Kimi"},{"kind":"openrouter","name":"OpenRouter"},{"kind":"ollama","name":"Ollama"},{"kind":"open-design","name":"Open Design"},{"kind":"opencode-go","name":"OpenCode Go"},{"kind":"copilot","name":"GitHub Copilot"},{"kind":"gemini","name":"Gemini (Antigravity)"},{"kind":"zai","name":"Z.ai"},{"kind":"grok","name":"Grok"},{"kind":"amp","name":"Amp"},{"kind":"devin","name":"Devin"},{"kind":"muse","name":"Muse Code"}];
+    var prefs = { exhausted: true, recovered: true, recovery: false, recovery_min_percent: 10 };
+    var adding = false;
+    var renamingId = null;
+    var confirmId = null;
+    var lastKind = "ollama";
+    var listEl = root.querySelector("#bt-list");
+    var addslot = root.querySelector("#bt-addslot");
+    var countEl = root.querySelector("#bt-count");
+    var toastEl = root.querySelector("#bt-toast");
+    var toastTimer = 0;
+
+    function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;" }[c]; }); }
+    function icon(name) { return '<svg class="ic" viewBox="0 0 16 16" aria-hidden="true">' + (ICON[name] || EXTRA[name] || '') + '</svg>'; }
+    function slugOf(id) { var at = id.indexOf("::"); return at < 0 ? "" : " · " + id.slice(at + 2); }
+    function providerName(kind) { for (var i = 0; i < PROVIDERS.length; i++) if (PROVIDERS[i].kind === kind) return PROVIDERS[i].name; return kind; }
+    function toast(msg) { toastEl.textContent = msg; toastEl.classList.add("show"); clearTimeout(toastTimer); toastTimer = setTimeout(function () { toastEl.classList.remove("show"); }, 1900); }
+
+    function rowHtml(it) {
+      var multi = it.id.indexOf("::") >= 0;
+      var sw = '<button type="button" class="bt-switch' + (it.enabled ? " on" : "") + '" role="switch" aria-checked="' + (it.enabled ? "true" : "false") + '" aria-label="' + esc(it.title) + (it.enabled ? " 已启用" : " 已停用") + '" data-act="toggle"><i></i></button>';
+      if (renamingId === it.id) {
+        return '<div class="bt-row renaming" data-id="' + esc(it.id) + '">' + sw + '<span class="bt-sym">' + icon(SYMBOL[it.kind] || "dot") + '</span><div class="bt-rename"><input class="bt-rinput" type="text" value="' + esc(it.title) + '" aria-label="实例名称" maxlength="24" autocomplete="off"><button type="button" class="bt-mini primary" data-act="rename-save">保存</button><button type="button" class="bt-mini" data-act="rename-cancel">取消</button></div></div>';
+      }
+      var ops = '<button type="button" title="重命名" aria-label="重命名 ' + esc(it.title) + '" data-act="rename">' + icon("pencil") + '</button>' +
+        '<button type="button" title="' + (it.configured ? "替换凭据" : "配置凭据") + '" aria-label="' + (it.configured ? "替换 " : "配置 ") + esc(it.title) + ' 凭据" data-act="cred">' + icon("key") + '</button>' +
+        (it.configured ? '<button type="button" title="清除凭据" aria-label="清除 ' + esc(it.title) + ' 凭据" data-act="clear">' + icon("x") + '</button>' : "") +
+        '<button type="button" class="danger" title="' + (multi ? "删除实例" : "默认实例不可删除") + '" aria-label="删除 ' + esc(it.title) + '" data-act="remove"' + (multi ? "" : " disabled") + '>' + icon("trash") + '</button>';
+      var body = '<div class="bt-row' + (it.enabled ? "" : " dim") + '" data-id="' + esc(it.id) + '">' + sw +
+        '<span class="bt-sym">' + icon(SYMBOL[it.kind] || "dot") + '</span>' +
+        '<div class="bt-meta"><span class="bt-name">' + esc(it.title) + '</span><span class="bt-sub">' + esc(it.kind + slugOf(it.id) + (it.err ? " · 查询失败" : "")) + '</span></div>' +
+        '<span class="bt-status' + (it.configured ? " on" : "") + '">' + (it.configured ? "已配置" : "未配置") + '</span>' +
+        '<div class="bt-ops">' + ops + '</div></div>';
+      if (confirmId === it.id) {
+        body += '<div class="bt-confirm"><span>删除「' + esc(it.title) + '」？凭据与提醒状态一并删除，不可撤销。</span><button type="button" class="bt-mini danger" data-act="remove-yes">删除</button><button type="button" class="bt-mini" data-act="remove-no">取消</button></div>';
+      }
+      return body;
+    }
+
+    function render() {
+      var st = listEl.scrollTop;
+      listEl.innerHTML = items.map(rowHtml).join("");
+      listEl.scrollTop = st;
+      var configured = items.filter(function (i) { return i.configured; }).length;
+      countEl.textContent = configured + " / " + items.length + " 已配置";
+      renderAdd();
+      if (renamingId) { var inp = listEl.querySelector(".bt-rinput"); if (inp) { inp.focus(); inp.select(); } }
+    }
+
+    function slugError() {
+      var slug = addslot.querySelector("#bt-addslug").value.trim();
+      var kind = addslot.querySelector("#bt-addkind").value;
+      if (!slug) return "要一个 slug 才能与同 provider 的默认实例区分";
+      if (!/^[a-z0-9][a-z0-9-]{0,23}$/.test(slug)) return "slug 只能用小写字母 / 数字 / 连字符，最长 24 位";
+      if (items.some(function (i) { return i.id === kind + "::" + slug; })) return "这个 slug 已经存在";
+      return "";
+    }
+    function validateAdd() {
+      var errEl = addslot.querySelector("#bt-adderr");
+      if (!errEl) return;
+      var msg = slugError();
+      errEl.textContent = msg;
+      errEl.classList.toggle("show", !!msg);
+      addslot.querySelector("#bt-addsubmit").disabled = !!msg;
+    }
+    function renderAdd() {
+      if (!adding) {
+        addslot.innerHTML = '<button type="button" class="bt-addbtn" data-act="add-open">' + icon("plus") + '添加实例</button>';
+        return;
+      }
+      var opts = PROVIDERS.map(function (p) { return '<option value="' + p.kind + '">' + esc(p.name) + '</option>'; }).join("");
+      addslot.innerHTML = '<div class="bt-addform"><div class="bt-addrow"><select id="bt-addkind" aria-label="provider">' + opts + '</select><input id="bt-addslug" type="text" placeholder="slug（如 work）" aria-label="实例 slug" autocomplete="off" spellcheck="false"><input id="bt-addtitle" type="text" placeholder="标题（可选）" aria-label="实例标题" autocomplete="off"></div><div class="bt-adderr" id="bt-adderr" role="alert"></div><div class="bt-addactions"><button type="button" class="bt-mini primary" id="bt-addsubmit" data-act="add-submit" disabled>添加</button><button type="button" class="bt-mini" data-act="add-cancel">取消</button></div></div>';
+      var kindEl = addslot.querySelector("#bt-addkind");
+      kindEl.value = lastKind;
+      validateAdd();
+      addslot.querySelector("#bt-addslug").focus();
+    }
+    function syncPrefs() {
+      root.querySelectorAll("[data-pref]").forEach(function (b) { var on = !!prefs[b.dataset.pref]; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on ? "true" : "false"); });
+      var thr = root.querySelector("#bt-thr");
+      var inp = root.querySelector("#bt-thrv");
+      thr.classList.toggle("off", !prefs.recovery);
+      inp.disabled = !prefs.recovery;
+    }
+
+    root.addEventListener("click", function (e) {
+      var target = e.target.closest ? e.target.closest("[data-act],[data-pref]") : null;
+      if (!target) return;
+      if (target.dataset.pref) {
+        var key = target.dataset.pref;
+        prefs[key] = !prefs[key];
+        syncPrefs();
+        toast((key === "exhausted" ? "用尽 / 偏低" : key === "recovered" ? "恢复" : "回升") + "提醒已" + (prefs[key] ? "开启" : "关闭"));
+        return;
+      }
+      var act = target.dataset.act;
+      var row = target.closest(".bt-row");
+      var id = row ? row.dataset.id : confirmId;
+      var it = items.filter(function (x) { return x.id === id; })[0];
+      if (act === "add-open") { adding = true; renamingId = null; confirmId = null; render(); return; }
+      if (act === "add-cancel") { adding = false; renderAdd(); return; }
+      if (act === "add-submit") {
+        if (slugError()) return;
+        var kind = addslot.querySelector("#bt-addkind").value;
+        var slug = addslot.querySelector("#bt-addslug").value.trim();
+        var titleInput = addslot.querySelector("#bt-addtitle").value.trim();
+        var title = titleInput || (providerName(kind) + " · " + slug);
+        items.push({ id: kind + "::" + slug, kind: kind, title: title, configured: false, enabled: true, err: false });
+        adding = false; lastKind = kind; render();
+        toast("已添加实例「" + title + "」· 待配置凭据");
+        return;
+      }
+      if (!it) return;
+      if (act === "toggle") { it.enabled = !it.enabled; render(); toast("「" + it.title + "」已" + (it.enabled ? "启用" : "停用")); return; }
+      if (act === "rename") { renamingId = it.id; confirmId = null; render(); return; }
+      if (act === "rename-save") {
+        var v = row.querySelector(".bt-rinput").value.trim();
+        if (v) it.title = v;
+        renamingId = null; render(); toast("已重命名为「" + it.title + "」");
+        return;
+      }
+      if (act === "rename-cancel") { renamingId = null; render(); return; }
+      if (act === "cred") { location.href = "billing--credential-dialog.html" + location.search; return; }
+      if (act === "clear") { it.configured = false; it.err = false; confirmId = null; render(); toast("已清除「" + it.title + "」凭据"); return; }
+      if (act === "remove") { if (it.id.indexOf("::") >= 0) { confirmId = it.id; renamingId = null; render(); } return; }
+      if (act === "remove-no") { confirmId = null; render(); return; }
+      if (act === "remove-yes") { items = items.filter(function (x) { return x.id !== id; }); confirmId = null; render(); toast("已删除实例「" + it.title + "」"); return; }
+    });
+    root.addEventListener("input", function (e) {
+      if (e.target.id === "bt-addslug") validateAdd();
+      if (e.target.id === "bt-thrv") {
+        var n = Number(e.target.value);
+        if (!Number.isFinite(n)) return;
+        var clamped = Math.min(50, Math.max(1, Math.round(n)));
+        prefs.recovery_min_percent = clamped;
+      }
+    });
+    root.addEventListener("change", function (e) {
+      if (e.target.id === "bt-thrv") { e.target.value = String(prefs.recovery_min_percent); }
+      if (e.target.id === "bt-addkind") { lastKind = e.target.value; validateAdd(); }
+    });
+    root.addEventListener("keydown", function (e) {
+      if (e.target.classList.contains("bt-rinput")) {
+        if (e.key === "Enter") { e.preventDefault(); rowAct(e.target, "rename-save"); }
+        if (e.key === "Escape") { e.stopPropagation(); renamingId = null; render(); }
+      }
+      if (e.target.id === "bt-addslug" || e.target.id === "bt-addtitle") {
+        if (e.key === "Enter") { e.preventDefault(); var sub = addslot.querySelector("#bt-addsubmit"); if (sub && !sub.disabled) sub.click(); }
+        if (e.key === "Escape") { e.stopPropagation(); adding = false; renderAdd(); }
+      }
+      if (e.target.id === "bt-thrv" && e.key === "Enter") { e.target.blur(); }
+    });
+    function rowAct(fromEl, act) {
+      var row = fromEl.closest(".bt-row"); var id = row.dataset.id;
+      var it = items.filter(function (x) { return x.id === id; })[0]; if (!it) return;
+      if (act === "rename-save") { var v = row.querySelector(".bt-rinput").value.trim(); if (v) it.title = v; renamingId = null; render(); toast("已重命名为「" + it.title + "」"); }
+      if (act === "add-submit") {}
+    }
+    root.querySelector("#bt-refresh").addEventListener("click", function () {
+      var svg = this.querySelector("svg");
+      if (svg && svg.animate) svg.animate([{ transform: "rotate(0deg)" }, { transform: "rotate(360deg)" }], { duration: 460, easing: "ease-out" });
+      toast("已刷新额度 · 刚刚更新");
+    });
+    syncPrefs();
+    render();
+  })();
+  </script>
+</div>
