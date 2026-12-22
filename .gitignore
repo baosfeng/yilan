@@ -35,3 +35,10 @@ ui/screenshots/
 !.open-design/design-system/
 !.open-design/shots/
 # <<< open-design 原型白名单
+
+# 原型重设计套件（多视图，独立于 odops keep 单文件白名单）：定稿原型、索引、契约与截图入库
+!.open-design/redesign/
+# leader 统一验收的逐视图重拍可再生成，不入库
+.open-design/redesign/accept/shots/
+# 独立审查的取证目录（截图/日志）本地留档，不入库
+.open-design/redesign/reviews/
