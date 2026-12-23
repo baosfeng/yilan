@@ -192,16 +192,6 @@ html, body {
 
 * { box-sizing: border-box; }
 
-/* 主面板作用域：把共用表面 token 换成更薄的玻璃层，只影响 .panel 子树，设置窗口不受影响。 */
-.panel {
-  --window-veil: var(--panel-veil);
-  --chrome: var(--panel-chrome);
-  --card: var(--panel-card);
-  --seg-active: var(--panel-seg-active);
-  --fill: var(--panel-fill);
-  --card-highlight: var(--panel-card-highlight);
-}
-
 /* 纯浏览器 mock 预览（Vite dev，无 Tauri）：用模拟桌面壁纸让半透明材质可读；
    真实 app 里 body 透明，透出的是原生 NSVisualEffectView 的桌面模糊。 */
 html.is-mock body {

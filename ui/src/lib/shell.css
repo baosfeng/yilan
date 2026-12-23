@@ -1,0 +1,43 @@
+/* M21 面板壳生产适配：壳样式本体直接复用 .open-design/redesign/src/shell.css（样式只落一份）。
+   这里只补三件原型没有的事：① 真实窗口尺寸由窗口决定；② 真机 blur 交给原生 NSVisualEffectView
+   （mock 浏览器仍保留原型 backdrop-filter 以对齐截图）；③ 设置读取失败重试按钮（原型未画的 C 类状态）。 */
+.rd-win {
+  width: 100%;
+  height: 100%;
+  line-height: 1.38;
+  font-synthesis: none;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 真机窗口已由系统材质模糊，再叠 backdrop-filter 既重又不还原生；mock 保留原型值。 */
+html:not(.is-mock) .rd-win {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* 原型 tokens.css 的全局 reset 在生产只作用于面板窗口，设置窗（?window=settings）不受影响。 */
+.rd-win :where(h1, h2, h3, h4, p) { margin: 0; }
+.rd-win .rd :where(a) { color: var(--accent-ink); }
+
+/* 原型页签是 <a>，生产是 <button>：去掉原生外观，其余尺寸/颜色/选中态走 shell.css。 */
+.rd-tab, .rd-q { appearance: none; }
+.rd-q { font: inherit; }
+
+/* 设置读取失败重试（原型未画）：底带内 18px 高紧凑按钮，错误用 danger 语义色。 */
+.band-error {
+  appearance: none;
+  flex: 0 0 auto;
+  height: 18px;
+  padding: 0 6px;
+  border: 1px solid color-mix(in srgb, var(--danger) 40%, transparent);
+  border-radius: 5px;
+  background: var(--danger-tint);
+  color: var(--red, var(--danger));
+  font: inherit;
+  font-size: 11px;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.band-error:hover:not(:disabled) { border-color: var(--danger); }
+.band-error:disabled { opacity: 0.6; cursor: default; }
