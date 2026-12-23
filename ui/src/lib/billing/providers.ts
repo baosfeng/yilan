@@ -161,6 +161,21 @@ export function providerMeta(kind: string): ProviderMeta {
   );
 }
 
+/// 主屏 / 详情页的字母徽记（与原型 ph-b-sym / bt-psym 一致）；未知 provider 回退名称首字母。
+export function providerLetter(kind: string): string {
+  const letters: Record<string, string> = {
+    claude: "C",
+    codex: "X",
+    cursor: "C",
+    deepseek: "D",
+    moonshot: "M",
+    openrouter: "R",
+    ollama: "O",
+    "open-design": "D",
+  };
+  return letters[kind] ?? (PROVIDER_MAP[kind]?.name ?? kind).charAt(0).toUpperCase();
+}
+
 /// slug 规则与契约一致：^[a-z0-9][a-z0-9-]{0,23}$（实例 id = kind::slug）。
 export function isValidSlug(slug: string): boolean {
   return /^[a-z0-9][a-z0-9-]{0,23}$/.test(slug);

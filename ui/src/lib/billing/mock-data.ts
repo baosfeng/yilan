@@ -101,11 +101,24 @@ function ollamaUsage(range: BillingRange): UsageView {
   let cached = 0;
   let usd = 0;
   const groupMap: Record<string, { requests: number; usd: number; input: number; cached: number; output: number }> = {};
+  /// 7d / 30d 留出无数据桶（metrics=null）：折线在此断开，不补 0（与 billing--usage-chart 原型一致）。
+  const gapIndices: Record<BillingRange, number[]> = { "24h": [], "7d": [2], "30d": [4, 5, 17, 18] };
   for (let i = 0; i < hourCount; i++) {
     const n = noise(i, range === "24h" ? 3 : 11);
     /// 24h 里工作时段有量、凌晨为 0；7/30 天随机留低量天。
     const hourOfDay = new Date(from + i * span).getHours();
     const silent = range === "24h" ? hourOfDay < 7 || hourOfDay > 23 : n < 0.16;
+    /// 缺口桶恒为 null（无论噪声），保证 7d / 30d 能演示断线。
+    if (gapIndices[range].includes(i)) {
+      buckets.push({
+        from_ms: from + i * span,
+        until_ms: from + (i + 1) * span,
+        partial: false,
+        metrics: null,
+        groups: [],
+      });
+      continue;
+    }
     if (silent) {
       buckets.push({
         from_ms: from + i * span,
@@ -587,6 +600,23 @@ export function mixedRecords(): MockRecord[] {
       lastSuccessMs: NOW - 33 * 1000,
     }),
     record({
+      id: "claude::backup",
+      kind: "claude",
+      title: "Claude · 备用号",
+      symbol: "sparkles",
+      enabled: true,
+      configured: true,
+      supportsUsage: false,
+      supportsSeries: false,
+      range: "24h",
+      /// 异常账号：凭据过期且无旧数据（合并卡里显示异常与更新凭据入口）。
+      balance: null,
+      usageByRange: {},
+      errorKind: "unauthorized",
+      errorText: "凭据已过期（401），请更新 access token",
+      lastSuccessMs: NOW - 41 * 60000,
+    }),
+    record({
       id: "deepseek::work",
       kind: "deepseek",
       title: "DeepSeek · 公司",
@@ -631,9 +661,9 @@ export function mixedRecords(): MockRecord[] {
   ];
 }
 
-/// 空态场景：16 家全部未配置（验收 4 的「还没有配置任何额度来源」）。
+/// 空态场景：16 家基础 provider 全部未配置（验收 4 的「还没有配置任何额度来源」）。
 export function freshRecords(): MockRecord[] {
-  return mixedRecords().map((rec) => ({
+  return mixedRecords().filter((rec) => !rec.id.includes("::")).map((rec) => ({
     ...rec,
     configured: false,
     balance: rec.balance,

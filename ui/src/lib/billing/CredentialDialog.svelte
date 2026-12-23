@@ -1,8 +1,10 @@
 <script lang="ts">
-  /// 凭据弹层：type=password、永不回显已有值、只显示「已配置 · 可替换」。
-  /// 明文只在提交瞬间存在于组件内，保存后立刻清空。
+  /// 凭据弹层（原型 billing--credential-dialog）：type=password、永不回显已有值；
+  /// 空输入禁用 + 失焦提示、格式错误报错、保存成功反馈后由父级返回来源页。
+  import { onMount, tick } from "svelte";
   import type { InstanceView } from "./types";
   import { providerMeta } from "./providers";
+  import { credentialIssue } from "./view-model";
   import Icon from "./Icon.svelte";
 
   let {
@@ -11,230 +13,150 @@
     onsave,
   }: {
     instance: InstanceView;
-    onclose: () => void;
-    onsave: (credential: string) => Promise<void> | void;
+    onclose: (saved: boolean) => void;
+    onsave: (credential: string) => Promise<{ ok: boolean; error?: string }>;
   } = $props();
 
   const meta = $derived(providerMeta(instance.kind));
   let value = $state("");
   let saving = $state(false);
+  let saved = $state(false);
+  let errorText = $state("");
+  let showHint = $state(false);
+  let inputEl = $state<HTMLInputElement | null>(null);
+  let leaveTimer: ReturnType<typeof setTimeout> | undefined;
+
+  function clearMessages(): void {
+    errorText = "";
+    showHint = false;
+  }
+
+  function onInput(): void {
+    if (saving) return;
+    clearMessages();
+  }
+
+  function onBlur(): void {
+    if (!saving && !saved && value.trim().length === 0) showHint = true;
+  }
 
   async function submit(): Promise<void> {
+    if (saving || saved) return;
     const credential = value.trim();
-    if (!credential || saving) return;
-    saving = true;
-    try {
-      await onsave(credential);
-      value = "";
-    } finally {
-      saving = false;
+    const issue = credentialIssue(instance.kind, credential);
+    if (issue) {
+      if (!credential) {
+        errorText = "";
+        showHint = true;
+        inputEl?.focus();
+        return;
+      }
+      showHint = false;
+      errorText = issue;
+      inputEl?.focus();
+      return;
     }
+    saving = true;
+    clearMessages();
+    const result = await onsave(credential);
+    saving = false;
+    if (!result.ok) {
+      errorText = result.error ?? "保存失败，请稍后重试";
+      inputEl?.focus();
+      return;
+    }
+    saved = true;
+    value = "";
+    leaveTimer = setTimeout(() => onclose(true), 650);
   }
+
+  function backdrop(event: MouseEvent): void {
+    if (event.target === event.currentTarget) onclose(false);
+  }
+
+  onMount(() => {
+    void tick().then(() => inputEl?.focus());
+    return () => {
+      if (leaveTimer) clearTimeout(leaveTimer);
+    };
+  });
 </script>
 
-<!-- svelte-ignore a11y_click_events_have_key_events a11y_no_noninteractive_element_interactions -->
-<div class="overlay" role="presentation" onclick={onclose}>
+<!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
+<div class="bt-scrim" role="presentation" data-od-id="cd-scrim" onclick={backdrop}>
   <div
-    class="dialog"
+    class="bt-dialog"
     role="dialog"
-    tabindex="-1"
     aria-modal="true"
-    aria-label={`配置 ${instance.title} 凭据`}
+    aria-labelledby="bt-dtitle"
+    tabindex="-1"
     data-testid="credential-dialog"
+    data-od-id="cd-dialog"
     onclick={(event) => event.stopPropagation()}
   >
-    <header class="dhead">
-      <h2>{instance.title} 凭据</h2>
-      {#if instance.configured}
-        <span class="chip">已配置 · 可替换</span>
-      {:else}
-        <span class="chip off">未配置</span>
-      {/if}
-      <button type="button" class="close" aria-label="关闭" onclick={onclose}>
+    <header class="bt-dhead" data-od-id="cd-dhead">
+      <h2 class="bt-dtitle" id="bt-dtitle" data-od-id="cd-title">{instance.title} 凭据</h2>
+      <span class="bt-dchip" class:off={!instance.configured} data-od-id="cd-chip">
+        {instance.configured ? "已配置 · 可替换" : "未配置"}
+      </span>
+      <button type="button" class="bt-close" aria-label="关闭" title="关闭（Esc）" onclick={() => onclose(false)} data-od-id="cd-close">
         <Icon name="close" size={14} />
       </button>
     </header>
-    <p class="note">{meta.credentialNote}</p>
-    <label class="field">
-      <span class="flabel">{meta.credentialHint}</span>
+    <p class="bt-note" data-od-id="cd-note">{meta.credentialNote}</p>
+    <label class="bt-field" for="bt-input" data-od-id="cd-field">
+      <span class="bt-flabel">{meta.credentialHint}</span>
       <input
-        bind:value
+        class="bt-input"
+        class:err={!!errorText}
+        id="bt-input"
         type="password"
         autocomplete="off"
         spellcheck="false"
         placeholder={instance.configured ? "粘贴新凭据以替换" : "粘贴凭据"}
-        data-testid="credential-input"
+        aria-describedby="bt-err bt-ok bt-hint"
+        aria-invalid={!!errorText}
+        disabled={saving || saved}
+        bind:value
+        bind:this={inputEl}
+        oninput={onInput}
+        onblur={onBlur}
         onkeydown={(event) => {
-          if (event.key === "Enter") void submit();
+          if (event.key === "Enter") {
+            event.preventDefault();
+            void submit();
+          }
           if (event.key === "Escape") {
+            event.preventDefault();
             event.stopPropagation();
-            onclose();
+            onclose(false);
           }
         }}
+        data-testid="credential-input"
+        data-od-id="cd-input"
       />
     </label>
-    <p class="safe"><Icon name="shield" size={12} /> 出于安全考虑，已保存的凭据不会回显；只写本机密文存储。</p>
-    <footer class="actions">
-      <button type="button" class="ghostbtn" onclick={onclose}>取消</button>
+    <p class="bt-msg err" class:show={!!errorText} id="bt-err" role="alert" data-od-id="cd-err">
+      <Icon name="alert-circle" size={13} /><span id="bt-errtext">{errorText}</span>
+    </p>
+    <p class="bt-hintmsg" class:show={showHint} id="bt-hint" data-od-id="cd-hint">请粘贴凭据后再保存</p>
+    <p class="bt-msg ok" class:show={saved} id="bt-ok" role="status" data-od-id="cd-ok">
+      <Icon name="check" size={13} /><span>已保存 · 凭据已加密写入本机，不回显</span>
+    </p>
+    <p class="bt-safe" data-od-id="cd-safe">
+      <Icon name="shield" size={12} /><span>出于安全考虑，已保存的凭据不会回显；只写本机密文存储。</span>
+    </p>
+    <footer class="bt-actions" data-od-id="cd-actions">
+      <span class="bt-ahint">Enter 保存 · Esc 关闭</span>
+      <button type="button" class="bt-btn ghost" onclick={() => onclose(false)} data-od-id="cd-cancel">取消</button>
       <button
         type="button"
-        class="primary"
-        disabled={saving || value.trim().length === 0}
+        class="bt-btn primary"
+        disabled={saving || saved || value.trim().length === 0}
         onclick={submit}
         data-testid="credential-save"
-      >{saving ? "保存中…" : "保存"}</button>
+        data-od-id="cd-save"
+      >{saved ? "已保存" : saving ? "保存中…" : "保存"}</button>
     </footer>
   </div>
 </div>
-
-<style>
-  .overlay {
-    position: fixed;
-    inset: 0;
-    background: var(--scrim);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 18px;
-    z-index: 20;
-  }
-
-  .dialog {
-    width: 100%;
-    max-width: 400px;
-    background: var(--raised);
-    border-radius: var(--r-card);
-    border: 0.5px solid var(--hairline-strong);
-    box-shadow: var(--shadow-pop);
-    padding: 12px 14px 11px;
-    display: flex;
-    flex-direction: column;
-    gap: 7px;
-  }
-
-  .dhead {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-
-  h2 {
-    margin: 0;
-    font-size: 13.5px;
-    font-weight: 650;
-    color: var(--ink);
-  }
-
-  .chip {
-    font-size: 11px;
-    line-height: 1.4;
-    padding: 2px 7px;
-    border-radius: 5px;
-    background: var(--success-tint);
-    color: var(--success);
-    white-space: nowrap;
-  }
-
-  .chip.off {
-    background: var(--fill);
-    color: var(--ink-3);
-  }
-
-  .close {
-    margin-left: auto;
-    appearance: none;
-    border: 0;
-    background: transparent;
-    color: var(--ink-3);
-    padding: 4px;
-    width: 26px;
-    height: 26px;
-    align-items: center;
-    justify-content: center;
-    border-radius: 6px;
-    cursor: pointer;
-    display: inline-flex;
-  }
-  .close:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); color: var(--ink-2); }
-
-  .note {
-    margin: 0;
-    font-size: 11.5px;
-    line-height: 1.5;
-    color: var(--ink-3);
-  }
-
-  .field {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-  }
-
-  .flabel {
-    font-size: 11.5px;
-    color: var(--ink-2);
-  }
-
-  input {
-    height: 30px;
-    border: 0.5px solid var(--hairline);
-    border-radius: 7px;
-    background: var(--control);
-    padding: 0 9px;
-    font: inherit;
-    font-family: var(--font-mono);
-    font-size: 12px;
-    color: var(--ink);
-    width: 100%;
-  }
-
-  input:focus {
-    outline: 0;
-    border-color: color-mix(in srgb, var(--accent) 60%, var(--hairline));
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 16%, transparent);
-  }
-
-  .safe {
-    margin: 0;
-    display: flex;
-    align-items: center;
-    gap: 5px;
-    font-size: 11px;
-    line-height: 1.4;
-    color: var(--ink-3);
-  }
-
-  .actions {
-    display: flex;
-    justify-content: flex-end;
-    gap: 8px;
-    margin-top: 2px;
-  }
-
-  .ghostbtn, .primary {
-    font: inherit;
-    font-size: 12px;
-    height: 28px;
-    padding: 0 14px;
-    border-radius: var(--r-control);
-    cursor: pointer;
-  }
-
-  .ghostbtn {
-    border: 0.5px solid var(--hairline);
-    background: var(--control);
-    color: var(--ink-2);
-  }
-
-  .primary {
-    border: 0;
-    background: var(--accent);
-    color: var(--on-accent);
-    font-weight: 600;
-  }
-
-  .primary:disabled {
-    opacity: 0.5;
-    cursor: default;
-  }
-</style>

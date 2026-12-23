@@ -5,7 +5,8 @@ import { freshRecords, errorRecords, healthyBalanceFor, mixedRecords, type MockR
 import { providerMeta } from "./providers";
 
 const params = typeof location !== "undefined" ? new URLSearchParams(location.search) : new URLSearchParams();
-const scenario = params.get("case") ?? "mixed";
+/// 深链 detail=empty 走未配置场景（原型空态），其余默认混合场景。
+const scenario = params.get("case") ?? (params.get("detail") === "empty" ? "empty" : "mixed");
 
 function initialRecords(): MockRecord[] {
   if (scenario === "fresh" || scenario === "empty") return freshRecords();
