@@ -1,5 +1,9 @@
 <script lang="ts">
-  import { onMount, untrack } from "svelte";
+  /// 样式只落一份：直接复用原型壳 CSS + 各域 CSS；这里只补原生窗口 / 失败重试等生产适配。
+  /// 放在最前，保证 CSS 产出顺序与原型构建一致（tokens/reset → shell → 各域）。
+  import "../../.open-design/redesign/src/shell.css";
+  import "./lib/shell.css";
+  import { onMount } from "svelte";
   import { listen } from "@tauri-apps/api/event";
   import type { MetricsSnapshot } from "./lib/types";
   import { formatPercent } from "./lib/format";
@@ -19,6 +23,7 @@
   import { clampScrollTop, smoothScrollFrame, wheelScrollDelta } from "./lib/scrollSmoothing";
   import { applyColorScheme, watchSystemScheme } from "./lib/settings/theme";
   import { panelStartDrag } from "./lib/panel";
+  import { navigate, route } from "./lib/router.svelte.ts";
   import type { Settings, SmoothingSettings } from "./lib/settings/types";
   import PanelIcon from "./lib/PanelIcon.svelte";
   import ShortcutsSheet from "./lib/ShortcutsSheet.svelte";
@@ -39,11 +44,11 @@
   /// 页签栏只显示 PANEL_TABS（网络 / 额度 / Token / 系统）；剪贴板与截图不上栏，
   /// 但托盘菜单与热键仍会以 ?tab=clipboard / ?tab=snip 打开，所以深链校验要把它们算作合法页。
   const TAB_IDS: string[] = [...TABS.map((item) => item.id), ...HIDDEN_PANEL_TAB_IDS];
-  const params = new URLSearchParams(location.search);
-  const queryTab = params.get("tab");
-  const queryDetail = params.get("detail");
   const DETAILS = ["cpu", "gpu", "memory", "disk", "pressure", "sensors"];
-  let tab = $state<string>(queryTab && TAB_IDS.includes(queryTab) ? queryTab : "network");
+  /// 页签由路由驱动（docs/46 §2）：未知/缺失 tab 回退网络；隐藏页 clipboard / snip 深链仍是合法页。
+  const tab = $derived(TAB_IDS.includes(route.tab) ? route.tab : "network");
+  /// 系统详情深链（旧调用方仍走 initialDetail prop；M21 域组件改读 route.detail）。
+  const systemDetail = $derived(route.detail && DETAILS.includes(route.detail) ? (route.detail as any) : null);
   let snap = $state<MetricsSnapshot | null>(null);
   /// 面板显示项：系统页按 systemMonitor.panel.* 过滤卡片；改设置后由 settings:changed 刷新。
   let panelSettings = $state<Settings | null>(null);
@@ -51,8 +56,6 @@
   let rxHistory = $state<number[]>([]);
   let txHistory = $state<number[]>([]);
   let contentEl = $state<HTMLElement | null>(null);
-  let segEl = $state<HTMLElement | null>(null);
-  let tabSlider = $state<{ left: number; width: number } | null>(null);
   /// 快捷键速查浮层（P0-8）：打开不改动 content 滚动，关闭后还焦点（组件内处理）。
   let shortcutsOpen = $state(false);
   /// 面板设置读取失败（首次 / settings:changed / 重试）：保留上次成功的 panelSettings，底部状态带可重试。
@@ -179,36 +182,11 @@
     void panelStartDrag();
   }
 
-  /// 页签滑块贴合当前 active tab（offsetLeft/offsetWidth 相对 .seg）；active 不在可见页签时隐藏。
-  function measureTabSlider(): void {
-    const active = segEl?.querySelector<HTMLElement>(".tab.active");
-    if (!active) {
-      tabSlider = null;
-      return;
-    }
-    const next = { left: active.offsetLeft, width: active.offsetWidth };
-    const current = untrack(() => tabSlider);
-    if (!current || current.left !== next.left || current.width !== next.width) tabSlider = next;
-  }
-
-  /// 页签数/顺序可变 + 窗口缩放：ResizeObserver 盯 .seg 尺寸，tab 或 panelTabs 变化时同步量一次。
-  $effect(() => {
-    void tab;
-    void panelTabs;
-    const seg = segEl;
-    if (!seg) return;
-    measureTabSlider();
-    if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(() => measureTabSlider());
-    observer.observe(seg);
-    return () => observer.disconnect();
-  });
-
   function activateTab(index: number): void {
     const next = panelTabs[index];
     if (!next) return;
-    tab = next.id;
-    segEl?.querySelectorAll<HTMLButtonElement>(".tab")[index]?.focus();
+    navigate(next.id);
+    document.querySelectorAll<HTMLButtonElement>(".rd-tab")[index]?.focus();
   }
 
   /// WAI-ARIA tabs：←/→ 循环，Home/End 首尾，自动激活并把焦点带到新页签。
@@ -337,68 +315,72 @@
     scale={overlayParams.scale}
   />
 {:else}
-<div class="panel">
-  <header class="tabs" role="toolbar" tabindex="-1" aria-label="面板页签（空白处可拖动面板）" onmousedown={startPanelDrag}>
-    <div class="seg" role="tablist" aria-label="面板页签（空白处可拖动面板）" tabindex="-1" bind:this={segEl} onkeydown={onTabKeydown}>
-      {#if tabSlider}
-        <span class="tab-slider" aria-hidden="true" style={`transform: translateX(${tabSlider.left}px); width: ${tabSlider.width}px;`}></span>
-      {/if}
+<div class="rd-win" role="application" aria-label={`主面板 · ${panelTabs.find((item) => item.id === tab)?.label ?? tab}`}>
+  <header class="rd-tabs" role="toolbar" tabindex="-1" aria-label="面板页签（空白处可拖动面板）" onmousedown={startPanelDrag}>
+    <div class="rd-seg" role="tablist" aria-label="面板页签（网络 / 额度 / Token / 系统）" tabindex="-1" onkeydown={onTabKeydown}>
       {#each panelTabs as item (item.id)}
         <button
           id={`tab-${item.id}`}
-          class="tab"
+          type="button"
+          class="rd-tab"
           role="tab"
           aria-selected={tab === item.id}
           aria-controls="panel-content"
           tabindex={rovingTabId === item.id ? 0 : -1}
-          class:active={tab === item.id}
-          onclick={() => (tab = item.id)}
-        ><PanelIcon id={item.id} size={13} /><span>{item.label}</span></button>
+          onclick={() => navigate(item.id)}
+        ><PanelIcon id={item.id} size={14} /><span>{item.label}</span></button>
       {/each}
     </div>
   </header>
 
-  <div id="panel-content" class="content" class:flush={tab === "clipboard"} role="tabpanel" aria-labelledby={activeTabIndex >= 0 ? `tab-${tab}` : undefined} bind:this={contentEl}>
+  <!-- 原型即 <main role="tabpanel">（shell.css 的 .rd-content 选择器依赖它），a11y 告警仅因 ARIA 角色落在 main 上。 -->
+  <!-- svelte-ignore a11y_no_noninteractive_element_to_interactive_role -->
+  <main
+    id="panel-content"
+    class="rd-content"
+    class:flush={tab === "clipboard"}
+    role="tabpanel"
+    aria-labelledby={activeTabIndex >= 0 ? `tab-${tab}` : undefined}
+    bind:this={contentEl}
+  >
     {#key tab}
-    <div class="pane">
-    {#if tab === "system"}
-      <SystemPage
-        {snap}
-        {cpuHistory}
-        panel={panelSettings?.systemMonitor.panel}
-        sampleInterval={panelSettings?.systemMonitor.sampleInterval}
-        initialDetail={queryDetail && DETAILS.includes(queryDetail) ? (queryDetail as any) : null}
-      />
-    {:else if tab === "network"}
-      <NetworkPage
-        snap={snap}
-        rxHistory={rxHistory}
-        txHistory={txHistory}
-        processNetEnabled={panelSettings?.systemMonitor.processNet.enabled ?? true}
-      />
-    {:else if tab === "clipboard"}
-      <ClipboardPage />
-    {:else if tab === "snip"}
-      <SnipPage />
-    {:else if tab === "billing"}
-      <BillingPage />
-    {:else if tab === "token"}
-      <TokenPage />
-    {/if}
-    </div>
+      {#if tab === "system"}
+        <SystemPage
+          {snap}
+          {cpuHistory}
+          panel={panelSettings?.systemMonitor.panel}
+          sampleInterval={panelSettings?.systemMonitor.sampleInterval}
+          initialDetail={systemDetail}
+        />
+      {:else if tab === "network"}
+        <NetworkPage
+          snap={snap}
+          rxHistory={rxHistory}
+          txHistory={txHistory}
+          processNetEnabled={panelSettings?.systemMonitor.processNet.enabled ?? true}
+        />
+      {:else if tab === "clipboard"}
+        <ClipboardPage />
+      {:else if tab === "snip"}
+        <SnipPage />
+      {:else if tab === "billing"}
+        <BillingPage />
+      {:else if tab === "token"}
+        <TokenPage />
+      {/if}
     {/key}
-  </div>
+  </main>
 
-  <footer class="band">
-    <span class="stat">
-      <span>CPU {snap ? formatPercent(snap.cpu) : "—"}</span>
-      <span class="meter" aria-hidden="true"><i style={`width:${snap ? Math.min(100, Math.max(0, snap.cpu)) : 0}%`}></i></span>
+  <footer class="rd-band" aria-label="面板状态带">
+    <span class="rd-stat">
+      <span>CPU <b>{snap ? formatPercent(snap.cpu) : "—"}</b></span>
+      <span class="rd-meter" aria-hidden="true"><i style={`width:${snap ? Math.min(100, Math.max(0, snap.cpu)) : 0}%`}></i></span>
     </span>
-    <span class="stat">
-      <span>内存 {snap ? formatPercent(memRatio) : "—"}</span>
-      <span class="meter" aria-hidden="true"><i style={`width:${memRatio > 0 ? Math.min(100, Math.max(0, memRatio * 100)) : 0}%`}></i></span>
+    <span class="rd-stat">
+      <span>内存 <b>{snap ? formatPercent(memRatio) : "—"}</b></span>
+      <span class="rd-meter" aria-hidden="true"><i style={`width:${memRatio > 0 ? Math.min(100, Math.max(0, memRatio * 100)) : 0}%`}></i></span>
     </span>
-    <span class="spring"></span>
+    <span class="rd-spring"></span>
     {#if settingsFailed}
       <button
         type="button"
@@ -409,224 +391,20 @@
         onclick={() => void retrySettings()}
       >{settingsRetrying ? "重试中…" : "设置读取失败 · 重试"}</button>
     {/if}
-    <span class="muted">v{APP_VERSION} · 采样中</span>
+    <span class="rd-muted">v{APP_VERSION} · 采样中</span>
     <button
       type="button"
-      class="band-shortcuts"
+      class="rd-q"
       aria-label="快捷键速查"
       aria-haspopup="dialog"
       aria-expanded={shortcutsOpen}
       title="快捷键速查（?）"
       data-testid="shortcuts-open"
       onclick={() => (shortcutsOpen = true)}
-    >?</button>
+    ><span class="rd-q-box">?</span></button>
   </footer>
   {#if shortcutsOpen}
     <ShortcutsSheet settings={panelSettings} onclose={() => (shortcutsOpen = false)} />
   {/if}
 </div>
 {/if}
-
-<style>
-  /* 面板：原生 Popover 毛玻璃（NSVisualEffectView）之上只叠一层薄 veil；
-     圆角、描边与阴影由这里自绘（窗口无边框）。不叠 backdrop-filter，模糊交给系统合成。 */
-  .panel {
-    height: 100vh;
-    display: flex;
-    flex-direction: column;
-    position: relative;
-    /* 液态玻璃：顶部一层 specular 高光 + 更薄的 veil（--panel-veil 在 app.css 的面板作用域覆盖）；
-       原生 NSVisualEffectView / NSGlassEffectView 的材质从下面透出来，不叠 backdrop-filter。 */
-    background:
-      linear-gradient(180deg, color-mix(in srgb, var(--glass-specular) 40%, transparent) 0%, transparent 54px),
-      var(--window-veil);
-    border-radius: var(--r-window);
-    overflow: hidden;
-    box-shadow:
-      inset 0 1px 0 var(--glass-rim),
-      inset 0 0 0 0.5px var(--window-bevel),
-      inset 0 1px 16px color-mix(in srgb, var(--glass-rim-inner) 50%, transparent),
-      0 0 0 0.5px var(--window-edge),
-      var(--shadow-window);
-  }
-
-  /* 顶边玻璃高光线：中间亮、两端收，模拟液态玻璃的折射边缘。 */
-  .panel::before {
-    content: "";
-    position: absolute;
-    inset: 0 0 auto 0;
-    height: 1px;
-    background: linear-gradient(90deg, transparent 2%, var(--glass-rim) 28%, var(--glass-rim) 72%, transparent 98%);
-    pointer-events: none;
-    z-index: 3;
-  }
-
-  /* 顶部 chrome：macOS 分段控件（segmented control），整条可拖动面板。 */
-  .tabs {
-    flex: 0 0 auto;
-    display: flex;
-    align-items: center;
-    height: 36px;
-    padding: 4px 8px 3px;
-    background: linear-gradient(180deg, color-mix(in srgb, var(--glass-rim-inner) 55%, transparent), transparent);
-  }
-
-  .seg {
-    flex: 1 1 auto;
-    display: flex;
-    align-items: center;
-    gap: 2px;
-    height: 28px;
-    padding: 2px;
-    position: relative;
-    border-radius: 8px;
-    background: var(--fill);
-    box-shadow: inset 0 0.5px 0 color-mix(in srgb, var(--ink) 7%, transparent);
-  }
-
-  /* 选中滑块：translateX + 宽度贴合当前 active tab，180ms 跟随；页签数/窗口宽度变化由 JS 重量。 */
-  .tab-slider {
-    position: absolute;
-    top: 2px;
-    left: 0;
-    height: 24px;
-    border-radius: 7px;
-    background: var(--seg-active);
-    box-shadow:
-      var(--control-highlight),
-      0 0.5px 2px rgba(0, 0, 0, 0.16),
-      0 0 0 0.5px color-mix(in srgb, var(--ink) 8%, transparent);
-    pointer-events: none;
-    z-index: 0;
-    transition: transform var(--dur) var(--ease), width var(--dur) var(--ease);
-  }
-
-  .tab {
-    position: relative;
-    z-index: 1;
-    appearance: none;
-    flex: 1 1 0;
-    min-width: 0;
-    height: 24px;
-    border: 0;
-    padding: 0 4px;
-    border-radius: 7px;
-    background: transparent;
-    color: var(--ink-2);
-    font: inherit;
-    font-size: 11.5px;
-    font-weight: 500;
-    line-height: 1;
-    letter-spacing: 0.005em;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 3px;
-    white-space: nowrap;
-    cursor: default;
-    transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
-  }
-
-  .tab :global(.ic) { opacity: 0.72; transition: color var(--dur-fast) var(--ease); }
-  .tab:hover { color: var(--ink); }
-  .tab:hover :global(.ic) { opacity: 0.9; }
-
-  .tab.active {
-    color: var(--ink);
-    font-weight: 600;
-  }
-  .tab.active :global(.ic) { opacity: 1; color: var(--accent); }
-
-  .content {
-    flex: 1 1 auto;
-    overflow-y: auto;
-    padding: 4px 10px 8px;
-    scrollbar-width: none;
-  }
-
-  .content::-webkit-scrollbar { width: 0; }
-
-  /* 切页内容：140ms 淡入上移 3px；{#key tab} 重建页组件时重播。高度撑满，保留各页 height:100% 的语义。 */
-  .pane {
-    height: 100%;
-    animation: yilan-pane-in var(--dur-quick) var(--ease);
-  }
-
-  /* 剪贴板页自己管滚动与底部 102pt 详情区，不能套外层 padding / 滚动。 */
-  .content.flush {
-    padding: 0;
-    overflow: hidden;
-  }
-
-  .muted { color: var(--ink-3); font-size: 11px; }
-
-  /* 底部状态带（24px）：透出材质；CPU/内存附 micro meter（设计规格 r1）。深浅色都走 token。 */
-  .band {
-    flex: 0 0 auto;
-    height: 24px;
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 0 10px;
-    border-top: 0.5px solid var(--hairline);
-    background: var(--chrome);
-    font-size: 11px;
-    font-variant-numeric: tabular-nums;
-    color: var(--ink-3);
-  }
-
-  .stat { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
-  .muted { flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-
-  /* 底栏速查入口：18px 小按钮，11px 字号，不挤破 432 宽布局。 */
-  .band-shortcuts {
-    appearance: none;
-    flex: 0 0 auto;
-    width: 18px;
-    height: 18px;
-    padding: 0;
-    border: 1px solid var(--hairline);
-    border-radius: 5px;
-    background: var(--control);
-    color: var(--ink-2);
-    font: inherit;
-    font-size: 11px;
-    font-weight: 600;
-    line-height: 1;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
-  }
-  .band-shortcuts:hover { color: var(--ink); border-color: var(--hairline-strong); }
-  .band-shortcuts:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 62%, transparent); outline-offset: 1px; }
-  .band-error {
-    appearance: none;
-    flex: 0 0 auto;
-    height: 18px;
-    padding: 0 6px;
-    border: 1px solid color-mix(in srgb, var(--danger) 40%, transparent);
-    border-radius: 5px;
-    background: var(--danger-tint);
-    color: var(--danger);
-    font: inherit;
-    font-size: 11px;
-    line-height: 1;
-    white-space: nowrap;
-    cursor: pointer;
-  }
-  .band-error:hover:not(:disabled) { border-color: var(--danger); }
-  .band-error:disabled { opacity: 0.6; cursor: default; }
-  .band-error:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 62%, transparent); outline-offset: 1px; }
-  .meter {
-    display: inline-block;
-    width: 28px;
-    height: 3px;
-    border-radius: 2px;
-    background: var(--track);
-    overflow: hidden;
-  }
-  .meter i { display: block; height: 100%; border-radius: 2px; background: var(--accent); }
-  .stat:nth-child(2) .meter i { background: var(--success-fill); }
-  .spring { flex: 1 1 auto; }
-</style>
