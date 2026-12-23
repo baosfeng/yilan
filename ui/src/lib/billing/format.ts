@@ -67,10 +67,18 @@ export function formatResetAt(ms: number | null | undefined, nowMs = Date.now())
   return sameDay ? clock : `${d.getMonth() + 1}/${d.getDate()} ${clock}`;
 }
 
-/// 卡内重置整行：`13:00 重置` / `11/15 20:00 重置`。
+/// 卡内重置整行（M21 原型口径：相对倒计时）：`2 小时 41 分后重置` / `3 天 7 小时后重置` / `18 天后重置`。
+/// 无重置时间 → 「无重置周期」；已到 / 已过重置时间 → 「即将重置」。
 export function resetLine(ms: number | null | undefined, nowMs = Date.now()): string {
   if (ms == null || !Number.isFinite(ms)) return "无重置周期";
-  return `${formatResetAt(ms, nowMs)} 重置`;
+  if (ms <= nowMs) return "即将重置";
+  const total = Math.max(1, Math.ceil((ms - nowMs) / 60000));
+  const days = Math.floor(total / 1440);
+  const hours = Math.floor((total % 1440) / 60);
+  const minutes = total % 60;
+  if (days > 0) return `${days} 天${hours > 0 ? ` ${hours} 小时` : ""}后重置`;
+  if (hours > 0) return `${hours} 小时${minutes > 0 ? ` ${minutes} 分` : ""}后重置`;
+  return `${minutes} 分后重置`;
 }
 
 /// 计数：千分位整数。
@@ -97,4 +105,28 @@ export function usageSummary(totals: UsageTotals | null | undefined): string {
 export function daysUntil(ms: number | null | undefined, nowMs = Date.now()): number | null {
   if (ms == null || !Number.isFinite(ms)) return null;
   return Math.max(0, Math.ceil((ms - nowMs) / 86400000));
+}
+
+/// 紧凑 token 数（用量趋势读数用，K/M/B/T，与原型 fmtShort 同口径）。
+export function formatTokensCompact(value: number | null | undefined): string {
+  if (value == null || !Number.isFinite(value)) return "—";
+  const units = ["", "K", "M", "B", "T"];
+  let n = Math.abs(value);
+  let u = 0;
+  while (n >= 1000 && u < units.length - 1) {
+    n /= 1000;
+    u += 1;
+  }
+  const sign = value < 0 ? "-" : "";
+  if (u === 0) return sign + Math.round(n).toLocaleString("en-US");
+  if (n >= 100) return sign + n.toFixed(0) + units[u];
+  if (n >= 10) return sign + n.toFixed(1) + units[u];
+  return sign + n.toFixed(2) + units[u];
+}
+
+/// 用量金额（趋势详情用）：≥1 两位小数，<1 四位小数；null → 「—」。
+export function formatUsd(value: number | null | undefined): string {
+  if (value == null || !Number.isFinite(value)) return "—";
+  const abs = Math.abs(value);
+  return `${value < 0 ? "-" : ""}$${abs.toFixed(abs >= 1 ? 2 : 4)}`;
 }

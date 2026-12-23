@@ -96,3 +96,19 @@ export function paceTitle(pace: Pace | null | undefined): string {
     pace.state === "ahead" ? `消耗超前 ${points} 个百分点` : pace.state === "behind" ? `消耗落后 ${points} 个百分点` : "与均匀线持平";
   return `均匀线应剩 ${pct(pace.expected_remaining)} · 实际剩余 ${pct(pace.actual_remaining)} · ${state}（竖线 = 均匀线）`;
 }
+
+/// 原型行内状态文案：↑ 超前 / ↓ 落后 / 持平。
+export function paceLabel(pace: Pace | null | undefined): string {
+  if (!pace) return "";
+  if (pace.state === "ahead") return "↑ 超前";
+  if (pace.state === "behind") return "↓ 落后";
+  return "持平";
+}
+
+/// 三列窄卡片只放箭头（标题给完整解释）。
+export function paceArrow(pace: Pace | null | undefined): string {
+  if (!pace) return "";
+  if (pace.state === "ahead") return "↑";
+  if (pace.state === "behind") return "↓";
+  return "";
+}

@@ -1,62 +1,79 @@
 <script lang="ts">
-  /// 实例卡：收起 / 展开 / 未配置 / 失败四态（正常 / 偏低 / 用尽由 level 派生）。
+  /// 主屏 provider 卡（原型 panel--billing ph-b-card）：显示该 provider 主账号收起态；
+  /// 多账号组右侧数量 chip → panel--billing-merged（合并值只在合并页聚合）。
+  import type { InstanceGroup } from "./merge";
   import type { InstanceView, WindowView } from "./types";
-  import { cardTone, collapsedWindows, isExpandable } from "./types";
+  import { cardTone, collapsedWindows } from "./types";
+  import { providerLetter, providerMeta } from "./providers";
   import { daysUntil, formatAmount, formatClock, resetLine, usageSummary } from "./format";
+  import { detailForKind } from "./view-model";
   import Icon from "./Icon.svelte";
   import QuotaCell from "./QuotaCell.svelte";
-  import CardExpanded from "./CardExpanded.svelte";
+  import BillingLink from "./BillingLink.svelte";
 
   let {
-    instance,
-    expanded = false,
-    ontoggle,
-    onretry,
-    onrange,
-    oncredential,
+    group,
     nowMs = Date.now(),
+    oncredential,
+    onretry,
+    anchors = {},
   }: {
-    instance: InstanceView;
-    expanded?: boolean;
-    ontoggle: () => void;
-    onretry: () => void;
-    onrange: (range: string) => void;
-    oncredential: () => void;
-    /// 均匀消耗线的“现在”（用快照 generated_ms，保证同一屏一致）。
+    group: InstanceGroup;
     nowMs?: number;
+    oncredential: (instanceId: string) => void;
+    onretry: (instanceId?: string) => void;
+    anchors?: { card?: string; accounts?: string; firstCellNum?: string; heroNum?: string; error?: string };
   } = $props();
 
-  const tone = $derived(cardTone(instance));
-  const expandable = $derived(isExpandable(instance));
-  const cells = $derived(collapsedWindows(instance));
-  /// 三列时角标独占一行、重置行下移（契约）；没有任何角标时不留空行，避免白占 11pt。
-  const compact = $derived(cells.length >= 3 && cells.some((item) => !!item.badge));
-  const balance = $derived(instance.balance);
-  const stamp = $derived(
-    instance.last_success_ms != null ? formatClock(instance.last_success_ms) : instance.state === "unconfigured" ? "未配置" : "—",
-  );
-  const needsCredential = $derived(
-    instance.error_kind === "unauthorized" || instance.error_kind === "forbidden",
-  );
-  const heroText = $derived.by(() => {
-    if (!balance) return "—";
+  const instances = $derived(group.instances);
+  const primary = $derived(instances[0]);
+  const merged = $derived(group.merged);
+  const kind = $derived(group.kind);
+  const meta = $derived(providerMeta(kind));
+  const title = $derived(merged ? meta.name : (primary?.title ?? meta.name));
+  const tone = $derived(primary ? cardTone(primary) : "unavailable");
+  const cells = $derived(primary ? collapsedWindows(primary) : []);
+  const balance = $derived(primary?.balance ?? null);
+  const chip = $derived(instances.some((item) => item.supports_usage && item.usage));
+  const symClass = $derived(["claude", "codex", "cursor", "deepseek", "moonshot", "ollama", "openrouter"].includes(kind) ? kind : "");
+
+  const stamp = $derived.by(() => {
+    if (primary?.last_success_ms != null) return formatClock(primary.last_success_ms);
+    return primary?.state === "unconfigured" ? "未配置" : "—";
+  });
+
+  const tag = $derived.by(() => {
+    if (!primary) return "";
+    if (primary.state === "stale") return "旧数据";
+    if (primary.error_text && !primary.balance) return "查询失败";
+    if (tone === "exhausted") return "已限流";
+    return "";
+  });
+
+  const hero = $derived.by(() => {
+    if (!balance) return null;
     const value = balance.included?.remaining ?? balance.purchased;
-    return formatAmount(value, balance.currency);
+    const sub = balance.included
+      ? `本周期剩余 ${daysUntil(balance.included.period?.end_ms, nowMs) ?? "—"} 天 · ${resetLine(balance.included.period?.end_ms, nowMs)}`
+      : "余额型 · 无周期窗口";
+    return {
+      num: formatAmount(value, balance.currency),
+      label: balance.included ? "内含额度" : "账户余额",
+      cur: balance.currency !== "USD" ? balance.currency : "",
+      sub,
+    };
   });
-  const heroLabel = $derived(balance?.included ? "内含额度" : "账户余额");
-  const heroSub = $derived.by(() => {
-    if (!balance) return "—";
-    if (balance.included) {
-      const days = daysUntil(balance.included.period?.end_ms);
-      return `${days == null ? "本周期" : `本周期剩余 ${days} 天`} · ${resetLine(balance.included.period?.end_ms)}`;
+
+  const summary = $derived.by(() => {
+    const windows = balance?.windows ?? [];
+    if (windows.length > 3) {
+      return `共 ${windows.length} 个窗口（含 ${windows.slice(3).map((item) => item.title).join("、")}）· 点击查看全部`;
     }
-    return "余额型 · 无周期窗口";
+    if (primary?.supports_usage && primary.usage) return usageSummary(primary.usage.totals);
+    return "";
   });
-  const summary = $derived(
-    instance.supports_usage && instance.usage ? usageSummary(instance.usage.totals) : "",
-  );
-  /// 失败且没有旧数据：用「—」额度格占位，不隐藏整块、也不伪装成 0。
-  const placeholderWindow: WindowView = {
+
+  const placeholder: WindowView = {
     id: "placeholder",
     title: "额度",
     remaining: null,
@@ -70,292 +87,76 @@
     badge: null,
     level: "unavailable",
   };
+
+  function needsCredential(instance: InstanceView): boolean {
+    return instance.error_kind === "unauthorized" || instance.error_kind === "forbidden";
+  }
 </script>
 
 <article
-  class="card"
-  class:expanded
+  class="ph-b-card"
+  class:merged
   data-testid="billing-card"
-  data-instance={instance.id}
-  data-state={instance.state}
+  data-instance={merged ? group.key : (primary?.id ?? kind)}
+  data-kind={kind}
   data-tone={tone}
+  data-od-id={anchors.card}
 >
-  <button
-    type="button"
-    class="head"
-    disabled={!expandable}
-    aria-expanded={expandable ? expanded : undefined}
-    onclick={ontoggle}
-    data-testid="card-head"
-  >
-    <span class="sym"><Icon name={instance.symbol} size={14} /></span>
-    <span class="name" title={`${instance.title} · ${instance.id}`}>{instance.title}</span>
-    {#if instance.state === "stale"}<span class="tag">旧数据</span>{/if}
-    <span class="dot"></span>
-    <span class="stamp">{stamp}</span>
-    {#if expandable}
-      <span class="chev"><Icon name={expanded ? "chevron-up" : "chevron-down"} size={12} /></span>
-    {:else}
-      <span class="chev ghost"></span>
+  <div class="ph-b-headrow">
+    <BillingLink to={detailForKind(kind)} class="ph-b-head ph-b-open" title={`查看 ${title} 详情`}>
+      <span class={`ph-b-sym ${symClass}`.trim()} aria-hidden="true">{providerLetter(kind)}</span>
+      <span class="ph-b-name" title={`${title} · ${kind}`}>{title}</span>
+      {#if chip}<span class="ph-b-chip ph-chip accent">含用量明细</span>{/if}
+      {#if tag}<span class="ph-b-tag">{tag}</span>{/if}
+      <span class="ph-b-dot"></span><span class="ph-b-stamp">{stamp}</span>
+      <span class="ph-b-chev"><Icon name="chevron-down" size={12} /></span>
+    </BillingLink>
+    {#if merged}
+      <BillingLink
+        to="merged"
+        params={{ kind }}
+        class="ph-b-countlink"
+        title={`查看 ${title} 合并卡（${instances.length} 个账号）`}
+        anchorId={anchors.accounts}
+      >{instances.length} 个账号</BillingLink>
     {/if}
-  </button>
+  </div>
 
-  {#if instance.state === "unconfigured"}
-    <div class="setup">
-      <span>配置凭据后查看额度</span>
-      <button type="button" class="link" onclick={oncredential}>去配置</button>
-    </div>
-  {:else if instance.error_text}
-    <div class="err" data-testid="card-error">
+  {#if primary && primary.error_text}
+    <div class="ph-b-err" data-testid="card-error" data-od-id={anchors.error}>
       <Icon name="warning" size={13} />
-      <span class="err-text">{instance.error_text}</span>
-      {#if needsCredential}
-        <button type="button" class="retry" onclick={oncredential}>更新凭据</button>
+      <span class="txt">{primary.error_text}</span>
+      {#if needsCredential(primary)}
+        <button type="button" class="retry" onclick={() => oncredential(primary.id)}>更新凭据</button>
       {:else}
-        <button type="button" class="retry" onclick={onretry}>重试</button>
+        <button type="button" class="retry" onclick={() => onretry(primary.id)}>重试</button>
       {/if}
     </div>
   {/if}
 
-  {#if balance}
-    {#if cells.length > 0}
-      <div class="cells" style={`--cols:${cells.length}`}>
-        {#each cells as item (item.id)}
-          <QuotaCell window={item} {compact} {nowMs} />
-        {/each}
+  {#if primary}
+    {#if primary.state === "unconfigured"}
+      <div class="ph-b-summary">配置凭据后查看额度</div>
+    {:else if balance}
+      {#if cells.length > 0}
+        <div class="ph-b-cells" style={`--cols:${cells.length}`}>
+          {#each cells as item, index (item.id)}
+            <QuotaCell window={item} compact={cells.length >= 3} {nowMs} numAnchorId={index === 0 ? anchors.firstCellNum : undefined} />
+          {/each}
+        </div>
+      {:else if hero}
+        <div class="ph-b-hero">
+          <b class="ph-b-hnum" data-od-id={anchors.heroNum}>{hero.num}</b>
+          <span class="ph-b-hlabel">{hero.label}</span>
+          {#if hero.cur}<span class="ph-b-hcur">{hero.cur}</span>{/if}
+        </div>
+        <div class="ph-b-hsub">{hero.sub}</div>
+      {/if}
+    {:else if primary.state === "error" || primary.state === "loading"}
+      <div class="ph-b-cells" style="--cols:1">
+        <QuotaCell window={placeholder} note={primary.state === "loading" ? "查询中…" : "查询失败"} {nowMs} />
       </div>
-    {:else}
-      <div class="hero">
-        <b class="hero-num">{heroText}</b>
-        <span class="hero-label">{heroLabel}</span>
-        {#if balance.currency !== "USD"}<span class="cur">{balance.currency}</span>{/if}
-      </div>
-      <div class="hero-sub">{heroSub}</div>
     {/if}
-    {#if summary}
-      <div class="summary" data-testid="usage-summary">{summary}</div>
-    {/if}
-  {:else if instance.state === "error"}
-    <div class="missing">
-      <QuotaCell window={placeholderWindow} compact={false} note="查询失败" />
-    </div>
-  {/if}
-
-  {#if expanded && expandable}
-    <CardExpanded {instance} {onrange} {nowMs} />
+    {#if summary}<div class="ph-b-summary">{summary}</div>{/if}
   {/if}
 </article>
-
-<style>
-  .card {
-    display: flex;
-    flex-direction: column;
-    gap: 3px;
-    padding: 6px 9px 6px;
-    border-radius: var(--r-card);
-    background: var(--card);
-    border: 0.5px solid var(--hairline);
-    box-shadow: inset 0 0.5px 0 var(--card-highlight);
-    min-width: 0;
-  }
-
-  .card.expanded {
-    border-color: color-mix(in srgb, var(--accent) 38%, var(--hairline));
-  }
-
-  .head {
-    appearance: none;
-    border: 0;
-    background: transparent;
-    padding: 0;
-    margin: 0;
-    height: 20px;
-    display: flex;
-    align-items: center;
-    gap: 5px;
-    font: inherit;
-    color: var(--ink);
-    text-align: left;
-    cursor: pointer;
-    min-width: 0;
-  }
-
-  .head:disabled { cursor: default; }
-
-  .head:focus-visible {
-    outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent);
-    outline-offset: 2px;
-    border-radius: 4px;
-  }
-
-  .sym {
-    display: inline-flex;
-    color: var(--ink-2);
-  }
-
-  [data-tone="danger"] .sym, [data-tone="exhausted"] .sym { color: var(--danger); }
-  [data-tone="warn"] .sym { color: var(--warning); }
-
-  .name {
-    font-size: 12px;
-    line-height: 1.25;
-    font-weight: 650;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    min-width: 0;
-  }
-
-  .tag {
-    font-size: 11px;
-    line-height: 1.3;
-    padding: 1px 5px;
-    border-radius: 5px;
-    background: var(--warning-tint);
-    color: var(--warning);
-    white-space: nowrap;
-    flex: 0 0 auto;
-  }
-
-  .dot {
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    margin-left: auto;
-    background: var(--ink-3);
-    flex: 0 0 auto;
-  }
-
-  [data-state="error"] .dot, [data-state="stale"] .dot { background: var(--danger); }
-  [data-tone="normal"] .dot { background: var(--success-fill); }
-  [data-tone="warn"] .dot { background: var(--warning-fill); }
-  [data-tone="danger"] .dot, [data-tone="exhausted"] .dot { background: var(--danger-fill); }
-
-  .stamp {
-    font-family: var(--font-mono);
-    font-size: 11px;
-    line-height: 1.2;
-    color: var(--ink-3);
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-  }
-
-  .chev {
-    display: inline-flex;
-    color: var(--ink-3);
-    width: 12px;
-  }
-
-  .chev.ghost { width: 12px; }
-
-  .cells {
-    display: grid;
-    grid-template-columns: repeat(var(--cols, 1), minmax(0, 1fr));
-    gap: 6px;
-    min-width: 0;
-  }
-
-  .hero {
-    display: flex;
-    align-items: baseline;
-    gap: 4px;
-    min-width: 0;
-  }
-
-  .hero-num {
-    font-family: var(--font-num);
-    font-size: 19px;
-    font-weight: 650;
-    letter-spacing: -0.02em;
-    font-variant-numeric: tabular-nums;
-    line-height: 1.15;
-  }
-
-  .hero-label {
-    font-size: 11px;
-    color: var(--ink-3);
-  }
-
-  .cur {
-    font-size: 11px;
-    color: var(--ink-3);
-    margin-left: auto;
-  }
-
-  .hero-sub {
-    font-size: 11px;
-    line-height: 1.3;
-    color: var(--ink-3);
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  .summary {
-    font-size: 11px;
-    line-height: 1.3;
-    color: var(--ink-3);
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  .setup {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    font-size: 12px;
-    color: var(--ink-2);
-  }
-
-  .link {
-    appearance: none;
-    border: 0;
-    background: transparent;
-    color: var(--accent-ink);
-    font: inherit;
-    font-size: 11.5px;
-    font-weight: 600;
-    cursor: pointer;
-    padding: 3px 2px;
-  }
-
-  .err {
-    display: flex;
-    align-items: flex-start;
-    gap: 6px;
-    padding: 3px 6px;
-    border-radius: 7px;
-    background: var(--danger-tint);
-    color: var(--danger);
-    min-width: 0;
-  }
-
-  .err :global(svg) { margin-top: 1px; }
-
-  .err-text {
-    flex: 1;
-    font-size: 11.5px;
-    line-height: 1.4;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .retry {
-    appearance: none;
-    border: 0;
-    background: transparent;
-    color: inherit;
-    font: inherit;
-    font-size: 11.5px;
-    font-weight: 650;
-    cursor: pointer;
-    padding: 2px 2px;
-    text-decoration: underline;
-    white-space: nowrap;
-  }
-</style>

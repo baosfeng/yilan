@@ -200,3 +200,15 @@ export function usageBucketLabel(
   const start = crossesDay ? `${date(from)} ${formatClock(bucket.from_ms)}` : formatClock(bucket.from_ms);
   return `${start}–${formatClock(bucket.until_ms)}`;
 }
+
+/// 峰值桶下标（只认 finite 且 >= 0 的真实桶值）；全 0 / 全空返回 null。
+export function usagePeakIndex(buckets: UsageBucket[]): number | null {
+  let max = 0;
+  for (const bucket of buckets) {
+    const value = bucket.metrics?.request_count;
+    if (value != null && Number.isFinite(value) && value >= 0) max = Math.max(max, value);
+  }
+  if (max <= 0) return null;
+  const index = buckets.findIndex((bucket) => bucket.metrics?.request_count === max);
+  return index >= 0 ? index : null;
+}
