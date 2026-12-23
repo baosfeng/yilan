@@ -1,34 +1,113 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { formatBytesShort, formatPercent } from "../format";
-  import type { ProcessDetail, ProcessTreeNode } from "../types";
+  import type { ProcessDetail as ProcessDetailData, ProcessTreeNode } from "../types";
+  import { href, navigate } from "../router.svelte";
   import { systemProcessDetail, systemProcessTree } from "./api";
-  import { flattenTree, formatStartTime } from "./shared";
+  import { flattenTree } from "./shared";
+  import { procMeta } from "./processMeta";
+  import ProcessIcon from "./ProcessIcon.svelte";
+  import ProcessDetail from "./ProcessDetail.svelte";
+
+  /// 进程树（原型 system/07-process-tree.html + 压力详情内嵌卡片）：搜索、展开/折叠、内嵌详情。
+  /// scroll=true 用于压力详情内嵌（限高滚动）；showCount=false 用于独立页（节点数在页头副标题）。
+  let {
+    scroll = false,
+    showCount = true,
+    onTotal = undefined,
+    /// 独立进程树页默认选中一个进程并展开其祖先（原型 07 的默认态：展开 1/420、选中 Chrome）；
+    /// 压力详情内嵌（scroll）不自动选中，默认折叠。
+    autoSelect = false,
+  }: {
+    scroll?: boolean;
+    showCount?: boolean;
+    onTotal?: (count: number | null) => void;
+    autoSelect?: boolean;
+  } = $props();
 
   let tree = $state<ProcessTreeNode[]>([]);
+  let loaded = $state(false);
   let loading = $state(false);
-  let detailLoading = $state(false);
   let error = $state<string | null>(null);
   let query = $state("");
   let expanded = $state<Set<number>>(new Set([1]));
-  let selected = $state<number | null>(null);
-  let detail = $state<ProcessDetail | null>(null);
+  let selectedNode = $state<ProcessTreeNode | null>(null);
+  let detail = $state<ProcessDetailData | null>(null);
+  let detailLoading = $state(false);
+  let detailError = $state<string | null>(null);
+  let detailExited = $state(false);
   let requestId = 0;
+  let autoSelected = false;
+  let searchInput: HTMLInputElement | undefined = $state();
 
   const visible = $derived(flattenTree(tree, expanded, query));
   const totalNodes = $derived(countNodes(tree));
+  const hasValue = $derived(query.length > 0);
+
+  $effect(() => {
+    onTotal?.(loaded ? totalNodes : null);
+  });
 
   function countNodes(nodes: ProcessTreeNode[]): number {
     return nodes.reduce((sum, node) => sum + 1 + countNodes(node.children), 0);
+  }
+
+  function pct(value: number | null | undefined): string {
+    return value === null || value === undefined ? "—" : formatPercent(value);
+  }
+  function bytes(value: number | null | undefined): string {
+    return value === null || value === undefined ? "—" : formatBytesShort(value);
+  }
+  function errorText(err: unknown): string {
+    return err instanceof Error ? err.message : String(err);
+  }
+
+  function pickDefault(nodes: ProcessTreeNode[]): ProcessTreeNode | null {
+    const flat: ProcessTreeNode[] = [];
+    const walk = (list: ProcessTreeNode[]) => {
+      for (const node of list) {
+        flat.push(node);
+        walk(node.children);
+      }
+    };
+    walk(nodes);
+    return (
+      flat.find((node) => node.name === "Google Chrome" || node.name.startsWith("Google Chrome Helper")) ??
+      flat.find((node) => node.ppid !== 0 && node.children.length > 0) ??
+      flat.find((node) => node.ppid !== 0) ??
+      flat[0] ??
+      null
+    );
+  }
+
+  /// 选中节点到根的祖先 pid 列表（用于展开命中分支）。
+  function ancestorIds(nodes: ProcessTreeNode[], pid: number): number[] | null {
+    for (const node of nodes) {
+      if (node.pid === pid) return [];
+      const below = ancestorIds(node.children, pid);
+      if (below !== null) return [node.pid, ...below];
+    }
+    return null;
   }
 
   async function loadTree() {
     loading = true;
     error = null;
     try {
-      tree = await systemProcessTree();
+      const next = await systemProcessTree();
+      tree = next;
+      loaded = true;
+      if (autoSelect && !autoSelected && selectedNode === null) {
+        autoSelected = true;
+        const pick = pickDefault(next);
+        if (pick) {
+          const ancestors = ancestorIds(next, pick.pid) ?? [];
+          if (ancestors.length > 0) expanded = new Set([...expanded, ...ancestors]);
+          void openDetail(pick);
+        }
+      }
     } catch (err) {
-      error = `进程树读取失败：${String(err)}`;
+      error = `进程树读取失败：${errorText(err)}`;
       tree = [];
     } finally {
       loading = false;
@@ -42,292 +121,136 @@
     expanded = next;
   }
 
+  function clearSearch() {
+    query = "";
+    searchInput?.focus();
+  }
+
   async function openDetail(node: ProcessTreeNode) {
-    selected = node.pid;
+    selectedNode = node;
     detail = null;
+    detailError = null;
+    detailExited = false;
     detailLoading = true;
     const mine = ++requestId;
     try {
       const next = await systemProcessDetail(node.pid);
-      if (mine === requestId) detail = next;
+      if (mine !== requestId) return;
+      if (next === null) detailExited = true;
+      else detail = next;
     } catch (err) {
-      if (mine === requestId) error = `进程详情读取失败：${String(err)}`;
+      if (mine === requestId) detailError = `进程详情读取失败：${errorText(err)}`;
     } finally {
       if (mine === requestId) detailLoading = false;
     }
   }
 
+  function closeDetail() {
+    requestId += 1;
+    selectedNode = null;
+    detail = null;
+    detailError = null;
+    detailExited = false;
+    detailLoading = false;
+  }
+
+  function openFull(node: ProcessTreeNode) {
+    navigate("system", { detail: "process-detail", params: { pid: String(node.pid) } });
+  }
+
   onMount(loadTree);
 </script>
 
-<div class="toolbar">
-  <input
-    class="search"
-    type="search"
-    placeholder="搜索进程名 / pid"
-    bind:value={query}
-    aria-label="搜索进程"
-    data-testid="proc-search"
-  />
-  <span class="muted">{loading ? "读取中…" : `${totalNodes} 节点`}</span>
-  <button type="button" class="refresh" onclick={loadTree} disabled={loading}>刷新</button>
+<div class="sys-proc-toolbar">
+  <label class="sys-search" class:has-value={hasValue}>
+    <svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.2" /><path d="m10.2 10.2 3 3" /></svg>
+    <input
+      type="search"
+      bind:this={searchInput}
+      bind:value={query}
+      placeholder="搜索中文名 / 英文名 / PID"
+      aria-label="搜索进程"
+      autocomplete="off"
+      data-testid="proc-search"
+    />
+    <button type="button" class="sys-search-clear" aria-label="清空搜索" title="清空搜索" onclick={clearSearch}>
+      <svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8" /></svg>
+    </button>
+  </label>
+  {#if showCount}<span class="sys-meta">{loaded ? `${totalNodes} 节点` : "—"}</span>{/if}
+  <button type="button" class="sys-btn" onclick={loadTree} disabled={loading}>{loading ? "读取中…" : "刷新"}</button>
 </div>
 
 {#if error}
-  <p class="error">{error}</p>
+  <p class="sys-proc-error" role="alert"><span>{error}</span></p>
+{/if}
+{#if loading}
+  <p class="sys-proc-loading">读取中…</p>
 {/if}
 
-{#if visible.length === 0 && !loading}
-  <p class="empty">没有匹配的进程</p>
-{:else}
-  <div class="thead" aria-hidden="true">
-    <span class="th-caret"></span>
-    <div class="th-cols">
-      <span class="th-name">进程</span>
-      <span>PID</span>
-      <span>CPU</span>
-      <span>GPU</span>
-      <span>内存</span>
-      <span>读</span>
-      <span>写</span>
-    </div>
-  </div>
-  <div class="tree" data-testid="proc-tree">
+{#if visible.length > 0}
+  <div class="sys-proc{scroll ? ' sys-proc--scroll' : ''}" role="tree" aria-label="进程树" style={loading ? "visibility:hidden" : undefined} data-testid="proc-tree">
     {#each visible as row (row.node.pid)}
-      <div class="row" class:selected={selected === row.node.pid} style={`--depth:${row.depth}`}>
+      {@const n = row.node}
+      {@const m = procMeta(n.name)}
+      {@const isOpen = expanded.has(n.pid)}
+      <div class="sys-prow" class:selected={selectedNode?.pid === n.pid} data-pid={n.pid} style={`--depth:${row.depth}`}>
+        {#if row.hasChildren}
+          <button
+            type="button"
+            class="sys-caret"
+            class:open={isOpen}
+            data-toggle={n.pid}
+            aria-label={`${isOpen ? "折叠" : "展开"} ${m.zh}`}
+            aria-expanded={isOpen}
+            onclick={() => toggle(n.pid)}
+          >
+            <svg viewBox="0 0 10 10" aria-hidden="true"><path d="m3.4 2 3.4 3-3.4 3" /></svg>
+          </button>
+        {:else}
+          <button type="button" class="sys-caret" disabled tabindex="-1" aria-label="叶子节点"><span class="dotmark"></span></button>
+        {/if}
         <button
           type="button"
-          class="caret"
-          aria-label={row.hasChildren ? (expanded.has(row.node.pid) ? "折叠" : "展开") : "叶子节点"}
-          disabled={!row.hasChildren}
-          onclick={() => toggle(row.node.pid)}
-        >{row.hasChildren ? (expanded.has(row.node.pid) ? "▾" : "▸") : "·"}</button>
-        <button type="button" class="main" onclick={() => openDetail(row.node)} title={row.node.name}>
-          <span class="pname" title={row.node.name}>{row.node.name}</span>
-          <span class="pid">{row.node.pid}</span>
-          <span class="cpu">{row.node.cpu !== null ? formatPercent(row.node.cpu) : "—"}</span>
-          <span class="gpu" title="采样窗口 GPU 时间占比">{row.node.gpu_ratio != null ? formatPercent(row.node.gpu_ratio) : "—"}</span>
-          <span class="mem">{row.node.mem !== null ? formatBytesShort(row.node.mem) : "—"}</span>
-          <span class="disk" title="累计磁盘读">{row.node.disk_read_bytes != null ? `↓${formatBytesShort(row.node.disk_read_bytes)}` : "—"}</span>
-          <span class="disk" title="累计磁盘写">{row.node.disk_write_bytes != null ? `↑${formatBytesShort(row.node.disk_write_bytes)}` : "—"}</span>
+          class="sys-pmain"
+          data-open={n.pid}
+          title={`${m.zh} · ${n.name}`}
+          aria-label={`${m.zh}（${n.name}）`}
+          onclick={() => openDetail(n)}
+        >
+          <span class="sys-pmain-l1">
+            <ProcessIcon name={n.name} />
+            <span class="sys-pmain-name">{m.zh}</span>
+            <span class="sys-pmain-raw">{n.name}</span>
+            <span class="sys-pmain-cpu">{pct(n.cpu)}</span>
+          </span>
+          <span class="sys-pmain-l2">
+            <span><span class="k">PID</span><span class="v">{n.pid}</span></span>
+            <span><span class="k">GPU</span><span class="v" class:gpu={n.gpu_ratio != null} class:miss={n.gpu_ratio == null}>{pct(n.gpu_ratio)}</span></span>
+            <span><span class="k">内存</span><span class="v">{bytes(n.mem)}</span></span>
+            <span class="sp"></span>
+            <span><span class="k">↓</span><span class="v">{bytes(n.disk_read_bytes)}</span></span>
+            <span><span class="k">↑</span><span class="v">{bytes(n.disk_write_bytes)}</span></span>
+          </span>
         </button>
       </div>
     {/each}
   </div>
+{:else if !loading && !error}
+  <p class="sys-proc-empty">没有匹配的进程</p>
 {/if}
 
-{#if selected !== null}
-  <div class="detail" data-testid="proc-detail">
-    {#if detailLoading}
-      <p class="empty">读取中…</p>
-    {:else if detail}
-      <div class="dhead">
-        <strong class="dname">{detail.name}</strong>
-        <span class="muted">pid {detail.pid} · ppid {detail.ppid}</span>
-      </div>
-      <div class="grid">
-        <div class="cell"><span class="label">CPU</span><strong>{detail.cpu !== null ? formatPercent(detail.cpu) : "—"}</strong></div>
-        <div class="cell"><span class="label">内存</span><strong>{detail.mem !== null ? formatBytesShort(detail.mem) : "—"}</strong></div>
-        <div class="cell"><span class="label">线程</span><strong>{detail.threads ?? "—"}</strong></div>
-        <div class="cell"><span class="label">打开文件</span><strong>{detail.open_files ?? "—"}</strong></div>
-        <div class="cell"><span class="label">GPU 占比</span><strong>{detail.gpu_ratio != null ? formatPercent(detail.gpu_ratio) : "—"}</strong></div>
-        <div class="cell"><span class="label">GPU 累计</span><strong>{detail.gpu_time_ns != null ? `${(detail.gpu_time_ns / 1_000_000_000).toFixed(1)} s` : "—"}</strong></div>
-        <div class="cell"><span class="label">磁盘读（累计）</span><strong>{detail.disk_read_bytes != null ? formatBytesShort(detail.disk_read_bytes) : "—"}</strong></div>
-        <div class="cell"><span class="label">磁盘写（累计）</span><strong>{detail.disk_write_bytes != null ? formatBytesShort(detail.disk_write_bytes) : "—"}</strong></div>
-      </div>
-      <div class="paths">
-        <span class="label">启动</span>
-        <span class="path plain">{formatStartTime(detail.start_ms)}</span>
-        <span class="label">路径</span>
-        <span class="path" title={detail.exe ?? ""}>{detail.exe ?? "—"}</span>
-        <span class="label">命令行</span>
-        <span class="path" title={detail.cmd ?? ""}>{detail.cmd ?? "—"}</span>
-      </div>
-    {:else}
-      <p class="empty">进程已退出</p>
-    {/if}
-  </div>
+{#if selectedNode}
+  {@const selected = selectedNode}
+  <ProcessDetail
+    inline
+    detail={detail}
+    fallback={selected}
+    loading={detailLoading}
+    exited={detailExited}
+    error={detailError}
+    onClose={closeDetail}
+    fullHref={href("system", { detail: "process-detail", params: { pid: String(selected.pid) } })}
+    onFullNavigate={() => openFull(selected)}
+  />
 {/if}
-
-<style>
-  .toolbar {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    margin-bottom: 4px;
-  }
-
-  .search {
-    flex: 1 1 auto;
-    min-width: 0;
-    appearance: none;
-    height: 24px;
-    border: 1px solid var(--hairline);
-    border-radius: var(--r-control);
-    background: var(--control);
-    padding: 0 7px;
-    font: inherit;
-    font-size: 11px;
-    color: var(--ink);
-    outline: none;
-  }
-
-  .search:focus { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-tint); }
-  .search::placeholder { color: var(--ink-3); }
-
-  .refresh {
-    appearance: none;
-    border: 1px solid var(--hairline);
-    border-radius: var(--r-control);
-    background: var(--control);
-    color: var(--ink-2);
-    font: inherit;
-    font-size: 11px;
-    height: 24px;
-    padding: 0 8px;
-    cursor: pointer;
-    transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
-  }
-
-  .refresh:hover:not(:disabled) { color: var(--ink); background: color-mix(in srgb, var(--ink) 5%, var(--control)); }
-  .refresh:disabled { opacity: 0.5; }
-
-  .muted { color: var(--ink-3); font-size: 11px; }
-
-  /* 紧凑表头：与下方每行同一套列宽（进程名 1fr + 6 个数字列）。 */
-  .thead {
-    display: flex;
-    align-items: center;
-    gap: 2px;
-    padding: 0 0 2px;
-    font-size: 11px;
-    line-height: 1.3;
-    color: var(--ink-3);
-    font-variant-numeric: tabular-nums;
-  }
-
-  .th-caret { width: 14px; flex: 0 0 auto; }
-
-  .th-cols {
-    flex: 1 1 auto;
-    min-width: 0;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 36px 34px 34px 42px 52px 50px;
-    align-items: center;
-    gap: 4px;
-    padding: 0 2px;
-  }
-
-  .th-cols span { text-align: right; }
-  .th-cols .th-name { text-align: left; }
-
-  .tree {
-    max-height: 220px;
-    overflow-y: auto;
-    display: flex;
-    flex-direction: column;
-    gap: 1px;
-  }
-
-  .tree::-webkit-scrollbar { width: 6px; }
-  .tree::-webkit-scrollbar-thumb { background: var(--hairline-strong); border-radius: 3px; }
-
-  .row {
-    display: flex;
-    align-items: center;
-    gap: 2px;
-    padding-left: calc(var(--depth) * 10px);
-    border-radius: 6px;
-  }
-
-  .row.selected { background: var(--selected); }
-
-  .caret {
-    appearance: none;
-    border: 0;
-    background: transparent;
-    width: 14px;
-    flex: 0 0 auto;
-    color: var(--ink-3);
-    font-size: 11px;
-    cursor: pointer;
-    padding: 0;
-  }
-
-  .caret:disabled { cursor: default; }
-
-  .main {
-    flex: 1 1 auto;
-    min-width: 0;
-    appearance: none;
-    border: 0;
-    background: transparent;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 36px 34px 34px 42px 52px 50px;
-    align-items: center;
-    gap: 4px;
-    font: inherit;
-    font-size: 11.5px;
-    color: var(--ink);
-    padding: 1px 2px;
-    border-radius: 6px;
-    cursor: pointer;
-    text-align: left;
-  }
-
-  .main:hover { background: var(--fill); }
-
-  .pname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .pid { color: var(--ink-3); font-size: 11px; font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
-  .cpu { color: var(--accent); font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
-  .gpu { color: var(--purple); font-variant-numeric: tabular-nums; text-align: right; font-size: 11px; white-space: nowrap; }
-  .mem { color: var(--ink-2); font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
-  .disk { color: var(--ink-3); font-variant-numeric: tabular-nums; text-align: right; font-size: 11px; white-space: nowrap; }
-
-  .detail {
-    margin-top: 6px;
-    border-top: 1px solid var(--hairline);
-    padding-top: 5px;
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-  }
-
-  .dhead { display: flex; align-items: baseline; gap: 8px; }
-  .dname { font-size: 12px; }
-
-  .grid {
-    display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    gap: 6px;
-  }
-
-  .cell {
-    background: var(--fill);
-    border-radius: 8px;
-    padding: 3px 6px;
-    display: flex;
-    flex-direction: column;
-    gap: 1px;
-  }
-
-  .cell strong { font-size: 11.5px; font-variant-numeric: tabular-nums; font-weight: 650; }
-
-  .label { font-size: 11px; color: var(--ink-3); }
-
-  .paths { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 2px 6px; }
-
-  .path {
-    font-size: 11px;
-    color: var(--ink-2);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    font-family: var(--font-mono);
-  }
-
-  .path.plain { font-family: inherit; font-variant-numeric: tabular-nums; }
-
-  .empty { margin: 4px 0; font-size: 12px; color: var(--ink-3); }
-  .error { margin: 2px 0 6px; font-size: 12px; color: var(--danger); }
-</style>

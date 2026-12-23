@@ -1,6 +1,5 @@
 <script lang="ts">
-  import Card from "../Card.svelte";
-  import { formatBytesShort, formatPercent, formatPower, formatTemp } from "../format";
+  import { formatBytesShort, formatPercent } from "../format";
   import type { MetricsSnapshot } from "../types";
   import DetailShell from "./DetailShell.svelte";
   import { clamp01 } from "./shared";
@@ -12,127 +11,58 @@
   const memRatio = $derived(
     gpu && gpu.mem_used !== null && gpu.mem_total ? gpu.mem_used / gpu.mem_total : 0,
   );
-  const freqText = $derived(gpu?.freq_mhz != null ? `${gpu.freq_mhz} MHz` : "—");
-  const tempText = $derived(gpu?.temp_c != null ? formatTemp(gpu.temp_c) : "—");
-  const powerText = $derived(power != null ? formatPower(power) : "—");
+  const usagePct = $derived(gpu ? Math.round(clamp01(gpu.usage) * 100) : null);
+  const memPct = $derived(gpu && gpu.mem_used !== null && gpu.mem_total ? Math.round(clamp01(memRatio) * 100) : null);
+  const memFree = $derived(gpu && gpu.mem_used !== null && gpu.mem_total !== null ? gpu.mem_total - gpu.mem_used : null);
+  function statOf(value: number | null | undefined, unit: string, digits = 0): { value: string; unit: string } {
+    if (value === null || value === undefined || !Number.isFinite(value)) return { value: "—", unit: "" };
+    return { value: digits > 0 ? value.toFixed(digits) : String(Math.round(value)), unit };
+  }
+  const freq = $derived(statOf(gpu?.freq_mhz, "MHz"));
+  const temp = $derived(statOf(gpu?.temp_c, "°C"));
+  const watts = $derived(statOf(power, "W", 1));
 </script>
 
-<DetailShell title="GPU 详情" subtitle={gpu ? "IOAccelerator" : "—"} {onBack}>
-  <Card title="利用率" accent="violet">
-    {#snippet right()}<span class="muted">{gpu ? "当前采样" : "无数据"}</span>{/snippet}
-    <div class="hero-row">
-      <strong class="hero violet">{gpu ? formatPercent(gpu.usage) : "—"}</strong>
-      <div class="track">
-        <span class="fill violet" style={`width:${gpu ? Math.round(clamp01(gpu.usage) * 100) : 0}%`}></span>
+<DetailShell title="GPU 详情" subtitle={gpu ? "IOAccelerator" : "—"} {onBack} dataView="system/gpu">
+  <section class="sys-card" aria-label="GPU 利用率">
+    <div class="sys-chead">
+      <span class="sys-ctitle"><i class="sys-dot violet"></i>利用率</span>
+      <span class="sys-meta">{gpu ? "当前采样 · 1s 窗口" : "无数据"}</span>
+    </div>
+    <div class="sys-hero-row">
+      <strong class="sys-hero t-violet" aria-label={`当前 GPU 利用率 ${gpu ? formatPercent(gpu.usage) : "—"}`}>{usagePct ?? "—"}{#if usagePct !== null}<span class="sys-unit">%</span>{/if}</strong>
+      <div class="sys-track" role="progressbar" aria-label="GPU 利用率" aria-valuemin="0" aria-valuemax="100" aria-valuenow={usagePct ?? 0}>
+        <span class="sys-fill violet" style={`width:${usagePct ?? 0}%`}></span>
       </div>
     </div>
-  </Card>
+  </section>
 
-  <Card title="显存" accent="cyan">
-    {#snippet right()}<span class="muted">{gpu ? formatPercent(memRatio) : "—"}</span>{/snippet}
-    <div class="memline">
-      <strong class="mem-value cyan">{gpu && gpu.mem_used !== null ? formatBytesShort(gpu.mem_used) : "—"}</strong>
-      <span class="muted">{gpu && gpu.mem_total !== null ? ` / ${formatBytesShort(gpu.mem_total)}` : " / —"}</span>
+  <section class="sys-card" aria-label="GPU 显存">
+    <div class="sys-chead">
+      <span class="sys-ctitle"><i class="sys-dot cyan"></i>显存</span>
+      <span class="sys-meta">已用占比 {memPct !== null ? `${memPct}%` : "—"}</span>
     </div>
-    <div class="track">
-      <span class="fill cyan" style={`width:${Math.round(clamp01(memRatio) * 100)}%`}></span>
+    <div class="sys-memline">
+      <strong class="sys-hero-sm t-cyan">{gpu && gpu.mem_used !== null ? formatBytesShort(gpu.mem_used) : "—"}</strong>
+      <span class="sys-muted">/ {gpu && gpu.mem_total !== null ? formatBytesShort(gpu.mem_total) : "—"}</span>
+      <span class="sys-muted" style="margin-left:auto">余 {memFree !== null ? formatBytesShort(memFree) : "—"}</span>
     </div>
-  </Card>
+    <div class="sys-track" role="progressbar" aria-label="GPU 显存已用占比" aria-valuemin="0" aria-valuemax="100" aria-valuenow={memPct ?? 0}>
+      <span class="sys-fill cyan" style={`width:${memPct ?? 0}%`}></span>
+    </div>
+  </section>
 
-  <Card title="运行状态" accent="amber">
-    {#snippet right()}<span class="muted">{gpu ? "IOReport · SMC" : "无数据"}</span>{/snippet}
-    <div class="stats">
-      <div class="stat">
-        <span class="stat-label">频率</span>
-        <strong class="stat-value">{freqText}</strong>
-      </div>
-      <div class="stat">
-        <span class="stat-label">温度</span>
-        <strong class="stat-value">{tempText}</strong>
-      </div>
-      <div class="stat">
-        <span class="stat-label">功率</span>
-        <strong class="stat-value">{powerText}</strong>
-      </div>
+  <section class="sys-card" aria-label="GPU 运行状态">
+    <div class="sys-chead">
+      <span class="sys-ctitle"><i class="sys-dot amber"></i>运行状态</span>
+      <span class="sys-meta">{gpu ? "IOReport · SMC" : "无数据"}</span>
     </div>
-  </Card>
+    <div class="sys-stats">
+      <div class="sys-stat"><span class="sys-stat-label">频率</span><strong class="sys-stat-value">{freq.value}{#if freq.unit}<small>{freq.unit}</small>{/if}</strong></div>
+      <div class="sys-stat"><span class="sys-stat-label">温度</span><strong class="sys-stat-value">{temp.value}{#if temp.unit}<small>{temp.unit}</small>{/if}</strong></div>
+      <div class="sys-stat"><span class="sys-stat-label">功率</span><strong class="sys-stat-value">{watts.value}{#if watts.unit}<small>{watts.unit}</small>{/if}</strong></div>
+    </div>
+  </section>
+
+  <p class="sys-note">数据源：<b>IOAccelerator</b> 提供利用率与显存；频率来自 <b>IOReport</b>，温度与功率来自 <b>SMC</b>。读不到时显示「—」。</p>
 </DetailShell>
-
-<style>
-  .muted { color: var(--ink-3); font-size: 11px; }
-  .violet { color: var(--purple); }
-  .cyan { color: var(--teal); }
-
-  .stats {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 10px;
-  }
-
-  .stat {
-    display: flex;
-    flex-direction: column;
-    gap: 1px;
-    min-width: 0;
-  }
-
-  .stat-label { font-size: 11px; color: var(--ink-2); }
-
-  .stat-value {
-    font-family: var(--font-num);
-    font-size: 18px;
-    font-weight: 680;
-    letter-spacing: -0.02em;
-    line-height: 1.15;
-    font-variant-numeric: tabular-nums;
-  }
-
-  .hero-row {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-  }
-
-  .hero {
-    font-family: var(--font-num);
-    font-size: 21px;
-    font-weight: 680;
-    letter-spacing: -0.03em;
-    line-height: 1;
-    min-width: 60px;
-    font-variant-numeric: tabular-nums;
-  }
-
-  .track {
-    flex: 1 1 auto;
-    height: 8px;
-    border-radius: 4px;
-    background: var(--track);
-    overflow: hidden;
-  }
-
-  .fill {
-    display: block;
-    height: 100%;
-    border-radius: 4px;
-    transition: width var(--dur) var(--ease);
-  }
-
-  .fill.violet { background: var(--purple-fill); }
-  .fill.cyan { background: var(--teal-fill); }
-
-  .memline {
-    display: flex;
-    align-items: baseline;
-    gap: 4px;
-    margin-bottom: 4px;
-  }
-
-  .mem-value {
-    font-family: var(--font-num);
-    font-size: 18px;
-    font-weight: 680;
-    font-variant-numeric: tabular-nums;
-    letter-spacing: -0.02em;
-  }
-</style>

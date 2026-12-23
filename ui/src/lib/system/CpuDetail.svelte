@@ -1,7 +1,7 @@
 <script lang="ts">
-  import Card from "../Card.svelte";
-  import { formatPercent, sparklinePath } from "../format";
+  import { formatLoad, formatPercent, sparklinePath } from "../format";
   import type { MetricsSnapshot } from "../types";
+  import { href, navigate } from "../router.svelte";
   import DetailShell from "./DetailShell.svelte";
   import HistoryCurve from "./HistoryCurve.svelte";
   import { clamp01 } from "./shared";
@@ -13,93 +13,96 @@
   }: { snap: MetricsSnapshot | null; history?: number[]; onBack: () => void } = $props();
 
   const cores = $derived(snap?.cpu_per_core ?? []);
+  const load = $derived(snap?.load ?? null);
   const historySeries = [{ key: "cpu" as const, label: "总利用率", color: "var(--accent)" }];
+  const cpuPct = $derived(snap ? Math.round(snap.cpu * 100) : null);
+  const peak = $derived(history.length > 0 ? Math.max(...history) : null);
+  const avg = $derived(history.length > 0 ? history.reduce((sum, value) => sum + value, 0) / history.length : null);
+  const busiest = $derived.by(() => {
+    if (cores.length === 0) return null;
+    let index = 0;
+    for (let i = 1; i < cores.length; i++) if (cores[i] > cores[index]) index = i;
+    return { index, value: cores[index] };
+  });
+  const peakText = $derived(peak !== null ? formatPercent(peak) : "—");
+  const avgText = $derived(avg !== null ? formatPercent(avg) : "—");
+  const busiestText = $derived(busiest ? `核心 ${busiest.index} · ${formatPercent(busiest.value)}` : "—");
+  const loadLabel = $derived(
+    `平均负载 1 分钟 ${load ? formatLoad(load.one) : "—"}、5 分钟 ${load ? formatLoad(load.five) : "—"}、15 分钟 ${load ? formatLoad(load.fifteen) : "—"}，打开压力详情`,
+  );
+
+  function openPressure(event: MouseEvent) {
+    event.preventDefault();
+    navigate("system", { detail: "pressure" });
+  }
+
+  function coreLoad(value: number): number {
+    return Math.round(clamp01(value) * 100);
+  }
 </script>
 
-<DetailShell title="CPU 详情" subtitle={cores.length ? `${cores.length} 核` : "—"} {onBack}>
-  <Card title="总利用率" accent="blue">
-    {#snippet right()}<span class="muted">近 48s</span>{/snippet}
-    <div class="hero-row">
-      <strong class="hero blue">{snap ? formatPercent(snap.cpu) : "—"}</strong>
-      <svg class="spark" viewBox="0 0 300 64" preserveAspectRatio="none" aria-hidden="true">
+<DetailShell title="CPU 详情" subtitle={cores.length ? `${cores.length} 核` : "—"} {onBack} dataView="system/cpu">
+  <section class="sys-card" aria-label="CPU 总利用率">
+    <div class="sys-chead">
+      <span class="sys-ctitle"><i class="sys-dot blue"></i>总利用率</span>
+      <span class="sys-meta">当前采样 · 近 48s</span>
+    </div>
+    <div class="sys-cpu-hero">
+      <div class="sys-cpu-now">
+        <strong class="sys-hero t-blue" aria-label={`当前 CPU 总利用率 ${snap ? formatPercent(snap.cpu) : "—"}`}>{cpuPct ?? "—"}{#if cpuPct !== null}<span class="sys-unit">%</span>{/if}</strong>
+        <span class="sys-muted">{cores.length ? `${cores.length} 核平均` : "—"} · 1s 采样</span>
+      </div>
+      <svg class="sys-spark" viewBox="0 0 300 64" preserveAspectRatio="none" aria-hidden="true">
         <path
           d={sparklinePath(history, 300, 64)}
           fill="none"
           stroke="var(--accent)"
           stroke-width="1.6"
           stroke-linejoin="round"
+          stroke-linecap="round"
+          vector-effect="non-scaling-stroke"
         />
       </svg>
     </div>
-  </Card>
+    <div class="sys-facts">
+      <div class="sys-fact"><span class="sys-fact-k">48s 峰值</span><span class="sys-fact-v">{peakText}</span></div>
+      <div class="sys-fact"><span class="sys-fact-k">48s 均值</span><span class="sys-fact-v">{avgText}</span></div>
+      <div class="sys-fact"><span class="sys-fact-k">最忙核心</span><span class="sys-fact-v">{busiestText}</span></div>
+    </div>
+  </section>
+
+  <a class="sys-loadstrip" href={href("system", { detail: "pressure" })} aria-label={loadLabel} onclick={openPressure}>
+    <span class="sys-loadstrip-t"><i class="sys-dot amber"></i>平均负载</span>
+    <span class="sys-loadstrip-cells">
+      <span class="sys-loadstrip-cell"><b>{load ? formatLoad(load.one) : "—"}</b><i>1m</i></span>
+      <span class="sys-loadstrip-cell"><b>{load ? formatLoad(load.five) : "—"}</b><i>5m</i></span>
+      <span class="sys-loadstrip-cell"><b>{load ? formatLoad(load.fifteen) : "—"}</b><i>15m</i></span>
+    </span>
+    <span class="sys-loadstrip-go">压力详情<svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3.6 4.4 4.4L6 12.4" /></svg></span>
+  </a>
 
   <HistoryCurve title="CPU 历史" accent="blue" series={historySeries} />
 
-  <Card title="每核热力" accent="cyan">
-    {#snippet right()}<span class="muted">当前采样</span>{/snippet}
+  <section class="sys-card" aria-label="每核热力">
+    <div class="sys-chead">
+      <span class="sys-ctitle"><i class="sys-dot cyan"></i>每核热力</span>
+      <span class="sys-meta">当前采样 · {cores.length ? `${cores.length} 核` : "—"}</span>
+    </div>
     {#if cores.length === 0}
-      <p class="empty">每核利用率 —</p>
+      <p class="sys-empty">每核利用率 —</p>
     {:else}
-      <div class="heat">
+      <div class="sys-heat">
         {#each cores as value, i (i)}
-          <div class="tile" style={`--load:${Math.round(clamp01(value) * 100)}%`}>
-            <span class="tile-idx">核心 {i}</span>
-            <strong class="tile-val">{formatPercent(value)}</strong>
+          <div class="sys-tile" style={`--load:${coreLoad(value)}%`}>
+            <span class="sys-tile-idx">核心 {i}</span>
+            <strong class="sys-tile-val">{formatPercent(value)}</strong>
           </div>
         {/each}
       </div>
+      <div class="sys-heat-foot">
+        <span>{busiest ? `最忙 ${busiestText}` : "最忙核心 —"}</span>
+        <span class="sys-ramp">空闲<i style="background:color-mix(in srgb, var(--accent) 14%, var(--card))"></i><i style="background:color-mix(in srgb, var(--accent) 32%, var(--card))"></i><i style="background:color-mix(in srgb, var(--accent) 50%, var(--card))"></i>满载</span>
+      </div>
     {/if}
-  </Card>
+  </section>
 </DetailShell>
-
-<style>
-  .muted { color: var(--ink-3); font-size: 11px; }
-  .blue { color: var(--accent); }
-
-  .hero-row {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-  }
-
-  .hero {
-    font-family: var(--font-num);
-    font-size: 21px;
-    font-weight: 680;
-    letter-spacing: -0.03em;
-    line-height: 1;
-    font-variant-numeric: tabular-nums;
-    min-width: 60px;
-  }
-
-  .spark { flex: 1 1 auto; height: 44px; min-width: 0; }
-
-  .heat {
-    display: grid;
-    grid-template-columns: repeat(5, 1fr);
-    gap: 5px;
-  }
-
-  .tile {
-    border-radius: var(--r-control);
-    padding: 4px 6px;
-    display: flex;
-    flex-direction: column;
-    gap: 1px;
-    background: color-mix(in srgb, var(--accent) calc(var(--load) * 0.5), var(--card));
-    border: 1px solid color-mix(in srgb, var(--accent) calc(var(--load) * 0.35), var(--hairline));
-  }
-
-  .tile-idx { font-size: 11px; line-height: 1.25; color: var(--ink-2); }
-
-  .tile-val {
-    font-family: var(--font-num);
-    font-size: 13.5px;
-    font-weight: 680;
-    font-variant-numeric: tabular-nums;
-    letter-spacing: -0.02em;
-    line-height: 1.2;
-  }
-
-  .empty { margin: 6px 0 2px; font-size: 12px; color: var(--ink-3); }
-</style>
