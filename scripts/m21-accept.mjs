@@ -69,6 +69,15 @@ function routeFor(group, id) {
     return null;
   }
   if (group === 'global' && id === 'shortcuts-sheet') return '?tab=token&shortcuts=1';
+  if (group === 'clipboard') {
+    if (id === 'popup-spec') return null;
+    const map = {
+      'popup-search': '?window=clipboard-popup&clipview=popup-search&clipq=ui',
+      'popup-lock': '?window=clipboard-popup&clip=locked&clipview=popup-lock',
+      'popup-empty': '?window=clipboard-popup&clip=empty&clipview=popup-empty',
+    };
+    return map[id] || ('?window=clipboard-popup&clipview=' + id);
+  }
   return null;
 }
 
@@ -83,7 +92,7 @@ const MEASURE = `(() => {
   const small = smallAll.slice(0, 12).map((e) => ({ t: (e.textContent || e.getAttribute('aria-label') || e.className || '').trim().slice(0, 24), w: Math.round(e.getBoundingClientRect().width), h: Math.round(e.getBoundingClientRect().height) }));
   const leaves = [...document.querySelectorAll('body *')].filter((e) => e.childElementCount === 0 && vis(e) && e.textContent.trim());
   const fonts = leaves.map((e) => parseFloat(getComputedStyle(e).fontSize)).filter((n) => n > 0);
-  const panel = document.querySelector('.rd-win, .panel'); const pr = panel ? panel.getBoundingClientRect() : null;
+  const panel = document.querySelector('.rd-win, .panel, .clip-win'); const pr = panel ? panel.getBoundingClientRect() : null;
   const content = document.querySelector('.rd-content, .content');
   return JSON.stringify({ sw: de.scrollWidth, cw: de.clientWidth, sh: de.scrollHeight, ch: de.clientHeight, panel: pr ? { w: Math.round(pr.width), h: Math.round(pr.height) } : null, content: content ? { ch: content.clientHeight, sh: content.scrollHeight } : null, minFont: fonts.length ? Math.min(...fonts) : null, smallClick: small, smallTotal, clickCount: click.length });
 })()`;
@@ -91,10 +100,11 @@ const MEASURE = `(() => {
 const metrics = [];
 let failed = 0;
 try {
-  ab(['set', 'viewport', '432', '560']);
   for (const v of views) {
     const route = routeFor(v.group, v.id);
-    if (!route) { metrics.push({ view: v.view, skipped: '未定义生产路由（剪贴板/截图为独立窗口，由域内验收）' }); console.log('SKIP ' + v.view); continue; }
+    if (!route) { metrics.push({ view: v.view, skipped: '无生产路由（演示规格页或 snip 待接入）' }); console.log('SKIP ' + v.view); continue; }
+    const free = v.group === 'clipboard' || v.group === 'snip';
+    ab(['set', 'viewport', free ? '1280' : '432', free ? '800' : '560']);
     const url = BASE + '/' + route;
     ab(['open', url]);
     ab(['wait', '1300']);
