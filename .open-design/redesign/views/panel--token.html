@@ -1624,54 +1624,72 @@ html[data-theme="dark"] .rd-idx-theme .rd-ic-moon { display: inline; }
 /* 一览 · 重设计原型 · Token 总览主屏（domain=panel，作用域 .rd-panel）
    参考 ui/src/lib/token/{TokenPage,OverviewScreen}.svelte。 */
 
-.rd-panel .ph-tk-page { display: flex; flex-direction: column; gap: 3px; min-height: 100%; }
+.rd-panel .ph-tk-page { position: relative; display: flex; flex-direction: column; gap: 1px; min-height: 100%; }
 .rd-panel .ph-tk-source { flex: none; font-size: 11px; line-height: 1.4; color: var(--accent-ink); padding: 1px 5px; border-radius: 5px; background: var(--accent-tint); white-space: nowrap; }
 .rd-panel .ph-tk-sessions { font-size: 11px; color: var(--ink-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rd-panel .ph-tk-page .ph-head { min-height: 24px; }
 .rd-panel .ph-tk-head-act { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; }
+.rd-panel .ph-tk-head-act .ph-seg, .rd-panel .ph-tk-switch-row .ph-seg { height: 28px; padding: 0 1px; }
 .rd-panel .ph-tk-head-act .ph-seg button { padding: 0 7px; font-size: 11px; }
 
+/* 分段：总览 / 分布 里的「分布」是真实链接 */
+.rd-panel .ph-tk-page .ph-seg a { appearance: none; border: 0; background: transparent; color: var(--ink-2); font: inherit; font-size: 11.5px; font-weight: 500; line-height: 1; height: 28px; min-width: 28px; padding: 0 8px; border-radius: 6px; cursor: pointer; white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
+.rd-panel .ph-tk-page .ph-seg a:hover { color: var(--ink); background: color-mix(in srgb, var(--ink) 6%, transparent); }
+.rd-panel .ph-tk-page .ph-seg a:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: 1px; }
+.rd-panel .ph-tk-page .ph-seg button[aria-pressed="true"]:hover { color: var(--ink); }
 .rd-panel .ph-tk-switch { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .rd-panel .ph-tk-switch-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.rd-panel .ph-tk-srcbar { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; min-width: 0; }
+.rd-panel .ph-tk-srcbar { display: flex; flex-wrap: wrap; align-items: center; gap: 1px 3px; min-width: 0; }
 .rd-panel .ph-tk-srcchip { appearance: none; flex: none; height: 28px; padding: 0 8px; border: 1px solid var(--hairline); border-radius: 7px; background: var(--control); color: var(--ink-2); font: inherit; font-size: 11.5px; letter-spacing: -.01em; line-height: 1; white-space: nowrap; cursor: pointer; }
 .rd-panel .ph-tk-srcchip:hover { color: var(--ink); border-color: var(--hairline-strong); }
 .rd-panel .ph-tk-srcchip.active { color: var(--accent-ink); border-color: color-mix(in srgb, var(--accent) 42%, var(--hairline)); background: var(--accent-tint); font-weight: 600; }
+.rd-panel .ph-tk-srcchip:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: 1px; }
+.rd-panel .ph-tk-srcbar .ph-tk-srcchip { max-width: 100%; }
 
-.rd-panel .ph-tk-hero { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 3px 10px; }
+/* 可点卡片（hero / 指标卡 / 缓存条 / 5h 窗口） */
+.rd-panel .ph-tk-click { text-decoration: none; color: inherit; cursor: pointer; transition: border-color .12s ease, background-color .12s ease; }
+.rd-panel .ph-tk-click:hover { border-color: color-mix(in srgb, var(--accent) 36%, var(--hairline)); background: color-mix(in srgb, var(--accent) 4%, var(--card)); }
+.rd-panel .ph-tk-click:active { background: color-mix(in srgb, var(--accent) 8%, var(--card)); }
+.rd-panel .ph-tk-click:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: 1px; }
+.rd-panel .ph-tk-click:hover .ph-tk-chev { color: var(--accent-ink); }
+
+.rd-panel .ph-tk-hero { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 1px 10px 1px; }
 .rd-panel .ph-tk-hero-main { display: flex; flex-direction: column; gap: 0; min-width: 0; }
 .rd-panel .ph-tk-hero-label { font-size: 11px; line-height: 1.2; color: var(--ink-2); white-space: nowrap; }
 .rd-panel .ph-tk-hero-value { font-family: var(--font-num); font-size: 21px; font-weight: 680; line-height: 1.05; font-variant-numeric: tabular-nums; letter-spacing: -.02em; white-space: nowrap; }
 .rd-panel .ph-tk-hero-value em { font-style: normal; font-family: var(--font-ui); font-size: 11.5px; font-weight: 500; color: var(--ink-3); margin-left: 4px; }
-.rd-panel .ph-tk-hero-side { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; min-width: 0; }
+.rd-panel .ph-tk-hero-side { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; min-width: 0; margin-left: auto; }
 .rd-panel .ph-tk-delta { font-size: 11px; line-height: 1.3; font-weight: 500; color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .rd-panel .ph-tk-delta.up { color: var(--warning); }
 .rd-panel .ph-tk-delta.down { color: var(--success); }
 .rd-panel .ph-tk-sub { font-size: 11px; line-height: 1.25; color: var(--ink-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 .rd-panel .ph-tk-families { flex: none; display: grid; grid-template-columns: 1fr 1fr; gap: 3px; }
-.rd-panel .ph-tk-fam { display: flex; align-items: center; justify-content: space-between; gap: 4px; padding: 2px 10px 3px; min-width: 0; }
+.rd-panel .ph-tk-fam { display: flex; align-items: center; justify-content: space-between; gap: 4px; padding: 1px 10px 1px; min-width: 0; }
 .rd-panel .ph-tk-fam-text { display: flex; flex-direction: column; min-width: 0; }
-.rd-panel .ph-tk-fam-label { font-size: 11px; line-height: 1.2; color: var(--ink-3); white-space: nowrap; }
+.rd-panel .ph-tk-fam-label { display: inline-flex; align-items: center; gap: 1px; font-size: 11px; line-height: 1.2; color: var(--ink-3); white-space: nowrap; }
 .rd-panel .ph-tk-fam-line { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
 .rd-panel .ph-tk-fam-value { font-family: var(--font-num); font-size: 16px; font-weight: 650; line-height: 1.08; letter-spacing: -.01em; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .rd-panel .ph-tk-fam-share { font-size: 11px; line-height: 1.2; color: var(--ink-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .rd-panel .ph-tk-spark { flex: none; width: 70px; height: 26px; display: block; overflow: visible; }
 
-.rd-panel .ph-tk-cache { appearance: none; flex: none; min-height: 32px; display: flex; align-items: center; gap: 6px; padding: 2px 10px; width: 100%; font: inherit; color: inherit; text-align: left; cursor: pointer; }
-.rd-panel .ph-tk-cache:hover { border-color: color-mix(in srgb, var(--purple) 35%, var(--hairline)); background: color-mix(in srgb, var(--purple) 5%, var(--card)); }
+.rd-panel .ph-tk-cache { appearance: none; flex: none; min-height: 30px; display: flex; align-items: center; gap: 6px; padding: 1px 10px; width: 100%; font: inherit; color: inherit; text-align: left; cursor: pointer; }
 .rd-panel .ph-tk-cache .ring { flex: none; width: 30px; height: 30px; }
-.rd-panel .ph-tk-cache-rate { font-family: var(--font-num); font-size: 17px; font-weight: 680; line-height: 1; font-variant-numeric: tabular-nums; letter-spacing: -.01em; min-width: 50px; white-space: nowrap; }
+.rd-panel .ph-tk-cache-rate { font-family: var(--font-num); font-size: 17px; font-weight: 680; line-height: 1; font-variant-numeric: tabular-nums; letter-spacing: -.01em; min-width: 46px; white-space: nowrap; }
 .rd-panel .ph-tk-cache-label { font-size: 11px; color: var(--ink-2); white-space: nowrap; }
-.rd-panel .ph-tk-cache-parts { flex: 1 1 auto; min-width: 0; font-size: 11px; color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; }
+.rd-panel .ph-tk-cache-parts { flex: 1 1 auto; min-width: 0; font-size: 11px; color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: normal; overflow-wrap: anywhere; text-align: right; line-height: 1.3; }
 .rd-panel .ph-tk-cache-parts b { font-weight: 600; color: var(--ink); }
 .rd-panel .ph-tk-cache-parts .ratio { color: var(--ink-3); margin-left: 2px; }
 .rd-panel .ph-tk-chev { width: 14px; height: 14px; color: var(--ink-3); flex: none; }
+.rd-panel .ph-tk-chev.sm { width: 10px; height: 10px; }
+.rd-panel .ph-tk-cache:hover .ph-tk-chev { color: var(--accent-ink); }
 
-.rd-panel .ph-tk-block { flex: none; display: flex; flex-direction: column; gap: 2px; padding: 3px 10px 4px; }
+.rd-panel .ph-tk-block { flex: none; display: flex; flex-direction: column; gap: 1px; padding: 2px 10px 3px; min-width: 0; }
 .rd-panel .ph-tk-bk-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 1px 6px; min-width: 0; }
 .rd-panel .ph-tk-bk-title { font-size: 12px; line-height: 1.15; font-weight: 600; white-space: nowrap; }
 .rd-panel .ph-tk-bk-range { font-size: 11px; color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .rd-panel .ph-tk-bk-remain { font-size: 11px; color: var(--ink-3); white-space: nowrap; }
+.rd-panel .ph-tk-go { margin-left: auto; display: inline-flex; align-items: center; gap: 1px; font-size: 11px; line-height: 1; color: var(--ink-3); white-space: nowrap; }
 .rd-panel .ph-tk-bk-stats { flex: 1 1 100%; justify-content: space-between; display: flex; align-items: baseline; gap: 8px; min-width: 0; }
 .rd-panel .ph-tk-bk-stat { display: inline-flex; align-items: baseline; gap: 3px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .rd-panel .ph-tk-bk-stat i { font-style: normal; font-size: 11px; color: var(--ink-3); }
@@ -1679,11 +1697,11 @@ html[data-theme="dark"] .rd-idx-theme .rd-ic-moon { display: inline; }
 .rd-panel .ph-tk-bk-stat em { font-style: normal; font-size: 11px; color: var(--ink-2); }
 .rd-panel .ph-tk-bk-hours { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; align-items: end; }
 .rd-panel .ph-tk-bk-cell { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 1px; min-width: 0; }
-.rd-panel .ph-tk-bk-cell i { width: 58%; border-radius: 2px; background: color-mix(in srgb, var(--accent) 55%, transparent); }
+.rd-panel .ph-tk-bk-cell i { width: 58%; border-radius: 2px; background: color-mix(in srgb, var(--accent) 55%, transparent); transition: height .15s ease; }
 .rd-panel .ph-tk-bk-cell i.empty { background: color-mix(in srgb, var(--ink-3) 16%, transparent); }
 .rd-panel .ph-tk-bk-cell em { font-style: normal; font-size: 11px; line-height: 1.15; color: var(--ink-3); font-variant-numeric: tabular-nums; }
 
-.rd-panel .ph-tk-chart { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 1px; padding: 3px 9px 3px; }
+.rd-panel .ph-tk-chart { flex: 0 0 auto; min-height: 0; display: flex; flex-direction: column; gap: 1px; padding: 2px 9px 2px; }
 .rd-panel .ph-tk-chart-head { flex: none; display: flex; align-items: center; gap: 3px; min-height: 28px; min-width: 0; }
 .rd-panel .ph-tk-chart-title { font-size: 12px; font-weight: 600; margin-right: 2px; white-space: nowrap; }
 .rd-panel .ph-tk-chart-head .ph-seg { height: 28px; padding: 0 1px; }
@@ -1691,45 +1709,30 @@ html[data-theme="dark"] .rd-idx-theme .rd-ic-moon { display: inline; }
 .rd-panel .ph-tk-tiny { appearance: none; border: 1px solid var(--hairline); background: var(--control); color: var(--ink-2); font: inherit; font-size: 11px; line-height: 1; height: 28px; padding: 0 6px; border-radius: 6px; cursor: pointer; white-space: nowrap; }
 .rd-panel .ph-tk-tiny:hover { color: var(--ink); border-color: var(--hairline-strong); }
 .rd-panel .ph-tk-tiny.active { color: var(--accent-ink); border-color: color-mix(in srgb, var(--accent) 42%, var(--hairline)); background: var(--accent-tint); }
-.rd-panel .ph-tk-link { appearance: none; border: 0; background: transparent; color: var(--accent-ink); font: inherit; font-size: 11px; padding: 0 3px; height: 28px; border-radius: 6px; cursor: pointer; white-space: nowrap; display: inline-flex; align-items: center; }
+.rd-panel .ph-tk-tiny:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: 1px; }
+.rd-panel .ph-tk-link { appearance: none; border: 0; background: transparent; color: var(--accent-ink); font: inherit; font-size: 11px; padding: 0 3px; height: 28px; border-radius: 6px; cursor: pointer; white-space: nowrap; display: inline-flex; align-items: center; text-decoration: none; }
 .rd-panel .ph-tk-link:hover { background: var(--accent-tint); }
+.rd-panel .ph-tk-link:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: 1px; }
 .rd-panel .ph-tk-link.trend { margin-left: auto; }
-.rd-panel .ph-tk-chart-body { flex: 1 1 auto; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
-.rd-panel .ph-tk-bars { display: block; width: 100%; flex: 1 1 auto; min-height: 0; height: 86px; }
+.rd-panel .ph-tk-chart-body { flex: 0 0 auto; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
+.rd-panel .ph-tk-bars { display: block; width: 100%; flex: 0 0 auto; min-height: 0; height: 54px; }
 .rd-panel .ph-tk-bars .empty-col { fill: var(--track); }
+.rd-panel .ph-tk-bars .bar-hit { cursor: pointer; outline: none; }
+.rd-panel .ph-tk-bars .bar-hit:hover { fill: color-mix(in srgb, var(--accent) 9%, transparent); }
+.rd-panel .ph-tk-bars .bar-hit:focus-visible { fill: color-mix(in srgb, var(--accent) 13%, transparent); stroke: var(--accent); stroke-width: 1; }
+.rd-panel .ph-tk-bars .bar-hit.sel { fill: color-mix(in srgb, var(--accent) 14%, transparent); }
 .rd-panel .ph-tk-chart-foot { flex: none; display: flex; align-items: center; gap: 8px; font-size: 11px; line-height: 1.2; color: var(--ink-3); white-space: nowrap; min-height: 14px; }
 .rd-panel .ph-tk-key { display: inline-flex; align-items: center; gap: 4px; }
 .rd-panel .ph-tk-key i { width: 6px; height: 6px; border-radius: 2px; display: inline-block; }
 .rd-panel .ph-tk-foot-hint { margin-left: auto; }
 .rd-panel .ph-tk-warn { color: var(--warning); white-space: nowrap; }
 
-.rd-panel .ph-tk-distro { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px 9px; }
-.rd-panel .ph-tk-distro-row { display: grid; grid-template-columns: 92px 64px 1fr 56px; align-items: center; gap: 6px; font-size: 11.5px; }
-.rd-panel .ph-tk-distro-row .nm { font-weight: 600; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.rd-panel .ph-tk-distro-row .amt { font-family: var(--font-num); font-variant-numeric: tabular-nums; color: var(--ink-2); }
-.rd-panel .ph-tk-distro-row .pct { text-align: right; font-family: var(--font-num); font-weight: 650; font-variant-numeric: tabular-nums; }
-.rd-panel .ph-tk-dbar { height: 6px; border-radius: 3px; background: var(--track); overflow: hidden; }
-.rd-panel .ph-tk-dbar i { display: block; height: 100%; border-radius: 3px; background: var(--accent); }
-.rd-panel .ph-tk-distro-row:nth-child(2) .ph-tk-dbar i { background: var(--purple-fill); }
-.rd-panel .ph-tk-distro-row:nth-child(3) .ph-tk-dbar i { background: var(--teal-fill); }
-.rd-panel .ph-tk-distro-row:nth-child(4) .ph-tk-dbar i { background: var(--success-fill); }
-.rd-panel .ph-tk-distro-row:nth-child(5) .ph-tk-dbar i { background: var(--warning-fill); }
 .rd-panel .ph-tk-status { flex: none; display: flex; align-items: center; gap: 10px; padding: 1px 2px; font-size: 11px; color: var(--ink-3); min-height: 16px; }
 .rd-panel .ph-tk-status .left { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rd-panel .ph-tk-status .right { margin-left: auto; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.rd-panel .ph-tk-distro-note { margin: 0; font-size: 11px; line-height: 1.5; color: var(--ink-3); }
-.rd-panel .ph-tk-overview { display: flex; flex-direction: column; gap: 3px; flex: 1 1 auto; min-height: 0; min-width: 0; }
+.rd-panel .ph-tk-overview { display: flex; flex-direction: column; gap: 2px; flex: 1 1 auto; min-height: 0; min-width: 0; }
 .rd-panel .ph-tk-axis { display: flex; justify-content: space-between; align-items: center; font-size: 11px; line-height: 14px; color: var(--ink-3); font-variant-numeric: tabular-nums; white-space: nowrap; padding: 0 1px; }
 .rd-panel .ph-tk-axis .now { color: var(--ink-2); font-weight: 500; }
-.rd-panel .ph-tk-cache-parts { white-space: normal; overflow-wrap: anywhere; }
-.rd-panel .ph-tk-srcbar .ph-tk-srcchip { max-width: 100%; }
-.rd-panel .ph-tk-cache-rate { min-width: 46px; }
-/* 一屏高度预算：chart 不再伸展，按内容固定 */
-.rd-panel .ph-tk-page { gap: 2px; }
-.rd-panel .ph-tk-hero { padding: 2px 10px 3px; }
-.rd-panel .ph-tk-chart { flex: 0 0 auto; }
-.rd-panel .ph-tk-bars { flex: 0 0 auto; height: 64px; }
-
 /* ---- domains/panel.css ---- */
 /* 一览 · 重设计原型 · 主面板共享 / 网络 / 系统（domain=panel，作用域 .rd-panel）
    颜色全部来自 tokens.css；卡片无外投影；可点区 ≥28px；辅助字号 ≥11px。 */
@@ -1963,6 +1966,32 @@ button.ph-sys-card { appearance: none; }
 .rd-panel .ph-n-toprow { padding: 0 2px 0 1px; }
 .rd-panel .ph-n-pval { flex-direction: column; align-items: flex-end; gap: 0; line-height: 12px; }
 .rd-panel .ph-n-pval .rx, .rd-panel .ph-n-pval .tx { line-height: 12px; }
+
+/* —— 进程中文名 + 内联 Logo（网络页 / 网络进程详情；进程相关样式仅作用于 .rd-panel 下新结构） —— */
+.rd-panel .rd-appicon { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 20px; height: 20px; box-sizing: border-box; border-radius: 6px; overflow: hidden; background: var(--raised); border: 1px solid var(--hairline-strong); box-shadow: inset 0 .5px 0 var(--card-highlight); color: var(--ink-2); line-height: 0; }
+.rd-panel .rd-appicon svg { display: block; width: 100%; height: 100%; }
+.rd-panel .rd-appicon--lg { width: 36px; height: 36px; border-radius: 10px; }
+.rd-panel .rd-appicon--crumb { width: 18px; height: 18px; border-radius: 5px; margin: 0 3px 0 1px; }
+.rd-panel .ph-n-prow { appearance: none; display: flex; align-items: center; gap: 4px; width: 100%; min-height: 32px; padding: 2px 2px 2px 1px; break-inside: avoid; border: 0; border-radius: 6px; background: transparent; color: inherit; text-align: left; font: inherit; cursor: pointer; }
+.rd-panel .ph-n-prow:hover { background: var(--fill); }
+.rd-panel .ph-n-prow.selected { background: var(--selected); }
+.rd-panel .ph-n-prow .ph-n-rank { flex: 0 0 12px; color: var(--ink-3); font-size: 11px; line-height: 1.35; font-variant-numeric: tabular-nums; text-align: right; }
+.rd-panel .ph-n-pinfo { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 0; }
+.rd-panel .ph-n-prow .ph-n-pname { display: block; font-size: 11.5px; font-weight: 600; line-height: 15px; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rd-panel .ph-n-prow .ph-n-pname em { font-style: normal; font-size: 11px; font-weight: 500; color: var(--ink-3); margin-left: 3px; font-variant-numeric: tabular-nums; }
+.rd-panel .ph-n-prow .ph-n-pmeta { display: flex; align-items: center; gap: 4px; min-width: 0; font-size: 11px; line-height: 13px; }
+.rd-panel .ph-n-praw { flex: 1 1 auto; min-width: 0; color: var(--ink-3); font-size: 11px; line-height: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rd-panel .ph-n-prow .ph-n-pval { flex: 0 0 auto; display: inline-flex; flex-direction: row; align-items: center; gap: 4px; margin-left: auto; font-size: 11px; line-height: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rd-panel .ph-n-prow .ph-n-pval .rx, .rd-panel .ph-n-prow .ph-n-pval .tx { line-height: 13px; }
+.rd-panel .ph-n-crumb { display: flex; align-items: center; gap: 2px; min-width: 0; font-size: 11.5px; line-height: 16px; color: var(--ink-3); white-space: nowrap; overflow: hidden; }
+.rd-panel .ph-n-crumb-k { flex: none; }
+.rd-panel .ph-n-crumb b { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); font-weight: 600; }
+.rd-panel .ph-n-detail-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.rd-panel .ph-n-detail-title { display: flex; flex-direction: column; align-items: stretch; gap: 1px; min-width: 0; flex: 1 1 auto; }
+.rd-panel .ph-n-detail-title strong { display: block; font-size: 13.5px; font-weight: 680; color: var(--ink); line-height: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rd-panel .ph-n-detail-subline { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+.rd-panel .ph-n-detail-raw { min-width: 0; font-size: 11px; line-height: 14px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rd-panel .ph-n-detail-subline .ph-muted { flex: none; }
 
 /* ---- domains/snip.css ---- */
 /* 一览 · 截图域（snip）重设计样式 —— 屏幕覆盖层 / 贴图 / 历史浮层
@@ -2760,14 +2789,21 @@ html[data-theme="dark"] .rd-snip { --desk-base: #141821; --pin-paper: #26272d; }
 .rd-system .sys-load-value { font-family: var(--font-num); font-size: 19px; font-weight: 680; letter-spacing: -.02em; line-height: 1.15; font-variant-numeric: tabular-nums; color: var(--ink); }
 .rd-system .sys-load-cell:first-child .sys-load-value { color: var(--warning); }
 .rd-system .sys-toplist { display: grid; gap: 2px; }
-.rd-system .sys-toprow { display: grid; grid-template-columns: 16px minmax(0, 1fr) minmax(48px, 84px) 50px; align-items: center; gap: 6px; min-height: 21px; font-size: 11.5px; line-height: 1.35; }
+.rd-system .sys-toprow { display: grid; grid-template-columns: 16px 20px minmax(0, 1fr) minmax(44px, 74px) 46px; align-items: center; gap: 6px; min-height: 30px; font-size: 11.5px; line-height: 1.35; }
 .rd-system .sys-rank { color: var(--ink-3); font-size: 11px; text-align: right; font-variant-numeric: tabular-nums; }
 .rd-system .sys-toprow:nth-child(-n+3) .sys-rank { color: var(--ink-2); font-weight: 600; }
-.rd-system .sys-pname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
+.rd-system .sys-pinfo { display: flex; flex-direction: column; gap: 0; min-width: 0; }
+.rd-system .sys-pname { font-size: 12px; font-weight: 600; line-height: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
+.rd-system .sys-praw { font-size: 11px; line-height: 13px; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rd-system .sys-pbar { height: 4px; border-radius: 3px; background: var(--track); overflow: hidden; }
 .rd-system .sys-pfill { display: block; height: 100%; border-radius: 3px; background: var(--danger-fill); opacity: .8; transition: width var(--dur-quick) var(--ease); }
 .rd-system .sys-pval { font-size: 11px; color: var(--ink-2); font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
 .rd-system .sys-top-empty { margin: 6px 0 4px; font-size: 12px; color: var(--ink-3); }
+
+/* ---------- 进程中文名 + 内联 Logo（系统列表 / 树 / 详情共用） ---------- */
+.rd-system .rd-appicon { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 20px; height: 20px; box-sizing: border-box; border-radius: 6px; overflow: hidden; background: var(--raised); border: 1px solid var(--hairline-strong); box-shadow: inset 0 .5px 0 var(--card-highlight); color: var(--ink-2); line-height: 0; }
+.rd-system .rd-appicon svg { display: block; width: 100%; height: 100%; }
+.rd-system .rd-appicon--lg { width: 36px; height: 36px; border-radius: 10px; }
 
 /* ---------- 进程树（压力详情内嵌卡片 & 独立视图共用） ---------- */
 .rd-system .sys-proc-toolbar { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
@@ -2797,8 +2833,9 @@ html[data-theme="dark"] .rd-snip { --desk-base: #141821; --pin-paper: #26272d; }
 .rd-system .sys-caret .dotmark { width: 3px; height: 3px; border-radius: 50%; background: var(--ink-3); opacity: .65; }
 .rd-system .sys-pmain { appearance: none; flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; padding: 3px 6px 4px 2px; border: 0; border-radius: 6px; background: transparent; font: inherit; color: var(--ink); text-align: left; cursor: pointer; }
 .rd-system .sys-pmain:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 62%, transparent); outline-offset: -2px; }
-.rd-system .sys-pmain-l1 { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; min-width: 0; }
-.rd-system .sys-pmain-name { font-size: 12px; font-weight: 600; line-height: 1.3; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.rd-system .sys-pmain-l1 { display: flex; align-items: center; gap: 5px; min-width: 0; }
+.rd-system .sys-pmain-name { flex: none; font-size: 12px; font-weight: 600; line-height: 16px; color: var(--ink); white-space: nowrap; }
+.rd-system .sys-pmain-raw { flex: 1 1 auto; min-width: 0; font-size: 11px; line-height: 14px; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rd-system .sys-pmain-cpu { flex: none; font-family: var(--font-num); font-size: 12px; font-weight: 650; line-height: 1.3; font-variant-numeric: tabular-nums; color: var(--accent); white-space: nowrap; }
 .rd-system .sys-pmain-l2 { display: flex; align-items: baseline; gap: 8px; min-width: 0; font-size: 11px; line-height: 1.3; color: var(--ink-3); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; }
 .rd-system .sys-pmain-l2 .k { color: var(--ink-3); margin-right: 2px; }
@@ -2812,8 +2849,12 @@ html[data-theme="dark"] .rd-snip { --desk-base: #141821; --pin-paper: #26272d; }
 .rd-system .sys-proc-loading { margin: 8px 0 6px; text-align: center; font-size: 12px; color: var(--ink-3); }
 .rd-system .sys-pd { margin-top: 7px; padding-top: 7px; border-top: 1px solid var(--hairline); display: flex; flex-direction: column; gap: 6px; }
 .rd-system .sys-pd[hidden] { display: none; }
-.rd-system .sys-pd-head { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.rd-system .sys-pd-name { font-size: 12.5px; font-weight: 700; line-height: 1.3; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.rd-system .sys-pd-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.rd-system .sys-pd-id { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.rd-system .sys-pd-name { font-size: 13px; font-weight: 700; line-height: 17px; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.rd-system .sys-pd-sub { display: flex; align-items: baseline; gap: 6px; min-width: 0; font-size: 11px; line-height: 14px; color: var(--ink-3); }
+.rd-system .sys-pd-raw { min-width: 0; font-size: 11px; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rd-system .sys-pd-sub .sys-meta { flex: none; }
 .rd-system .sys-pd-head .sys-meta { flex: none; }
 .rd-system .sys-pd-head .sys-iconbtn { margin-left: auto; margin-top: -4px; margin-bottom: -4px; }
 .rd-system .sys-pd-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }
@@ -3081,7 +3122,9 @@ html[data-theme="dark"] .rd-snip { --desk-base: #141821; --pin-paper: #26272d; }
 .rd-token .tk-drows:hover { scrollbar-color: color-mix(in srgb, var(--ink-3) 40%, transparent) transparent; }
 .rd-token .tk-drows::-webkit-scrollbar { width: 5px; }
 .rd-token .tk-drows::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--ink-3) 35%, transparent); border-radius: 3px; }
-.rd-token .tk-drow { flex: 1 0 auto; display: flex; flex-direction: column; justify-content: center; gap: 1px; padding: 1px 1px 2px; border-top: 0.5px solid color-mix(in srgb, var(--hairline) 68%, transparent); min-width: 0; }
+.rd-token .tk-drow { appearance: none; flex: 1 0 auto; width: 100%; display: flex; flex-direction: column; justify-content: center; gap: 1px; padding: 3px 2px 4px; border: 0; border-top: 0.5px solid color-mix(in srgb, var(--hairline) 68%, transparent); background: transparent; font: inherit; color: inherit; text-align: left; min-width: 0; cursor: pointer; }
+.rd-token .tk-drow:hover { background: color-mix(in srgb, var(--ink) 5%, transparent); }
+.rd-token .tk-drow[aria-expanded="true"] { background: color-mix(in srgb, var(--accent) 7%, transparent); }
 .rd-token .tk-drow:first-child { border-top: 0; }
 .rd-token .tk-dmain { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
 .rd-token .tk-ddot { width: 7px; height: 7px; border-radius: 2px; flex: none; align-self: center; }
@@ -3116,6 +3159,30 @@ html[data-theme="dark"] .rd-snip { --desk-base: #141821; --pin-paper: #26272d; }
 .rd-token .tk-bandleft { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rd-token .tk-bandright { margin-left: auto; white-space: nowrap; font-variant-numeric: tabular-nums; flex: none; }
 
+/* ---- 互链快捷入口 / 行展开明细 / 焦点 ---- */
+.rd-token .tk-jumps { flex: 0 0 auto; display: flex; align-items: center; gap: 6px; min-height: 28px; min-width: 0; }
+.rd-token .tk-jumps .tk-linkbtn { height: 28px; padding: 0 9px; font-size: 11px; }
+.rd-token .tk-jumps-note { margin-left: auto; font-size: 11px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; font-variant-numeric: tabular-nums; }
+.rd-token .tk-dchev { flex: none; width: 11px; height: 11px; color: var(--ink-3); align-self: center; transition: transform .12s ease; }
+.rd-token .tk-drow[aria-expanded="true"] .tk-dchev { transform: rotate(90deg); color: var(--accent-ink); }
+.rd-token .tk-dex { flex: none; display: flex; flex-direction: column; gap: 4px; margin: 1px 2px 6px 12px; padding: 6px 8px 7px; border-radius: 7px; background: var(--fill); border: 0.5px solid color-mix(in srgb, var(--hairline) 80%, transparent); }
+.rd-token .tk-dexrow { display: flex; align-items: center; gap: 5px; min-width: 0; font-size: 11px; line-height: 1.3; }
+.rd-token .tk-dexname { flex: 0 0 62px; color: var(--ink-2); white-space: nowrap; }
+.rd-token .tk-dexbar { flex: 1 1 auto; height: 4px; border-radius: 2px; background: var(--track); overflow: hidden; min-width: 20px; }
+.rd-token .tk-dexbar i { display: block; height: 100%; border-radius: 2px; }
+.rd-token .tk-dexpct { flex: 0 0 40px; text-align: right; color: var(--ink-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rd-token .tk-dexval { flex: 0 0 54px; text-align: right; font-family: var(--font-num); font-weight: 650; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rd-token .tk-dexmeta { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; min-width: 0; }
+.rd-token .tk-dexmeta b { font-weight: 650; color: var(--ink); }
+.rd-token .tk-dexlinks { display: flex; align-items: center; gap: 5px; min-width: 0; }
+.rd-token .tk-dexlinks .tk-linkbtn { height: 28px; padding: 0 7px; font-size: 11px; font-weight: 600; gap: 1px; }
+.rd-token .tk-srowlink { appearance: none; width: auto; height: 28px; border: 0; background: transparent; font: inherit; color: inherit; padding: 0 4px; margin: 0 -4px; border-radius: 5px; cursor: pointer; text-align: left; text-decoration: none; }
+.rd-token .tk-srowlink:hover { background: color-mix(in srgb, var(--ink) 5%, transparent); }
+.rd-token .tk-srowlink:hover .tk-svalue { color: var(--accent-ink); }
+.rd-token .tk-drow:focus-visible, .rd-token .tk-linkbtn:focus-visible, .rd-token .tk-back:focus-visible, .rd-token .tk-navbtn:focus-visible, .rd-token .tk-seg button:focus-visible, .rd-token .tk-seg a:focus-visible, .rd-token .tk-schip:focus-visible, .rd-token .tk-iconbtn:focus-visible, .rd-token .tk-srowlink:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: 1px; }
+.rd-token .tk-linechart { cursor: pointer; }
+.rd-token .tk-bars svg > :not(.hit) { pointer-events: none; }
+
 </style>
 </head>
 <body>
@@ -3129,8 +3196,8 @@ html[data-theme="dark"] .rd-snip { --desk-base: #141821; --pin-paper: #26272d; }
   <div class="ph-tk-page">
     <header class="ph-head">
       <h1 class="ph-h1">Token</h1>
-      <span class="ph-tk-source" data-src-badge title="数据源：DSH · Claude Code · Codex · OpenCode · OpenClaw（本机会话事件流）">全部来源</span>
-      <span class="ph-tk-sessions">8,942 会话</span>
+      <span class="ph-tk-source" data-src-badge title="数据源：DSH · Claude Code · Codex · OpenCode · Gemini CLI · GitHub Copilot CLI · OpenClaw（本机会话事件流）">全部来源</span>
+      <span class="ph-tk-sessions" data-sessions>2,392 会话</span>
       <span class="ph-tk-head-act">
         <div class="ph-seg" role="group" aria-label="统计范围" data-range-seg>
           <button type="button" aria-pressed="true" data-range="today">今日</button>
@@ -3143,77 +3210,81 @@ html[data-theme="dark"] .rd-snip { --desk-base: #141821; --pin-paper: #26272d; }
 
     <div class="ph-tk-switch">
       <div class="ph-tk-switch-row">
-        <div class="ph-seg" role="group" aria-label="切换 Token 屏：总览 / 分布" data-screen-seg>
-          <button type="button" aria-pressed="true" data-screen="overview">总览</button>
-          <button type="button" aria-pressed="false" data-screen="distro">分布</button>
+        <div class="ph-seg" role="tablist" aria-label="切换 Token 屏：总览 / 分布" data-screen-seg>
+          <button type="button" role="tab" aria-selected="true" aria-current="page" data-screen="overview">总览</button>
+          <a href="token--distro.html" role="tab" aria-selected="false" data-screen="distro" data-nav="distro" data-rd-keep-theme title="打开完整分布屏">分布</a>
         </div>
         <span class="ph-muted" data-screen-hint>总览 · 用量 / 缓存 / 5h 窗口</span>
       </div>
-      <div class="ph-tk-srcbar" role="group" aria-label="按来源筛选" data-srcbar>
+      <div class="ph-tk-srcbar" role="group" aria-label="按来源筛选：全部 / DSH / Claude Code / Codex / OpenCode / Gemini CLI / GitHub Copilot CLI / OpenClaw" data-srcbar>
         <button type="button" class="ph-tk-srcchip active" aria-pressed="true" data-src="all" title="全部来源">全部</button>
-        <button type="button" class="ph-tk-srcchip" aria-pressed="false" data-src="dsh" title="DSH · 1.24 亿 tok">DSH</button>
-        <button type="button" class="ph-tk-srcchip" aria-pressed="false" data-src="claude-code" title="Claude Code · 9,842 万 tok">Claude Code</button>
-        <button type="button" class="ph-tk-srcchip" aria-pressed="false" data-src="codex" title="Codex · 5,208 万 tok">Codex</button>
-        <button type="button" class="ph-tk-srcchip" aria-pressed="false" data-src="opencode" title="OpenCode · 1,684 万 tok">OpenCode</button>
-        <button type="button" class="ph-tk-srcchip" aria-pressed="false" data-src="openclaw" title="OpenClaw · 420 万 tok">OpenClaw</button>
+        <button type="button" class="ph-tk-srcchip" aria-pressed="false" data-src="dsh" title="DSH · 占 55%">DSH</button>
+        <button type="button" class="ph-tk-srcchip" aria-pressed="false" data-src="claude-code" title="Claude Code · 占 22%">Claude Code</button>
+        <button type="button" class="ph-tk-srcchip" aria-pressed="false" data-src="codex" title="Codex · 占 9%">Codex</button>
+        <button type="button" class="ph-tk-srcchip" aria-pressed="false" data-src="opencode" title="OpenCode · 占 5%">OpenCode</button>
+        <button type="button" class="ph-tk-srcchip" aria-pressed="false" data-src="gemini" title="Gemini CLI · 占 4%">Gemini CLI</button>
+        <button type="button" class="ph-tk-srcchip" aria-pressed="false" data-src="copilot" title="GitHub Copilot CLI · 占 3%">GitHub Copilot CLI</button>
+        <button type="button" class="ph-tk-srcchip" aria-pressed="false" data-src="openclaw" title="OpenClaw · 占 2%">OpenClaw</button>
       </div>
     </div>
 
-    <div class="ph-tk-overview" data-pane="overview">
-      <div class="ph-card ph-tk-hero">
+    <div class="ph-tk-overview">
+      <a class="ph-card ph-tk-hero ph-tk-click" href="token--detail-trend.html" data-nav="trend" data-rd-keep-theme title="总 Token · 查看趋势明细">
         <div class="ph-tk-hero-main">
           <span class="ph-tk-hero-label" data-hero-label>总 Token · 今日</span>
-          <span class="ph-tk-hero-value"><span data-hero>4.86 亿</span><em>tok</em></span>
+          <span class="ph-tk-hero-value"><span data-hero>2.65 亿</span><em>tok</em></span>
         </div>
         <div class="ph-tk-hero-side">
-          <span class="ph-tk-delta up" data-delta>较上一周期 +12.4%</span>
-          <span class="ph-tk-sub" data-sub>成本 $18.62 · 12,458 请求 · 97.8% 命中</span>
+          <span class="ph-tk-delta down" data-delta>较上一周期 ↓ 59.1%</span>
+          <span class="ph-tk-sub" data-sub>成本 $4.31 · 6,739 请求 · 98.7% 命中</span>
         </div>
-      </div>
-      <div class="ph-tk-families">
-        <div class="ph-card ph-tk-fam">
-          <div class="ph-tk-fam-text"><span class="ph-tk-fam-label">未缓存输入</span><span class="ph-tk-fam-line"><span class="ph-tk-fam-value" data-fam="uncached">1,409 万</span><span class="ph-tk-fam-share" data-share="uncached">占 2.9%</span></span></div>
-          <svg class="ph-tk-spark" viewBox="0 0 70 26" preserveAspectRatio="none" aria-hidden="true" data-spark="uncached"></svg>
-        </div>
-        <div class="ph-card ph-tk-fam">
-          <div class="ph-tk-fam-text"><span class="ph-tk-fam-label">输出</span><span class="ph-tk-fam-line"><span class="ph-tk-fam-value" data-fam="output">486 万</span><span class="ph-tk-fam-share" data-share="output">占 1.0%</span></span></div>
-          <svg class="ph-tk-spark" viewBox="0 0 70 26" preserveAspectRatio="none" aria-hidden="true" data-spark="output"></svg>
-        </div>
-        <div class="ph-card ph-tk-fam">
-          <div class="ph-tk-fam-text"><span class="ph-tk-fam-label">缓存读</span><span class="ph-tk-fam-line"><span class="ph-tk-fam-value" data-fam="cache">4.67 亿</span><span class="ph-tk-fam-share" data-share="cache">占 96.1%</span></span></div>
-          <svg class="ph-tk-spark" viewBox="0 0 70 26" preserveAspectRatio="none" aria-hidden="true" data-spark="cache"></svg>
-        </div>
-        <div class="ph-card ph-tk-fam">
-          <div class="ph-tk-fam-text"><span class="ph-tk-fam-label">请求数</span><span class="ph-tk-fam-line"><span class="ph-tk-fam-value" data-fam="requests">12,458</span><span class="ph-tk-fam-share" data-share="requests">窗口内</span></span></div>
-          <svg class="ph-tk-spark" viewBox="0 0 70 26" preserveAspectRatio="none" aria-hidden="true" data-spark="requests"></svg>
-        </div>
-      </div>
-      <button type="button" class="ph-card ph-tk-cache" data-cache-strip title="查看缓存命中详情（对应 token/detail-cache）">
-        <svg class="ring" viewBox="0 0 30 30" aria-hidden="true"><circle cx="15" cy="15" r="12.4" fill="none" stroke="var(--track)" stroke-width="3.2"/><circle cx="15" cy="15" r="12.4" fill="none" stroke="var(--accent)" stroke-width="3.2" stroke-linecap="round" stroke-dasharray="77.9" stroke-dashoffset="1.7" transform="rotate(-90 15 15)" data-ring/></svg>
-        <span class="ph-tk-cache-rate" data-hit>97.8%</span>
-        <span class="ph-tk-cache-label">命中率</span>
-        <span class="ph-tk-cache-parts" title="命中率 97.8% · 缓存读 / 未缓存 = 33.2×">缓存 <b data-cache-read>4.67 亿</b> · 未缓存 <b data-cache-uncached>1,409 万</b> · 省 <b data-cache-saved>$26.40</b></span>
         <svg class="ph-tk-chev" viewBox="0 0 16 16" aria-hidden="true"><path d="m6.5 4 4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      </button>
-      <div class="ph-card ph-tk-block" data-block>
+      </a>
+      <div class="ph-tk-families">
+        <a class="ph-card ph-tk-fam ph-tk-click" href="token--detail-cache.html" data-nav="cache" data-rd-keep-theme title="未缓存输入 · 查看缓存命中详情">
+          <div class="ph-tk-fam-text"><span class="ph-tk-fam-label">未缓存输入<svg class="ph-tk-chev sm" viewBox="0 0 16 16" aria-hidden="true"><path d="m6.5 4 4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="ph-tk-fam-line"><span class="ph-tk-fam-value" data-fam="uncached">331 万</span><span class="ph-tk-fam-share" data-share="uncached">占 1.2%</span></span></div>
+          <svg class="ph-tk-spark" viewBox="0 0 70 26" preserveAspectRatio="none" aria-hidden="true" data-spark="uncached"></svg>
+        </a>
+        <a class="ph-card ph-tk-fam ph-tk-click" href="token--detail-cache.html" data-nav="cache" data-rd-keep-theme title="输出 · 查看缓存命中详情">
+          <div class="ph-tk-fam-text"><span class="ph-tk-fam-label">输出<svg class="ph-tk-chev sm" viewBox="0 0 16 16" aria-hidden="true"><path d="m6.5 4 4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="ph-tk-fam-line"><span class="ph-tk-fam-value" data-fam="output">146 万</span><span class="ph-tk-fam-share" data-share="output">占 0.6%</span></span></div>
+          <svg class="ph-tk-spark" viewBox="0 0 70 26" preserveAspectRatio="none" aria-hidden="true" data-spark="output"></svg>
+        </a>
+        <a class="ph-card ph-tk-fam ph-tk-click" href="token--detail-cache.html" data-nav="cache" data-rd-keep-theme title="缓存读 · 查看缓存命中详情">
+          <div class="ph-tk-fam-text"><span class="ph-tk-fam-label">缓存读<svg class="ph-tk-chev sm" viewBox="0 0 16 16" aria-hidden="true"><path d="m6.5 4 4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="ph-tk-fam-line"><span class="ph-tk-fam-value" data-fam="cache">2.6 亿</span><span class="ph-tk-fam-share" data-share="cache">占 98.2%</span></span></div>
+          <svg class="ph-tk-spark" viewBox="0 0 70 26" preserveAspectRatio="none" aria-hidden="true" data-spark="cache"></svg>
+        </a>
+        <a class="ph-card ph-tk-fam ph-tk-click" href="token--detail-trend.html" data-nav="trend" data-rd-keep-theme title="请求数 · 查看趋势明细">
+          <div class="ph-tk-fam-text"><span class="ph-tk-fam-label">请求数<svg class="ph-tk-chev sm" viewBox="0 0 16 16" aria-hidden="true"><path d="m6.5 4 4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="ph-tk-fam-line"><span class="ph-tk-fam-value" data-fam="requests">6,739</span><span class="ph-tk-fam-share" data-share="requests">窗口内</span></span></div>
+          <svg class="ph-tk-spark" viewBox="0 0 70 26" preserveAspectRatio="none" aria-hidden="true" data-spark="requests"></svg>
+        </a>
+      </div>
+      <a class="ph-card ph-tk-cache ph-tk-click" data-cache-strip href="token--detail-cache.html" data-nav="cache" data-rd-keep-theme title="查看缓存命中详情">
+        <svg class="ring" viewBox="0 0 30 30" aria-hidden="true"><circle cx="15" cy="15" r="12.4" fill="none" stroke="var(--track)" stroke-width="3.2"/><circle cx="15" cy="15" r="12.4" fill="none" stroke="var(--accent)" stroke-width="3.2" stroke-linecap="round" stroke-dasharray="77.9" stroke-dashoffset="1.7" transform="rotate(-90 15 15)" data-ring/></svg>
+        <span class="ph-tk-cache-rate" data-hit>98.7%</span>
+        <span class="ph-tk-cache-label">命中率</span>
+        <span class="ph-tk-cache-parts" data-cache-parts title="命中率 98.7% · 缓存读 / 未缓存 = 78.6×">缓存 <b data-cache-read>2.6 亿</b> · 未缓存 <b data-cache-uncached>331 万</b> · 省 <b data-cache-saved>$76.54</b></span>
+        <svg class="ph-tk-chev" viewBox="0 0 16 16" aria-hidden="true"><path d="m6.5 4 4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </a>
+      <a class="ph-card ph-tk-block ph-tk-click" href="token--detail-hourly.html" data-nav="hourly" data-rd-keep-theme title="5h 窗口 · 查看三段明细">
         <div class="ph-tk-bk-head">
           <span class="ph-tk-bk-title">5h 窗口</span>
           <span class="ph-tk-bk-range">20:00–次日 01:00</span>
           <span class="ph-tk-bk-remain">剩 2 小时 22 分</span>
+          <span class="ph-tk-go">看明细<svg class="ph-tk-chev sm" viewBox="0 0 16 16" aria-hidden="true"><path d="m6.5 4 4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
           <div class="ph-tk-bk-stats">
-            <span class="ph-tk-bk-stat"><i>已用</i><b>1.84 亿</b><em>$7.12</em></span>
-            <span class="ph-tk-bk-stat"><i>burn</i><b>48.2 万/min</b><em>$0.92/h</em></span>
-            <span class="ph-tk-bk-stat"><i>预测</i><b>2.31 亿</b><em>$8.94</em></span>
+            <span class="ph-tk-bk-stat"><i>已用</i><b data-bk-used>2,413 万</b><em data-bk-used-cost>$0.39</em></span>
+            <span class="ph-tk-bk-stat"><i>burn</i><b data-bk-burn>15.3 万/min</b><em data-bk-burn-cost>$0.15/h</em></span>
+            <span class="ph-tk-bk-stat"><i>预测</i><b data-bk-pred>4,583 万</b><em data-bk-pred-cost>$0.75</em></span>
           </div>
         </div>
         <div class="ph-tk-bk-hours" aria-hidden="true">
-          <span class="ph-tk-bk-cell"><i style="height:9px"></i><em>20</em></span>
-          <span class="ph-tk-bk-cell"><i style="height:15px"></i><em>21</em></span>
-          <span class="ph-tk-bk-cell"><i style="height:8px"></i><em>22</em></span>
-          <span class="ph-tk-bk-cell"><i class="empty" style="height:2px"></i><em>23</em></span>
-          <span class="ph-tk-bk-cell"><i class="empty" style="height:2px"></i><em>00</em></span>
+          <span class="ph-tk-bk-cell"><i data-bk-idx="20" style="height:15px"></i><em>20</em></span>
+          <span class="ph-tk-bk-cell"><i data-bk-idx="21" style="height:11px"></i><em>21</em></span>
+          <span class="ph-tk-bk-cell"><i data-bk-idx="22" style="height:6px"></i><em>22</em></span>
+          <span class="ph-tk-bk-cell"><i class="empty" data-bk-idx="23" style="height:2px"></i><em>23</em></span>
+          <span class="ph-tk-bk-cell"><i class="empty" data-bk-idx="0" style="height:2px"></i><em>00</em></span>
         </div>
-      </div>
+      </a>
       <div class="ph-card ph-tk-chart">
         <div class="ph-tk-chart-head">
           <span class="ph-tk-chart-title">用量走势</span>
@@ -3221,46 +3292,119 @@ html[data-theme="dark"] .rd-snip { --desk-base: #141821; --pin-paper: #26272d; }
             <button type="button" aria-pressed="true" data-primary="current">今日</button>
             <button type="button" aria-pressed="false" data-primary="previous">昨日</button>
           </div>
-          <button type="button" class="ph-tk-tiny" data-mode-toggle title="切换堆叠 / 对比">堆叠</button>
-          <button type="button" class="ph-tk-tiny" data-metric-toggle title="切换指标：Token / 请求数">Token</button>
-          <a class="ph-tk-link" href="token--detail-hourly.html" data-keep-theme title="按小时三段明细">按小时三段 ›</a>
-          <a class="ph-tk-link trend" href="token--detail-trend.html" data-keep-theme title="14 天趋势明细">14 天 ›</a>
+          <button type="button" class="ph-tk-tiny" data-mode-toggle title="切换堆叠 / 对比" aria-pressed="false">堆叠</button>
+          <button type="button" class="ph-tk-tiny" data-metric-toggle title="切换指标：Token / 请求数" aria-pressed="false">Token</button>
+          <a class="ph-tk-link" href="token--detail-hourly.html" data-nav="hourly" data-rd-keep-theme title="三段明细">按小时三段 ›</a>
+          <a class="ph-tk-link trend" href="token--detail-trend.html" data-nav="trend-days" data-rd-keep-theme title="天趋势明细">14 天 ›</a>
         </div>
         <div class="ph-tk-chart-body">
-          <svg class="ph-tk-bars" viewBox="0 0 392 72" preserveAspectRatio="none" role="img" aria-label="Token 用量走势（按小时堆叠柱）" data-bars></svg>
+          <svg class="ph-tk-bars" viewBox="0 0 392 72" preserveAspectRatio="none" role="img" aria-label="Token 用量走势（按桶堆叠柱，点击柱查看单桶详情）" data-bars></svg>
           <div class="ph-tk-axis" data-bars-axis><span>00:00</span><span>04:00</span><span>08:00</span><span>12:00</span><span>16:00</span><span>20:00</span><span class="now">现在</span></div>
         </div>
         <div class="ph-tk-chart-foot">
           <span data-keys style="display:inline-flex;align-items:center;gap:8px"></span>
-          <span class="ph-tk-foot-hint" data-foot-hint>每柱可点开明细</span>
+          <span class="ph-tk-foot-hint" data-foot-hint aria-live="polite">每柱可点开明细</span>
           <span class="ph-tk-warn" title="gpt-oss:120b / kimi-k2.5">未定价 2 个模型</span>
         </div>
       </div>
     </div>
 
-    <div class="ph-card ph-tk-distro" data-pane="distro" hidden>
-      <div class="ph-tk-distro-row"><span class="nm">DSH</span><span class="amt">2.07 亿 tok</span><span class="ph-tk-dbar"><i style="width:42.6%"></i></span><span class="pct">42.6%</span></div>
-      <div class="ph-tk-distro-row"><span class="nm">Claude Code</span><span class="amt">1.38 亿 tok</span><span class="ph-tk-dbar"><i style="width:28.4%"></i></span><span class="pct">28.4%</span></div>
-      <div class="ph-tk-distro-row"><span class="nm">Codex</span><span class="amt">7,868 万 tok</span><span class="ph-tk-dbar"><i style="width:16.2%"></i></span><span class="pct">16.2%</span></div>
-      <div class="ph-tk-distro-row"><span class="nm">OpenCode</span><span class="amt">4,228 万 tok</span><span class="ph-tk-dbar"><i style="width:8.7%"></i></span><span class="pct">8.7%</span></div>
-      <div class="ph-tk-distro-row"><span class="nm">OpenClaw</span><span class="amt">1,993 万 tok</span><span class="ph-tk-dbar"><i style="width:4.1%"></i></span><span class="pct">4.1%</span></div>
-      <p class="ph-tk-distro-note">按来源分布 · 当前范围「<span data-distro-range>今日</span>」· 维度切换（项目 / 模型 / 来源）与明细见「分布」二级屏。</p>
-    </div>
-
     <div class="ph-tk-status" title="已索引 1,284 / 1,302 文件 · 38,412 事件 · 上次扫描 2 分钟前">
-      <span class="left">已索引 1,284 / 1,302 文件 · 38,412 事件 · 上次扫描 2 分钟前</span>
-      <span class="right">生成于 22:38 · Asia/Shanghai</span>
+      <span class="left" data-status-left aria-live="polite">1,284/1,302 文件 · 38,412 事件 · 2 分钟前</span>
+      <span class="right" data-status-right>生成于 22:38 · Asia/Shanghai</span>
     </div>
   </div>
   <script>(function () {
     var root = document.querySelector('.rd[data-view="panel/token"]');
     if (!root) return;
-    var DATA = {
-      today: { rangeLabel: "今日", heroLabel: "总 Token · 今日", hero: "4.86 亿", delta: "较上一周期 +12.4%", tone: "up", sub: "成本 $18.62 · 12,458 请求 · 97.8% 命中", uncached: "1,409 万", uncachedShare: "占 2.9%", output: "486 万", outputShare: "占 1.0%", cache: "4.67 亿", cacheShare: "占 96.1%", reqs: "12,458", reqShare: "窗口内", hit: "97.8%", hitPct: 97.8, cacheRead: "4.67 亿", cacheUncached: "1,409 万", cacheSaved: "$26.40", ratio: "33.2×", curLabel: "今日", prevLabel: "昨日", totalTok: 4.86e8, axis: ["00:00","04:00","08:00","12:00","16:00","20:00","现在"] },
-      days7: { rangeLabel: "近 7 天", heroLabel: "总 Token · 近 7 天", hero: "31.6 亿", delta: "较上一周期 +8.7%", tone: "up", sub: "成本 $121.40 · 82,610 请求 · 97.4% 命中", uncached: "8,216 万", uncachedShare: "占 2.6%", output: "3,162 万", outputShare: "占 1.0%", cache: "30.46 亿", cacheShare: "占 96.4%", reqs: "82,610", reqShare: "窗口内", hit: "97.4%", hitPct: 97.4, cacheRead: "30.46 亿", cacheUncached: "8,216 万", cacheSaved: "$168.20", ratio: "27.4×", curLabel: "本期", prevLabel: "上期", totalTok: 3.16e9, axis: ["12-16","12-17","12-18","12-19","12-20","12-21","现在"] },
-      days30: { rangeLabel: "近 30 天", heroLabel: "总 Token · 近 30 天", hero: "128.4 亿", delta: "较上一周期 +5.2%", tone: "up", sub: "成本 $486.20 · 341,280 请求 · 97.6% 命中", uncached: "3.08 亿", uncachedShare: "占 2.4%", output: "1.28 亿", outputShare: "占 1.0%", cache: "124.04 亿", cacheShare: "占 96.6%", reqs: "341,280", reqShare: "窗口内", hit: "97.6%", hitPct: 97.6, cacheRead: "124.04 亿", cacheUncached: "3.08 亿", cacheSaved: "$702.80", ratio: "31.6×", curLabel: "本期", prevLabel: "上期", totalTok: 1.284e10, axis: ["11-23","11-28","12-03","12-08","12-13","12-18","现在"] }
-    };
-    var HOURS = [0,0,0,0,0,0,0,0.2,0.7,1.6,2.6,3.2,2.4,1.7,2.9,3.5,2.7,2.0,1.5,1.1,0.8,0.6,0.35,null];
+var MOCK_PRICE = { input: 0.3, output: 1.2, cache_read: 0.006 };
+var GAP_DAYS = [3, 9, 10, 11, 17, 18, 19, 20, 21];
+var SOURCE_ORDER = ["all", "dsh", "claude-code", "codex", "opencode", "gemini", "copilot", "openclaw"];
+var SOURCES = {
+  all: { label: "全部来源", share: 1, priced: true },
+  dsh: { label: "DSH", share: 0.55, priced: true },
+  "claude-code": { label: "Claude Code", share: 0.22, priced: false },
+  codex: { label: "Codex", share: 0.09, priced: false },
+  opencode: { label: "OpenCode", share: 0.05, priced: false },
+  gemini: { label: "Gemini CLI", share: 0.04, priced: false },
+  copilot: { label: "GitHub Copilot CLI", share: 0.03, priced: false },
+  openclaw: { label: "OpenClaw", share: 0.02, priced: false }
+};
+var RANGE_LABEL = { today: "今日", days7: "近 7 天", days30: "近 30 天" };
+var HOURS = [
+{"label":"00:00","req":0,"usage":null,"prev":{"uncached_in":0,"output":0,"cache_read":0,"cache_write":0}},
+{"label":"01:00","req":0,"usage":null,"prev":{"uncached_in":0,"output":0,"cache_read":0,"cache_write":0}},
+{"label":"02:00","req":0,"usage":null,"prev":{"uncached_in":0,"output":0,"cache_read":0,"cache_write":0}},
+{"label":"03:00","req":0,"usage":null,"prev":{"uncached_in":0,"output":0,"cache_read":0,"cache_write":0}},
+{"label":"04:00","req":0,"usage":null,"prev":{"uncached_in":0,"output":0,"cache_read":0,"cache_write":0}},
+{"label":"05:00","req":0,"usage":null,"prev":{"uncached_in":0,"output":0,"cache_read":0,"cache_write":0}},
+{"label":"06:00","req":0,"usage":null,"prev":{"uncached_in":0,"output":0,"cache_read":0,"cache_write":0}},
+{"label":"07:00","req":0,"usage":null,"prev":{"uncached_in":38031,"output":16230,"cache_read":4575628,"cache_write":0}},
+{"label":"08:00","req":248,"usage":{"uncached_in":121659,"output":53758,"cache_read":9525855,"cache_write":0},"prev":{"uncached_in":133109,"output":56806,"cache_read":16014699,"cache_write":0}},
+{"label":"09:00","req":566,"usage":{"uncached_in":278079,"output":122876,"cache_read":22034266,"cache_write":0},"prev":{"uncached_in":304249,"output":129842,"cache_read":36605027,"cache_write":0}},
+{"label":"10:00","req":920,"usage":{"uncached_in":451878,"output":199674,"cache_read":35430497,"cache_write":0},"prev":{"uncached_in":494405,"output":210994,"cache_read":59483169,"cache_write":0}},
+{"label":"11:00","req":1132,"usage":{"uncached_in":556157,"output":245753,"cache_read":43997983,"cache_write":0},"prev":{"uncached_in":608498,"output":259684,"cache_read":73210054,"cache_write":0}},
+{"label":"12:00","req":0,"usage":null,"prev":{"uncached_in":456374,"output":194763,"cache_read":54907540,"cache_write":0}},
+{"label":"13:00","req":601,"usage":{"uncached_in":295459,"output":130556,"cache_read":23106728,"cache_write":0},"prev":{"uncached_in":323265,"output":137957,"cache_read":38892841,"cache_write":0}},
+{"label":"14:00","req":1026,"usage":{"uncached_in":504018,"output":222713,"cache_read":39603498,"cache_write":0},"prev":{"uncached_in":551451,"output":235339,"cache_read":66346611,"cache_write":0}},
+{"label":"15:00","req":1238,"usage":{"uncached_in":608297,"output":268792,"cache_read":47832768,"cache_write":0},"prev":{"uncached_in":665545,"output":284030,"cache_read":80073496,"cache_write":0}},
+{"label":"16:00","req":0,"usage":null,"prev":{"uncached_in":513420,"output":219109,"cache_read":61770983,"cache_write":0}},
+{"label":"17:00","req":0,"usage":null,"prev":{"uncached_in":380311,"output":162303,"cache_read":45756284,"cache_write":0}},
+{"label":"18:00","req":0,"usage":null,"prev":{"uncached_in":285234,"output":121727,"cache_read":34317213,"cache_write":0}},
+{"label":"19:00","req":389,"usage":{"uncached_in":191179,"output":84477,"cache_read":15115406,"cache_write":0},"prev":{"uncached_in":209171,"output":89267,"cache_read":25165956,"cache_write":0}},
+{"label":"20:00","req":283,"usage":{"uncached_in":139039,"output":61438,"cache_read":10820345,"cache_write":0},"prev":{"uncached_in":152125,"output":64921,"cache_read":18302513,"cache_write":0}},
+{"label":"21:00","req":212,"usage":{"uncached_in":104280,"output":46079,"cache_read":8110987,"cache_write":0},"prev":{"uncached_in":114093,"output":48691,"cache_read":13726885,"cache_write":0}},
+{"label":"22:00","req":124,"usage":{"uncached_in":60830,"output":26879,"cache_read":4759773,"cache_write":0},"prev":{"uncached_in":66554,"output":28403,"cache_read":8007350,"cache_write":0}},
+{"label":"23:00","req":0,"usage":null,"prev":{"uncached_in":28523,"output":12173,"cache_read":3431721,"cache_write":0}}];
+function has(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
+function zero() { return { uncached_in: 0, output: 0, cache_read: 0, cache_write: 0 }; }
+function addInto(a, b) { if (!b) return; a.uncached_in += b.uncached_in || 0; a.output += b.output || 0; a.cache_read += b.cache_read || 0; a.cache_write += b.cache_write || 0; }
+function scaleUsage(u, f) { if (!u) return null; return { uncached_in: Math.round(u.uncached_in * f), output: Math.round(u.output * f), cache_read: Math.round(u.cache_read * f), cache_write: Math.round(u.cache_write * f) }; }
+function totalOf(u) { return u ? u.uncached_in + u.output + u.cache_read + u.cache_write : 0; }
+function costOf(u) { if (!u) return null; return (u.uncached_in * MOCK_PRICE.input + u.output * MOCK_PRICE.output + u.cache_read * MOCK_PRICE.cache_read + u.cache_write * MOCK_PRICE.input) / 1e6; }
+function hitRateOf(u) { if (!u) return null; var d = u.cache_read + u.uncached_in; return d > 0 ? u.cache_read / d : null; }
+function savedOf(u) { return u ? u.cache_read * Math.max(0, MOCK_PRICE.input - MOCK_PRICE.cache_read) / 1e6 : null; }
+function noise(offset, salt) {
+  var h = (Math.imul(offset + 1, 2654435761) + Math.imul(salt + 7, 40503)) >>> 0;
+  h ^= h >>> 13; h = Math.imul(h, 1274126177) >>> 0; h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
+}
+function dayUsage(daysAgo) {
+  if (GAP_DAYS.indexOf(daysAgo) >= 0) return null;
+  var base = 2.7e6 + noise(daysAgo, 11) * 5.1e6;
+  var hit = 0.9755 + noise(daysAgo, 23) * 0.0165;
+  var uncached = Math.round(base);
+  var cache = Math.round((base * hit) / (1 - hit));
+  var output = Math.round(base * (0.33 + noise(daysAgo, 37) * 0.18));
+  return { uncached_in: uncached, output: output, cache_read: cache, cache_write: 0 };
+}
+function dayRequests(d, u) { if (!u) return 0; return Math.round(u.uncached_in / (430 + noise(d, 53) * 290)); }
+function pad(n) { return String(n).padStart(2, '0'); }
+function dayLabel(ago) { var dt = new Date(); dt.setHours(0, 0, 0, 0); dt.setDate(dt.getDate() - ago); return pad(dt.getMonth() + 1) + '-' + pad(dt.getDate()); }
+function hoursData() { return HOURS.map(function (h, i) { return { label: pad(i) + ':00', hour: i, usage: h.usage, prev: h.prev, req: h.req || 0 }; }); }
+function daysData(span) {
+  var out = [];
+  for (var ago = span - 1; ago >= 0; ago--) {
+    var u = dayUsage(ago);
+    out.push({ label: dayLabel(ago), ago: ago, usage: u, prev: dayUsage(ago + span), req: dayRequests(ago, u) });
+  }
+  return out;
+}
+function rangeSummary(range) {
+  var u = zero(), p = zero(), req = 0, prevReq = 0, gaps = 0;
+  if (range === 'today') {
+    HOURS.forEach(function (h) { addInto(u, h.usage); addInto(p, h.prev); req += h.req || 0; });
+    return { range: range, usage: u, prev: p, req: req, prevReq: 0, sessions: 2392 };
+  }
+  var span = range === 'days7' ? 7 : 30;
+  for (var i = 0; i < span; i++) {
+    var d = dayUsage(i); if (!d) gaps += 1; addInto(u, d); req += dayRequests(i, d);
+    var pd = dayUsage(i + span); addInto(p, pd); prevReq += dayRequests(i + span, pd);
+  }
+  return { range: range, usage: u, prev: p, req: req, prevReq: prevReq, sessions: Math.max(0, 2548 - gaps * 12) };
+}
+function daysForRange(range) { return range === 'today' ? hoursData() : daysData(range === 'days7' ? 7 : 30); }
+    var PATHS = { hourly: "token--detail-hourly.html", trend: "token--detail-trend.html", cache: "token--detail-cache.html", distro: "token--distro.html", bucket: "token--detail-bucket.html" };
     var SPARKS = {
       uncached: [3,5,4,6,5,8,7,9,8,11,10,12,11,12],
       output: [2,3,3,4,4,5,5,5,6,6,7,7,8,8],
@@ -3268,22 +3412,45 @@ html[data-theme="dark"] .rd-snip { --desk-base: #141821; --pin-paper: #26272d; }
       requests: [4,6,5,8,7,9,8,10,12,11,13,12,14,15]
     };
     var SPARK_COLOR = { uncached: "var(--accent)", output: "var(--success-fill)", cache: "var(--purple-fill)", requests: "var(--warning-fill)" };
-    var SOURCE_LABEL = { all: "全部来源", dsh: "DSH", "claude-code": "Claude Code", codex: "Codex", opencode: "OpenCode", openclaw: "OpenClaw" };
-    var state = { range: "today", primary: "current", mode: "stacked", metric: "tokens", pick: null, source: "all", screen: "overview" };
+    var state = { range: "today", primary: "current", mode: "stacked", metric: "tokens", pick: null, source: "all" };
+    try {
+      var initQ = new URLSearchParams(location.search);
+      var qr = initQ.get("range"); if (qr && has(RANGE_LABEL, qr)) state.range = qr;
+      var qs = initQ.get("source"); if (qs && has(SOURCES, qs)) state.source = qs;
+    } catch (e) {}
     function rng(seed) { var s = seed >>> 0; return function () { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; }; }
-    function weightsFor(range) {
-      if (range === "today") return HOURS.slice();
-      if (range === "days7") return [0.71, 0.92, 1, 0.64, 1.12, 0.98, 0.82];
-      var r = rng(7), out = [];
-      for (var i = 0; i < 30; i++) out.push(i === 0 ? 0.5 : 0.55 + 0.45 * Math.abs(Math.sin(i * 0.9)) + (r() - 0.5) * 0.2);
-      return out;
+    function fmtShortCN(v) {
+      if (v == null || !isFinite(v)) return "—";
+      if (v >= 1e8) return (v / 1e8).toFixed(2).replace(/\.?0+$/, "") + " 亿";
+      if (v >= 1e4) return Math.round(v / 1e4).toLocaleString("en-US") + " 万";
+      return String(Math.round(v));
     }
-    function prevWeightsFor(range) {
-      var cur = weightsFor(range);
-      if (range === "days30") { var r = rng(19), out = []; for (var i = 0; i < 30; i++) out.push(0.5 + 0.4 * Math.abs(Math.sin(i * 0.8 + 0.5)) + (r() - 0.5) * 0.2); return out; }
-      return cur.map(function (w) { return w === null ? null : w * 0.87; });
+    function fmtReq(v) { return Math.round(v).toLocaleString("en-US"); }
+    function fmtMoney(v) { return v == null || !isFinite(v) ? "—" : "$" + v.toFixed(2); }
+    function fmtBurn(v) { return (v / 1e4).toFixed(1) + " 万/min"; }
+    function isDark() { return document.documentElement.getAttribute("data-theme") === "dark"; }
+    function urlFor(path, params) {
+      var sp = new URLSearchParams();
+      Object.keys(params || {}).forEach(function (k) { var v = params[k]; if (v !== undefined && v !== null && v !== "") sp.set(k, v); });
+      if (isDark()) sp.set("theme", "dark");
+      var s = sp.toString();
+      return path + (s ? "?" + s : "");
     }
-    function fmtShort(v) { if (v >= 1e8) return (v / 1e8).toFixed(2) + " 亿"; if (v >= 1e4) return Math.round(v / 1e4).toLocaleString("en-US") + " 万"; return String(Math.round(v)); }
+    function trendDaysRange() { return state.range === "days30" ? "days30" : "days7"; }
+    function navHref(name) {
+      if (name === "trend") return urlFor(PATHS.trend, { range: state.range, source: state.source });
+      if (name === "trend-days") return urlFor(PATHS.trend, { range: trendDaysRange(), source: state.source });
+      return urlFor(PATHS[name], { range: state.range, source: state.source });
+    }
+    function applyLinks() { root.querySelectorAll("a[data-nav]").forEach(function (a) { a.setAttribute("href", navHref(a.getAttribute("data-nav"))); }); }
+    function syncUrl() {
+      try {
+        var u = new URL(location.href);
+        if (state.range !== "today") u.searchParams.set("range", state.range); else u.searchParams.delete("range");
+        if (state.source !== "all") u.searchParams.set("source", state.source); else u.searchParams.delete("source");
+        history.replaceState(null, "", u.pathname + u.search + u.hash);
+      } catch (e) {}
+    }
     function setText(sel, text) { root.querySelectorAll(sel).forEach(function (el) { el.textContent = text; }); }
     function spark(key, arr) {
       var el = root.querySelector('[data-spark="' + key + '"]'); if (!el) return;
@@ -3291,49 +3458,86 @@ html[data-theme="dark"] .rd-snip { --desk-base: #141821; --pin-paper: #26272d; }
       var pts = arr.map(function (v, i) { var x = i / (arr.length - 1) * 70; var y = 24 - (v - min) / span * 20; return (i ? "L" : "M") + x.toFixed(1) + "," + y.toFixed(1); }).join(" ");
       el.innerHTML = '<path d="' + pts + '" fill="none" stroke="' + SPARK_COLOR[key] + '" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>';
     }
+    function axisFor(range) {
+      if (range === "today") return ["00:00", "04:00", "08:00", "12:00", "16:00", "20:00", "现在"];
+      if (range === "days7") { var out = []; for (var ago = 6; ago >= 1; ago--) out.push(dayLabel(ago)); out.push("现在"); return out; }
+      var arr = []; for (var k = 0; k < 6; k++) arr.push(dayLabel(29 - k * 5)); arr.push("现在"); return arr;
+    }
+    function setHint(idx, withTail) {
+      var b = daysForRange(state.range)[idx]; if (!b) return;
+      var sh = SOURCES[state.source].share, hint = root.querySelector("[data-foot-hint]");
+      hint.textContent = b.label + " · " + (b.usage ? fmtShortCN(totalOf(b.usage) * sh) + " tok" : "无会话（—）") + (withTail === "enter" ? " · 点击查看" : "");
+    }
+    function pickAndGo(idx) {
+      state.pick = idx;
+      root.querySelectorAll("[data-bar]").forEach(function (el) { el.classList.toggle("sel", Number(el.getAttribute("data-bar")) === idx); });
+      setHint(idx, "pick");
+      var href = urlFor(PATHS.bucket, { bucket: idx, range: state.range, source: state.source, from: "panel" });
+      window.setTimeout(function () { location.href = href; }, 80);
+    }
     function drawBars() {
-      var d = DATA[state.range], cur = weightsFor(state.range), prev = prevWeightsFor(state.range), n = cur.length;
+      var sh = SOURCES[state.source].share, list = daysForRange(state.range), n = list.length;
       var svg = root.querySelector("[data-bars]");
-      var W = 392, H = 72, BASE = 70, TOP = 4, step = W / n, bw = Math.max(2, Math.min(18, step * 0.58));
-      var maxW = 0; cur.concat(prev).forEach(function (w) { if (w !== null && w > maxW) maxW = w; });
-      var out = [];
-      for (var i = 0; i < n; i++) {
-        var x = i * step + (step - bw) / 2, w = cur[i];
-        if (w === null) { out.push('<rect class="empty-col" x="' + x.toFixed(1) + '" y="68" width="' + bw.toFixed(1) + '" height="2" rx="1"/>'); continue; }
-        var h = Math.max(2, w / maxW * (BASE - TOP));
-        if (state.mode === "compare") {
-          var half = Math.max(1.5, bw / 2 - 0.5), pw = prev[i] === null ? 0 : Math.max(0, prev[i] / maxW * (BASE - TOP));
-          out.push('<rect x="' + x.toFixed(1) + '" y="' + (BASE - h).toFixed(1) + '" width="' + half.toFixed(1) + '" height="' + h.toFixed(1) + '" rx="1.2" fill="var(--accent)"/>');
-          if (pw > 0) out.push('<rect x="' + (x + half + 1).toFixed(1) + '" y="' + (BASE - pw).toFixed(1) + '" width="' + half.toFixed(1) + '" height="' + pw.toFixed(1) + '" rx="1.2" fill="var(--ink-3)" opacity="0.45"/>');
-        } else if (state.metric === "requests") {
-          out.push('<rect x="' + x.toFixed(1) + '" y="' + (BASE - h).toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + h.toFixed(1) + '" rx="1.5" fill="var(--accent-solid)"/>');
-        } else {
-          var hc = Math.max(0.8, h * 0.961), ho = Math.max(0.8, h * 0.010), hu = Math.max(0.8, h - hc - ho);
-          var dim = state.primary === "previous";
-          out.push('<g opacity="' + (dim ? 0.35 : 1) + '">'
-            + '<rect x="' + x.toFixed(1) + '" y="' + (BASE - hc).toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + hc.toFixed(1) + '" fill="var(--purple-fill)"/>'
-            + '<rect x="' + x.toFixed(1) + '" y="' + (BASE - hc - ho).toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + ho.toFixed(1) + '" fill="var(--success-fill)"/>'
-            + '<rect x="' + x.toFixed(1) + '" y="' + (BASE - h).toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + hu.toFixed(1) + '"/>'
-            + '</g>');
-        }
-        out.push('<rect x="' + (i * step).toFixed(1) + '" y="0" width="' + step.toFixed(1) + '" height="72" fill="transparent" data-bar="' + i + '"/>');
+      var W = 392, H = 72, BASE = 70, TOP = 4, step = W / n, bw = Math.max(2, Math.min(18, step * 0.58)), hitW = Math.max(step, 28);
+      var maxVal = 0;
+      list.forEach(function (b) {
+        if (state.metric === "requests") maxVal = Math.max(maxVal, b.req || 0);
+        else maxVal = Math.max(maxVal, totalOf(b.usage), totalOf(b.prev));
+      });
+      if (maxVal <= 0) maxVal = 1;
+      function hOf(v) { return Math.max(2, v / maxVal * (BASE - TOP)); }
+      function stack(x, w, usage, dim) {
+        var t = totalOf(usage); if (!t) return "";
+        var h = hOf(t * sh);
+        var hc = Math.max(0.8, h * usage.cache_read / t), ho = Math.max(0.8, h * usage.output / t), hu = Math.max(0.8, h * usage.uncached_in / t);
+        return '<g opacity="' + (dim || 1) + '">' +
+          '<rect x="' + x + '" y="' + (BASE - hc).toFixed(2) + '" width="' + w + '" height="' + hc.toFixed(2) + '" fill="var(--purple-fill)"/>' +
+          '<rect x="' + x + '" y="' + (BASE - hc - ho).toFixed(2) + '" width="' + w + '" height="' + ho.toFixed(2) + '" fill="var(--success-fill)"/>' +
+          '<rect x="' + x + '" y="' + (BASE - h).toFixed(2) + '" width="' + w + '" height="' + hu.toFixed(2) + '" fill="var(--accent)"/>' +
+          '</g>';
       }
+      var out = [];
+      list.forEach(function (b, i) {
+        var x = i * step + (step - bw) / 2;
+        var hitX = i * step + step / 2 - hitW / 2;
+        if (state.metric === "requests") {
+          if (!b.usage || !b.req) { out.push('<rect class="empty-col" x="' + x.toFixed(1) + '" y="68" width="' + bw.toFixed(1) + '" height="2" rx="1"/>'); }
+          else {
+            var rh = hOf(b.req * sh);
+            out.push('<rect x="' + x.toFixed(1) + '" y="' + (BASE - rh).toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + rh.toFixed(1) + '" rx="1.5" fill="var(--accent-solid)"/>');
+          }
+        } else if (state.mode === "compare") {
+          var half = Math.max(1.5, bw / 2 - 0.5);
+          if (!b.usage) { out.push('<rect class="empty-col" x="' + x.toFixed(1) + '" y="68" width="' + bw.toFixed(1) + '" height="2" rx="1"/>'); }
+          else {
+            out.push(stack(x.toFixed(1), half.toFixed(1), b.usage, 1));
+            if (b.prev && totalOf(b.prev) > 0) {
+              var ph = hOf(totalOf(b.prev) * sh);
+              out.push('<rect x="' + (x + half + 1).toFixed(1) + '" y="' + (BASE - ph).toFixed(1) + '" width="' + half.toFixed(1) + '" height="' + ph.toFixed(1) + '" rx="1" fill="var(--ink-3)" opacity="0.45"/>');
+            }
+          }
+        } else {
+          var use = state.primary === "previous" ? b.prev : b.usage;
+          if (!use) { out.push('<rect class="empty-col" x="' + x.toFixed(1) + '" y="68" width="' + bw.toFixed(1) + '" height="2" rx="1"/>'); }
+          else out.push(stack(x.toFixed(1), bw.toFixed(1), use, 1));
+        }
+        var val = state.metric === "requests" ? (b.usage ? b.req * sh : null) : (b.usage ? totalOf(b.usage) * sh : null);
+        out.push('<rect class="bar-hit' + (state.pick === i ? " sel" : "") + '" x="' + hitX.toFixed(1) + '" y="0" width="' + hitW.toFixed(1) + '" height="72" fill="transparent" data-bar="' + i + '" role="link" tabindex="0" aria-label="' + b.label + (val == null ? " · 无会话" : " · " + fmtShortCN(val) + " tok") + ' · 打开单桶详情"/>');
+      });
       svg.innerHTML = out.join("");
       svg.querySelectorAll("[data-bar]").forEach(function (hit) {
-        hit.addEventListener("click", function () {
-          var idx = Number(hit.getAttribute("data-bar"));
-          state.pick = state.pick === idx ? null : idx;
-          var hint = root.querySelector("[data-foot-hint]");
-          if (state.pick === null) { hint.textContent = "每柱可点开明细"; return; }
-          var label = state.range === "today" ? String(idx).padStart(2, "0") + ":00" : (state.range === "days7" ? ["12-16","12-17","12-18","12-19","12-20","12-21","12-22"][idx] : "11-" + String(23 + idx).slice(-2));
-          var sum = 0; cur.forEach(function (v) { if (v !== null) sum += v; });
-          hint.textContent = label + " · " + fmtShort(d.totalTok * cur[idx] / sum) + " tok";
-        });
+        var idx = Number(hit.getAttribute("data-bar"));
+        hit.addEventListener("mouseenter", function () { setHint(idx, "enter"); });
+        hit.addEventListener("mouseleave", function () { if (state.pick === null) root.querySelector("[data-foot-hint]").textContent = "每柱可点开明细"; });
+        hit.addEventListener("focus", function () { setHint(idx, "enter"); });
+        hit.addEventListener("blur", function () { if (state.pick === null) root.querySelector("[data-foot-hint]").textContent = "每柱可点开明细"; });
+        hit.addEventListener("click", function () { pickAndGo(idx); });
+        hit.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pickAndGo(idx); } });
       });
     }
     function renderAxis() {
-      var d = DATA[state.range], el = root.querySelector("[data-bars-axis]");
-      el.innerHTML = d.axis.map(function (t, i) { return '<span' + (i === d.axis.length - 1 ? ' class="now"' : "") + '>' + t + '</span>'; }).join("");
+      var axis = axisFor(state.range), el = root.querySelector("[data-bars-axis]");
+      el.innerHTML = axis.map(function (t, i) { return '<span' + (i === axis.length - 1 ? ' class="now"' : "") + '>' + t + '</span>'; }).join("");
     }
     function renderFoot() {
       var keys = root.querySelector("[data-keys]");
@@ -3343,31 +3547,68 @@ html[data-theme="dark"] .rd-snip { --desk-base: #141821; --pin-paper: #26272d; }
         keys.innerHTML = '<span class="ph-tk-key"><i style="background:var(--accent)"></i>未缓存输入</span><span class="ph-tk-key"><i style="background:var(--success-fill)"></i>输出</span><span class="ph-tk-key"><i style="background:var(--purple-fill)"></i>缓存读</span>';
       }
     }
-    function renderRange() {
-      var d = DATA[state.range];
-      setText("[data-hero-label]", d.heroLabel); setText("[data-hero]", d.hero);
-      var delta = root.querySelector("[data-delta]"); delta.textContent = d.delta; delta.className = "ph-tk-delta " + d.tone;
-      setText("[data-sub]", d.sub);
-      setText('[data-fam="uncached"]', d.uncached); setText('[data-share="uncached"]', d.uncachedShare);
-      setText('[data-fam="output"]', d.output); setText('[data-share="output"]', d.outputShare);
-      setText('[data-fam="cache"]', d.cache); setText('[data-share="cache"]', d.cacheShare);
-      setText('[data-fam="requests"]', d.reqs); setText('[data-share="requests"]', d.reqShare);
-      setText("[data-hit]", d.hit); setText("[data-cache-read]", d.cacheRead); setText("[data-cache-uncached]", d.cacheUncached); setText("[data-cache-saved]", d.cacheSaved); setText("[data-ratio]", d.ratio);
-      setText("[data-distro-range]", d.rangeLabel);
+    function renderData() {
+      var s = rangeSummary(state.range), src = SOURCES[state.source], sh = src.share;
+      var usage = scaleUsage(s.usage, sh), prev = scaleUsage(s.prev, sh);
+      var total = totalOf(usage), prevTotal = totalOf(prev);
+      var rate = hitRateOf(s.usage), prevRate = hitRateOf(s.prev);
+      var rateStr = rate == null ? "—" : (rate * 100).toFixed(1) + "%";
+      var deltaPct = prevTotal > 0 ? (total - prevTotal) / prevTotal * 100 : null;
+      setText("[data-hero-label]", "总 Token · " + RANGE_LABEL[state.range]);
+      setText("[data-hero]", fmtShortCN(total));
+      var delta = root.querySelector("[data-delta]");
+      delta.textContent = "较上一周期 " + (deltaPct == null ? "—" : Math.abs(deltaPct) < 0.05 ? "持平" : (deltaPct > 0 ? "↑ " : "↓ ") + Math.abs(deltaPct).toFixed(1) + "%");
+      delta.className = "ph-tk-delta " + (deltaPct != null && deltaPct > 0 ? "up" : deltaPct != null && deltaPct < 0 ? "down" : "");
+      setText("[data-sub]", "成本 " + (src.priced ? fmtMoney(costOf(usage)) : "—") + " · " + fmtReq(s.req * sh) + " 请求 · " + rateStr + " 命中");
+      setText('[data-fam="uncached"]', fmtShortCN(usage.uncached_in)); setText('[data-share="uncached"]', "占 " + (total > 0 ? (usage.uncached_in / total * 100).toFixed(1) : "0.0") + "%");
+      setText('[data-fam="output"]', fmtShortCN(usage.output)); setText('[data-share="output"]', "占 " + (total > 0 ? (usage.output / total * 100).toFixed(1) : "0.0") + "%");
+      setText('[data-fam="cache"]', fmtShortCN(usage.cache_read)); setText('[data-share="cache"]', "占 " + (total > 0 ? (usage.cache_read / total * 100).toFixed(1) : "0.0") + "%");
+      setText('[data-fam="requests"]', fmtReq(s.req * sh)); setText('[data-share="requests"]', "窗口内");
+      setText("[data-hit]", rateStr); setText("[data-cache-read]", fmtShortCN(usage.cache_read)); setText("[data-cache-uncached]", fmtShortCN(usage.uncached_in));
+      setText("[data-cache-saved]", src.priced ? fmtMoney(savedOf(usage)) : "—");
+      var ratio = usage.uncached_in > 0 ? (usage.cache_read / usage.uncached_in).toFixed(1) + "×" : "—";
+      var parts = root.querySelector("[data-cache-parts]"); if (parts) parts.title = "命中率 " + rateStr + " · 缓存读 / 未缓存 = " + ratio;
+      setText("[data-sessions]", fmtReq(s.sessions * sh) + " 会话");
+      var badge = root.querySelector("[data-src-badge]"); badge.textContent = src.label;
+      badge.title = state.source === "all" ? "数据源：DSH · Claude Code · Codex · OpenCode · Gemini CLI · GitHub Copilot CLI · OpenClaw（本机会话事件流）" : "当前来源：" + src.label + "（占 " + (sh * 100).toFixed(0) + "%）· 点击下方来源可切换";
+      var blockUsed = zero(); [20, 21, 22].forEach(function (i) { addInto(blockUsed, HOURS[i].usage); });
+      var bTot = totalOf(blockUsed), bUsed = bTot * sh, bBurn = bTot * 0.19 / 30 * sh, bPred = (bTot + bTot * 0.19 / 30 * 142) * sh;
+      var bCost = src.priced ? costOf(scaleUsage(blockUsed, sh)) : null;
+      var bBurnCost = src.priced ? (costOf(blockUsed) * 0.19 / 0.5) * sh : null;
+      var bPredCost = src.priced ? bCost + bBurnCost * 142 / 60 : null;
+      setText("[data-bk-used]", fmtShortCN(bUsed)); setText("[data-bk-used-cost]", fmtMoney(bCost));
+      setText("[data-bk-burn]", fmtBurn(bBurn)); setText("[data-bk-burn-cost]", bBurnCost == null ? "—" : fmtMoney(bBurnCost) + "/h");
+      setText("[data-bk-pred]", fmtShortCN(bPred)); setText("[data-bk-pred-cost]", fmtMoney(bPredCost));
+      var bMax = Math.max(totalOf(HOURS[20].usage), totalOf(HOURS[21].usage), totalOf(HOURS[22].usage), 1);
+      root.querySelectorAll("[data-bk-idx]").forEach(function (el) {
+        var i = Number(el.getAttribute("data-bk-idx")), t = totalOf(HOURS[i].usage);
+        if (!t) { el.classList.add("empty"); el.style.height = "2px"; }
+        else { el.classList.remove("empty"); el.style.height = Math.max(2, t / bMax * 11).toFixed(1) + "px"; }
+      });
       var seg = root.querySelector("[data-primary-seg]");
-      seg.children[0].textContent = d.curLabel; seg.children[1].textContent = d.prevLabel;
-      var ring = root.querySelector("[data-ring]"), C = 2 * Math.PI * 12.4;
-      ring.setAttribute("stroke-dasharray", C.toFixed(1)); ring.setAttribute("stroke-dashoffset", (C * (1 - d.hitPct / 100)).toFixed(1));
+      seg.children[0].textContent = state.range === "today" ? "今日" : "本期";
+      seg.children[1].textContent = state.range === "today" ? "昨日" : "上期";
+      var ring = root.querySelector("[data-ring]"), C = 2 * Math.PI * 12.4, hitPct = rate == null ? 0 : rate * 100;
+      ring.setAttribute("stroke-dasharray", C.toFixed(1)); ring.setAttribute("stroke-dashoffset", (C * (1 - hitPct / 100)).toFixed(1));
       var r = rng(state.range.length * 13 + 5);
       Object.keys(SPARKS).forEach(function (k) { spark(k, SPARKS[k].map(function (v) { return v * (0.85 + r() * 0.3); })); });
       state.pick = null; root.querySelector("[data-foot-hint]").textContent = "每柱可点开明细";
       renderAxis(); drawBars(); renderFoot();
     }
+    function syncControls() {
+      root.querySelectorAll("[data-range-seg] button").forEach(function (b) { b.setAttribute("aria-pressed", b.getAttribute("data-range") === state.range ? "true" : "false"); });
+      root.querySelectorAll("[data-srcbar] [data-src]").forEach(function (b) { var on = b.getAttribute("data-src") === state.source; b.classList.toggle("active", on); b.setAttribute("aria-pressed", on ? "true" : "false"); });
+    }
     root.querySelectorAll("[data-range-seg] button").forEach(function (btn) {
       btn.addEventListener("click", function () {
         state.range = btn.getAttribute("data-range");
-        root.querySelectorAll("[data-range-seg] button").forEach(function (b) { b.setAttribute("aria-pressed", b === btn ? "true" : "false"); });
-        renderRange();
+        syncControls(); renderData(); syncUrl(); applyLinks();
+      });
+    });
+    root.querySelectorAll("[data-srcbar] [data-src]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        state.source = btn.getAttribute("data-src");
+        syncControls(); renderData(); syncUrl(); applyLinks();
       });
     });
     root.querySelectorAll("[data-primary-seg] button").forEach(function (btn) {
@@ -3380,40 +3621,33 @@ html[data-theme="dark"] .rd-snip { --desk-base: #141821; --pin-paper: #26272d; }
     });
     root.querySelector("[data-mode-toggle]").addEventListener("click", function (e) {
       var btn = e.currentTarget; state.mode = state.mode === "stacked" ? "compare" : "stacked";
-      btn.textContent = state.mode === "stacked" ? "堆叠" : "对比"; btn.classList.toggle("active", state.mode === "compare");
+      btn.textContent = state.mode === "stacked" ? "堆叠" : "对比"; btn.classList.toggle("active", state.mode === "compare"); btn.setAttribute("aria-pressed", state.mode === "compare" ? "true" : "false");
       root.querySelectorAll("[data-primary-seg] button").forEach(function (b) { b.disabled = state.mode === "compare"; });
       renderFoot(); drawBars();
     });
     root.querySelector("[data-metric-toggle]").addEventListener("click", function (e) {
       var btn = e.currentTarget; state.metric = state.metric === "tokens" ? "requests" : "tokens";
-      btn.textContent = state.metric === "tokens" ? "Token" : "请求数"; btn.classList.toggle("active", state.metric === "requests");
+      btn.textContent = state.metric === "tokens" ? "Token" : "请求数"; btn.classList.toggle("active", state.metric === "requests"); btn.setAttribute("aria-pressed", state.metric === "requests" ? "true" : "false");
       drawBars();
     });
-    root.querySelectorAll("[data-screen-seg] button").forEach(function (btn) {
-      btn.addEventListener("click", function () {
-        state.screen = btn.getAttribute("data-screen");
-        root.querySelectorAll("[data-screen-seg] button").forEach(function (b) { b.setAttribute("aria-pressed", b === btn ? "true" : "false"); });
-        root.querySelector('[data-pane="overview"]').hidden = state.screen !== "overview";
-        root.querySelector('[data-pane="distro"]').hidden = state.screen !== "distro";
-        root.querySelector("[data-screen-hint]").textContent = state.screen === "overview" ? "总览 · 用量 / 缓存 / 5h 窗口" : "分布 · 按来源占比";
-      });
+    var refreshBtn = root.querySelector("[data-refresh]");
+    refreshBtn.addEventListener("click", function () {
+      var svg = refreshBtn.querySelector("svg");
+      if (svg && svg.animate) svg.animate([{ transform: "rotate(0deg)" }, { transform: "rotate(360deg)" }], { duration: 460, easing: "ease-out" });
+      var left = root.querySelector("[data-status-left]"), right = root.querySelector("[data-status-right]"), now = new Date();
+      left.textContent = "已刷新 · 1,284/1,302 文件 · 38,412 事件";
+      right.textContent = "生成于 " + pad(now.getHours()) + ":" + pad(now.getMinutes()) + " · Asia/Shanghai";
+      refreshBtn.setAttribute("aria-busy", "true");
+      window.setTimeout(function () { refreshBtn.removeAttribute("aria-busy"); left.textContent = "1,284/1,302 文件 · 38,412 事件 · 2 分钟前"; }, 1800);
     });
-    root.querySelectorAll("[data-srcbar] [data-src]").forEach(function (btn) {
-      btn.addEventListener("click", function () {
-        state.source = btn.getAttribute("data-src");
-        root.querySelectorAll("[data-srcbar] [data-src]").forEach(function (b) { b.classList.toggle("active", b === btn); b.setAttribute("aria-pressed", b === btn ? "true" : "false"); });
-        var badge = root.querySelector("[data-src-badge]"); badge.textContent = SOURCE_LABEL[state.source];
-        badge.title = "当前来源：" + SOURCE_LABEL[state.source] + "（点击下方来源可切换）";
-      });
-    });
-    root.querySelector("[data-cache-strip]").addEventListener("click", function (e) {
-      var hint = root.querySelector("[data-foot-hint]"); hint.textContent = "缓存命中 " + DATA[state.range].hit + " · 详情见 token/detail-cache";
-      setTimeout(function () { hint.textContent = "每柱可点开明细"; }, 1800);
-    });
-    renderRange();
+    syncControls();
+    renderData();
+    applyLinks();
+    window.setTimeout(applyLinks, 0);
+    window.addEventListener("load", applyLinks);
+    if (window.MutationObserver) new MutationObserver(applyLinks).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
   })();</script>
 </div>
-
     </main>
     <footer class="rd-band" aria-label="面板状态带">
       <span class="rd-stat"><span>CPU <b>38%</b></span><span class="rd-meter" aria-hidden="true"><i style="width:38%"></i></span></span>

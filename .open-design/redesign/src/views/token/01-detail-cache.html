@@ -2,17 +2,22 @@
 <div class="rd rd-token" data-view="token/detail-cache">
   <div class="tk-view">
     <header class="tk-bar">
-      <a class="tk-back" href="panel--token.html" data-rd-keep-theme title="返回 Token（Esc）" aria-label="返回 Token"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M9.8 3.4 5.2 8l4.6 4.6"/></svg></a>
+      <a class="tk-back" href="panel--token.html" data-rd-keep-theme data-nav="back" title="返回 Token（Esc）" aria-label="返回 Token"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M9.8 3.4 5.2 8l4.6 4.6"/></svg></a>
       <span class="tk-crumb">Token</span><span class="tk-sep" aria-hidden="true">›</span>
       <h1 class="tk-h1">缓存命中</h1>
-      <span class="tk-sub">今日 · 当前范围</span>
+      <span class="tk-sub" data-ctx>今日 · 全部来源</span>
     </header>
+    <div class="tk-jumps">
+      <a class="tk-linkbtn" href="token--detail-hourly.html" data-nav="hourly" data-rd-keep-theme>按小时三段 <span aria-hidden="true">›</span></a>
+      <a class="tk-linkbtn" href="token--detail-trend.html" data-nav="trend-days" data-rd-keep-theme>14 天趋势 <span aria-hidden="true">›</span></a>
+      <a class="tk-linkbtn" href="token--distro.html" data-nav="distro" data-rd-keep-theme>分布 <span aria-hidden="true">›</span></a>
+    </div>
     <div class="tk-body">
       <section class="tk-card tk-hero" id="tk-hero" aria-label="缓存命中率"></section>
       <section class="tk-card tk-split" id="tk-split" aria-label="用量拆解"></section>
       <section class="tk-card tk-trend" aria-label="命中率走势">
         <div class="tk-thead"><span class="tk-ttitle">命中率走势</span><span class="tk-tnote" id="tk-axisnote"></span><span class="tk-tsub" id="tk-tsub">24 桶 · 缺口断开</span></div>
-        <div class="tk-linechart" id="tk-line"></div>
+        <div class="tk-linechart" id="tk-line" title="悬停读数，点击查看单桶详情"></div>
       </section>
       <section class="tk-card tk-sample" id="tk-sample" aria-label="对照与样本"></section>
     </div>
@@ -21,7 +26,21 @@
   (function () {
     var root = document.querySelector('.rd-token[data-view="token/detail-cache"]');
     if (!root) return;
-    var HOURS = [
+var MOCK_PRICE = { input: 0.3, output: 1.2, cache_read: 0.006 };
+var GAP_DAYS = [3, 9, 10, 11, 17, 18, 19, 20, 21];
+var SOURCE_ORDER = ["all", "dsh", "claude-code", "codex", "opencode", "gemini", "copilot", "openclaw"];
+var SOURCES = {
+  all: { label: "全部来源", share: 1, priced: true },
+  dsh: { label: "DSH", share: 0.55, priced: true },
+  "claude-code": { label: "Claude Code", share: 0.22, priced: false },
+  codex: { label: "Codex", share: 0.09, priced: false },
+  opencode: { label: "OpenCode", share: 0.05, priced: false },
+  gemini: { label: "Gemini CLI", share: 0.04, priced: false },
+  copilot: { label: "GitHub Copilot CLI", share: 0.03, priced: false },
+  openclaw: { label: "OpenClaw", share: 0.02, priced: false }
+};
+var RANGE_LABEL = { today: "今日", days7: "近 7 天", days30: "近 30 天" };
+var HOURS = [
 {"label":"00:00","req":0,"usage":null,"prev":{"uncached_in":0,"output":0,"cache_read":0,"cache_write":0}},
 {"label":"01:00","req":0,"usage":null,"prev":{"uncached_in":0,"output":0,"cache_read":0,"cache_write":0}},
 {"label":"02:00","req":0,"usage":null,"prev":{"uncached_in":0,"output":0,"cache_read":0,"cache_write":0}},
@@ -45,8 +64,82 @@
 {"label":"20:00","req":283,"usage":{"uncached_in":139039,"output":61438,"cache_read":10820345,"cache_write":0},"prev":{"uncached_in":152125,"output":64921,"cache_read":18302513,"cache_write":0}},
 {"label":"21:00","req":212,"usage":{"uncached_in":104280,"output":46079,"cache_read":8110987,"cache_write":0},"prev":{"uncached_in":114093,"output":48691,"cache_read":13726885,"cache_write":0}},
 {"label":"22:00","req":124,"usage":{"uncached_in":60830,"output":26879,"cache_read":4759773,"cache_write":0},"prev":{"uncached_in":66554,"output":28403,"cache_read":8007350,"cache_write":0}},
-{"label":"23:00","req":0,"usage":null,"prev":{"uncached_in":28523,"output":12173,"cache_read":3431721,"cache_write":0}}
-    ];
+{"label":"23:00","req":0,"usage":null,"prev":{"uncached_in":28523,"output":12173,"cache_read":3431721,"cache_write":0}}];
+function has(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
+function zero() { return { uncached_in: 0, output: 0, cache_read: 0, cache_write: 0 }; }
+function addInto(a, b) { if (!b) return; a.uncached_in += b.uncached_in || 0; a.output += b.output || 0; a.cache_read += b.cache_read || 0; a.cache_write += b.cache_write || 0; }
+function scaleUsage(u, f) { if (!u) return null; return { uncached_in: Math.round(u.uncached_in * f), output: Math.round(u.output * f), cache_read: Math.round(u.cache_read * f), cache_write: Math.round(u.cache_write * f) }; }
+function totalOf(u) { return u ? u.uncached_in + u.output + u.cache_read + u.cache_write : 0; }
+function costOf(u) { if (!u) return null; return (u.uncached_in * MOCK_PRICE.input + u.output * MOCK_PRICE.output + u.cache_read * MOCK_PRICE.cache_read + u.cache_write * MOCK_PRICE.input) / 1e6; }
+function hitRateOf(u) { if (!u) return null; var d = u.cache_read + u.uncached_in; return d > 0 ? u.cache_read / d : null; }
+function savedOf(u) { return u ? u.cache_read * Math.max(0, MOCK_PRICE.input - MOCK_PRICE.cache_read) / 1e6 : null; }
+function noise(offset, salt) {
+  var h = (Math.imul(offset + 1, 2654435761) + Math.imul(salt + 7, 40503)) >>> 0;
+  h ^= h >>> 13; h = Math.imul(h, 1274126177) >>> 0; h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
+}
+function dayUsage(daysAgo) {
+  if (GAP_DAYS.indexOf(daysAgo) >= 0) return null;
+  var base = 2.7e6 + noise(daysAgo, 11) * 5.1e6;
+  var hit = 0.9755 + noise(daysAgo, 23) * 0.0165;
+  var uncached = Math.round(base);
+  var cache = Math.round((base * hit) / (1 - hit));
+  var output = Math.round(base * (0.33 + noise(daysAgo, 37) * 0.18));
+  return { uncached_in: uncached, output: output, cache_read: cache, cache_write: 0 };
+}
+function dayRequests(d, u) { if (!u) return 0; return Math.round(u.uncached_in / (430 + noise(d, 53) * 290)); }
+function pad(n) { return String(n).padStart(2, '0'); }
+function dayLabel(ago) { var dt = new Date(); dt.setHours(0, 0, 0, 0); dt.setDate(dt.getDate() - ago); return pad(dt.getMonth() + 1) + '-' + pad(dt.getDate()); }
+function hoursData() { return HOURS.map(function (h, i) { return { label: pad(i) + ':00', hour: i, usage: h.usage, prev: h.prev, req: h.req || 0 }; }); }
+function daysData(span) {
+  var out = [];
+  for (var ago = span - 1; ago >= 0; ago--) {
+    var u = dayUsage(ago);
+    out.push({ label: dayLabel(ago), ago: ago, usage: u, prev: dayUsage(ago + span), req: dayRequests(ago, u) });
+  }
+  return out;
+}
+function rangeSummary(range) {
+  var u = zero(), p = zero(), req = 0, prevReq = 0, gaps = 0;
+  if (range === 'today') {
+    HOURS.forEach(function (h) { addInto(u, h.usage); addInto(p, h.prev); req += h.req || 0; });
+    return { range: range, usage: u, prev: p, req: req, prevReq: 0, sessions: 2392 };
+  }
+  var span = range === 'days7' ? 7 : 30;
+  for (var i = 0; i < span; i++) {
+    var d = dayUsage(i); if (!d) gaps += 1; addInto(u, d); req += dayRequests(i, d);
+    var pd = dayUsage(i + span); addInto(p, pd); prevReq += dayRequests(i + span, pd);
+  }
+  return { range: range, usage: u, prev: p, req: req, prevReq: prevReq, sessions: Math.max(0, 2548 - gaps * 12) };
+}
+function daysForRange(range) { return range === 'today' ? hoursData() : daysData(range === 'days7' ? 7 : 30); }
+    var PATHS = { hourly: "token--detail-hourly.html", trend: "token--detail-trend.html", cache: "token--detail-cache.html", bucket: "token--detail-bucket.html", distro: "token--distro.html", panel: "panel--token.html" };
+    var state = { range: "today", source: "all" };
+    try {
+      var q = new URLSearchParams(location.search);
+      var qr = q.get("range"); if (qr && has(RANGE_LABEL, qr)) state.range = qr;
+      var qs = q.get("source"); if (qs && has(SOURCES, qs)) state.source = qs;
+    } catch (e) {}
+    root.querySelector("[data-ctx]").textContent = RANGE_LABEL[state.range] + " · " + SOURCES[state.source].label;
+    function isDark() { return document.documentElement.getAttribute("data-theme") === "dark"; }
+    function urlFor(path, params) {
+      var sp = new URLSearchParams();
+      Object.keys(params || {}).forEach(function (k) { var v = params[k]; if (v !== undefined && v !== null && v !== "") sp.set(k, v); });
+      if (isDark()) sp.set("theme", "dark");
+      var s = sp.toString();
+      return path + (s ? "?" + s : "");
+    }
+    function backHref() { return urlFor(PATHS.panel, { range: state.range, source: state.source }); }
+    function trendDaysRange() { return state.range === "days30" ? "days30" : "days7"; }
+    function navHref(name) {
+      if (name === "back") return backHref();
+      if (name === "trend-days") return urlFor(PATHS.trend, { range: trendDaysRange(), source: state.source });
+      return urlFor(PATHS[name], { range: state.range, source: state.source });
+    }
+    function applyLinks() {
+      root.querySelectorAll("a[data-nav]").forEach(function (a) { a.setAttribute("href", navHref(a.getAttribute("data-nav"))); });
+    }
+    function goBack() { location.href = backHref(); }
     function fmtCount(v) { return v == null || !isFinite(v) ? "—" : Math.round(v).toLocaleString("en-US"); }
     function fmtShort(v) {
       if (v == null || !isFinite(v)) return "—";
@@ -60,22 +153,17 @@
     }
     function formatRate(r) { return r == null || !isFinite(r) ? "—" : (r * 100).toFixed(1) + "%"; }
     function formatShare(r) { return r == null || !isFinite(r) ? "—" : (r * 100).toFixed(1) + "%"; }
-    function sumUsage(list) {
-      var t = { uncached_in: 0, output: 0, cache_read: 0, cache_write: 0 };
-      list.forEach(function (u) { if (!u) return; t.uncached_in += u.uncached_in; t.output += u.output; t.cache_read += u.cache_read; t.cache_write += u.cache_write; });
-      return t;
-    }
-    function totalOf(u) { return u.uncached_in + u.output + u.cache_read + u.cache_write; }
-    function rateOf(u) { var d = u.cache_read + u.uncached_in; return d > 0 ? u.cache_read / d : null; }
-    var usage = sumUsage(HOURS.map(function (h) { return h.usage; }));
-    var prev = sumUsage(HOURS.map(function (h) { return h.prev; }));
-    var rate = rateOf(usage), prevRate = rateOf(prev);
+    var sh = SOURCES[state.source].share;
+    var list = daysForRange(state.range);
+    var sum = rangeSummary(state.range);
+    var usage = scaleUsage(sum.usage, sh), prev = scaleUsage(sum.prev, sh);
+    var rate = hitRateOf(sum.usage), prevRate = hitRateOf(sum.prev);
     var pointDelta = rate != null && prevRate != null ? (rate - prevRate) * 100 : null;
     var input = usage.cache_read + usage.uncached_in;
-    var valid = HOURS.map(function (h) { return h.usage ? rateOf(h.usage) : null; });
+    var valid = list.map(function (b) { return b.usage ? hitRateOf(b.usage) : null; });
     var validVals = valid.filter(function (v) { return v != null; });
-    var lo = Math.min.apply(null, validVals), hi = Math.max.apply(null, validVals);
-    var axisNote = validVals.length === 0 ? "无有效桶 · " + HOURS.length + " 桶" : (hi - lo < 0.0005 ? "纵轴 " + formatRate(hi) + " 持平" : "纵轴 " + formatRate(lo) + " – " + formatRate(hi));
+    var lo = validVals.length ? Math.min.apply(null, validVals) : 0, hi = validVals.length ? Math.max.apply(null, validVals) : 1;
+    var axisNote = validVals.length === 0 ? "无有效桶 · " + list.length + " 桶" : (hi - lo < 0.0005 ? "纵轴 " + formatRate(hi) + " 持平" : "纵轴 " + formatRate(lo) + " – " + formatRate(hi));
 
     /* ---- hero ---- */
     var R = 28, STROKE = 6, SIZE = 62;
@@ -90,7 +178,7 @@
       '<div class="tk-herotext"><span class="tk-rate">' + formatRate(rate) + '</span><span class="tk-ratelabel">缓存命中率 · 输出不进分母</span></div>' +
       '<div class="tk-heroside"><span class="tk-cmp">上期 ' + formatRate(prevRate) + '</span><span class="tk-delta' + deltaCls + '">' + deltaText + '</span><span class="tk-total">窗口合计 ' + fmtShort(totalOf(usage)) + ' tok</span></div>';
 
-    /* ---- 用量拆解 ---- */
+    /* ---- 用量拆解（三行可点 → 三段明细） ---- */
     var savedRatio = usage.uncached_in > 0 ? usage.cache_read / usage.uncached_in : null;
     var rows = [
       { label: "缓存读", value: usage.cache_read, text: fmtShort(usage.cache_read), raw: fmtCount(usage.cache_read), share: input > 0 ? usage.cache_read / input : null, color: "var(--purple-fill)" },
@@ -99,19 +187,20 @@
       { label: "节省倍数", value: null, text: savedRatio == null ? "—" : savedRatio.toFixed(1) + "×", raw: "缓存读 ÷ 未缓存输入", share: null, color: "var(--warning)" }
     ];
     root.querySelector("#tk-split").innerHTML = rows.map(function (r) {
-      return '<div class="tk-srow"><i class="tk-dot" style="background:' + r.color + '"></i><span class="tk-sname">' + r.label + '</span>' +
+      var inner = '<i class="tk-dot" style="background:' + r.color + '"></i><span class="tk-sname">' + r.label + '</span>' +
         '<span class="tk-sbar">' + (r.share != null ? '<i style="width:' + (r.share * 100).toFixed(1) + '%;background:' + r.color + '"></i>' : '') + '</span>' +
         '<span class="tk-sshare">' + (r.share == null ? "" : formatShare(r.share)) + '</span>' +
-        '<span class="tk-svalue" title="' + r.raw + '">' + r.text + '</span></div>';
+        '<span class="tk-svalue" title="' + r.raw + '">' + r.text + '</span>';
+      if (r.share == null) return '<div class="tk-srow">' + inner + '</div>';
+      return '<a class="tk-srow tk-srowlink" href="token--detail-hourly.html" data-nav="hourly" data-rd-keep-theme title="' + r.label + ' · 查看三段明细">' + inner + '</a>';
     }).join("");
 
-    /* ---- 命中率走势（TokenLine：null 断线、孤立点） ---- */
+    /* ---- 命中率走势（null 断线、孤立点；点击进单桶详情） ---- */
     root.querySelector("#tk-axisnote").textContent = axisNote;
     var tsub = root.querySelector("#tk-tsub");
     var lineEl = root.querySelector("#tk-line");
     var PAD_L = 44, PAD_R = 8, PAD_T = 6, PAD_B = 16, H = 112;
     var W = 392, active = null;
-    function xOf(i, w) { return i >= valid.length - 1 ? w - PAD_R : PAD_L + (i / (valid.length - 1)) * (w - PAD_L - PAD_R); }
     function rangeOf() {
       var a = lo, b = hi;
       if (!validVals.length) return { lo: 0, hi: 1 };
@@ -153,40 +242,49 @@
         s += '<line class="tk-line-x" x1="' + ax.toFixed(2) + '" x2="' + ax.toFixed(2) + '" y1="' + PAD_T + '" y2="' + (PAD_T + plotH) + '"/>';
         if (av != null) s += '<circle class="tk-line-dot" cx="' + ax.toFixed(2) + '" cy="' + yOf(av).toFixed(2) + '" r="3.4"/>';
       }
-      if (HOURS[0] && HOURS[0].label) s += '<text class="tk-line-axis" x="' + PAD_L + '" y="' + (H - 4) + '" text-anchor="start">' + HOURS[0].label + '</text>';
-      if (HOURS[HOURS.length - 1] && HOURS[HOURS.length - 1].label) s += '<text class="tk-line-axis" x="' + (W - PAD_R) + '" y="' + (H - 4) + '" text-anchor="end">' + HOURS[HOURS.length - 1].label + '</text>';
+      if (list[0] && list[0].label) s += '<text class="tk-line-axis" x="' + PAD_L + '" y="' + (H - 4) + '" text-anchor="start">' + list[0].label + '</text>';
+      if (list[list.length - 1] && list[list.length - 1].label) s += '<text class="tk-line-axis" x="' + (W - PAD_R) + '" y="' + (H - 4) + '" text-anchor="end">' + list[list.length - 1].label + '</text>';
       s += '</svg>';
       lineEl.innerHTML = s;
       if (active != null) {
-        tsub.textContent = HOURS[active].label + " · " + (valid[active] == null ? "— 无有效桶" : formatRate(valid[active]));
+        tsub.textContent = list[active].label + " · " + (valid[active] == null ? "— 无有效桶" : formatRate(valid[active]));
         tsub.classList.add("on");
       } else {
-        tsub.textContent = HOURS.length + " 桶 · 缺口断开";
+        tsub.textContent = list.length + " 桶 · 缺口断开";
         tsub.classList.remove("on");
       }
     }
-    lineEl.addEventListener("pointermove", function (e) {
-      var svg = lineEl.querySelector("svg"); if (!svg) return;
-      var rect = svg.getBoundingClientRect(); if (rect.width <= 0) return;
+    function indexAt(e) {
+      var svg = lineEl.querySelector("svg"); if (!svg) return null;
+      var rect = svg.getBoundingClientRect(); if (rect.width <= 0) return null;
       var plotW = Math.max(24, rect.width - PAD_L - PAD_R);
       var rel = e.clientX - rect.left - PAD_L;
-      var i = Math.round(Math.max(0, Math.min(1, rel / plotW)) * (valid.length - 1));
-      if (i !== active) { active = i; renderLine(); }
-    });
+      return Math.round(Math.max(0, Math.min(1, rel / plotW)) * (valid.length - 1));
+    }
+    lineEl.addEventListener("pointermove", function (e) { var i = indexAt(e); if (i == null) return; if (i !== active) { active = i; renderLine(); } });
     lineEl.addEventListener("pointerleave", function () { if (active != null) { active = null; renderLine(); } });
     lineEl.addEventListener("pointercancel", function () { if (active != null) { active = null; renderLine(); } });
+    lineEl.addEventListener("click", function (e) {
+      var i = indexAt(e); if (i == null) return;
+      location.href = urlFor(PATHS.bucket, { bucket: i, range: state.range, source: state.source, from: "cache" });
+    });
     if (window.ResizeObserver) {
       var lastW = 0;
       new ResizeObserver(function () { var w = Math.round(lineEl.clientWidth || 0); if (w > 0 && w !== lastW) { lastW = w; renderLine(); } }).observe(lineEl);
     }
 
     /* ---- 对照 / 样本 ---- */
+    var prevLabel = state.range === "today" ? "昨日同时段" : state.range === "days7" ? "前 7 天" : "前 30 天";
     root.querySelector("#tk-sample").innerHTML =
-      '<div class="tk-sline"><span>对照</span><b>昨日同时段</b><span class="tk-muted">· 对照昨日 00:00 至同一时刻；只回溯 33 天，更早无数据。</span></div>' +
-      '<div class="tk-sline"><span>样本</span><b>' + validVals.length + ' / ' + HOURS.length + ' 桶有效</b><span class="tk-muted">· 分母为 0 的桶显示「—」，不补 0</span></div>';
+      '<div class="tk-sline"><span>对照</span><b>' + prevLabel + '</b><span class="tk-muted">· 对照上一周期同窗口；只回溯 33 天，更早无数据。</span></div>' +
+      '<div class="tk-sline"><span>样本</span><b>' + validVals.length + ' / ' + list.length + ' 桶有效</b><span class="tk-muted">· 分母为 0 的桶显示「—」，不补 0</span></div>';
 
     renderLine();
-    document.addEventListener("keydown", function (e) { if (e.key === "Escape") location.href = "panel--token.html" + location.search; });
+    applyLinks();
+    window.setTimeout(applyLinks, 0);
+    window.addEventListener("load", applyLinks);
+    if (window.MutationObserver) new MutationObserver(applyLinks).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+    document.addEventListener("keydown", function (e) { if (e.key === "Escape") goBack(); });
   })();
   </script>
 </div>

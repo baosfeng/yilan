@@ -2,14 +2,19 @@
 <div class="rd rd-token" data-view="token/detail-hourly">
   <div class="tk-view">
     <header class="tk-bar">
-      <a class="tk-back" href="panel--token.html" data-rd-keep-theme title="返回 Token（Esc）" aria-label="返回 Token"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M9.8 3.4 5.2 8l4.6 4.6"/></svg></a>
+      <a class="tk-back" href="panel--token.html" data-rd-keep-theme data-nav="back" title="返回 Token（Esc）" aria-label="返回 Token"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M9.8 3.4 5.2 8l4.6 4.6"/></svg></a>
       <span class="tk-crumb">Token</span><span class="tk-sep" aria-hidden="true">›</span>
-      <h1 class="tk-h1">按小时三段</h1>
-      <span class="tk-sub">今日 · 当前范围</span>
+      <h1 class="tk-h1" id="tk-h1">按小时三段</h1>
+      <span class="tk-sub" data-ctx>今日 · 全部来源</span>
     </header>
+    <div class="tk-jumps">
+      <a class="tk-linkbtn" href="token--detail-trend.html" data-nav="trend-days" data-rd-keep-theme>14 天趋势 <span aria-hidden="true">›</span></a>
+      <a class="tk-linkbtn" href="token--detail-cache.html" data-nav="cache" data-rd-keep-theme>缓存命中 <span aria-hidden="true">›</span></a>
+      <a class="tk-linkbtn" href="token--distro.html" data-nav="distro" data-rd-keep-theme>分布 <span aria-hidden="true">›</span></a>
+    </div>
     <div class="tk-body">
-      <section class="tk-card tk-chartcard" aria-label="24 小时三段拆分">
-        <div class="tk-chead"><span class="tk-ctitle">24 小时三段拆分</span><span class="tk-csub" id="tk-active">—</span></div>
+      <section class="tk-card tk-chartcard" aria-label="三段拆分">
+        <div class="tk-chead"><span class="tk-ctitle" id="tk-ctitle">24 小时三段拆分</span><span class="tk-csub" id="tk-active">—</span></div>
         <div class="tk-legend"><span class="tk-key"><i style="background:var(--purple-fill)"></i>缓存读</span><span class="tk-key"><i style="background:var(--blue)"></i>未缓存输入</span><span class="tk-key"><i style="background:var(--green)"></i>输出</span><span class="tk-fhint">空列 = 无会话</span></div>
         <div class="tk-bars" id="tk-bars"></div>
       </section>
@@ -19,14 +24,28 @@
         <div class="tk-cell"><span>未缓存输入</span><b id="tk-sum-uncached">—</b></div>
         <div class="tk-cell"><span>输出</span><b id="tk-sum-output">—</b></div>
       </section>
-      <p class="tk-note">三段互斥相加 = 当日总量；未到的小时与无会话的小时留空，不补 0、不插值。点击任意分桶可切换选中并进入单桶详情。</p>
+      <p class="tk-note" id="tk-note">三段互斥相加 = 当日总量；未到的小时与无会话的小时留空，不补 0、不插值。点击任意分桶可切换选中并进入单桶详情。</p>
     </div>
   </div>
   <script>
   (function () {
     var root = document.querySelector('.rd-token[data-view="token/detail-hourly"]');
     if (!root) return;
-    var HOURS = [
+var MOCK_PRICE = { input: 0.3, output: 1.2, cache_read: 0.006 };
+var GAP_DAYS = [3, 9, 10, 11, 17, 18, 19, 20, 21];
+var SOURCE_ORDER = ["all", "dsh", "claude-code", "codex", "opencode", "gemini", "copilot", "openclaw"];
+var SOURCES = {
+  all: { label: "全部来源", share: 1, priced: true },
+  dsh: { label: "DSH", share: 0.55, priced: true },
+  "claude-code": { label: "Claude Code", share: 0.22, priced: false },
+  codex: { label: "Codex", share: 0.09, priced: false },
+  opencode: { label: "OpenCode", share: 0.05, priced: false },
+  gemini: { label: "Gemini CLI", share: 0.04, priced: false },
+  copilot: { label: "GitHub Copilot CLI", share: 0.03, priced: false },
+  openclaw: { label: "OpenClaw", share: 0.02, priced: false }
+};
+var RANGE_LABEL = { today: "今日", days7: "近 7 天", days30: "近 30 天" };
+var HOURS = [
 {"label":"00:00","req":0,"usage":null,"prev":{"uncached_in":0,"output":0,"cache_read":0,"cache_write":0}},
 {"label":"01:00","req":0,"usage":null,"prev":{"uncached_in":0,"output":0,"cache_read":0,"cache_write":0}},
 {"label":"02:00","req":0,"usage":null,"prev":{"uncached_in":0,"output":0,"cache_read":0,"cache_write":0}},
@@ -50,13 +69,107 @@
 {"label":"20:00","req":283,"usage":{"uncached_in":139039,"output":61438,"cache_read":10820345,"cache_write":0},"prev":{"uncached_in":152125,"output":64921,"cache_read":18302513,"cache_write":0}},
 {"label":"21:00","req":212,"usage":{"uncached_in":104280,"output":46079,"cache_read":8110987,"cache_write":0},"prev":{"uncached_in":114093,"output":48691,"cache_read":13726885,"cache_write":0}},
 {"label":"22:00","req":124,"usage":{"uncached_in":60830,"output":26879,"cache_read":4759773,"cache_write":0},"prev":{"uncached_in":66554,"output":28403,"cache_read":8007350,"cache_write":0}},
-{"label":"23:00","req":0,"usage":null,"prev":{"uncached_in":28523,"output":12173,"cache_read":3431721,"cache_write":0}}
-    ];
+{"label":"23:00","req":0,"usage":null,"prev":{"uncached_in":28523,"output":12173,"cache_read":3431721,"cache_write":0}}];
+function has(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
+function zero() { return { uncached_in: 0, output: 0, cache_read: 0, cache_write: 0 }; }
+function addInto(a, b) { if (!b) return; a.uncached_in += b.uncached_in || 0; a.output += b.output || 0; a.cache_read += b.cache_read || 0; a.cache_write += b.cache_write || 0; }
+function scaleUsage(u, f) { if (!u) return null; return { uncached_in: Math.round(u.uncached_in * f), output: Math.round(u.output * f), cache_read: Math.round(u.cache_read * f), cache_write: Math.round(u.cache_write * f) }; }
+function totalOf(u) { return u ? u.uncached_in + u.output + u.cache_read + u.cache_write : 0; }
+function costOf(u) { if (!u) return null; return (u.uncached_in * MOCK_PRICE.input + u.output * MOCK_PRICE.output + u.cache_read * MOCK_PRICE.cache_read + u.cache_write * MOCK_PRICE.input) / 1e6; }
+function hitRateOf(u) { if (!u) return null; var d = u.cache_read + u.uncached_in; return d > 0 ? u.cache_read / d : null; }
+function savedOf(u) { return u ? u.cache_read * Math.max(0, MOCK_PRICE.input - MOCK_PRICE.cache_read) / 1e6 : null; }
+function noise(offset, salt) {
+  var h = (Math.imul(offset + 1, 2654435761) + Math.imul(salt + 7, 40503)) >>> 0;
+  h ^= h >>> 13; h = Math.imul(h, 1274126177) >>> 0; h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
+}
+function dayUsage(daysAgo) {
+  if (GAP_DAYS.indexOf(daysAgo) >= 0) return null;
+  var base = 2.7e6 + noise(daysAgo, 11) * 5.1e6;
+  var hit = 0.9755 + noise(daysAgo, 23) * 0.0165;
+  var uncached = Math.round(base);
+  var cache = Math.round((base * hit) / (1 - hit));
+  var output = Math.round(base * (0.33 + noise(daysAgo, 37) * 0.18));
+  return { uncached_in: uncached, output: output, cache_read: cache, cache_write: 0 };
+}
+function dayRequests(d, u) { if (!u) return 0; return Math.round(u.uncached_in / (430 + noise(d, 53) * 290)); }
+function pad(n) { return String(n).padStart(2, '0'); }
+function dayLabel(ago) { var dt = new Date(); dt.setHours(0, 0, 0, 0); dt.setDate(dt.getDate() - ago); return pad(dt.getMonth() + 1) + '-' + pad(dt.getDate()); }
+function hoursData() { return HOURS.map(function (h, i) { return { label: pad(i) + ':00', hour: i, usage: h.usage, prev: h.prev, req: h.req || 0 }; }); }
+function daysData(span) {
+  var out = [];
+  for (var ago = span - 1; ago >= 0; ago--) {
+    var u = dayUsage(ago);
+    out.push({ label: dayLabel(ago), ago: ago, usage: u, prev: dayUsage(ago + span), req: dayRequests(ago, u) });
+  }
+  return out;
+}
+function rangeSummary(range) {
+  var u = zero(), p = zero(), req = 0, prevReq = 0, gaps = 0;
+  if (range === 'today') {
+    HOURS.forEach(function (h) { addInto(u, h.usage); addInto(p, h.prev); req += h.req || 0; });
+    return { range: range, usage: u, prev: p, req: req, prevReq: 0, sessions: 2392 };
+  }
+  var span = range === 'days7' ? 7 : 30;
+  for (var i = 0; i < span; i++) {
+    var d = dayUsage(i); if (!d) gaps += 1; addInto(u, d); req += dayRequests(i, d);
+    var pd = dayUsage(i + span); addInto(p, pd); prevReq += dayRequests(i + span, pd);
+  }
+  return { range: range, usage: u, prev: p, req: req, prevReq: prevReq, sessions: Math.max(0, 2548 - gaps * 12) };
+}
+function daysForRange(range) { return range === 'today' ? hoursData() : daysData(range === 'days7' ? 7 : 30); }
     var FAMILY = [
       { key: "cache_read", label: "缓存读", color: "var(--purple-fill)" },
       { key: "uncached_in", label: "未缓存输入", color: "var(--blue)" },
       { key: "output", label: "输出", color: "var(--green)" }
     ];
+    var PATHS = { hourly: "token--detail-hourly.html", trend: "token--detail-trend.html", cache: "token--detail-cache.html", bucket: "token--detail-bucket.html", distro: "token--distro.html", panel: "panel--token.html" };
+    var state = { range: "today", source: "all" };
+    var initBucket = null;
+    try {
+      var q = new URLSearchParams(location.search);
+      var qr = q.get("range"); if (qr && has(RANGE_LABEL, qr)) state.range = qr;
+      var qs = q.get("source"); if (qs && has(SOURCES, qs)) state.source = qs;
+      var qb = q.get("bucket"); if (qb !== null && /^[0-9]+$/.test(qb)) initBucket = Number(qb);
+    } catch (e) {}
+    var src = SOURCES[state.source], sh = src.share;
+    var list = daysForRange(state.range);
+    var isHour = state.range === "today";
+    root.querySelector("[data-ctx]").textContent = RANGE_LABEL[state.range] + " · " + src.label;
+    root.querySelector("#tk-h1").textContent = isHour ? "按小时三段" : RANGE_LABEL[state.range] + "三段";
+    root.querySelector("#tk-ctitle").textContent = isHour ? "24 小时三段拆分" : RANGE_LABEL[state.range] + "三段拆分";
+    root.querySelector("#tk-note").textContent = "三段互斥相加 = 窗口总量；未到的小时与无会话的" + (isHour ? "小时" : "天") + "留空，不补 0、不插值。点击任意分桶可切换选中并进入单桶详情。";
+    function isDark() { return document.documentElement.getAttribute("data-theme") === "dark"; }
+    function urlFor(path, params) {
+      var sp = new URLSearchParams();
+      Object.keys(params || {}).forEach(function (k) { var v = params[k]; if (v !== undefined && v !== null && v !== "") sp.set(k, v); });
+      if (isDark()) sp.set("theme", "dark");
+      var s = sp.toString();
+      return path + (s ? "?" + s : "");
+    }
+    function backHref() { return urlFor(PATHS.panel, { range: state.range, source: state.source }); }
+    var selected = isHour ? 15 : list.length - 1;
+    if (initBucket !== null && initBucket >= 0 && initBucket < list.length) selected = initBucket;
+    function trendDaysRange() { return state.range === "days30" ? "days30" : "days7"; }
+    function navHref(name) {
+      if (name === "back") return backHref();
+      if (name === "bucket") return urlFor(PATHS.bucket, { bucket: selected, range: state.range, source: state.source, from: "hourly" });
+      if (name === "trend-days") return urlFor(PATHS.trend, { range: trendDaysRange(), source: state.source });
+      return urlFor(PATHS[name], { range: state.range, source: state.source });
+    }
+    function applyLinks() {
+      root.querySelectorAll("a[data-nav]").forEach(function (a) { a.setAttribute("href", navHref(a.getAttribute("data-nav"))); });
+    }
+    function goBack() { location.href = backHref(); }
+    function syncUrl() {
+      try {
+        var u = new URL(location.href);
+        u.searchParams.set("range", state.range);
+        u.searchParams.set("source", state.source);
+        u.searchParams.set("bucket", String(selected));
+        history.replaceState(null, "", u.pathname + u.search + u.hash);
+      } catch (e) {}
+    }
     function fmtCount(v) { return v == null || !isFinite(v) ? "—" : Math.round(v).toLocaleString("en-US"); }
     function fmtShort(v) {
       if (v == null || !isFinite(v)) return "—";
@@ -68,33 +181,31 @@
       if (n >= 10) return sign + n.toFixed(1) + un[u];
       return sign + n.toFixed(2) + un[u];
     }
-    function totalOf(u) { return u ? u.uncached_in + u.output + u.cache_read + u.cache_write : 0; }
-    var bars = HOURS.map(function (h) {
-      return { label: h.label, req: h.req, usage: h.usage ? { cache_read: h.usage.cache_read, uncached_in: h.usage.uncached_in, output: h.usage.output, cache_write: h.usage.cache_write } : null };
+    var bars = list.map(function (b) {
+      var u = scaleUsage(b.usage, sh);
+      return { label: b.label, req: Math.round((b.req || 0) * sh), usage: u };
     });
     var totals = { cache: 0, uncached: 0, output: 0 };
     bars.forEach(function (b) { if (!b.usage) return; totals.cache += b.usage.cache_read; totals.uncached += b.usage.uncached_in; totals.output += b.usage.output; });
     var activeCount = bars.filter(function (b) { return b.usage != null; }).length;
     var chartEl = root.querySelector("#tk-bars");
     var selEl = root.querySelector("#tk-sel");
-    var selected = 15;
-    var W = 392, TICK_W = 36, AXIS = 20, TOP = 6, H = 184, PAD_R = 4;
+    var TICK_W = 36, AXIS = 20, TOP = 6, H = 184, PAD_R = 4;
     function renderBars() {
-      W = Math.max(260, Math.round(chartEl.clientWidth || 392));
+      var W = Math.max(260, Math.round(chartEl.clientWidth || 392));
       var plotW = Math.max(40, W - TICK_W - 6);
       var groupW = plotW / bars.length;
       var barW = Math.min(17, groupW * 0.6);
       var rawMax = 0;
-      bars.forEach(function (b) { rawMax = Math.max(rawMax, totalOf(b.usage)); });
+      list.forEach(function (b) { rawMax = Math.max(rawMax, totalOf(b.usage)); });
       var maxValue = rawMax > 0 ? rawMax : 1;
-      function yOf(v) { return TOP + H - (v / maxValue) * H; }
       var svgH = TOP + H + AXIS;
-      var s = '<svg width="' + W + '" height="' + svgH + '" viewBox="0 0 ' + W + ' ' + svgH + '" role="img" aria-label="24 小时三段拆分柱图，' + activeCount + ' / ' + bars.length + ' 小时有会话">';
+      var s = '<svg width="' + W + '" height="' + svgH + '" viewBox="0 0 ' + W + ' ' + svgH + '" role="img" aria-label="' + (isHour ? "24 小时" : RANGE_LABEL[state.range]) + '三段拆分柱图，' + activeCount + ' / ' + bars.length + ' 有会话">';
       [0.25, 0.5, 0.75, 1].forEach(function (ratio) {
         var y = TOP + H - ratio * H;
         s += '<line class="grid" x1="' + TICK_W + '" x2="' + (W - PAD_R) + '" y1="' + y.toFixed(1) + '" y2="' + y.toFixed(1) + '"/>';
       });
-      [[0, "0"], [maxValue / 2, fmtShort(maxValue / 2)], [maxValue, fmtShort(maxValue)]].forEach(function (t) {
+      [[0, "0"], [maxValue / 2, fmtShort(maxValue * sh / 2)], [maxValue, fmtShort(maxValue * sh)]].forEach(function (t) {
         var y = TOP + H - (t[0] / maxValue) * H + 4;
         s += '<text class="tick" x="' + (TICK_W - 5) + '" y="' + y.toFixed(1) + '" text-anchor="end" font-size="11">' + t[1] + '</text>';
       });
@@ -103,7 +214,6 @@
         var on = i === selected;
         s += '<rect class="hit' + (on ? " sel" : "") + '" data-i="' + i + '" x="' + (TICK_W + groupW * i).toFixed(2) + '" y="' + TOP + '" width="' + groupW.toFixed(2) + '" height="' + (H + AXIS) + '" fill="transparent"/>';
         if (!b.usage) {
-          if (b.emptyDrawn !== true) {}
           s += '<rect class="emptycol" x="' + (cx - barW / 2).toFixed(2) + '" y="' + (TOP + H - 3) + '" width="' + barW.toFixed(2) + '" height="3" rx="1.5"/>';
         } else {
           var cursor = TOP + H;
@@ -114,7 +224,8 @@
             if (h > 0.2) s += '<rect x="' + (cx - barW / 2).toFixed(2) + '" y="' + cursor.toFixed(2) + '" width="' + barW.toFixed(2) + '" height="' + Math.max(0.7, h).toFixed(2) + '" fill="' + f.color + '"/>';
           });
         }
-        if (i % 4 === 0) s += '<text class="xlabel' + (on ? " on" : "") + '" x="' + cx.toFixed(1) + '" y="' + (TOP + H + 14) + '" text-anchor="middle" font-size="11">' + b.label + '</text>';
+        var step = bars.length > 20 ? 4 : bars.length > 10 ? 2 : 1;
+        if (i % step === 0) s += '<text class="xlabel' + (on ? " on" : "") + '" x="' + cx.toFixed(1) + '" y="' + (TOP + H + 14) + '" text-anchor="middle" font-size="11">' + b.label + '</text>';
       });
       s += '<line class="base" x1="' + TICK_W + '" x2="' + (W - PAD_R) + '" y1="' + (TOP + H) + '" y2="' + (TOP + H) + '"/>';
       s += '</svg>';
@@ -126,24 +237,25 @@
         selEl.innerHTML = '<div class="tk-selinfo"><span class="tk-seltitle">已选 ' + b.label + ' 桶 · ' + fmtShort(totalOf(b.usage)) + ' tok · ' + fmtCount(b.req) + ' 请求</span>' +
           '<span class="tk-selmeta">缓存读 ' + fmtShort(b.usage.cache_read) + ' · 未缓存 ' + fmtShort(b.usage.uncached_in) + ' · 输出 ' + fmtShort(b.usage.output) + '</span></div>' +
           navHtml() +
-          '<a class="tk-linkbtn" href="token--detail-bucket.html" data-rd-keep-theme>单桶详情 <span aria-hidden="true">›</span></a>';
+          '<a class="tk-linkbtn" href="token--detail-bucket.html" data-nav="bucket" data-rd-keep-theme>单桶详情 <span aria-hidden="true">›</span></a>';
       } else {
         selEl.innerHTML = '<div class="tk-selinfo"><span class="tk-seltitle">已选 ' + b.label + ' 桶 · 无会话（—）</span>' +
-          '<span class="tk-selmeta">空列 = 该小时无会话，不补 0、不插值</span></div>' +
+          '<span class="tk-selmeta">空列 = 该' + (isHour ? "小时" : "天") + '无会话，不补 0、不插值</span></div>' +
           navHtml() +
-          '<a class="tk-linkbtn" href="token--detail-bucket.html" data-rd-keep-theme>查看空桶 <span aria-hidden="true">›</span></a>';
+          '<a class="tk-linkbtn" href="token--detail-bucket.html" data-nav="bucket" data-rd-keep-theme>查看空桶 <span aria-hidden="true">›</span></a>';
       }
+      applyLinks();
     }
     function navHtml() {
-      return '<button type="button" class="tk-navbtn" data-step="-1" aria-label="上一小时" title="上一小时（←）"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M9.8 3.4 5.2 8l4.6 4.6"/></svg></button>' +
-        '<button type="button" class="tk-navbtn" data-step="1" aria-label="下一小时" title="下一小时（→）"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M6.2 3.4 10.8 8l-4.6 4.6"/></svg></button>';
+      return '<button type="button" class="tk-navbtn" data-step="-1" aria-label="上一桶" title="上一桶（←）"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M9.8 3.4 5.2 8l4.6 4.6"/></svg></button>' +
+        '<button type="button" class="tk-navbtn" data-step="1" aria-label="下一桶" title="下一桶（→）"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M6.2 3.4 10.8 8l-4.6 4.6"/></svg></button>';
     }
-    function stepBy(dir) { selected = (selected + dir + bars.length) % bars.length; renderBars(); renderSel(); }
+    function stepBy(dir) { selected = (selected + dir + bars.length) % bars.length; renderBars(); renderSel(); syncUrl(); }
     selEl.addEventListener("click", function (e) {
       var b = e.target.closest ? e.target.closest("[data-step]") : null;
       if (b) stepBy(Number(b.getAttribute("data-step")));
     });
-    function select(i) { if (i === selected) return; selected = i; renderBars(); renderSel(); }
+    function select(i) { if (i === selected) return; selected = i; renderBars(); renderSel(); syncUrl(); }
     chartEl.addEventListener("click", function (e) {
       var t = e.target.closest ? e.target.closest(".hit") : null;
       if (t) select(Number(t.getAttribute("data-i")));
@@ -152,17 +264,20 @@
       var lastW = 0;
       new ResizeObserver(function () { var w = Math.round(chartEl.clientWidth || 0); if (w > 0 && w !== lastW) { lastW = w; renderBars(); } }).observe(chartEl);
     }
-    root.querySelector("#tk-active").textContent = activeCount + " / " + bars.length + " 小时有会话";
+    root.querySelector("#tk-active").textContent = activeCount + " / " + bars.length + (isHour ? " 小时有会话" : " 天有数据");
     root.querySelector("#tk-sum-cache").textContent = fmtShort(totals.cache);
     root.querySelector("#tk-sum-uncached").textContent = fmtShort(totals.uncached);
     root.querySelector("#tk-sum-output").textContent = fmtShort(totals.output);
     document.addEventListener("keydown", function (e) {
-      if (e.key === "Escape") location.href = "panel--token.html" + location.search;
+      if (e.key === "Escape") goBack();
       if (e.key === "ArrowLeft") stepBy(-1);
       if (e.key === "ArrowRight") stepBy(1);
     });
     renderBars();
     renderSel();
+    window.setTimeout(applyLinks, 0);
+    window.addEventListener("load", applyLinks);
+    if (window.MutationObserver) new MutationObserver(applyLinks).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
   })();
   </script>
 </div>

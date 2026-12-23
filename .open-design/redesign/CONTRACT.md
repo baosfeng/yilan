@@ -19,6 +19,7 @@
 - 可点区 ≥28px（关键控件 32px）；图标按钮也需 28 命中区。
 - 一个主强调色 `--accent` 只给选中/主操作/链接；语义色 `--success/--warning/--danger/--purple/--teal`。
 - 交互状态：hover / focus-visible / active / disabled / 空态 / 加载 / 失败重试 / 成功反馈，按页面取有意义的 1–2 个状态做可切换演示（不要求每页全做）。
+- 进程/应用显示（2026-12-23 用户要求）：**出现进程/应用的位置一律主显中文名 + 对应 logo**，不显示裸英文进程名。中文名（如 Google Chrome→谷歌浏览器、Google Chrome Helper (Renderer)→谷歌浏览器 · 渲染进程、Safari→Safari 浏览器、node→Node.js 运行时、worker→Node.js 工作进程、launchd→系统启动服务、WindowServer→窗口服务、com.apple.WebKit.Networking→Safari 网页网络服务、Visual Studio Code→VS Code 编辑器、Docker Desktop→Docker 桌面、Mail→邮件、Slack→Slack 协作、Telegram→Telegram 电报、Spotify→Spotify 音乐、Dropbox→Dropbox 云盘、Figma→Figma 设计、Arc→Arc 浏览器、Terminal→终端、Notion→Notion 笔记、kernel_task→系统内核（预留））；原始英文名与 PID 作为次要小字 / title 保留；搜索同时匹配中文名、英文名/别名、PID；未知进程回退原名 + 通用进程图标。Logo 全部内联 SVG（列表/树 18–20px，详情头 36px，深色可见描边），品牌色可写入 SVG。覆盖视图：`panel--network`、`panel--network-process`、`system--pressure`、`system--process-tree`、`system--process-detail`；生产实现待按原型跟进。
 - 画布：主面板 432×560（顶栏页签 + 内容 + 底带）；截图浮层与剪贴板弹出条统一用 `kind=free`、`1280x800` 桌面画布。
 
 ## 3. 目录与构建
@@ -81,8 +82,9 @@
 - `detail-error-open-design`：查询失败详情（凭据无效/过期文案、重试 loading/失败反馈、更新凭据、返回额度）。
 
 ### token（作者：billing-token；kind=panel，tab=token）
-- `detail-cache` 缓存命中详情、`detail-bucket` 分桶详情、`detail-hourly` 小时详情、`detail-trend` 趋势详情（DetailFrame 返回条、数据块以现有组件为准）。
-- `distro` 分布屏（总览/分布切换后半屏：维度切换、来源、占比）。
+- `detail-cache` 缓存命中详情、`detail-bucket` 分桶详情、`detail-hourly` 小时详情、`detail-trend` 趋势详情（DetailFrame 返回条、数据块以现有组件为准；2026-12-23 重做：副标题读 `?range/?source`；统一 `tk-jumps` 互链 cache↔hourly↔trend↔distro；用量拆解三行→hourly、折线点击→bucket、柱点击→bucket；`?bucket=`/`?day=` 支持直达并往返恢复；返回/Esc 保持 range/source/theme）。
+- `distro` 分布屏（总览/分布切换后半屏：维度切换、来源、占比；2026-12-23 重做：分布行可点开/收起（三段拆解条 + 会话/请求/成本/占比 + 缓存命中/按小时三段/14 天链接），范围/来源/维度/总览均同步 URL 与主题）。
+- 主面板 `panel--token`（Token tab）重做：Hero/请求数→trend、未缓存输入/输出/缓存读→cache、5h 窗口→hourly；缓存条→cache；柱 hover/选中并点击→`detail-bucket?bucket=<idx>`；按小时三段→hourly、14 天→trend（带 range/source）；「分布」seg→`token--distro.html`（删除旧内嵌 mini 分布死 pane）；来源 chips 按份额（全部/DSH 42.6%/Claude Code 28.4%/Codex 16.2%/OpenCode 8.7%/OpenClaw 4.1%）真实缩放全部数值/柱高/会话数并同步 URL；刷新有旋转+状态行反馈；全部跨页链接用 `data-rd-keep-theme`。
 
 ### clipboard · 剪贴板底部弹出条（作者：clip；kind=free，canvas=1280x800，domain=clip；2026-12-22 按用户纠正重做）
 > 用户纠正：「剪贴板没有详情页。只会在屏幕底下弹出，然后可以鼠标滚轮或者触摸板来选择或搜索，然后点击回车可以输入或粘贴，也支持收藏等特性」。调研见 `research/clipboard-popup.md`。

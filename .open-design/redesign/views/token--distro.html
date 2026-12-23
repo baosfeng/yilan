@@ -1624,54 +1624,72 @@ html[data-theme="dark"] .rd-idx-theme .rd-ic-moon { display: inline; }
 /* 一览 · 重设计原型 · Token 总览主屏（domain=panel，作用域 .rd-panel）
    参考 ui/src/lib/token/{TokenPage,OverviewScreen}.svelte。 */
 
-.rd-panel .ph-tk-page { display: flex; flex-direction: column; gap: 3px; min-height: 100%; }
+.rd-panel .ph-tk-page { position: relative; display: flex; flex-direction: column; gap: 1px; min-height: 100%; }
 .rd-panel .ph-tk-source { flex: none; font-size: 11px; line-height: 1.4; color: var(--accent-ink); padding: 1px 5px; border-radius: 5px; background: var(--accent-tint); white-space: nowrap; }
 .rd-panel .ph-tk-sessions { font-size: 11px; color: var(--ink-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rd-panel .ph-tk-page .ph-head { min-height: 24px; }
 .rd-panel .ph-tk-head-act { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; }
+.rd-panel .ph-tk-head-act .ph-seg, .rd-panel .ph-tk-switch-row .ph-seg { height: 28px; padding: 0 1px; }
 .rd-panel .ph-tk-head-act .ph-seg button { padding: 0 7px; font-size: 11px; }
 
+/* 分段：总览 / 分布 里的「分布」是真实链接 */
+.rd-panel .ph-tk-page .ph-seg a { appearance: none; border: 0; background: transparent; color: var(--ink-2); font: inherit; font-size: 11.5px; font-weight: 500; line-height: 1; height: 28px; min-width: 28px; padding: 0 8px; border-radius: 6px; cursor: pointer; white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
+.rd-panel .ph-tk-page .ph-seg a:hover { color: var(--ink); background: color-mix(in srgb, var(--ink) 6%, transparent); }
+.rd-panel .ph-tk-page .ph-seg a:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: 1px; }
+.rd-panel .ph-tk-page .ph-seg button[aria-pressed="true"]:hover { color: var(--ink); }
 .rd-panel .ph-tk-switch { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .rd-panel .ph-tk-switch-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.rd-panel .ph-tk-srcbar { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; min-width: 0; }
+.rd-panel .ph-tk-srcbar { display: flex; flex-wrap: wrap; align-items: center; gap: 1px 3px; min-width: 0; }
 .rd-panel .ph-tk-srcchip { appearance: none; flex: none; height: 28px; padding: 0 8px; border: 1px solid var(--hairline); border-radius: 7px; background: var(--control); color: var(--ink-2); font: inherit; font-size: 11.5px; letter-spacing: -.01em; line-height: 1; white-space: nowrap; cursor: pointer; }
 .rd-panel .ph-tk-srcchip:hover { color: var(--ink); border-color: var(--hairline-strong); }
 .rd-panel .ph-tk-srcchip.active { color: var(--accent-ink); border-color: color-mix(in srgb, var(--accent) 42%, var(--hairline)); background: var(--accent-tint); font-weight: 600; }
+.rd-panel .ph-tk-srcchip:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: 1px; }
+.rd-panel .ph-tk-srcbar .ph-tk-srcchip { max-width: 100%; }
 
-.rd-panel .ph-tk-hero { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 3px 10px; }
+/* 可点卡片（hero / 指标卡 / 缓存条 / 5h 窗口） */
+.rd-panel .ph-tk-click { text-decoration: none; color: inherit; cursor: pointer; transition: border-color .12s ease, background-color .12s ease; }
+.rd-panel .ph-tk-click:hover { border-color: color-mix(in srgb, var(--accent) 36%, var(--hairline)); background: color-mix(in srgb, var(--accent) 4%, var(--card)); }
+.rd-panel .ph-tk-click:active { background: color-mix(in srgb, var(--accent) 8%, var(--card)); }
+.rd-panel .ph-tk-click:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: 1px; }
+.rd-panel .ph-tk-click:hover .ph-tk-chev { color: var(--accent-ink); }
+
+.rd-panel .ph-tk-hero { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 1px 10px 1px; }
 .rd-panel .ph-tk-hero-main { display: flex; flex-direction: column; gap: 0; min-width: 0; }
 .rd-panel .ph-tk-hero-label { font-size: 11px; line-height: 1.2; color: var(--ink-2); white-space: nowrap; }
 .rd-panel .ph-tk-hero-value { font-family: var(--font-num); font-size: 21px; font-weight: 680; line-height: 1.05; font-variant-numeric: tabular-nums; letter-spacing: -.02em; white-space: nowrap; }
 .rd-panel .ph-tk-hero-value em { font-style: normal; font-family: var(--font-ui); font-size: 11.5px; font-weight: 500; color: var(--ink-3); margin-left: 4px; }
-.rd-panel .ph-tk-hero-side { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; min-width: 0; }
+.rd-panel .ph-tk-hero-side { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; min-width: 0; margin-left: auto; }
 .rd-panel .ph-tk-delta { font-size: 11px; line-height: 1.3; font-weight: 500; color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .rd-panel .ph-tk-delta.up { color: var(--warning); }
 .rd-panel .ph-tk-delta.down { color: var(--success); }
 .rd-panel .ph-tk-sub { font-size: 11px; line-height: 1.25; color: var(--ink-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 .rd-panel .ph-tk-families { flex: none; display: grid; grid-template-columns: 1fr 1fr; gap: 3px; }
-.rd-panel .ph-tk-fam { display: flex; align-items: center; justify-content: space-between; gap: 4px; padding: 2px 10px 3px; min-width: 0; }
+.rd-panel .ph-tk-fam { display: flex; align-items: center; justify-content: space-between; gap: 4px; padding: 1px 10px 1px; min-width: 0; }
 .rd-panel .ph-tk-fam-text { display: flex; flex-direction: column; min-width: 0; }
-.rd-panel .ph-tk-fam-label { font-size: 11px; line-height: 1.2; color: var(--ink-3); white-space: nowrap; }
+.rd-panel .ph-tk-fam-label { display: inline-flex; align-items: center; gap: 1px; font-size: 11px; line-height: 1.2; color: var(--ink-3); white-space: nowrap; }
 .rd-panel .ph-tk-fam-line { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
 .rd-panel .ph-tk-fam-value { font-family: var(--font-num); font-size: 16px; font-weight: 650; line-height: 1.08; letter-spacing: -.01em; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .rd-panel .ph-tk-fam-share { font-size: 11px; line-height: 1.2; color: var(--ink-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .rd-panel .ph-tk-spark { flex: none; width: 70px; height: 26px; display: block; overflow: visible; }
 
-.rd-panel .ph-tk-cache { appearance: none; flex: none; min-height: 32px; display: flex; align-items: center; gap: 6px; padding: 2px 10px; width: 100%; font: inherit; color: inherit; text-align: left; cursor: pointer; }
-.rd-panel .ph-tk-cache:hover { border-color: color-mix(in srgb, var(--purple) 35%, var(--hairline)); background: color-mix(in srgb, var(--purple) 5%, var(--card)); }
+.rd-panel .ph-tk-cache { appearance: none; flex: none; min-height: 30px; display: flex; align-items: center; gap: 6px; padding: 1px 10px; width: 100%; font: inherit; color: inherit; text-align: left; cursor: pointer; }
 .rd-panel .ph-tk-cache .ring { flex: none; width: 30px; height: 30px; }
-.rd-panel .ph-tk-cache-rate { font-family: var(--font-num); font-size: 17px; font-weight: 680; line-height: 1; font-variant-numeric: tabular-nums; letter-spacing: -.01em; min-width: 50px; white-space: nowrap; }
+.rd-panel .ph-tk-cache-rate { font-family: var(--font-num); font-size: 17px; font-weight: 680; line-height: 1; font-variant-numeric: tabular-nums; letter-spacing: -.01em; min-width: 46px; white-space: nowrap; }
 .rd-panel .ph-tk-cache-label { font-size: 11px; color: var(--ink-2); white-space: nowrap; }
-.rd-panel .ph-tk-cache-parts { flex: 1 1 auto; min-width: 0; font-size: 11px; color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; }
+.rd-panel .ph-tk-cache-parts { flex: 1 1 auto; min-width: 0; font-size: 11px; color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: normal; overflow-wrap: anywhere; text-align: right; line-height: 1.3; }
 .rd-panel .ph-tk-cache-parts b { font-weight: 600; color: var(--ink); }
 .rd-panel .ph-tk-cache-parts .ratio { color: var(--ink-3); margin-left: 2px; }
 .rd-panel .ph-tk-chev { width: 14px; height: 14px; color: var(--ink-3); flex: none; }
+.rd-panel .ph-tk-chev.sm { width: 10px; height: 10px; }
+.rd-panel .ph-tk-cache:hover .ph-tk-chev { color: var(--accent-ink); }
 
-.rd-panel .ph-tk-block { flex: none; display: flex; flex-direction: column; gap: 2px; padding: 3px 10px 4px; }
+.rd-panel .ph-tk-block { flex: none; display: flex; flex-direction: column; gap: 1px; padding: 2px 10px 3px; min-width: 0; }
 .rd-panel .ph-tk-bk-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 1px 6px; min-width: 0; }
 .rd-panel .ph-tk-bk-title { font-size: 12px; line-height: 1.15; font-weight: 600; white-space: nowrap; }
 .rd-panel .ph-tk-bk-range { font-size: 11px; color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .rd-panel .ph-tk-bk-remain { font-size: 11px; color: var(--ink-3); white-space: nowrap; }
+.rd-panel .ph-tk-go { margin-left: auto; display: inline-flex; align-items: center; gap: 1px; font-size: 11px; line-height: 1; color: var(--ink-3); white-space: nowrap; }
 .rd-panel .ph-tk-bk-stats { flex: 1 1 100%; justify-content: space-between; display: flex; align-items: baseline; gap: 8px; min-width: 0; }
 .rd-panel .ph-tk-bk-stat { display: inline-flex; align-items: baseline; gap: 3px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .rd-panel .ph-tk-bk-stat i { font-style: normal; font-size: 11px; color: var(--ink-3); }
@@ -1679,11 +1697,11 @@ html[data-theme="dark"] .rd-idx-theme .rd-ic-moon { display: inline; }
 .rd-panel .ph-tk-bk-stat em { font-style: normal; font-size: 11px; color: var(--ink-2); }
 .rd-panel .ph-tk-bk-hours { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; align-items: end; }
 .rd-panel .ph-tk-bk-cell { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 1px; min-width: 0; }
-.rd-panel .ph-tk-bk-cell i { width: 58%; border-radius: 2px; background: color-mix(in srgb, var(--accent) 55%, transparent); }
+.rd-panel .ph-tk-bk-cell i { width: 58%; border-radius: 2px; background: color-mix(in srgb, var(--accent) 55%, transparent); transition: height .15s ease; }
 .rd-panel .ph-tk-bk-cell i.empty { background: color-mix(in srgb, var(--ink-3) 16%, transparent); }
 .rd-panel .ph-tk-bk-cell em { font-style: normal; font-size: 11px; line-height: 1.15; color: var(--ink-3); font-variant-numeric: tabular-nums; }
 
-.rd-panel .ph-tk-chart { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 1px; padding: 3px 9px 3px; }
+.rd-panel .ph-tk-chart { flex: 0 0 auto; min-height: 0; display: flex; flex-direction: column; gap: 1px; padding: 2px 9px 2px; }
 .rd-panel .ph-tk-chart-head { flex: none; display: flex; align-items: center; gap: 3px; min-height: 28px; min-width: 0; }
 .rd-panel .ph-tk-chart-title { font-size: 12px; font-weight: 600; margin-right: 2px; white-space: nowrap; }
 .rd-panel .ph-tk-chart-head .ph-seg { height: 28px; padding: 0 1px; }
@@ -1691,45 +1709,30 @@ html[data-theme="dark"] .rd-idx-theme .rd-ic-moon { display: inline; }
 .rd-panel .ph-tk-tiny { appearance: none; border: 1px solid var(--hairline); background: var(--control); color: var(--ink-2); font: inherit; font-size: 11px; line-height: 1; height: 28px; padding: 0 6px; border-radius: 6px; cursor: pointer; white-space: nowrap; }
 .rd-panel .ph-tk-tiny:hover { color: var(--ink); border-color: var(--hairline-strong); }
 .rd-panel .ph-tk-tiny.active { color: var(--accent-ink); border-color: color-mix(in srgb, var(--accent) 42%, var(--hairline)); background: var(--accent-tint); }
-.rd-panel .ph-tk-link { appearance: none; border: 0; background: transparent; color: var(--accent-ink); font: inherit; font-size: 11px; padding: 0 3px; height: 28px; border-radius: 6px; cursor: pointer; white-space: nowrap; display: inline-flex; align-items: center; }
+.rd-panel .ph-tk-tiny:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: 1px; }
+.rd-panel .ph-tk-link { appearance: none; border: 0; background: transparent; color: var(--accent-ink); font: inherit; font-size: 11px; padding: 0 3px; height: 28px; border-radius: 6px; cursor: pointer; white-space: nowrap; display: inline-flex; align-items: center; text-decoration: none; }
 .rd-panel .ph-tk-link:hover { background: var(--accent-tint); }
+.rd-panel .ph-tk-link:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: 1px; }
 .rd-panel .ph-tk-link.trend { margin-left: auto; }
-.rd-panel .ph-tk-chart-body { flex: 1 1 auto; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
-.rd-panel .ph-tk-bars { display: block; width: 100%; flex: 1 1 auto; min-height: 0; height: 86px; }
+.rd-panel .ph-tk-chart-body { flex: 0 0 auto; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
+.rd-panel .ph-tk-bars { display: block; width: 100%; flex: 0 0 auto; min-height: 0; height: 54px; }
 .rd-panel .ph-tk-bars .empty-col { fill: var(--track); }
+.rd-panel .ph-tk-bars .bar-hit { cursor: pointer; outline: none; }
+.rd-panel .ph-tk-bars .bar-hit:hover { fill: color-mix(in srgb, var(--accent) 9%, transparent); }
+.rd-panel .ph-tk-bars .bar-hit:focus-visible { fill: color-mix(in srgb, var(--accent) 13%, transparent); stroke: var(--accent); stroke-width: 1; }
+.rd-panel .ph-tk-bars .bar-hit.sel { fill: color-mix(in srgb, var(--accent) 14%, transparent); }
 .rd-panel .ph-tk-chart-foot { flex: none; display: flex; align-items: center; gap: 8px; font-size: 11px; line-height: 1.2; color: var(--ink-3); white-space: nowrap; min-height: 14px; }
 .rd-panel .ph-tk-key { display: inline-flex; align-items: center; gap: 4px; }
 .rd-panel .ph-tk-key i { width: 6px; height: 6px; border-radius: 2px; display: inline-block; }
 .rd-panel .ph-tk-foot-hint { margin-left: auto; }
 .rd-panel .ph-tk-warn { color: var(--warning); white-space: nowrap; }
 
-.rd-panel .ph-tk-distro { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px 9px; }
-.rd-panel .ph-tk-distro-row { display: grid; grid-template-columns: 92px 64px 1fr 56px; align-items: center; gap: 6px; font-size: 11.5px; }
-.rd-panel .ph-tk-distro-row .nm { font-weight: 600; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.rd-panel .ph-tk-distro-row .amt { font-family: var(--font-num); font-variant-numeric: tabular-nums; color: var(--ink-2); }
-.rd-panel .ph-tk-distro-row .pct { text-align: right; font-family: var(--font-num); font-weight: 650; font-variant-numeric: tabular-nums; }
-.rd-panel .ph-tk-dbar { height: 6px; border-radius: 3px; background: var(--track); overflow: hidden; }
-.rd-panel .ph-tk-dbar i { display: block; height: 100%; border-radius: 3px; background: var(--accent); }
-.rd-panel .ph-tk-distro-row:nth-child(2) .ph-tk-dbar i { background: var(--purple-fill); }
-.rd-panel .ph-tk-distro-row:nth-child(3) .ph-tk-dbar i { background: var(--teal-fill); }
-.rd-panel .ph-tk-distro-row:nth-child(4) .ph-tk-dbar i { background: var(--success-fill); }
-.rd-panel .ph-tk-distro-row:nth-child(5) .ph-tk-dbar i { background: var(--warning-fill); }
 .rd-panel .ph-tk-status { flex: none; display: flex; align-items: center; gap: 10px; padding: 1px 2px; font-size: 11px; color: var(--ink-3); min-height: 16px; }
 .rd-panel .ph-tk-status .left { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rd-panel .ph-tk-status .right { margin-left: auto; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.rd-panel .ph-tk-distro-note { margin: 0; font-size: 11px; line-height: 1.5; color: var(--ink-3); }
-.rd-panel .ph-tk-overview { display: flex; flex-direction: column; gap: 3px; flex: 1 1 auto; min-height: 0; min-width: 0; }
+.rd-panel .ph-tk-overview { display: flex; flex-direction: column; gap: 2px; flex: 1 1 auto; min-height: 0; min-width: 0; }
 .rd-panel .ph-tk-axis { display: flex; justify-content: space-between; align-items: center; font-size: 11px; line-height: 14px; color: var(--ink-3); font-variant-numeric: tabular-nums; white-space: nowrap; padding: 0 1px; }
 .rd-panel .ph-tk-axis .now { color: var(--ink-2); font-weight: 500; }
-.rd-panel .ph-tk-cache-parts { white-space: normal; overflow-wrap: anywhere; }
-.rd-panel .ph-tk-srcbar .ph-tk-srcchip { max-width: 100%; }
-.rd-panel .ph-tk-cache-rate { min-width: 46px; }
-/* 一屏高度预算：chart 不再伸展，按内容固定 */
-.rd-panel .ph-tk-page { gap: 2px; }
-.rd-panel .ph-tk-hero { padding: 2px 10px 3px; }
-.rd-panel .ph-tk-chart { flex: 0 0 auto; }
-.rd-panel .ph-tk-bars { flex: 0 0 auto; height: 64px; }
-
 /* ---- domains/panel.css ---- */
 /* 一览 · 重设计原型 · 主面板共享 / 网络 / 系统（domain=panel，作用域 .rd-panel）
    颜色全部来自 tokens.css；卡片无外投影；可点区 ≥28px；辅助字号 ≥11px。 */
@@ -1963,6 +1966,32 @@ button.ph-sys-card { appearance: none; }
 .rd-panel .ph-n-toprow { padding: 0 2px 0 1px; }
 .rd-panel .ph-n-pval { flex-direction: column; align-items: flex-end; gap: 0; line-height: 12px; }
 .rd-panel .ph-n-pval .rx, .rd-panel .ph-n-pval .tx { line-height: 12px; }
+
+/* —— 进程中文名 + 内联 Logo（网络页 / 网络进程详情；进程相关样式仅作用于 .rd-panel 下新结构） —— */
+.rd-panel .rd-appicon { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 20px; height: 20px; box-sizing: border-box; border-radius: 6px; overflow: hidden; background: var(--raised); border: 1px solid var(--hairline-strong); box-shadow: inset 0 .5px 0 var(--card-highlight); color: var(--ink-2); line-height: 0; }
+.rd-panel .rd-appicon svg { display: block; width: 100%; height: 100%; }
+.rd-panel .rd-appicon--lg { width: 36px; height: 36px; border-radius: 10px; }
+.rd-panel .rd-appicon--crumb { width: 18px; height: 18px; border-radius: 5px; margin: 0 3px 0 1px; }
+.rd-panel .ph-n-prow { appearance: none; display: flex; align-items: center; gap: 4px; width: 100%; min-height: 32px; padding: 2px 2px 2px 1px; break-inside: avoid; border: 0; border-radius: 6px; background: transparent; color: inherit; text-align: left; font: inherit; cursor: pointer; }
+.rd-panel .ph-n-prow:hover { background: var(--fill); }
+.rd-panel .ph-n-prow.selected { background: var(--selected); }
+.rd-panel .ph-n-prow .ph-n-rank { flex: 0 0 12px; color: var(--ink-3); font-size: 11px; line-height: 1.35; font-variant-numeric: tabular-nums; text-align: right; }
+.rd-panel .ph-n-pinfo { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 0; }
+.rd-panel .ph-n-prow .ph-n-pname { display: block; font-size: 11.5px; font-weight: 600; line-height: 15px; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rd-panel .ph-n-prow .ph-n-pname em { font-style: normal; font-size: 11px; font-weight: 500; color: var(--ink-3); margin-left: 3px; font-variant-numeric: tabular-nums; }
+.rd-panel .ph-n-prow .ph-n-pmeta { display: flex; align-items: center; gap: 4px; min-width: 0; font-size: 11px; line-height: 13px; }
+.rd-panel .ph-n-praw { flex: 1 1 auto; min-width: 0; color: var(--ink-3); font-size: 11px; line-height: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rd-panel .ph-n-prow .ph-n-pval { flex: 0 0 auto; display: inline-flex; flex-direction: row; align-items: center; gap: 4px; margin-left: auto; font-size: 11px; line-height: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rd-panel .ph-n-prow .ph-n-pval .rx, .rd-panel .ph-n-prow .ph-n-pval .tx { line-height: 13px; }
+.rd-panel .ph-n-crumb { display: flex; align-items: center; gap: 2px; min-width: 0; font-size: 11.5px; line-height: 16px; color: var(--ink-3); white-space: nowrap; overflow: hidden; }
+.rd-panel .ph-n-crumb-k { flex: none; }
+.rd-panel .ph-n-crumb b { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); font-weight: 600; }
+.rd-panel .ph-n-detail-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.rd-panel .ph-n-detail-title { display: flex; flex-direction: column; align-items: stretch; gap: 1px; min-width: 0; flex: 1 1 auto; }
+.rd-panel .ph-n-detail-title strong { display: block; font-size: 13.5px; font-weight: 680; color: var(--ink); line-height: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rd-panel .ph-n-detail-subline { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+.rd-panel .ph-n-detail-raw { min-width: 0; font-size: 11px; line-height: 14px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rd-panel .ph-n-detail-subline .ph-muted { flex: none; }
 
 /* ---- domains/snip.css ---- */
 /* 一览 · 截图域（snip）重设计样式 —— 屏幕覆盖层 / 贴图 / 历史浮层
@@ -2760,14 +2789,21 @@ html[data-theme="dark"] .rd-snip { --desk-base: #141821; --pin-paper: #26272d; }
 .rd-system .sys-load-value { font-family: var(--font-num); font-size: 19px; font-weight: 680; letter-spacing: -.02em; line-height: 1.15; font-variant-numeric: tabular-nums; color: var(--ink); }
 .rd-system .sys-load-cell:first-child .sys-load-value { color: var(--warning); }
 .rd-system .sys-toplist { display: grid; gap: 2px; }
-.rd-system .sys-toprow { display: grid; grid-template-columns: 16px minmax(0, 1fr) minmax(48px, 84px) 50px; align-items: center; gap: 6px; min-height: 21px; font-size: 11.5px; line-height: 1.35; }
+.rd-system .sys-toprow { display: grid; grid-template-columns: 16px 20px minmax(0, 1fr) minmax(44px, 74px) 46px; align-items: center; gap: 6px; min-height: 30px; font-size: 11.5px; line-height: 1.35; }
 .rd-system .sys-rank { color: var(--ink-3); font-size: 11px; text-align: right; font-variant-numeric: tabular-nums; }
 .rd-system .sys-toprow:nth-child(-n+3) .sys-rank { color: var(--ink-2); font-weight: 600; }
-.rd-system .sys-pname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
+.rd-system .sys-pinfo { display: flex; flex-direction: column; gap: 0; min-width: 0; }
+.rd-system .sys-pname { font-size: 12px; font-weight: 600; line-height: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
+.rd-system .sys-praw { font-size: 11px; line-height: 13px; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rd-system .sys-pbar { height: 4px; border-radius: 3px; background: var(--track); overflow: hidden; }
 .rd-system .sys-pfill { display: block; height: 100%; border-radius: 3px; background: var(--danger-fill); opacity: .8; transition: width var(--dur-quick) var(--ease); }
 .rd-system .sys-pval { font-size: 11px; color: var(--ink-2); font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
 .rd-system .sys-top-empty { margin: 6px 0 4px; font-size: 12px; color: var(--ink-3); }
+
+/* ---------- 进程中文名 + 内联 Logo（系统列表 / 树 / 详情共用） ---------- */
+.rd-system .rd-appicon { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 20px; height: 20px; box-sizing: border-box; border-radius: 6px; overflow: hidden; background: var(--raised); border: 1px solid var(--hairline-strong); box-shadow: inset 0 .5px 0 var(--card-highlight); color: var(--ink-2); line-height: 0; }
+.rd-system .rd-appicon svg { display: block; width: 100%; height: 100%; }
+.rd-system .rd-appicon--lg { width: 36px; height: 36px; border-radius: 10px; }
 
 /* ---------- 进程树（压力详情内嵌卡片 & 独立视图共用） ---------- */
 .rd-system .sys-proc-toolbar { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
@@ -2797,8 +2833,9 @@ html[data-theme="dark"] .rd-snip { --desk-base: #141821; --pin-paper: #26272d; }
 .rd-system .sys-caret .dotmark { width: 3px; height: 3px; border-radius: 50%; background: var(--ink-3); opacity: .65; }
 .rd-system .sys-pmain { appearance: none; flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; padding: 3px 6px 4px 2px; border: 0; border-radius: 6px; background: transparent; font: inherit; color: var(--ink); text-align: left; cursor: pointer; }
 .rd-system .sys-pmain:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 62%, transparent); outline-offset: -2px; }
-.rd-system .sys-pmain-l1 { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; min-width: 0; }
-.rd-system .sys-pmain-name { font-size: 12px; font-weight: 600; line-height: 1.3; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.rd-system .sys-pmain-l1 { display: flex; align-items: center; gap: 5px; min-width: 0; }
+.rd-system .sys-pmain-name { flex: none; font-size: 12px; font-weight: 600; line-height: 16px; color: var(--ink); white-space: nowrap; }
+.rd-system .sys-pmain-raw { flex: 1 1 auto; min-width: 0; font-size: 11px; line-height: 14px; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rd-system .sys-pmain-cpu { flex: none; font-family: var(--font-num); font-size: 12px; font-weight: 650; line-height: 1.3; font-variant-numeric: tabular-nums; color: var(--accent); white-space: nowrap; }
 .rd-system .sys-pmain-l2 { display: flex; align-items: baseline; gap: 8px; min-width: 0; font-size: 11px; line-height: 1.3; color: var(--ink-3); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; }
 .rd-system .sys-pmain-l2 .k { color: var(--ink-3); margin-right: 2px; }
@@ -2812,8 +2849,12 @@ html[data-theme="dark"] .rd-snip { --desk-base: #141821; --pin-paper: #26272d; }
 .rd-system .sys-proc-loading { margin: 8px 0 6px; text-align: center; font-size: 12px; color: var(--ink-3); }
 .rd-system .sys-pd { margin-top: 7px; padding-top: 7px; border-top: 1px solid var(--hairline); display: flex; flex-direction: column; gap: 6px; }
 .rd-system .sys-pd[hidden] { display: none; }
-.rd-system .sys-pd-head { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.rd-system .sys-pd-name { font-size: 12.5px; font-weight: 700; line-height: 1.3; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.rd-system .sys-pd-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.rd-system .sys-pd-id { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.rd-system .sys-pd-name { font-size: 13px; font-weight: 700; line-height: 17px; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.rd-system .sys-pd-sub { display: flex; align-items: baseline; gap: 6px; min-width: 0; font-size: 11px; line-height: 14px; color: var(--ink-3); }
+.rd-system .sys-pd-raw { min-width: 0; font-size: 11px; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rd-system .sys-pd-sub .sys-meta { flex: none; }
 .rd-system .sys-pd-head .sys-meta { flex: none; }
 .rd-system .sys-pd-head .sys-iconbtn { margin-left: auto; margin-top: -4px; margin-bottom: -4px; }
 .rd-system .sys-pd-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }
@@ -3081,7 +3122,9 @@ html[data-theme="dark"] .rd-snip { --desk-base: #141821; --pin-paper: #26272d; }
 .rd-token .tk-drows:hover { scrollbar-color: color-mix(in srgb, var(--ink-3) 40%, transparent) transparent; }
 .rd-token .tk-drows::-webkit-scrollbar { width: 5px; }
 .rd-token .tk-drows::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--ink-3) 35%, transparent); border-radius: 3px; }
-.rd-token .tk-drow { flex: 1 0 auto; display: flex; flex-direction: column; justify-content: center; gap: 1px; padding: 1px 1px 2px; border-top: 0.5px solid color-mix(in srgb, var(--hairline) 68%, transparent); min-width: 0; }
+.rd-token .tk-drow { appearance: none; flex: 1 0 auto; width: 100%; display: flex; flex-direction: column; justify-content: center; gap: 1px; padding: 3px 2px 4px; border: 0; border-top: 0.5px solid color-mix(in srgb, var(--hairline) 68%, transparent); background: transparent; font: inherit; color: inherit; text-align: left; min-width: 0; cursor: pointer; }
+.rd-token .tk-drow:hover { background: color-mix(in srgb, var(--ink) 5%, transparent); }
+.rd-token .tk-drow[aria-expanded="true"] { background: color-mix(in srgb, var(--accent) 7%, transparent); }
 .rd-token .tk-drow:first-child { border-top: 0; }
 .rd-token .tk-dmain { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
 .rd-token .tk-ddot { width: 7px; height: 7px; border-radius: 2px; flex: none; align-self: center; }
@@ -3116,6 +3159,30 @@ html[data-theme="dark"] .rd-snip { --desk-base: #141821; --pin-paper: #26272d; }
 .rd-token .tk-bandleft { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rd-token .tk-bandright { margin-left: auto; white-space: nowrap; font-variant-numeric: tabular-nums; flex: none; }
 
+/* ---- 互链快捷入口 / 行展开明细 / 焦点 ---- */
+.rd-token .tk-jumps { flex: 0 0 auto; display: flex; align-items: center; gap: 6px; min-height: 28px; min-width: 0; }
+.rd-token .tk-jumps .tk-linkbtn { height: 28px; padding: 0 9px; font-size: 11px; }
+.rd-token .tk-jumps-note { margin-left: auto; font-size: 11px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; font-variant-numeric: tabular-nums; }
+.rd-token .tk-dchev { flex: none; width: 11px; height: 11px; color: var(--ink-3); align-self: center; transition: transform .12s ease; }
+.rd-token .tk-drow[aria-expanded="true"] .tk-dchev { transform: rotate(90deg); color: var(--accent-ink); }
+.rd-token .tk-dex { flex: none; display: flex; flex-direction: column; gap: 4px; margin: 1px 2px 6px 12px; padding: 6px 8px 7px; border-radius: 7px; background: var(--fill); border: 0.5px solid color-mix(in srgb, var(--hairline) 80%, transparent); }
+.rd-token .tk-dexrow { display: flex; align-items: center; gap: 5px; min-width: 0; font-size: 11px; line-height: 1.3; }
+.rd-token .tk-dexname { flex: 0 0 62px; color: var(--ink-2); white-space: nowrap; }
+.rd-token .tk-dexbar { flex: 1 1 auto; height: 4px; border-radius: 2px; background: var(--track); overflow: hidden; min-width: 20px; }
+.rd-token .tk-dexbar i { display: block; height: 100%; border-radius: 2px; }
+.rd-token .tk-dexpct { flex: 0 0 40px; text-align: right; color: var(--ink-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rd-token .tk-dexval { flex: 0 0 54px; text-align: right; font-family: var(--font-num); font-weight: 650; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rd-token .tk-dexmeta { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; min-width: 0; }
+.rd-token .tk-dexmeta b { font-weight: 650; color: var(--ink); }
+.rd-token .tk-dexlinks { display: flex; align-items: center; gap: 5px; min-width: 0; }
+.rd-token .tk-dexlinks .tk-linkbtn { height: 28px; padding: 0 7px; font-size: 11px; font-weight: 600; gap: 1px; }
+.rd-token .tk-srowlink { appearance: none; width: auto; height: 28px; border: 0; background: transparent; font: inherit; color: inherit; padding: 0 4px; margin: 0 -4px; border-radius: 5px; cursor: pointer; text-align: left; text-decoration: none; }
+.rd-token .tk-srowlink:hover { background: color-mix(in srgb, var(--ink) 5%, transparent); }
+.rd-token .tk-srowlink:hover .tk-svalue { color: var(--accent-ink); }
+.rd-token .tk-drow:focus-visible, .rd-token .tk-linkbtn:focus-visible, .rd-token .tk-back:focus-visible, .rd-token .tk-navbtn:focus-visible, .rd-token .tk-seg button:focus-visible, .rd-token .tk-seg a:focus-visible, .rd-token .tk-schip:focus-visible, .rd-token .tk-iconbtn:focus-visible, .rd-token .tk-srowlink:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: 1px; }
+.rd-token .tk-linechart { cursor: pointer; }
+.rd-token .tk-bars svg > :not(.hit) { pointer-events: none; }
+
 </style>
 </head>
 <body>
@@ -3142,7 +3209,7 @@ html[data-theme="dark"] .rd-snip { --desk-base: #141821; --pin-paper: #26272d; }
     </header>
     <div class="tk-switch">
       <div class="tk-seg" role="tablist" aria-label="切换 Token 屏：总览 / 分布" id="tk-screen">
-        <a href="panel--token.html" data-rd-keep-theme role="tab" aria-selected="false">总览</a>
+        <a href="panel--token.html" data-rd-keep-theme data-nav="back" role="tab" aria-selected="false">总览</a>
         <button type="button" role="tab" class="on" aria-selected="true">分布</button>
       </div>
     </div>
@@ -3154,83 +3221,94 @@ html[data-theme="dark"] .rd-snip { --desk-base: #141821; --pin-paper: #26272d; }
   (function () {
     var root = document.querySelector('.rd-token[data-view="token/distro"]');
     if (!root) return;
-    var MOCK_PRICE = { input: 0.3, output: 1.2, cache_read: 0.006 };
-    var GAP_DAYS = [3, 9, 10, 11, 17, 18, 19, 20, 21];
-    function noise(offset, salt) {
-      var h = (Math.imul(offset + 1, 2654435761) + Math.imul(salt + 7, 40503)) >>> 0;
-      h ^= h >>> 13; h = Math.imul(h, 1274126177) >>> 0; h ^= h >>> 16;
-      return (h >>> 0) / 4294967296;
-    }
-    function dayUsage(daysAgo) {
-      if (GAP_DAYS.indexOf(daysAgo) >= 0) return null;
-      var base = 2.7e6 + noise(daysAgo, 11) * 5.1e6;
-      var hit = 0.9755 + noise(daysAgo, 23) * 0.0165;
-      var uncached = Math.round(base);
-      var cache = Math.round((base * hit) / (1 - hit));
-      var output = Math.round(base * (0.33 + noise(daysAgo, 37) * 0.18));
-      return { uncached_in: uncached, output: output, cache_read: cache, cache_write: 0 };
-    }
-    function dayRequests(d, u) { if (!u) return 0; return Math.round(u.uncached_in / (430 + noise(d, 53) * 290)); }
-    function addInto(a, b) { if (!b) return; a.uncached_in += b.uncached_in; a.output += b.output; a.cache_read += b.cache_read; a.cache_write += b.cache_write; }
-    function zero() { return { uncached_in: 0, output: 0, cache_read: 0, cache_write: 0 }; }
-    function totalOf(u) { return u ? u.uncached_in + u.output + u.cache_read + u.cache_write : 0; }
-    function fmtCount(v) { return v == null || !isFinite(v) ? "—" : Math.round(v).toLocaleString("en-US"); }
-    function fmtShort(v) {
-      if (v == null || !isFinite(v)) return "—";
-      var un = ["", "K", "M", "B", "T"], u = 0, n = Math.abs(v);
-      while (n >= 1000 && u < un.length - 1) { n /= 1000; u += 1; }
-      var sign = v < 0 ? "-" : "";
-      if (u === 0) return sign + Math.round(n);
-      if (n >= 100) return sign + n.toFixed(0) + un[u];
-      if (n >= 10) return sign + n.toFixed(1) + un[u];
-      return sign + n.toFixed(2) + un[u];
-    }
-    function formatShare(r) { return r == null || !isFinite(r) ? "—" : (r * 100).toFixed(1) + "%"; }
-    function formatCost(v) {
-      if (v == null || !isFinite(v)) return "—";
-      var abs = Math.abs(v), digits = abs >= 1 ? 2 : abs >= 0.01 ? 3 : 4;
-      return (v < 0 ? "-" : "") + "$" + abs.toFixed(digits);
-    }
-    function costOf(u) { return (u.uncached_in * MOCK_PRICE.input + u.output * MOCK_PRICE.output + u.cache_read * MOCK_PRICE.cache_read + u.cache_write * MOCK_PRICE.input) / 1e6; }
-    function scaleUsage(u, f) { return { uncached_in: Math.round(u.uncached_in * f), output: Math.round(u.output * f), cache_read: Math.round(u.cache_read * f), cache_write: Math.round(u.cache_write * f) }; }
-    function deltaText(cur, prev) {
-      if (!isFinite(cur) || !isFinite(prev)) return { text: "—", tone: "none" };
-      if (prev <= 0) return cur > 0 ? { text: "新增", tone: "up" } : { text: "—", tone: "none" };
-      var ratio = (cur - prev) / prev;
-      if (ratio >= 9) return { text: "↑ " + (cur / prev).toFixed(0) + "×", tone: "up" };
-      if (Math.abs(ratio) < 0.0005) return { text: "持平", tone: "flat" };
-      return { text: (ratio > 0 ? "↑ " : "↓ ") + Math.abs(ratio * 100).toFixed(1) + "%", tone: ratio > 0 ? "up" : "down" };
-    }
-    function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;" }[c]; }); }
+var MOCK_PRICE = { input: 0.3, output: 1.2, cache_read: 0.006 };
+var GAP_DAYS = [3, 9, 10, 11, 17, 18, 19, 20, 21];
+var SOURCE_ORDER = ["all", "dsh", "claude-code", "codex", "opencode", "gemini", "copilot", "openclaw"];
+var SOURCES = {
+  all: { label: "全部来源", share: 1, priced: true },
+  dsh: { label: "DSH", share: 0.55, priced: true },
+  "claude-code": { label: "Claude Code", share: 0.22, priced: false },
+  codex: { label: "Codex", share: 0.09, priced: false },
+  opencode: { label: "OpenCode", share: 0.05, priced: false },
+  gemini: { label: "Gemini CLI", share: 0.04, priced: false },
+  copilot: { label: "GitHub Copilot CLI", share: 0.03, priced: false },
+  openclaw: { label: "OpenClaw", share: 0.02, priced: false }
+};
+var RANGE_LABEL = { today: "今日", days7: "近 7 天", days30: "近 30 天" };
+var HOURS = [
+{"label":"00:00","req":0,"usage":null,"prev":{"uncached_in":0,"output":0,"cache_read":0,"cache_write":0}},
+{"label":"01:00","req":0,"usage":null,"prev":{"uncached_in":0,"output":0,"cache_read":0,"cache_write":0}},
+{"label":"02:00","req":0,"usage":null,"prev":{"uncached_in":0,"output":0,"cache_read":0,"cache_write":0}},
+{"label":"03:00","req":0,"usage":null,"prev":{"uncached_in":0,"output":0,"cache_read":0,"cache_write":0}},
+{"label":"04:00","req":0,"usage":null,"prev":{"uncached_in":0,"output":0,"cache_read":0,"cache_write":0}},
+{"label":"05:00","req":0,"usage":null,"prev":{"uncached_in":0,"output":0,"cache_read":0,"cache_write":0}},
+{"label":"06:00","req":0,"usage":null,"prev":{"uncached_in":0,"output":0,"cache_read":0,"cache_write":0}},
+{"label":"07:00","req":0,"usage":null,"prev":{"uncached_in":38031,"output":16230,"cache_read":4575628,"cache_write":0}},
+{"label":"08:00","req":248,"usage":{"uncached_in":121659,"output":53758,"cache_read":9525855,"cache_write":0},"prev":{"uncached_in":133109,"output":56806,"cache_read":16014699,"cache_write":0}},
+{"label":"09:00","req":566,"usage":{"uncached_in":278079,"output":122876,"cache_read":22034266,"cache_write":0},"prev":{"uncached_in":304249,"output":129842,"cache_read":36605027,"cache_write":0}},
+{"label":"10:00","req":920,"usage":{"uncached_in":451878,"output":199674,"cache_read":35430497,"cache_write":0},"prev":{"uncached_in":494405,"output":210994,"cache_read":59483169,"cache_write":0}},
+{"label":"11:00","req":1132,"usage":{"uncached_in":556157,"output":245753,"cache_read":43997983,"cache_write":0},"prev":{"uncached_in":608498,"output":259684,"cache_read":73210054,"cache_write":0}},
+{"label":"12:00","req":0,"usage":null,"prev":{"uncached_in":456374,"output":194763,"cache_read":54907540,"cache_write":0}},
+{"label":"13:00","req":601,"usage":{"uncached_in":295459,"output":130556,"cache_read":23106728,"cache_write":0},"prev":{"uncached_in":323265,"output":137957,"cache_read":38892841,"cache_write":0}},
+{"label":"14:00","req":1026,"usage":{"uncached_in":504018,"output":222713,"cache_read":39603498,"cache_write":0},"prev":{"uncached_in":551451,"output":235339,"cache_read":66346611,"cache_write":0}},
+{"label":"15:00","req":1238,"usage":{"uncached_in":608297,"output":268792,"cache_read":47832768,"cache_write":0},"prev":{"uncached_in":665545,"output":284030,"cache_read":80073496,"cache_write":0}},
+{"label":"16:00","req":0,"usage":null,"prev":{"uncached_in":513420,"output":219109,"cache_read":61770983,"cache_write":0}},
+{"label":"17:00","req":0,"usage":null,"prev":{"uncached_in":380311,"output":162303,"cache_read":45756284,"cache_write":0}},
+{"label":"18:00","req":0,"usage":null,"prev":{"uncached_in":285234,"output":121727,"cache_read":34317213,"cache_write":0}},
+{"label":"19:00","req":389,"usage":{"uncached_in":191179,"output":84477,"cache_read":15115406,"cache_write":0},"prev":{"uncached_in":209171,"output":89267,"cache_read":25165956,"cache_write":0}},
+{"label":"20:00","req":283,"usage":{"uncached_in":139039,"output":61438,"cache_read":10820345,"cache_write":0},"prev":{"uncached_in":152125,"output":64921,"cache_read":18302513,"cache_write":0}},
+{"label":"21:00","req":212,"usage":{"uncached_in":104280,"output":46079,"cache_read":8110987,"cache_write":0},"prev":{"uncached_in":114093,"output":48691,"cache_read":13726885,"cache_write":0}},
+{"label":"22:00","req":124,"usage":{"uncached_in":60830,"output":26879,"cache_read":4759773,"cache_write":0},"prev":{"uncached_in":66554,"output":28403,"cache_read":8007350,"cache_write":0}},
+{"label":"23:00","req":0,"usage":null,"prev":{"uncached_in":28523,"output":12173,"cache_read":3431721,"cache_write":0}}];
+function has(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
+function zero() { return { uncached_in: 0, output: 0, cache_read: 0, cache_write: 0 }; }
+function addInto(a, b) { if (!b) return; a.uncached_in += b.uncached_in || 0; a.output += b.output || 0; a.cache_read += b.cache_read || 0; a.cache_write += b.cache_write || 0; }
+function scaleUsage(u, f) { if (!u) return null; return { uncached_in: Math.round(u.uncached_in * f), output: Math.round(u.output * f), cache_read: Math.round(u.cache_read * f), cache_write: Math.round(u.cache_write * f) }; }
+function totalOf(u) { return u ? u.uncached_in + u.output + u.cache_read + u.cache_write : 0; }
+function costOf(u) { if (!u) return null; return (u.uncached_in * MOCK_PRICE.input + u.output * MOCK_PRICE.output + u.cache_read * MOCK_PRICE.cache_read + u.cache_write * MOCK_PRICE.input) / 1e6; }
+function hitRateOf(u) { if (!u) return null; var d = u.cache_read + u.uncached_in; return d > 0 ? u.cache_read / d : null; }
+function savedOf(u) { return u ? u.cache_read * Math.max(0, MOCK_PRICE.input - MOCK_PRICE.cache_read) / 1e6 : null; }
+function noise(offset, salt) {
+  var h = (Math.imul(offset + 1, 2654435761) + Math.imul(salt + 7, 40503)) >>> 0;
+  h ^= h >>> 13; h = Math.imul(h, 1274126177) >>> 0; h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
+}
+function dayUsage(daysAgo) {
+  if (GAP_DAYS.indexOf(daysAgo) >= 0) return null;
+  var base = 2.7e6 + noise(daysAgo, 11) * 5.1e6;
+  var hit = 0.9755 + noise(daysAgo, 23) * 0.0165;
+  var uncached = Math.round(base);
+  var cache = Math.round((base * hit) / (1 - hit));
+  var output = Math.round(base * (0.33 + noise(daysAgo, 37) * 0.18));
+  return { uncached_in: uncached, output: output, cache_read: cache, cache_write: 0 };
+}
+function dayRequests(d, u) { if (!u) return 0; return Math.round(u.uncached_in / (430 + noise(d, 53) * 290)); }
+function pad(n) { return String(n).padStart(2, '0'); }
+function dayLabel(ago) { var dt = new Date(); dt.setHours(0, 0, 0, 0); dt.setDate(dt.getDate() - ago); return pad(dt.getMonth() + 1) + '-' + pad(dt.getDate()); }
+function hoursData() { return HOURS.map(function (h, i) { return { label: pad(i) + ':00', hour: i, usage: h.usage, prev: h.prev, req: h.req || 0 }; }); }
+function daysData(span) {
+  var out = [];
+  for (var ago = span - 1; ago >= 0; ago--) {
+    var u = dayUsage(ago);
+    out.push({ label: dayLabel(ago), ago: ago, usage: u, prev: dayUsage(ago + span), req: dayRequests(ago, u) });
+  }
+  return out;
+}
+function rangeSummary(range) {
+  var u = zero(), p = zero(), req = 0, prevReq = 0, gaps = 0;
+  if (range === 'today') {
+    HOURS.forEach(function (h) { addInto(u, h.usage); addInto(p, h.prev); req += h.req || 0; });
+    return { range: range, usage: u, prev: p, req: req, prevReq: 0, sessions: 2392 };
+  }
+  var span = range === 'days7' ? 7 : 30;
+  for (var i = 0; i < span; i++) {
+    var d = dayUsage(i); if (!d) gaps += 1; addInto(u, d); req += dayRequests(i, d);
+    var pd = dayUsage(i + span); addInto(p, pd); prevReq += dayRequests(i + span, pd);
+  }
+  return { range: range, usage: u, prev: p, req: req, prevReq: prevReq, sessions: Math.max(0, 2548 - gaps * 12) };
+}
+function daysForRange(range) { return range === 'today' ? hoursData() : daysData(range === 'days7' ? 7 : 30); }
 
-    /* ---- 今日 / 近 7 天 / 近 30 天窗口 ---- */
-    function rangeOf(days) {
-      var u = zero(), p = zero(), req = 0, prevReq = 0, gaps = 0;
-      for (var i = 0; i < days; i += 1) {
-        var d = dayUsage(i);
-        if (!d) gaps += 1;
-        addInto(u, d); req += dayRequests(i, d);
-        var pd = dayUsage(i + days);
-        addInto(p, pd); prevReq += dayRequests(i + days, pd);
-      }
-      return { usage: u, prev: p, req: req, prevReq: prevReq, sessions: Math.max(0, 2548 - gaps * 12) };
-    }
-    var HOUR_T = { uncached_in: 3310875, output: 1462995, cache_read: 260338106, cache_write: 0 };
-    var HOUR_P = { uncached_in: 5324358, output: 2272239, cache_read: 640587970, cache_write: 0 };
-    var RANGES = {
-      today: { label: "今日", usage: HOUR_T, prev: HOUR_P, req: 6739, sessions: 2392 },
-      days7: Object.assign({ label: "近 7 天" }, rangeOf(7)),
-      days30: Object.assign({ label: "近 30 天" }, rangeOf(30))
-    };
-    var SOURCE_SPLITS = [
-      { id: "dsh", label: "DSH", share: 0.55, priced: true },
-      { id: "claude-code", label: "Claude Code", share: 0.22, priced: false },
-      { id: "codex", label: "Codex", share: 0.09, priced: false },
-      { id: "opencode", label: "OpenCode", share: 0.05, priced: false },
-      { id: "gemini", label: "Gemini CLI", share: 0.04, priced: false },
-      { id: "copilot", label: "GitHub Copilot CLI", share: 0.03, priced: false },
-      { id: "openclaw", label: "OpenClaw", share: 0.02, priced: false }
-    ];
     var PROFILES = {
       project: { seed: 101, label: "项目", rows: [
         ["my-dsh-plugins", "my-dsh-plugins", 0.366, 576], ["android-monitor", "android-monitor", 0.121, 182], ["skills", "skills", 0.086, 190], ["toolbar", "toolbar", 0.066, 57],
@@ -3248,8 +3326,88 @@ html[data-theme="dark"] .rd-snip { --desk-base: #141821; --pin-paper: #26272d; }
       ] }
     };
     var DISTRO_COLORS = ["var(--accent)", "var(--purple-fill)", "var(--success-fill)", "var(--warning-fill)", "var(--teal-fill)", "var(--danger-fill)", "var(--ink-2)", "var(--ink-3)"];
-    var state = { range: "today", dimension: "project", source: "all" };
-
+    var RANGES = { today: rangeSummary("today"), days7: rangeSummary("days7"), days30: rangeSummary("days30") };
+    RANGES.today.label = "今日"; RANGES.days7.label = "近 7 天"; RANGES.days30.label = "近 30 天";
+    var SOURCE_SPLITS = [
+      { id: "dsh", label: "DSH", share: 0.55, priced: true },
+      { id: "claude-code", label: "Claude Code", share: 0.22, priced: false },
+      { id: "codex", label: "Codex", share: 0.09, priced: false },
+      { id: "opencode", label: "OpenCode", share: 0.05, priced: false },
+      { id: "gemini", label: "Gemini CLI", share: 0.04, priced: false },
+      { id: "copilot", label: "GitHub Copilot CLI", share: 0.03, priced: false },
+      { id: "openclaw", label: "OpenClaw", share: 0.02, priced: false }
+    ];
+    var state = { range: "today", dimension: "project", source: "all", expanded: null };
+    var PATHS = { panel: "panel--token.html", cache: "token--detail-cache.html", hourly: "token--detail-hourly.html", trend: "token--detail-trend.html" };
+    try {
+      var q = new URLSearchParams(location.search);
+      var qr = q.get("range"); if (qr && has(RANGE_LABEL, qr)) state.range = qr;
+      var qs = q.get("source"); if (qs && has(SOURCES, qs)) state.source = qs;
+      var qd = q.get("dim"); if (qd === "project" || qd === "model" || qd === "session") state.dimension = qd;
+    } catch (e) {}
+    function isDark() { return document.documentElement.getAttribute("data-theme") === "dark"; }
+    function urlFor(path, params) {
+      var sp = new URLSearchParams();
+      Object.keys(params || {}).forEach(function (k) { var v = params[k]; if (v !== undefined && v !== null && v !== "") sp.set(k, v); });
+      if (isDark()) sp.set("theme", "dark");
+      var s = sp.toString();
+      return path + (s ? "?" + s : "");
+    }
+    function backHref() { return urlFor(PATHS.panel, { range: state.range, source: state.source }); }
+    function navHref(name) {
+      if (name === "back") return backHref();
+      return urlFor(PATHS[name] || PATHS.panel, { range: state.range, source: state.source });
+    }
+    function applyLinks() { root.querySelectorAll("a[data-nav]").forEach(function (a) { a.setAttribute("href", navHref(a.getAttribute("data-nav"))); }); }
+    function goBack() { location.href = backHref(); }
+    function syncUrl() {
+      try {
+        var u = new URL(location.href);
+        if (state.range !== "today") u.searchParams.set("range", state.range); else u.searchParams.delete("range");
+        if (state.source !== "all") u.searchParams.set("source", state.source); else u.searchParams.delete("source");
+        if (state.dimension !== "project") u.searchParams.set("dim", state.dimension); else u.searchParams.delete("dim");
+        history.replaceState(null, "", u.pathname + u.search + u.hash);
+      } catch (e) {}
+    }
+    function ensureVisible(el) {
+      var sc = el.closest(".tk-drows"); if (!sc) return;
+      var head = el.previousElementSibling;
+      var er = el.getBoundingClientRect(), sr = sc.getBoundingClientRect();
+      if (er.bottom <= sr.bottom - 2) return;
+      var want = sc.scrollTop + (er.bottom - sr.bottom + 4);
+      if (head && head.getBoundingClientRect) {
+        var hr = head.getBoundingClientRect();
+        var maxByHead = sc.scrollTop + Math.max(0, hr.top - sr.top);
+        if (want > maxByHead) want = maxByHead;
+      }
+      sc.scrollTop = Math.max(sc.scrollTop, want);
+    }
+    function fmtCount(v) { return v == null || !isFinite(v) ? "—" : Math.round(v).toLocaleString("en-US"); }
+    function fmtShort(v) {
+      if (v == null || !isFinite(v)) return "—";
+      var un = ["", "K", "M", "B", "T"], u = 0, n = Math.abs(v);
+      while (n >= 1000 && u < un.length - 1) { n /= 1000; u += 1; }
+      var sign = v < 0 ? "-" : "";
+      if (u === 0) return sign + Math.round(n);
+      if (n >= 100) return sign + n.toFixed(0) + un[u];
+      if (n >= 10) return sign + n.toFixed(1) + un[u];
+      return sign + n.toFixed(2) + un[u];
+    }
+    function formatShare(r) { return r == null || !isFinite(r) ? "—" : (r * 100).toFixed(1) + "%"; }
+    function formatCost(v) {
+      if (v == null || !isFinite(v)) return "—";
+      var abs = Math.abs(v), digits = abs >= 1 ? 2 : abs >= 0.01 ? 3 : 4;
+      return (v < 0 ? "-" : "") + "$" + abs.toFixed(digits);
+    }
+    function deltaText(cur, prev) {
+      if (!isFinite(cur) || !isFinite(prev)) return { text: "—", tone: "none" };
+      if (prev <= 0) return cur > 0 ? { text: "新增", tone: "up" } : { text: "—", tone: "none" };
+      var ratio = (cur - prev) / prev;
+      if (ratio >= 9) return { text: "↑ " + (cur / prev).toFixed(0) + "×", tone: "up" };
+      if (Math.abs(ratio) < 0.0005) return { text: "持平", tone: "flat" };
+      return { text: (ratio > 0 ? "↑ " : "↓ ") + Math.abs(ratio * 100).toFixed(1) + "%", tone: ratio > 0 ? "up" : "down" };
+    }
+    function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
     var badgesEl = root.querySelector("#tk-badge");
     var sessEl = root.querySelector("#tk-sess");
     var rangeEl = root.querySelector("#tk-range");
@@ -3283,15 +3441,15 @@ html[data-theme="dark"] .rd-snip { --desk-base: #141821; --pin-paper: #26272d; }
         var t = totalOf(u);
         var rowPriced = !/:cloud|kimi|qwen|gpt-5/.test(p[0]);
         return {
-          key: p[0], label: p[1], color: DISTRO_COLORS[i % DISTRO_COLORS.length], total: t,
-          requests: Math.round(req * p[2] * jitter), sessions: Math.max(1, Math.round((p[3] / 30) * ((30 - 13) / 30))),
+          key: p[0], label: p[1], color: DISTRO_COLORS[i % DISTRO_COLORS.length], total: t, usage: u,
+          requests: Math.round(req * p[2] * jitter), sessions: Math.max(1, Math.round((p[3] / 30) * ((30 - 13) / 30) * factor)),
           share: whole > 0 ? t / whole : 0, cost: priced && rowPriced && whole > 0 ? costOf(u) : null
         };
       });
       var covered = rows.reduce(function (s, row) { return s + row.share; }, 0);
       var maxShare = rows.reduce(function (m, row) { return Math.max(m, row.share); }, 0.0001);
       var total = totalOf(totals), prevTotal = totalOf(prevTotals);
-      var cost = priced && req > 0 ? costOf(scaleUsage(totals, 0.96)) : null;
+      var cost = priced && req > 0 ? costOf(totals) : null;
       return { r: r, totals: totals, prevTotals: prevTotals, req: req, sessions: sessions, whole: whole, rows: rows, covered: covered, maxShare: maxShare, total: total, prevTotal: prevTotal, cost: cost, dim: prof };
     }
 
@@ -3303,12 +3461,32 @@ html[data-theme="dark"] .rd-snip { --desk-base: #141821; --pin-paper: #26272d; }
       renderSources();
       var hasData = c.total > 0 || c.req > 0;
       var dimLabel = c.dim.label;
-      var rowsHtml = c.rows.length === 0 ? '<div class="tk-dempty">无分布数据 · 显示「—」而不是 0</div>' : c.rows.map(function (row) {
-        return '<div class="tk-drow" title="' + esc(row.label) + ' · ' + formatShare(row.share) + '">' +
+      var rowsHtml = c.rows.length === 0 ? '<div class="tk-dempty">无分布数据 · 显示「—」而不是 0</div>' : c.rows.map(function (row, i) {
+        var expanded = state.expanded === row.key;
+        var u = row.usage, rowTotal = totalOf(u);
+        var parts = [
+          { label: "缓存读", value: u.cache_read, color: "var(--purple-fill)" },
+          { label: "未缓存输入", value: u.uncached_in, color: "var(--blue)" },
+          { label: "输出", value: u.output, color: "var(--green)" }
+        ];
+        var dex = "";
+        if (expanded) {
+          var dexRows = parts.map(function (p) {
+            var ps = rowTotal > 0 ? p.value / rowTotal : null;
+            return '<div class="tk-dexrow"><i class="tk-ddot" style="background:' + p.color + '"></i><span class="tk-dexname">' + p.label + '</span>' +
+              '<span class="tk-dexbar"><i style="width:' + (ps == null ? 0 : Math.max(1, ps * 100)).toFixed(1) + '%;background:' + p.color + '"></i></span>' +
+              '<span class="tk-dexpct">' + formatShare(ps) + '</span><span class="tk-dexval">' + fmtShort(p.value) + '</span></div>';
+          }).join("");
+          dex = '<div class="tk-dex" id="tk-dex-' + i + '">' + dexRows +
+            '<div class="tk-dexmeta"><span>会话 <b>' + fmtCount(row.sessions) + '</b></span><span>请求 <b>' + fmtCount(row.requests) + '</b></span><span>成本 <b>' + formatCost(row.cost) + '</b></span><span>占比 <b>' + formatShare(row.share) + '</b></span></div>' +
+            '<div class="tk-dexlinks"><a class="tk-linkbtn" href="token--detail-cache.html" data-nav="cache" data-rd-keep-theme>缓存命中 <span aria-hidden="true">›</span></a><a class="tk-linkbtn" href="token--detail-hourly.html" data-nav="hourly" data-rd-keep-theme>按小时三段 <span aria-hidden="true">›</span></a><a class="tk-linkbtn" href="token--detail-trend.html" data-nav="trend" data-rd-keep-theme>14 天 <span aria-hidden="true">›</span></a></div></div>';
+        }
+        return '<button type="button" class="tk-drow" data-row="' + i + '" data-row-key="' + esc(row.key) + '" aria-expanded="' + expanded + '" aria-controls="tk-dex-' + i + '" title="' + esc(row.label) + ' · 点击展开明细">' +
           '<div class="tk-dmain"><i class="tk-ddot" style="background:' + row.color + '"></i><span class="tk-dname">' + esc(row.label) + '</span>' +
-          '<span class="tk-dtok">' + fmtShort(row.total) + '</span><span class="tk-dcost">' + formatCost(row.cost) + '</span><span class="tk-dshare">' + formatShare(row.share) + '</span></div>' +
+          '<span class="tk-dtok">' + fmtShort(row.total) + '</span><span class="tk-dcost">' + formatCost(row.cost) + '</span><span class="tk-dshare">' + formatShare(row.share) + '</span>' +
+          '<svg class="tk-dchev" viewBox="0 0 16 16" aria-hidden="true"><path d="m6.5 4 4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></div>' +
           '<div class="tk-dsub"><span class="tk-dmeta">' + fmtCount(row.sessions) + ' 会话 · ' + fmtCount(row.requests) + ' 请求</span>' +
-          '<span class="tk-dmicro"><i style="width:' + Math.max(2, (row.share / c.maxShare) * 100).toFixed(1) + '%;background:' + row.color + '"></i></span></div></div>';
+          '<span class="tk-dmicro"><i style="width:' + Math.max(2, (row.share / c.maxShare) * 100).toFixed(1) + '%;background:' + row.color + '"></i></span></div></button>' + dex;
       }).join("");
       var caveat = hasData
         ? "占比分母 = 窗口内全部" + dimLabel + "合计" + (c.covered < 0.999 ? "（Top 8 覆盖 " + formatShare(c.covered) + "，其余未列出）" : "")
@@ -3340,14 +3518,21 @@ html[data-theme="dark"] .rd-snip { --desk-base: #141821; --pin-paper: #26272d; }
           '<div class="tk-cmprow"><span class="tk-cmplabel">上期</span><span class="tk-cmptrack"><i class="tk-cmpbar prev" style="width:' + (hasData && c.prevTotal > 0 ? Math.max(1, (c.prevTotal / maxCompare) * 100).toFixed(1) + "%" : "0%") + '"></i></span><span class="tk-cmpvalue">' + (hasData && c.prevTotal > 0 ? fmtShort(c.prevTotal) : "—") + '</span></div>' +
         '</section>';
       dwrap.innerHTML = distro;
+      applyLinks();
+      syncUrl();
+      if (state.expanded) {
+        var ex = dwrap.querySelector(".tk-dex");
+        if (ex && window.requestAnimationFrame) window.requestAnimationFrame(function () { ensureVisible(ex); });
+      }
     }
 
     root.addEventListener("click", function (e) {
-      var t = e.target.closest ? e.target.closest("[data-source],[data-range],[data-dim]") : null;
+      var t = e.target.closest ? e.target.closest("[data-source],[data-range],[data-dim],[data-row]") : null;
       if (!t) return;
-      if (t.hasAttribute("data-source")) { state.source = t.getAttribute("data-source"); render(); return; }
-      if (t.hasAttribute("data-range")) { state.range = t.getAttribute("data-range"); render(); return; }
-      if (t.hasAttribute("data-dim")) { state.dimension = t.getAttribute("data-dim"); render(); return; }
+      if (t.hasAttribute("data-row")) { var key = t.getAttribute("data-row-key"); state.expanded = state.expanded === key ? null : key; render(); return; }
+      if (t.hasAttribute("data-source")) { state.source = t.getAttribute("data-source"); state.expanded = null; render(); return; }
+      if (t.hasAttribute("data-range")) { state.range = t.getAttribute("data-range"); state.expanded = null; render(); return; }
+      if (t.hasAttribute("data-dim")) { state.dimension = t.getAttribute("data-dim"); state.expanded = null; render(); return; }
     });
     root.querySelector("#tk-refresh").addEventListener("click", function () {
       var svg = this.querySelector("svg");
@@ -3356,14 +3541,16 @@ html[data-theme="dark"] .rd-snip { --desk-base: #141821; --pin-paper: #26272d; }
       bandLeft.textContent = "已刷新 · 2,548 / 2,548 文件 · 72,683 事件";
       bandRight.textContent = "生成于 " + String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0") + " · Asia/Shanghai";
     });
-    document.addEventListener("keydown", function (e) { if (e.key === "Escape") location.href = "panel--token.html" + location.search; });
+    document.addEventListener("keydown", function (e) { if (e.key === "Escape") goBack(); });
     var now = new Date();
     bandRight.textContent = "生成于 " + String(now.getHours()).padStart(2, "0") + ":" + String(now.getMinutes()).padStart(2, "0") + " · Asia/Shanghai";
     render();
+    window.setTimeout(applyLinks, 0);
+    window.addEventListener("load", applyLinks);
+    if (window.MutationObserver) new MutationObserver(applyLinks).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
   })();
   </script>
 </div>
-
     </main>
     <footer class="rd-band" aria-label="面板状态带">
       <span class="rd-stat"><span>CPU <b>38%</b></span><span class="rd-meter" aria-hidden="true"><i style="width:38%"></i></span></span>

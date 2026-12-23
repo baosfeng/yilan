@@ -2,22 +2,41 @@
 <div class="rd rd-token" data-view="token/detail-bucket">
   <div class="tk-view">
     <header class="tk-bar">
-      <a class="tk-back" href="panel--token.html" data-rd-keep-theme title="返回 Token（Esc）" aria-label="返回 Token"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M9.8 3.4 5.2 8l4.6 4.6"/></svg></a>
+      <a class="tk-back" href="panel--token.html" data-rd-keep-theme data-nav="back" title="返回 Token（Esc）" aria-label="返回 Token"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M9.8 3.4 5.2 8l4.6 4.6"/></svg></a>
       <span class="tk-crumb">Token</span><span class="tk-sep" aria-hidden="true">›</span>
       <h1 class="tk-h1">单桶详情</h1>
-      <span class="tk-sub">今日 · 点击的柱</span>
+      <span class="tk-sub" data-ctx>今日 · 全部来源</span>
       <span class="tk-nav tk-nav-fixed">
-        <button type="button" class="tk-navbtn" id="tk-prev" aria-label="上一桶" title="上一桶"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M9.8 3.4 5.2 8l4.6 4.6"/></svg></button>
-        <button type="button" class="tk-navbtn" id="tk-next" aria-label="下一桶" title="下一桶（含空桶演示）"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M6.2 3.4 10.8 8l-4.6 4.6"/></svg></button>
+        <button type="button" class="tk-navbtn" id="tk-prev" aria-label="上一桶" title="上一桶（←）"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M9.8 3.4 5.2 8l4.6 4.6"/></svg></button>
+        <button type="button" class="tk-navbtn" id="tk-next" aria-label="下一桶" title="下一桶（→）"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M6.2 3.4 10.8 8l-4.6 4.6"/></svg></button>
       </span>
     </header>
+    <div class="tk-jumps">
+      <a class="tk-linkbtn" href="token--detail-hourly.html" data-nav="hourly" data-rd-keep-theme>三段明细 <span aria-hidden="true">›</span></a>
+      <a class="tk-linkbtn" href="token--detail-trend.html" data-nav="trend-days" data-rd-keep-theme>14 天趋势 <span aria-hidden="true">›</span></a>
+      <a class="tk-linkbtn" href="token--detail-cache.html" data-nav="cache" data-rd-keep-theme>缓存命中 <span aria-hidden="true">›</span></a>
+    </div>
     <div class="tk-body" id="tk-body"></div>
   </div>
   <script>
   (function () {
     var root = document.querySelector('.rd-token[data-view="token/detail-bucket"]');
     if (!root) return;
-    var HOURS = [
+var MOCK_PRICE = { input: 0.3, output: 1.2, cache_read: 0.006 };
+var GAP_DAYS = [3, 9, 10, 11, 17, 18, 19, 20, 21];
+var SOURCE_ORDER = ["all", "dsh", "claude-code", "codex", "opencode", "gemini", "copilot", "openclaw"];
+var SOURCES = {
+  all: { label: "全部来源", share: 1, priced: true },
+  dsh: { label: "DSH", share: 0.55, priced: true },
+  "claude-code": { label: "Claude Code", share: 0.22, priced: false },
+  codex: { label: "Codex", share: 0.09, priced: false },
+  opencode: { label: "OpenCode", share: 0.05, priced: false },
+  gemini: { label: "Gemini CLI", share: 0.04, priced: false },
+  copilot: { label: "GitHub Copilot CLI", share: 0.03, priced: false },
+  openclaw: { label: "OpenClaw", share: 0.02, priced: false }
+};
+var RANGE_LABEL = { today: "今日", days7: "近 7 天", days30: "近 30 天" };
+var HOURS = [
 {"label":"00:00","req":0,"usage":null,"prev":{"uncached_in":0,"output":0,"cache_read":0,"cache_write":0}},
 {"label":"01:00","req":0,"usage":null,"prev":{"uncached_in":0,"output":0,"cache_read":0,"cache_write":0}},
 {"label":"02:00","req":0,"usage":null,"prev":{"uncached_in":0,"output":0,"cache_read":0,"cache_write":0}},
@@ -41,15 +60,119 @@
 {"label":"20:00","req":283,"usage":{"uncached_in":139039,"output":61438,"cache_read":10820345,"cache_write":0},"prev":{"uncached_in":152125,"output":64921,"cache_read":18302513,"cache_write":0}},
 {"label":"21:00","req":212,"usage":{"uncached_in":104280,"output":46079,"cache_read":8110987,"cache_write":0},"prev":{"uncached_in":114093,"output":48691,"cache_read":13726885,"cache_write":0}},
 {"label":"22:00","req":124,"usage":{"uncached_in":60830,"output":26879,"cache_read":4759773,"cache_write":0},"prev":{"uncached_in":66554,"output":28403,"cache_read":8007350,"cache_write":0}},
-{"label":"23:00","req":0,"usage":null,"prev":{"uncached_in":28523,"output":12173,"cache_read":3431721,"cache_write":0}}
-    ];
-    var BUCKETS = [14, 15, 16, 19, 20];
-    var pos = 1;
+{"label":"23:00","req":0,"usage":null,"prev":{"uncached_in":28523,"output":12173,"cache_read":3431721,"cache_write":0}}];
+function has(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
+function zero() { return { uncached_in: 0, output: 0, cache_read: 0, cache_write: 0 }; }
+function addInto(a, b) { if (!b) return; a.uncached_in += b.uncached_in || 0; a.output += b.output || 0; a.cache_read += b.cache_read || 0; a.cache_write += b.cache_write || 0; }
+function scaleUsage(u, f) { if (!u) return null; return { uncached_in: Math.round(u.uncached_in * f), output: Math.round(u.output * f), cache_read: Math.round(u.cache_read * f), cache_write: Math.round(u.cache_write * f) }; }
+function totalOf(u) { return u ? u.uncached_in + u.output + u.cache_read + u.cache_write : 0; }
+function costOf(u) { if (!u) return null; return (u.uncached_in * MOCK_PRICE.input + u.output * MOCK_PRICE.output + u.cache_read * MOCK_PRICE.cache_read + u.cache_write * MOCK_PRICE.input) / 1e6; }
+function hitRateOf(u) { if (!u) return null; var d = u.cache_read + u.uncached_in; return d > 0 ? u.cache_read / d : null; }
+function savedOf(u) { return u ? u.cache_read * Math.max(0, MOCK_PRICE.input - MOCK_PRICE.cache_read) / 1e6 : null; }
+function noise(offset, salt) {
+  var h = (Math.imul(offset + 1, 2654435761) + Math.imul(salt + 7, 40503)) >>> 0;
+  h ^= h >>> 13; h = Math.imul(h, 1274126177) >>> 0; h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
+}
+function dayUsage(daysAgo) {
+  if (GAP_DAYS.indexOf(daysAgo) >= 0) return null;
+  var base = 2.7e6 + noise(daysAgo, 11) * 5.1e6;
+  var hit = 0.9755 + noise(daysAgo, 23) * 0.0165;
+  var uncached = Math.round(base);
+  var cache = Math.round((base * hit) / (1 - hit));
+  var output = Math.round(base * (0.33 + noise(daysAgo, 37) * 0.18));
+  return { uncached_in: uncached, output: output, cache_read: cache, cache_write: 0 };
+}
+function dayRequests(d, u) { if (!u) return 0; return Math.round(u.uncached_in / (430 + noise(d, 53) * 290)); }
+function pad(n) { return String(n).padStart(2, '0'); }
+function dayLabel(ago) { var dt = new Date(); dt.setHours(0, 0, 0, 0); dt.setDate(dt.getDate() - ago); return pad(dt.getMonth() + 1) + '-' + pad(dt.getDate()); }
+function hoursData() { return HOURS.map(function (h, i) { return { label: pad(i) + ':00', hour: i, usage: h.usage, prev: h.prev, req: h.req || 0 }; }); }
+function daysData(span) {
+  var out = [];
+  for (var ago = span - 1; ago >= 0; ago--) {
+    var u = dayUsage(ago);
+    out.push({ label: dayLabel(ago), ago: ago, usage: u, prev: dayUsage(ago + span), req: dayRequests(ago, u) });
+  }
+  return out;
+}
+function rangeSummary(range) {
+  var u = zero(), p = zero(), req = 0, prevReq = 0, gaps = 0;
+  if (range === 'today') {
+    HOURS.forEach(function (h) { addInto(u, h.usage); addInto(p, h.prev); req += h.req || 0; });
+    return { range: range, usage: u, prev: p, req: req, prevReq: 0, sessions: 2392 };
+  }
+  var span = range === 'days7' ? 7 : 30;
+  for (var i = 0; i < span; i++) {
+    var d = dayUsage(i); if (!d) gaps += 1; addInto(u, d); req += dayRequests(i, d);
+    var pd = dayUsage(i + span); addInto(p, pd); prevReq += dayRequests(i + span, pd);
+  }
+  return { range: range, usage: u, prev: p, req: req, prevReq: prevReq, sessions: Math.max(0, 2548 - gaps * 12) };
+}
+function daysForRange(range) { return range === 'today' ? hoursData() : daysData(range === 'days7' ? 7 : 30); }
+    var PATHS = { hourly: "token--detail-hourly.html", trend: "token--detail-trend.html", cache: "token--detail-cache.html", bucket: "token--detail-bucket.html", panel: "panel--token.html" };
     var MODELS = [
       { label: "deepseek-account/deepseek-flash", share: 0.42 },
       { label: "ollama/deepseek-v4.1-flash", share: 0.31 },
       { label: "ollama-flash/deepseek-v4.1-flash:cloud", share: 0.20 }
     ];
+    var state = { range: "today", source: "all", from: "panel", dim: null, bucket: null };
+    try {
+      var q = new URLSearchParams(location.search);
+      var qr = q.get("range"); if (qr && has(RANGE_LABEL, qr)) state.range = qr;
+      var qs = q.get("source"); if (qs && has(SOURCES, qs)) state.source = qs;
+      var qf = q.get("from"); if (qf === "hourly" || qf === "panel" || qf === "trend" || qf === "cache" || qf === "distro") state.from = qf;
+      var qd = q.get("dim"); if (qd === "hour" || qd === "day") state.dim = qd;
+      var qb = q.get("bucket"); if (qb !== null && /^[0-9]+$/.test(qb)) state.bucket = Number(qb);
+    } catch (e) {}
+    function isDark() { return document.documentElement.getAttribute("data-theme") === "dark"; }
+    function urlFor(path, params) {
+      var sp = new URLSearchParams();
+      Object.keys(params || {}).forEach(function (k) { var v = params[k]; if (v !== undefined && v !== null && v !== "") sp.set(k, v); });
+      if (isDark()) sp.set("theme", "dark");
+      var s = sp.toString();
+      return path + (s ? "?" + s : "");
+    }
+    var kind = state.dim === "hour" ? "hour" : state.dim === "day" ? "days30" : state.range === "today" ? "hour" : state.range === "days7" ? "days7" : "days30";
+    var list = kind === "hour" ? hoursData() : daysData(kind === "days7" ? 7 : 30);
+    var NAV = list.map(function (_, i) { return i; });
+    var pos = kind === "hour" ? 15 : list.length - 1;
+    if (state.bucket !== null && state.bucket >= 0 && state.bucket < list.length) pos = state.bucket;
+    function curIndex() { return NAV[pos]; }
+    var sh = SOURCES[state.source].share, src = SOURCES[state.source];
+    root.querySelector("[data-ctx]").textContent = RANGE_LABEL[state.range] + " · " + src.label;
+    function backHref() {
+      var bi = curIndex();
+      if (state.from === "hourly") return urlFor(PATHS.hourly, { bucket: bi, range: state.range, source: state.source });
+      if (state.from === "trend") return urlFor(PATHS.trend, { range: state.range, source: state.source, day: bi });
+      if (state.from === "cache") return urlFor(PATHS.cache, { range: state.range, source: state.source });
+      return urlFor(PATHS.panel, { range: state.range, source: state.source });
+    }
+    function navHref(name) {
+      var bi = curIndex();
+      if (name === "back") return backHref();
+      if (name === "hourly") return urlFor(PATHS.hourly, { range: state.range, source: state.source, bucket: bi });
+      if (name === "trend-days") {
+        if (kind === "hour") return urlFor(PATHS.trend, { range: "days7", source: state.source });
+        return urlFor(PATHS.trend, { range: state.range, source: state.source, day: bi });
+      }
+      return urlFor(PATHS[name], { range: state.range, source: state.source });
+    }
+    function applyLinks() {
+      root.querySelectorAll("a[data-nav]").forEach(function (a) { a.setAttribute("href", navHref(a.getAttribute("data-nav"))); });
+      var back = root.querySelector('a[data-nav="back"]');
+      var backLabel = state.from === "hourly" ? "返回三段明细（Esc）" : state.from === "trend" ? "返回趋势明细（Esc）" : state.from === "cache" ? "返回缓存命中（Esc）" : "返回 Token（Esc）";
+      if (back) { back.title = backLabel; back.setAttribute("aria-label", backLabel.replace("（Esc）", "")); }
+    }
+    function goBack() { location.href = backHref(); }
+    function syncUrl() {
+      try {
+        var u = new URL(location.href);
+        u.searchParams.set("range", state.range);
+        u.searchParams.set("source", state.source);
+        u.searchParams.set("bucket", String(curIndex()));
+        history.replaceState(null, "", u.pathname + u.search + u.hash);
+      } catch (e) {}
+    }
     function fmtCount(v) { return v == null || !isFinite(v) ? "—" : Math.round(v).toLocaleString("en-US"); }
     function fmtShort(v) {
       if (v == null || !isFinite(v)) return "—";
@@ -62,26 +185,25 @@
       return sign + n.toFixed(2) + un[u];
     }
     function formatShare(r) { return r == null || !isFinite(r) ? "—" : (r * 100).toFixed(1) + "%"; }
-    function totalOf(u) { return u ? u.uncached_in + u.output + u.cache_read + u.cache_write : 0; }
     var bodyEl = root.querySelector("#tk-body");
     function render() {
-      var hourIndex = BUCKETS[pos];
-      var h = HOURS[hourIndex];
-      var usage = h.usage;
-      var req = h.req;
-      var prev = h.prev;
-      var total = totalOf(usage);
-      var prevTotal = totalOf(prev);
+      var bi = curIndex();
+      var h = list[bi];
+      var usage = scaleUsage(h.usage, sh), prev = scaleUsage(h.prev, sh), req = Math.round((h.req || 0) * sh);
+      var total = totalOf(usage), prevTotal = totalOf(prev);
       var delta = usage && prev && prevTotal > 0 ? (total - prevTotal) / prevTotal : null;
       var totalHtml = usage == null ? "—" : fmtShort(total) + '<em>tok</em>';
       var deltaHtml = delta == null ? "—" : (delta > 0 ? "↑ " : delta < 0 ? "↓ " : "持平 ") + (delta === 0 ? "" : Math.abs(delta * 100).toFixed(1) + "%");
       var deltaCls = delta != null && delta > 0 ? " up" : delta != null && delta < 0 ? " down" : "";
+      var prevLabel = kind === "hour" ? "昨日同时段 " : "上一周期 ";
+      var origin = kind === "hour" ? h.label + " · UTC+8" : h.label + " · 全天";
+      var emptyNote = kind === "hour" ? "这一桶没有会话落地，图上按空列处理；不补 0、不插值。" : "这一天没有会话落地，图上按空列处理；不补 0、不插值。";
       var html = '<section class="tk-card tk-bhero" aria-label="单桶汇总">' +
         '<div class="tk-bmain"><span class="tk-blabel">' + h.label + ' · 单桶明细</span><span class="tk-btotal' + (usage == null ? " missing" : "") + '">' + totalHtml + '</span></div>' +
-        '<div class="tk-bside"><span class="tk-breq">' + fmtCount(req) + ' 请求</span><span class="tk-bprev">昨日同时段 ' + (usage == null ? "—" : fmtShort(prevTotal)) + '</span><span class="tk-bdelta' + deltaCls + '">' + deltaHtml + '</span></div>' +
+        '<div class="tk-bside"><span class="tk-breq">' + fmtCount(req) + ' 请求</span><span class="tk-bprev">' + prevLabel + (usage == null ? "—" : fmtShort(prevTotal)) + '</span><span class="tk-bdelta' + deltaCls + '">' + deltaHtml + '</span></div>' +
         '</section>';
       if (usage == null) {
-        html += '<section class="tk-card tk-empty" role="status"><span class="tk-empty-title">该桶无数据（—）</span><span class="tk-empty-sub">这一桶没有会话落地，图上按空列处理；不补 0、不插值。</span></section>' +
+        html += '<section class="tk-card tk-empty" role="status"><span class="tk-empty-title">该桶无数据（—）</span><span class="tk-empty-sub">' + emptyNote + '</span></section>' +
           '<p class="tk-note">单桶 = 该小时 / 该天窗口内的事件合计；provider 只在悬停文案里给出。</p>';
         bodyEl.innerHTML = html;
         return;
@@ -99,7 +221,7 @@
             '<span class="tk-sshare">' + (r.share == null ? "—" : formatShare(r.share)) + '</span>' +
             '<span class="tk-svalue" title="' + fmtCount(r.value) + '">' + fmtShort(r.value) + '</span></div>';
         }).join("") +
-        '<div class="tk-srow tk-meta"><span class="tk-sname">起始</span><span class="tk-mvalue">' + h.label + ' · UTC+8</span><span class="tk-svalue">' + fmtCount(req) + ' req</span></div>' +
+        '<div class="tk-srow tk-meta"><span class="tk-sname">起始</span><span class="tk-mvalue">' + origin + '</span><span class="tk-svalue">' + fmtCount(req) + ' req</span></div>' +
         '</section>';
       var maxShare = MODELS.reduce(function (m, x) { return Math.max(m, x.share); }, 0.0001);
       html += '<section class="tk-card tk-models" aria-label="Top 模型">' +
@@ -114,17 +236,18 @@
       html += '<p class="tk-note">单桶 = 该小时 / 该天窗口内的事件合计；provider 只在悬停文案里给出。</p>';
       bodyEl.innerHTML = html;
     }
-    function step(dir) { pos = (pos + dir + BUCKETS.length) % BUCKETS.length; render(); }
+    function step(dir) { pos = (pos + dir + NAV.length) % NAV.length; render(); syncUrl(); applyLinks(); }
     root.querySelector("#tk-prev").addEventListener("click", function () { step(-1); });
     root.querySelector("#tk-next").addEventListener("click", function () { step(1); });
-    root.querySelector("#tk-prev").setAttribute("title", "上一桶");
-    root.querySelector("#tk-next").setAttribute("title", "下一桶（含空桶演示）");
     document.addEventListener("keydown", function (e) {
-      if (e.key === "Escape") location.href = "panel--token.html" + location.search;
+      if (e.key === "Escape") goBack();
       if (e.key === "ArrowLeft") step(-1);
       if (e.key === "ArrowRight") step(1);
     });
-    render();
+    render(); applyLinks();
+    window.setTimeout(applyLinks, 0);
+    window.addEventListener("load", applyLinks);
+    if (window.MutationObserver) new MutationObserver(applyLinks).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
   })();
   </script>
 </div>
