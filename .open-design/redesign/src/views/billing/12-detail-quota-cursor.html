@@ -1,38 +1,38 @@
 <!-- view {"group":"billing","id":"detail-quota-cursor","title":"额度 · Cursor 本月配额（已限流）","kind":"panel","tab":"billing","canvas":"432x560","flush":false,"domain":"billing"} -->
-<div class="rd rd-billing" data-view="billing/detail-quota-cursor">
-  <div class="bt-view bt-detail">
-    <header class="bt-bar">
-      <a class="bt-back" href="panel--billing.html" data-rd-keep-theme title="返回额度" aria-label="返回额度"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M9.8 3.4 5.2 8l4.6 4.6"/></svg><span>额度</span></a>
-      <h2 class="bt-h2">Cursor</h2>
-      <span class="bt-chip danger" data-chip>已限流</span>
-      <button type="button" class="bt-iconbtn bt-push" id="bt-refresh" aria-label="刷新 Cursor 额度" title="刷新额度"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.6-3.7M13 2.6V6h-3.4"/></svg></button>
+<div class="rd rd-billing" data-view="billing/detail-quota-cursor" data-od-id="cu-root">
+  <div class="bt-view bt-detail" data-od-id="cu-view">
+    <header class="bt-bar" data-od-id="cu-bar">
+      <a class="bt-back" href="panel--billing.html" data-rd-keep-theme title="返回额度" aria-label="返回额度" data-od-id="cu-back"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M9.8 3.4 5.2 8l4.6 4.6"/></svg><span>额度</span></a>
+      <h2 class="bt-h2" data-od-id="cu-title">Cursor</h2>
+      <span class="bt-chip danger" data-chip data-od-id="cu-chip">已限流</span>
+      <button type="button" class="bt-iconbtn bt-push" id="bt-refresh" aria-label="刷新 Cursor 额度" title="刷新额度" data-od-id="cu-refresh"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.6-3.7M13 2.6V6h-3.4"/></svg></button>
     </header>
 
-    <section class="bt-card bt-hcard" aria-label="Cursor 概览">
-      <div class="bt-prov">
+    <section class="bt-card bt-hcard" aria-label="Cursor 概览" data-od-id="cu-hero-card">
+      <div class="bt-prov" data-od-id="cu-prov">
         <span class="bt-psym cursor" aria-hidden="true">C</span>
         <span class="bt-pname">Cursor</span>
         <span class="bt-pstamp" data-stamp>22:38 更新</span>
       </div>
-      <div class="bt-heroval"><b class="bt-bignum danger">0%</b><span class="bt-biglabel">本月剩余</span><span class="bt-bigcur">USD</span></div>
-      <div class="bt-herosub">已用 $200 / $200 · 12 天后重置 · 单窗口（本月）</div>
-      <div class="bt-actionsrow" role="group" aria-label="Cursor 操作">
-        <a class="bt-btn ghost sm" href="billing--credential-dialog.html#provider=cursor&from=billing--detail-quota-cursor" data-rd-keep-theme>更新凭据</a>
-        <a class="bt-btn ghost sm" href="billing--instances.html" data-rd-keep-theme>管理来源</a>
-        <a class="bt-btn ghost sm" href="panel--billing.html" data-rd-keep-theme>返回额度</a>
+      <div class="bt-heroval" data-od-id="cu-hero"><b class="bt-bignum danger" data-od-id="cu-bignum">0%</b><span class="bt-biglabel">本月剩余</span><span class="bt-bigcur">USD</span></div>
+      <div class="bt-herosub" data-od-id="cu-herosub">已用 $200 / $200 · 12 天后重置 · 单窗口（本月）</div>
+      <div class="bt-actionsrow" role="group" aria-label="Cursor 操作" data-od-id="cu-actions">
+        <a class="bt-btn ghost sm" href="billing--credential-dialog.html#provider=cursor&from=billing--detail-quota-cursor" data-rd-keep-theme data-od-id="cu-act-cred">更新凭据</a>
+        <a class="bt-btn ghost sm" href="billing--instances.html" data-rd-keep-theme data-od-id="cu-act-manage">管理来源</a>
+        <a class="bt-btn ghost sm" href="panel--billing.html" data-rd-keep-theme data-od-id="cu-act-back">返回额度</a>
       </div>
     </section>
-    <section class="bt-card bt-sec" aria-label="全部窗口">
-      <div class="bt-sechead"><span class="bt-sectitle">全部窗口</span><span class="bt-secnote">1 个 · 数值为剩余比例</span></div>
-      <div class="bt-errbox"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.2 14 13H2z"/><path d="M8 6.4v3M8 11.2v.2"/></svg><span class="txt"><b>本月额度已用尽，当前已限流。</b> 窗口在 12 天后重置，重置后恢复可用。</span></div>
-        <div class="bt-wrow" data-level="danger">
+    <section class="bt-card bt-sec" aria-label="全部窗口" data-od-id="cu-windows-card">
+      <div class="bt-sechead" data-od-id="cu-windows-head"><span class="bt-sectitle">全部窗口</span><span class="bt-secnote">1 个 · 数值为剩余比例</span></div>
+      <div class="bt-errbox" data-od-id="cu-errbox"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.2 14 13H2z"/><path d="M8 6.4v3M8 11.2v.2"/></svg><span class="txt"><b>本月额度已用尽，当前已限流。</b> 窗口在 12 天后重置，重置后恢复可用。</span></div>
+        <div class="bt-wrow" data-level="danger" data-od-id="cu-wrow">
           <div class="bt-wtop"><span class="bt-wname">本月</span><span class="bt-wbadge">已限流</span><span class="bt-wval">0%</span></div>
           <div class="bt-wtrack"><i style="width:0%"></i><span class="mark" style="left:40%"></span></div>
           <div class="bt-wsub"><span class="bt-wused">已用 $200 / $200</span><span class="bt-wreset">12 天后重置</span></div>
         </div>
-      <p class="bt-note bt-usagenote">用量明细：该来源只提供额度百分比，没有用量明细。</p>
+      <p class="bt-note bt-usagenote" data-od-id="cu-usagenote">用量明细：该来源只提供额度百分比，没有用量明细。</p>
     </section>
-    <div class="bt-toast" id="bt-toast" role="status" aria-live="polite"></div>
+    <div class="bt-toast" id="bt-toast" role="status" aria-live="polite" data-od-id="cu-toast"></div>
   </div>
   <script>(function () {
     var root = document.querySelector('.rd-billing[data-view="billing/detail-quota-cursor"]');

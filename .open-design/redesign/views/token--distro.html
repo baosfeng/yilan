@@ -2865,6 +2865,11 @@ html[data-theme="dark"] .rd-snip { --desk-base: #141821; --pin-paper: #26272d; }
 .rd-system .sys-pd-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .rd-system .sys-pd-id { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .rd-system .sys-pd-name { font-size: 13px; font-weight: 700; line-height: 17px; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+/* 生产入口：进程树卡片标题 → 独立进程树页；内嵌详情名称 → 完整进程详情页（视觉同原型 span，去下划线）。 */
+.rd-system a.sys-ctitle { text-decoration: none; cursor: pointer; align-items: center; min-height: 28px; margin: -5px 0; }
+.rd-system a.sys-ctitle:hover { color: var(--accent-ink); }
+.rd-system a.sys-pd-name { text-decoration: none; cursor: pointer; display: inline-flex; align-items: center; min-height: 28px; margin: -5px 0; }
+.rd-system a.sys-pd-name:hover { color: var(--accent-ink); }
 .rd-system .sys-pd-sub { display: flex; align-items: baseline; gap: 6px; min-width: 0; font-size: 11px; line-height: 14px; color: var(--ink-3); }
 .rd-system .sys-pd-raw { min-width: 0; font-size: 11px; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rd-system .sys-pd-sub .sys-meta { flex: none; }
@@ -3205,30 +3210,30 @@ html[data-theme="dark"] .rd-snip { --desk-base: #141821; --pin-paper: #26272d; }
       <div class="rd-seg" role="tablist" aria-label="面板页签（网络 / 额度 / Token / 系统）"><a class="rd-tab" role="tab" href="panel--network.html" data-rd-keep-theme aria-selected="false"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.6 8h2.9l1.7-4 3 8 1.7-4h3.5"/></svg><span>网络</span></a><a class="rd-tab" role="tab" href="panel--billing.html" data-rd-keep-theme aria-selected="false"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.4 11.6a5.8 5.8 0 1 1 11.2 0"/><path d="M8 11.4l2.7-3.3"/><circle cx="8" cy="11.5" r=".6" fill="currentColor" stroke="none"/></svg><span>额度</span></a><a class="rd-tab" role="tab" href="panel--token.html" data-rd-keep-theme aria-selected="true" aria-current="page"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3 8 8l5-5"/><path d="M8 8v5"/></svg><span>Token</span></a><a class="rd-tab" role="tab" href="panel--system.html" data-rd-keep-theme aria-selected="false"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.8" y="2.6" width="12.4" height="8.4" rx="1.8"/><path d="M5.2 13.4h5.6M8 11v2.4"/></svg><span>系统</span></a></div>
     </header>
     <main class="rd-content" id="rd-content" role="tabpanel">
-<div class="rd rd-token" data-view="token/distro">
-  <div class="tk-view">
-    <header class="tk-head">
-      <h1>Token</h1>
-      <span class="tk-sourcebadge" id="tk-badge" title="数据源：DSH · Claude Code · Codex · OpenCode（本机会话事件流）">全部来源</span>
-      <span class="tk-sess" id="tk-sess">2,392 会话</span>
-      <div class="tk-headactions">
-        <div class="tk-seg" role="tablist" aria-label="统计范围" id="tk-range">
+<div class="rd rd-token" data-view="token/distro" data-od-id="tkd-root">
+  <div class="tk-view" data-od-id="tkd-view">
+    <header class="tk-head" data-od-id="tkd-head">
+      <h1 data-od-id="tkd-title">Token</h1>
+      <span class="tk-sourcebadge" id="tk-badge" title="数据源：DSH · Claude Code · Codex · OpenCode（本机会话事件流）" data-od-id="tkd-badge">全部来源</span>
+      <span class="tk-sess" id="tk-sess" data-od-id="tkd-sess">2,392 会话</span>
+      <div class="tk-headactions" data-od-id="tkd-headactions">
+        <div class="tk-seg" role="tablist" aria-label="统计范围" id="tk-range" data-od-id="tkd-range">
           <button type="button" role="tab" class="on" data-range="today" aria-selected="true">今日</button>
           <button type="button" role="tab" data-range="days7" aria-selected="false">近 7 天</button>
           <button type="button" role="tab" data-range="days30" aria-selected="false">近 30 天</button>
         </div>
-        <button type="button" class="tk-iconbtn" id="tk-refresh" aria-label="刷新 Token 索引" title="刷新索引（增量）"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.6-3.7M13 2.6V6h-3.4"/></svg></button>
+        <button type="button" class="tk-iconbtn" id="tk-refresh" aria-label="刷新 Token 索引" title="刷新索引（增量）" data-od-id="tkd-refresh"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.6-3.7M13 2.6V6h-3.4"/></svg></button>
       </div>
     </header>
-    <div class="tk-switch">
-      <div class="tk-seg" role="tablist" aria-label="切换 Token 屏：总览 / 分布" id="tk-screen">
-        <a href="panel--token.html" data-rd-keep-theme data-nav="back" role="tab" aria-selected="false">总览</a>
-        <button type="button" role="tab" class="on" aria-selected="true">分布</button>
+    <div class="tk-switch" data-od-id="tkd-switch">
+      <div class="tk-seg" role="tablist" aria-label="切换 Token 屏：总览 / 分布" id="tk-screen" data-od-id="tkd-screen">
+        <a href="panel--token.html" data-rd-keep-theme data-nav="back" role="tab" aria-selected="false" data-od-id="tkd-tab-overview">总览</a>
+        <button type="button" role="tab" class="on" aria-selected="true" data-od-id="tkd-tab-distro">分布</button>
       </div>
     </div>
-    <div class="tk-sources" role="group" aria-label="按来源筛选：全部 / DSH / Claude Code / Codex / OpenCode / Gemini CLI / GitHub Copilot CLI / OpenClaw" id="tk-sources"></div>
-    <div class="tk-dwrap" id="tk-dwrap"></div>
-    <footer class="tk-band"><span class="tk-bandleft" id="tk-bandleft" title="已索引 2,548 / 2,548 文件 · 72,683 事件 · 上次扫描 2 分钟前">2,548 文件 · 72,683 事件 · 2 分钟前</span><span class="tk-bandright" id="tk-bandright">生成于 — · Asia/Shanghai</span></footer>
+    <div class="tk-sources" role="group" aria-label="按来源筛选：全部 / DSH / Claude Code / Codex / OpenCode / Gemini CLI / GitHub Copilot CLI / OpenClaw" id="tk-sources" data-od-id="tkd-sources"></div>
+    <div class="tk-dwrap" id="tk-dwrap" data-od-id="tkd-dwrap"></div>
+    <footer class="tk-band" data-od-id="tkd-band"><span class="tk-bandleft" id="tk-bandleft" title="已索引 2,548 / 2,548 文件 · 72,683 事件 · 上次扫描 2 分钟前" data-od-id="tkd-bandleft">2,548 文件 · 72,683 事件 · 2 分钟前</span><span class="tk-bandright" id="tk-bandright" data-od-id="tkd-bandright">生成于 — · Asia/Shanghai</span></footer>
   </div>
   <script>
   (function () {

@@ -2,16 +2,19 @@
   import { formatRate } from "../format";
   import type { NetworkSeriesPoint } from "../system/api";
 
+  /// 进程流量详情曲线（原型 panel/02-network-process.html .ph-n-curve）。
   let {
     points,
     loading = false,
     failed = false,
     minutes = 5,
+    label = "",
   }: {
     points: NetworkSeriesPoint[];
     loading?: boolean;
     failed?: boolean;
     minutes?: number;
+    label?: string;
   } = $props();
 
   const W = 300;
@@ -51,42 +54,41 @@
   }
 </script>
 
-<div class="plot">
-  {#if loading}
-    <p class="empty">载入 {minutes} 分钟历史…</p>
-  {:else if failed}
-    <p class="empty">{minutes} 分钟历史读取失败 —</p>
-  {:else if points.length < 2}
-    <p class="empty">暂无 {minutes} 分钟历史采样 —</p>
-  {:else}
+{#if loading}
+  <div class="ph-n-curve"><p class="ph-n-empty">载入 {minutes} 分钟历史…</p></div>
+{:else if failed}
+  <div class="ph-n-curve"><p class="ph-n-empty">{minutes} 分钟历史读取失败 —</p></div>
+{:else if points.length < 2}
+  <div class="ph-n-curve"><p class="ph-n-empty">暂无 {minutes} 分钟历史采样 —</p></div>
+{:else}
+  <div class="ph-n-curve">
     <span class="ymax">{formatRate(chart.yMax)}</span>
     <svg
-      class="chart"
       viewBox={`0 0 ${W} ${H}`}
       preserveAspectRatio="none"
       role="img"
-      aria-label={`近 ${minutes} 分钟进程速率`}
+      aria-label={label || `近 ${minutes} 分钟下行 / 上行速率`}
     >
       {#each [0.25, 0.5, 0.75] as tick (tick)}
         <line class="grid" x1="0" x2={W} y1={H * tick} y2={H * tick} />
       {/each}
       <line class="base" x1="0" x2={W} y1={H - PAD} y2={H - PAD} />
-      {#if chart.rx}
+      {#if chart.tx}
         <path
-          d={chart.rx}
+          d={chart.tx}
           fill="none"
-          stroke="var(--series-down)"
+          stroke="var(--series-up)"
           stroke-width="1.6"
           stroke-linejoin="round"
           stroke-linecap="round"
           vector-effect="non-scaling-stroke"
         />
       {/if}
-      {#if chart.tx}
+      {#if chart.rx}
         <path
-          d={chart.tx}
+          d={chart.rx}
           fill="none"
-          stroke="var(--series-up)"
+          stroke="var(--series-down)"
           stroke-width="1.6"
           stroke-linejoin="round"
           stroke-linecap="round"
@@ -99,71 +101,5 @@
       <span class="hint"><i class="dot down"></i>下行 <i class="dot up"></i>上行</span>
       <span>{timeLabel(points[points.length - 1]?.ts_ms)}</span>
     </div>
-  {/if}
-</div>
-
-<style>
-  .plot { position: relative; }
-
-  .chart {
-    width: 100%;
-    height: 58px;
-    display: block;
-    margin-top: 2px;
-  }
-
-  .grid {
-    stroke: var(--track);
-    stroke-width: 1;
-    vector-effect: non-scaling-stroke;
-  }
-
-  .base {
-    stroke: var(--hairline-strong);
-    stroke-width: 1;
-    vector-effect: non-scaling-stroke;
-  }
-
-  .ymax {
-    position: absolute;
-    top: 0;
-    left: 1px;
-    font-size: 11px;
-    line-height: 1;
-    color: var(--ink-3);
-    background: var(--card);
-    padding: 0 2px;
-    border-radius: 3px;
-    pointer-events: none;
-    font-variant-numeric: tabular-nums;
-  }
-
-  .axis {
-    display: flex;
-    justify-content: space-between;
-    align-items: baseline;
-    font-size: 11px;
-    color: var(--ink-3);
-    font-variant-numeric: tabular-nums;
-    margin-top: 1px;
-  }
-
-  .hint { color: var(--ink-2); display: inline-flex; align-items: center; gap: 3px; }
-
-  .dot {
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    display: inline-block;
-  }
-
-  .dot.down { background: var(--series-down); }
-  .dot.up { background: var(--series-up); }
-
-  .empty {
-    margin: 12px 0 10px;
-    text-align: center;
-    font-size: 12px;
-    color: var(--ink-3);
-  }
-</style>
+  </div>
+{/if}

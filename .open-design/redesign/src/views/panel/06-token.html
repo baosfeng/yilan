@@ -1,33 +1,33 @@
 <!-- view {"group":"panel","id":"token","title":"主面板 · Token","kind":"panel","tab":"token","canvas":"432x560","flush":false,"domain":"panel"} -->
-<div class="rd rd-panel" data-view="panel/token">
-  <div class="ph-tk-page">
-    <header class="ph-head">
-      <h1 class="ph-h1">Token</h1>
-      <span class="ph-tk-source" data-src-badge title="数据源：DSH · Claude Code · Codex · OpenCode · Gemini CLI · GitHub Copilot CLI · OpenClaw（本机会话事件流）">全部来源</span>
-      <span class="ph-tk-sessions" data-sessions>2,392 会话</span>
+<div class="rd rd-panel" data-view="panel/token" data-od-id="tk-root">
+  <div class="ph-tk-page" data-od-id="tk-page">
+    <header class="ph-head" data-od-id="tk-head">
+      <h1 class="ph-h1" data-od-id="tk-title">Token</h1>
+      <span class="ph-tk-source" data-src-badge title="数据源：DSH · Claude Code · Codex · OpenCode · Gemini CLI · GitHub Copilot CLI · OpenClaw（本机会话事件流）" data-od-id="tk-source">全部来源</span>
+      <span class="ph-tk-sessions" data-sessions data-od-id="tk-sessions">2,392 会话</span>
       <span class="ph-tk-head-act">
-        <div class="ph-seg" role="group" aria-label="统计范围" data-range-seg>
+        <div class="ph-seg" role="group" aria-label="统计范围" data-range-seg data-od-id="tk-range">
           <button type="button" aria-pressed="true" data-range="today">今日</button>
           <button type="button" aria-pressed="false" data-range="days7">近 7 天</button>
           <button type="button" aria-pressed="false" data-range="days30">近 30 天</button>
         </div>
-        <button type="button" class="ph-btn icon" aria-label="刷新 Token 索引" title="刷新索引（增量）" data-refresh><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.6-3.7M13 2.6V6h-3.4"/></svg></button>
+        <button type="button" class="ph-btn icon" aria-label="刷新 Token 索引" title="刷新索引（增量）" data-refresh data-od-id="tk-refresh"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.6-3.7M13 2.6V6h-3.4"/></svg></button>
       </span>
     </header>
 
-    <div class="ph-tk-switch">
+    <div class="ph-tk-switch" data-od-id="tk-switch">
       <div class="ph-tk-switch-row">
-        <div class="ph-seg" role="tablist" aria-label="切换 Token 屏：总览 / 分布" data-screen-seg>
-          <button type="button" role="tab" aria-selected="true" aria-current="page" data-screen="overview">总览</button>
-          <a href="token--distro.html" role="tab" aria-selected="false" data-screen="distro" data-nav="distro" data-rd-keep-theme title="打开完整分布屏">分布</a>
+        <div class="ph-seg" role="tablist" aria-label="切换 Token 屏：总览 / 分布" data-screen-seg data-od-id="tk-screen-seg">
+          <button type="button" role="tab" aria-selected="true" aria-current="page" data-screen="overview" data-od-id="tk-screen-overview">总览</button>
+          <a href="token--distro.html" role="tab" aria-selected="false" data-screen="distro" data-nav="distro" data-rd-keep-theme title="打开完整分布屏" data-od-id="tk-screen-distro">分布</a>
         </div>
         <span class="ph-muted" data-screen-hint>总览 · 用量 / 缓存 / 5h 窗口</span>
       </div>
-      <div class="ph-tk-srcbar" role="group" aria-label="按来源筛选：全部 / DSH / Claude Code / Codex / OpenCode / Gemini CLI / GitHub Copilot CLI / OpenClaw" data-srcbar>
-        <button type="button" class="ph-tk-srcchip active" aria-pressed="true" data-src="all" title="全部来源">全部</button>
-        <button type="button" class="ph-tk-srcchip" aria-pressed="false" data-src="dsh" title="DSH · 占 55%">DSH</button>
-        <button type="button" class="ph-tk-srcchip" aria-pressed="false" data-src="claude-code" title="Claude Code · 占 22%">Claude Code</button>
-        <button type="button" class="ph-tk-srcchip" aria-pressed="false" data-src="codex" title="Codex · 占 9%">Codex</button>
+      <div class="ph-tk-srcbar" role="group" aria-label="按来源筛选：全部 / DSH / Claude Code / Codex / OpenCode / Gemini CLI / GitHub Copilot CLI / OpenClaw" data-srcbar data-od-id="tk-srcbar">
+        <button type="button" class="ph-tk-srcchip active" aria-pressed="true" data-src="all" title="全部来源" data-od-id="tk-chip-all">全部</button>
+        <button type="button" class="ph-tk-srcchip" aria-pressed="false" data-src="dsh" title="DSH · 占 55%" data-od-id="tk-chip-dsh">DSH</button>
+        <button type="button" class="ph-tk-srcchip" aria-pressed="false" data-src="claude-code" title="Claude Code · 占 22%" data-od-id="tk-chip-claude">Claude Code</button>
+        <button type="button" class="ph-tk-srcchip" aria-pressed="false" data-src="codex" title="Codex · 占 9%" data-od-id="tk-chip-codex">Codex</button>
         <button type="button" class="ph-tk-srcchip" aria-pressed="false" data-src="opencode" title="OpenCode · 占 5%">OpenCode</button>
         <button type="button" class="ph-tk-srcchip" aria-pressed="false" data-src="gemini" title="Gemini CLI · 占 4%">Gemini CLI</button>
         <button type="button" class="ph-tk-srcchip" aria-pressed="false" data-src="copilot" title="GitHub Copilot CLI · 占 3%">GitHub Copilot CLI</button>
@@ -36,49 +36,49 @@
     </div>
 
     <div class="ph-tk-overview">
-      <a class="ph-card ph-tk-hero ph-tk-click" href="token--detail-trend.html" data-nav="trend" data-rd-keep-theme title="总 Token · 查看趋势明细">
+      <a class="ph-card ph-tk-hero ph-tk-click" href="token--detail-trend.html" data-nav="trend" data-rd-keep-theme title="总 Token · 查看趋势明细" data-od-id="tk-hero">
         <div class="ph-tk-hero-main">
           <span class="ph-tk-hero-label" data-hero-label>总 Token · 今日</span>
-          <span class="ph-tk-hero-value"><span data-hero>2.65 亿</span><em>tok</em></span>
+          <span class="ph-tk-hero-value" data-od-id="tk-hero-value"><span data-hero>2.65 亿</span><em>tok</em></span>
         </div>
         <div class="ph-tk-hero-side">
-          <span class="ph-tk-delta down" data-delta>较上一周期 ↓ 59.1%</span>
+          <span class="ph-tk-delta down" data-delta data-od-id="tk-hero-delta">较上一周期 ↓ 59.1%</span>
           <span class="ph-tk-sub" data-sub>成本 $4.31 · 6,739 请求 · 98.7% 命中</span>
         </div>
         <svg class="ph-tk-chev" viewBox="0 0 16 16" aria-hidden="true"><path d="m6.5 4 4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
       </a>
       <div class="ph-tk-families">
-        <a class="ph-card ph-tk-fam ph-tk-click" href="token--detail-cache.html" data-nav="cache" data-rd-keep-theme title="未缓存输入 · 查看缓存命中详情">
+        <a class="ph-card ph-tk-fam ph-tk-click" href="token--detail-cache.html" data-nav="cache" data-rd-keep-theme title="未缓存输入 · 查看缓存命中详情" data-od-id="tk-fam-uncached">
           <div class="ph-tk-fam-text"><span class="ph-tk-fam-label">未缓存输入<svg class="ph-tk-chev sm" viewBox="0 0 16 16" aria-hidden="true"><path d="m6.5 4 4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="ph-tk-fam-line"><span class="ph-tk-fam-value" data-fam="uncached">331 万</span><span class="ph-tk-fam-share" data-share="uncached">占 1.2%</span></span></div>
           <svg class="ph-tk-spark" viewBox="0 0 70 26" preserveAspectRatio="none" aria-hidden="true" data-spark="uncached"></svg>
         </a>
-        <a class="ph-card ph-tk-fam ph-tk-click" href="token--detail-cache.html" data-nav="cache" data-rd-keep-theme title="输出 · 查看缓存命中详情">
+        <a class="ph-card ph-tk-fam ph-tk-click" href="token--detail-cache.html" data-nav="cache" data-rd-keep-theme title="输出 · 查看缓存命中详情" data-od-id="tk-fam-output">
           <div class="ph-tk-fam-text"><span class="ph-tk-fam-label">输出<svg class="ph-tk-chev sm" viewBox="0 0 16 16" aria-hidden="true"><path d="m6.5 4 4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="ph-tk-fam-line"><span class="ph-tk-fam-value" data-fam="output">146 万</span><span class="ph-tk-fam-share" data-share="output">占 0.6%</span></span></div>
           <svg class="ph-tk-spark" viewBox="0 0 70 26" preserveAspectRatio="none" aria-hidden="true" data-spark="output"></svg>
         </a>
-        <a class="ph-card ph-tk-fam ph-tk-click" href="token--detail-cache.html" data-nav="cache" data-rd-keep-theme title="缓存读 · 查看缓存命中详情">
+        <a class="ph-card ph-tk-fam ph-tk-click" href="token--detail-cache.html" data-nav="cache" data-rd-keep-theme title="缓存读 · 查看缓存命中详情" data-od-id="tk-fam-cache">
           <div class="ph-tk-fam-text"><span class="ph-tk-fam-label">缓存读<svg class="ph-tk-chev sm" viewBox="0 0 16 16" aria-hidden="true"><path d="m6.5 4 4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="ph-tk-fam-line"><span class="ph-tk-fam-value" data-fam="cache">2.6 亿</span><span class="ph-tk-fam-share" data-share="cache">占 98.2%</span></span></div>
           <svg class="ph-tk-spark" viewBox="0 0 70 26" preserveAspectRatio="none" aria-hidden="true" data-spark="cache"></svg>
         </a>
-        <a class="ph-card ph-tk-fam ph-tk-click" href="token--detail-trend.html" data-nav="trend" data-rd-keep-theme title="请求数 · 查看趋势明细">
+        <a class="ph-card ph-tk-fam ph-tk-click" href="token--detail-trend.html" data-nav="trend" data-rd-keep-theme title="请求数 · 查看趋势明细" data-od-id="tk-fam-requests">
           <div class="ph-tk-fam-text"><span class="ph-tk-fam-label">请求数<svg class="ph-tk-chev sm" viewBox="0 0 16 16" aria-hidden="true"><path d="m6.5 4 4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="ph-tk-fam-line"><span class="ph-tk-fam-value" data-fam="requests">6,739</span><span class="ph-tk-fam-share" data-share="requests">窗口内</span></span></div>
           <svg class="ph-tk-spark" viewBox="0 0 70 26" preserveAspectRatio="none" aria-hidden="true" data-spark="requests"></svg>
         </a>
       </div>
-      <a class="ph-card ph-tk-cache ph-tk-click" data-cache-strip href="token--detail-cache.html" data-nav="cache" data-rd-keep-theme title="查看缓存命中详情">
+      <a class="ph-card ph-tk-cache ph-tk-click" data-cache-strip href="token--detail-cache.html" data-nav="cache" data-rd-keep-theme title="查看缓存命中详情" data-od-id="tk-cache">
         <svg class="ring" viewBox="0 0 30 30" aria-hidden="true"><circle cx="15" cy="15" r="12.4" fill="none" stroke="var(--track)" stroke-width="3.2"/><circle cx="15" cy="15" r="12.4" fill="none" stroke="var(--accent)" stroke-width="3.2" stroke-linecap="round" stroke-dasharray="77.9" stroke-dashoffset="1.7" transform="rotate(-90 15 15)" data-ring/></svg>
-        <span class="ph-tk-cache-rate" data-hit>98.7%</span>
+        <span class="ph-tk-cache-rate" data-hit data-od-id="tk-cache-rate">98.7%</span>
         <span class="ph-tk-cache-label">命中率</span>
         <span class="ph-tk-cache-parts" data-cache-parts title="命中率 98.7% · 缓存读 / 未缓存 = 78.6×">缓存 <b data-cache-read>2.6 亿</b> · 未缓存 <b data-cache-uncached>331 万</b> · 省 <b data-cache-saved>$76.54</b></span>
         <svg class="ph-tk-chev" viewBox="0 0 16 16" aria-hidden="true"><path d="m6.5 4 4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
       </a>
-      <a class="ph-card ph-tk-block ph-tk-click" href="token--detail-hourly.html" data-nav="hourly" data-rd-keep-theme title="5h 窗口 · 查看三段明细">
-        <div class="ph-tk-bk-head">
+      <a class="ph-card ph-tk-block ph-tk-click" href="token--detail-hourly.html" data-nav="hourly" data-rd-keep-theme title="5h 窗口 · 查看三段明细" data-od-id="tk-window5h">
+        <div class="ph-tk-bk-head" data-od-id="tk-window5h-head">
           <span class="ph-tk-bk-title">5h 窗口</span>
           <span class="ph-tk-bk-range">20:00–次日 01:00</span>
           <span class="ph-tk-bk-remain">剩 2 小时 22 分</span>
           <span class="ph-tk-go">看明细<svg class="ph-tk-chev sm" viewBox="0 0 16 16" aria-hidden="true"><path d="m6.5 4 4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
-          <div class="ph-tk-bk-stats">
+          <div class="ph-tk-bk-stats" data-od-id="tk-window5h-stats">
             <span class="ph-tk-bk-stat"><i>已用</i><b data-bk-used>2,413 万</b><em data-bk-used-cost>$0.39</em></span>
             <span class="ph-tk-bk-stat"><i>burn</i><b data-bk-burn>15.3 万/min</b><em data-bk-burn-cost>$0.15/h</em></span>
             <span class="ph-tk-bk-stat"><i>预测</i><b data-bk-pred>4,583 万</b><em data-bk-pred-cost>$0.75</em></span>
@@ -92,8 +92,8 @@
           <span class="ph-tk-bk-cell"><i class="empty" data-bk-idx="0" style="height:2px"></i><em>00</em></span>
         </div>
       </a>
-      <div class="ph-card ph-tk-chart">
-        <div class="ph-tk-chart-head">
+      <div class="ph-card ph-tk-chart" data-od-id="tk-chart">
+        <div class="ph-tk-chart-head" data-od-id="tk-chart-head">
           <span class="ph-tk-chart-title">用量走势</span>
           <div class="ph-seg" role="group" aria-label="主序列" data-primary-seg>
             <button type="button" aria-pressed="true" data-primary="current">今日</button>
@@ -101,14 +101,14 @@
           </div>
           <button type="button" class="ph-tk-tiny" data-mode-toggle title="切换堆叠 / 对比" aria-pressed="false">堆叠</button>
           <button type="button" class="ph-tk-tiny" data-metric-toggle title="切换指标：Token / 请求数" aria-pressed="false">Token</button>
-          <a class="ph-tk-link" href="token--detail-hourly.html" data-nav="hourly" data-rd-keep-theme title="三段明细">按小时三段 ›</a>
-          <a class="ph-tk-link trend" href="token--detail-trend.html" data-nav="trend-days" data-rd-keep-theme title="天趋势明细">14 天 ›</a>
+          <a class="ph-tk-link" href="token--detail-hourly.html" data-nav="hourly" data-rd-keep-theme title="三段明细" data-od-id="tk-link-hourly">按小时三段 ›</a>
+          <a class="ph-tk-link trend" href="token--detail-trend.html" data-nav="trend-days" data-rd-keep-theme title="天趋势明细" data-od-id="tk-link-trend">14 天 ›</a>
         </div>
         <div class="ph-tk-chart-body">
-          <svg class="ph-tk-bars" viewBox="0 0 392 72" preserveAspectRatio="none" role="img" aria-label="Token 用量走势（按桶堆叠柱，点击柱查看单桶详情）" data-bars></svg>
+          <svg class="ph-tk-bars" viewBox="0 0 392 72" preserveAspectRatio="none" role="img" aria-label="Token 用量走势（按桶堆叠柱，点击柱查看单桶详情）" data-bars data-od-id="tk-bars"></svg>
           <div class="ph-tk-axis" data-bars-axis><span>00:00</span><span>04:00</span><span>08:00</span><span>12:00</span><span>16:00</span><span>20:00</span><span class="now">现在</span></div>
         </div>
-        <div class="ph-tk-chart-foot">
+        <div class="ph-tk-chart-foot" data-od-id="tk-chart-foot">
           <span data-keys style="display:inline-flex;align-items:center;gap:8px"></span>
           <span class="ph-tk-foot-hint" data-foot-hint aria-live="polite">每柱可点开明细</span>
           <span class="ph-tk-warn" title="gpt-oss:120b / kimi-k2.5">未定价 2 个模型</span>
@@ -116,7 +116,7 @@
       </div>
     </div>
 
-    <div class="ph-tk-status" title="已索引 1,284 / 1,302 文件 · 38,412 事件 · 上次扫描 2 分钟前">
+    <div class="ph-tk-status" title="已索引 1,284 / 1,302 文件 · 38,412 事件 · 上次扫描 2 分钟前" data-od-id="tk-status">
       <span class="left" data-status-left aria-live="polite">1,284/1,302 文件 · 38,412 事件 · 2 分钟前</span>
       <span class="right" data-status-right>生成于 22:38 · Asia/Shanghai</span>
     </div>

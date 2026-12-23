@@ -1,13 +1,14 @@
 <script lang="ts">
-  import Card from "../Card.svelte";
   import { formatBytesShort, formatPercent, formatPower, formatRate, formatTemp } from "../format";
-  import HistoryExport from "./HistoryExport.svelte";
+  import { pickDirectory } from "../settings/api";
   import { historySegments, historyValue, latestValue, sensorHistoryRows } from "./history";
   import {
     HISTORY_RANGES,
     SENSOR_HISTORY_RANGES,
     systemHistory,
+    systemHistoryExport,
     systemSensorHistory,
+    type HistoryExportFormat,
     type HistoryRange,
     type HistorySeriesSpec,
     type SensorHistoryRange,
@@ -25,6 +26,8 @@
     exportable = false,
     /// metrics = system_history（扁平列）；sensors = system_sensor_history（M16.4 白名单温度 / 风扇）。
     mode = "metrics",
+    /// 实时值文案（如传感器当前读数）：给定时覆盖图例里的「最近历史值」。
+    liveText = undefined,
   }: {
     title: string;
     series: HistorySeriesSpec[];
@@ -34,6 +37,7 @@
     initialRange?: HistoryRange;
     exportable?: boolean;
     mode?: "metrics" | "sensors";
+    liveText?: Record<string, string>;
   } = $props();
 
   const W = 300;
@@ -48,6 +52,11 @@
   let loading = $state(true);
   let failed = $state(false);
   let requestSeq = 0;
+
+  /// 历史卡内联导出（原型 memory 详情）：目录选择器 → system_history_export。
+  let exporting = $state(false);
+  let exportMessage = $state("");
+  let exportFailed = $state(false);
 
   const ranges = $derived(mode === "sensors" ? SENSOR_HISTORY_RANGES : HISTORY_RANGES);
 
@@ -132,41 +141,63 @@
     }
     return { yMax, paths };
   });
+
+  async function exportFile(format: HistoryExportFormat) {
+    if (exporting) return;
+    const target = range;
+    exporting = true;
+    exportMessage = "";
+    exportFailed = false;
+    try {
+      const dir = await pickDirectory();
+      if (!dir) return;
+      const path = await systemHistoryExport(target, format, dir);
+      exportMessage = `已导出：${path}`;
+    } catch (err) {
+      exportFailed = true;
+      exportMessage = `导出失败：${err instanceof Error ? err.message : String(err)}`;
+    } finally {
+      exporting = false;
+    }
+  }
 </script>
 
-<Card {title} {accent}>
-  {#snippet right()}
-    <div class="head">
-      <div class="legend">
-        {#each series as item (item.key)}
-          <span class="leg">
-            <i style={"background:" + item.color}></i>{item.label}
-            <b>{latest(item.key)}</b>
-          </span>
-        {/each}
-      </div>
-      <div class="ranges" role="group" aria-label={title + " 时间范围"}>
-        {#each ranges as option (option)}
-          <button
-            type="button"
-            class:on={option === range}
-            aria-pressed={option === range}
-            onclick={() => (range = option)}
-          >{option}</button>
-        {/each}
-      </div>
+<section class="sys-card sys-chart-card" aria-label={title}>
+  <div class="sys-chead">
+    <span class="sys-ctitle"><i class="sys-dot {accent}"></i>{title}</span>
+    <div class="sys-seg" role="group" aria-label={title + " 时间范围"}>
+      {#each ranges as option (option)}
+        <button
+          type="button"
+          aria-pressed={option === range}
+          onclick={() => (range = option)}
+        >{option}</button>
+      {/each}
     </div>
-  {/snippet}
-  {#if exportable}
-    <div class="tools"><HistoryExport {range} /></div>
-  {/if}
-  <div class="plot">
+  </div>
+  <div class="sys-chart-sub">
+    <div class="sys-legend">
+      {#each series as item (item.key)}
+        <span class="sys-leg">
+          <i style={"background:" + item.color}></i>{item.label}
+          <b>{liveText?.[item.key] ?? latest(item.key)}</b>
+        </span>
+      {/each}
+    </div>
+    {#if exportable}
+      <span class="sys-exp-actions">
+        <button type="button" class="sys-btn" disabled={exporting} onclick={() => exportFile("csv")}>导出 CSV</button>
+        <button type="button" class="sys-btn" disabled={exporting} onclick={() => exportFile("json")}>导出 JSON</button>
+      </span>
+    {/if}
+  </div>
+  <div class="sys-plot">
     {#if !hasData}
-      <p class="empty">{failed ? "历史读取失败 —" : loading ? "载入历史…" : "暂无历史采样 —"}</p>
+      <p class="sys-empty">{failed ? "历史读取失败 —" : loading ? "载入历史…" : "暂无历史采样 —"}</p>
     {:else}
-      <span class="ymax">{formatValue(chart.yMax)}</span>
+      <span class="sys-ymax">{formatValue(chart.yMax)}</span>
       <svg
-        class="chart"
+        class="sys-chart"
         viewBox={"0 0 " + W + " " + H}
         preserveAspectRatio="none"
         role="img"
@@ -179,165 +210,21 @@
         {#each chart.paths as path (path.key)}
           {#if path.d}
             <path
+              class="line"
               d={path.d}
-              fill="none"
               stroke={path.color}
-              stroke-width="1.6"
-              stroke-linejoin="round"
-              stroke-linecap="round"
-              vector-effect="non-scaling-stroke"
             />
           {/if}
         {/each}
       </svg>
-      <div class="axis">
+      <div class="sys-axis">
         <span>{timeLabel(points[0]?.ts_ms)}</span>
         <span class="hint">{loading ? "载入中…" : "近 " + range}</span>
         <span>{timeLabel(points[points.length - 1]?.ts_ms)}</span>
       </div>
     {/if}
   </div>
-</Card>
-
-<style>
-  .head {
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    flex-wrap: wrap;
-    gap: 2px 8px;
-    min-width: 0;
-  }
-
-  .legend {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 2px 8px;
-    font-size: 11.5px;
-    line-height: 1.3;
-    color: var(--ink-2);
-    min-width: 0;
-  }
-
-  .leg {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    white-space: nowrap;
-  }
-
-  .leg i {
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    display: inline-block;
-    flex: 0 0 auto;
-  }
-
-  .leg b {
-    color: var(--ink);
-    font-weight: 650;
-    font-variant-numeric: tabular-nums;
-  }
-
-  /* 时间档：macOS segmented——槽底 --fill、选中片 --control + 高光，整条 28px 可点。 */
-  .ranges {
-    display: inline-flex;
-    align-items: center;
-    gap: 1px;
-    height: 22px;
-    padding: 1px;
-    border-radius: var(--r-control);
-    background: var(--fill);
-    flex: 0 0 auto;
-  }
-
-  .ranges button {
-    appearance: none;
-    border: 0;
-    background: transparent;
-    color: var(--ink-2);
-    font: inherit;
-    font-size: 11px;
-    line-height: 1;
-    height: 20px;
-    padding: 0 7px;
-    border-radius: 6px;
-    font-variant-numeric: tabular-nums;
-    cursor: default;
-    transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
-  }
-
-  .ranges button:hover { color: var(--ink); }
-
-  .ranges button.on {
-    background: var(--control);
-    color: var(--ink);
-    font-weight: 600;
-    box-shadow:
-      var(--control-highlight),
-      0 0.5px 1.5px color-mix(in srgb, var(--ink) 16%, transparent);
-  }
-
-  .tools {
-    display: flex;
-    justify-content: flex-end;
-    margin: 0 0 1px;
-  }
-
-  .plot { position: relative; }
-
-  .chart {
-    width: 100%;
-    height: 32px;
-    display: block;
-    margin-top: 0;
-  }
-
-  .grid {
-    stroke: var(--track);
-    stroke-width: 1;
-    vector-effect: non-scaling-stroke;
-  }
-
-  .base {
-    stroke: var(--hairline-strong);
-    stroke-width: 1;
-    vector-effect: non-scaling-stroke;
-  }
-
-  .ymax {
-    position: absolute;
-    top: 0;
-    left: 1px;
-    font-size: 11px;
-    line-height: 1;
-    color: var(--ink-3);
-    background: var(--card);
-    padding: 0 2px;
-    border-radius: 3px;
-    pointer-events: none;
-    font-variant-numeric: tabular-nums;
-  }
-
-  .axis {
-    display: flex;
-    justify-content: space-between;
-    align-items: baseline;
-    font-size: 11px;
-    line-height: 1.25;
-    color: var(--ink-3);
-    font-variant-numeric: tabular-nums;
-    margin-top: 1px;
-  }
-
-  .hint { color: var(--ink-2); }
-
-  .empty {
-    margin: 10px 0 8px;
-    text-align: center;
-    font-size: 12px;
-    color: var(--ink-3);
-  }
-</style>
+  {#if exportable && exportMessage}
+    <p class="sys-exp-msg" class:ok={!exportFailed} class:err={exportFailed} role="status">{exportMessage}</p>
+  {/if}
+</section>

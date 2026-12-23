@@ -2865,6 +2865,11 @@ html[data-theme="dark"] .rd-snip { --desk-base: #141821; --pin-paper: #26272d; }
 .rd-system .sys-pd-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .rd-system .sys-pd-id { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .rd-system .sys-pd-name { font-size: 13px; font-weight: 700; line-height: 17px; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+/* 生产入口：进程树卡片标题 → 独立进程树页；内嵌详情名称 → 完整进程详情页（视觉同原型 span，去下划线）。 */
+.rd-system a.sys-ctitle { text-decoration: none; cursor: pointer; align-items: center; min-height: 28px; margin: -5px 0; }
+.rd-system a.sys-ctitle:hover { color: var(--accent-ink); }
+.rd-system a.sys-pd-name { text-decoration: none; cursor: pointer; display: inline-flex; align-items: center; min-height: 28px; margin: -5px 0; }
+.rd-system a.sys-pd-name:hover { color: var(--accent-ink); }
 .rd-system .sys-pd-sub { display: flex; align-items: baseline; gap: 6px; min-width: 0; font-size: 11px; line-height: 14px; color: var(--ink-3); }
 .rd-system .sys-pd-raw { min-width: 0; font-size: 11px; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rd-system .sys-pd-sub .sys-meta { flex: none; }
@@ -3205,16 +3210,16 @@ html[data-theme="dark"] .rd-snip { --desk-base: #141821; --pin-paper: #26272d; }
       <div class="rd-seg" role="tablist" aria-label="面板页签（网络 / 额度 / Token / 系统）"><a class="rd-tab" role="tab" href="panel--network.html" data-rd-keep-theme aria-selected="false"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.6 8h2.9l1.7-4 3 8 1.7-4h3.5"/></svg><span>网络</span></a><a class="rd-tab" role="tab" href="panel--billing.html" data-rd-keep-theme aria-selected="true" aria-current="page"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.4 11.6a5.8 5.8 0 1 1 11.2 0"/><path d="M8 11.4l2.7-3.3"/><circle cx="8" cy="11.5" r=".6" fill="currentColor" stroke="none"/></svg><span>额度</span></a><a class="rd-tab" role="tab" href="panel--token.html" data-rd-keep-theme aria-selected="false"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3 8 8l5-5"/><path d="M8 8v5"/></svg><span>Token</span></a><a class="rd-tab" role="tab" href="panel--system.html" data-rd-keep-theme aria-selected="false"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.8" y="2.6" width="12.4" height="8.4" rx="1.8"/><path d="M5.2 13.4h5.6M8 11v2.4"/></svg><span>系统</span></a></div>
     </header>
     <main class="rd-content" id="rd-content" role="tabpanel">
-<div class="rd rd-panel" data-view="panel/billing-merged">
+<div class="rd rd-panel" data-view="panel/billing-merged" data-od-id="bm-root">
   <div class="ph-page ph-billing">
-    <div class="ph-n-backbar">
+    <div class="ph-n-backbar" data-od-id="bm-backbar">
       <a class="ph-btn ghost" href="panel--billing.html" data-rd-keep-theme aria-label="返回额度列表"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5"/></svg>额度</a>
-      <span class="ph-n-crumb">合并卡展开 / <b>Claude</b> · 3 个账号</span>
+      <span class="ph-n-crumb" data-od-id="bm-crumb">合并卡展开 / <b>Claude</b> · 3 个账号</span>
       <span class="ph-spring"></span>
       <span class="ph-muted" data-stamp>22:38 刷新</span>
     </div>
-    <article class="ph-b-card merged expanded" data-tone="warn" data-kind="claude">
-      <button type="button" class="ph-b-head" aria-expanded="true" data-merge-toggle title="点击标题行收起">
+    <article class="ph-b-card merged expanded" data-tone="warn" data-kind="claude" data-od-id="bm-card-claude">
+      <button type="button" class="ph-b-head" aria-expanded="true" data-merge-toggle title="点击标题行收起" data-od-id="bm-toggle">
         <span class="ph-b-sym claude" aria-hidden="true">C</span>
         <span class="ph-b-name">Claude</span>
         <span class="ph-b-count-chip">3 个账号</span>
@@ -3222,23 +3227,23 @@ html[data-theme="dark"] .rd-snip { --desk-base: #141821; --pin-paper: #26272d; }
         <span class="ph-b-dot"></span><span class="ph-b-stamp">22:38</span>
         <span class="ph-b-chev"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></span>
       </button>
-      <div class="ph-b-cells" style="--cols:2">
-        <div class="ph-b-cell" data-level="warn">
+      <div class="ph-b-cells" style="--cols:2" data-od-id="bm-cells">
+        <div class="ph-b-cell" data-level="warn" data-od-id="bm-cell-1">
           <div class="ph-b-cline"><span class="ph-b-label">5 小时</span><b class="ph-b-num">81.2%</b></div>
           <div class="ph-b-track"><i class="fill" style="width:81.2%"></i><span class="pace-mark" style="left:53.7%"></span></div>
           <div class="ph-b-reset">2 天后重置</div>
           <div class="ph-b-detail-inline">已用 18.8% · 最低剩余 62.4% · 2/3 账号</div>
         </div>
-        <div class="ph-b-cell" data-level="warn">
+        <div class="ph-b-cell" data-level="warn" data-od-id="bm-cell-2">
           <div class="ph-b-cline"><span class="ph-b-label">每周</span><b class="ph-b-num">64.5%</b></div>
           <div class="ph-b-track"><i class="fill" style="width:64.5%"></i><span class="pace-mark" style="left:47%"></span></div>
           <div class="ph-b-reset"><span class="pace">↓ 落后</span><span class="sep">·</span>3 天 7 小时后重置</div>
           <div class="ph-b-detail-inline">已用 35.5% · 最低剩余 41% · 2/3 账号</div>
         </div>
       </div>
-      <div class="ph-b-exp" data-merge-exp>
+      <div class="ph-b-exp" data-merge-exp data-od-id="bm-exp">
         <div class="ph-b-shead"><span>按账号</span><span class="ph-b-shead-sp"></span><span class="note">3 个账号 · 点击账号查看详情</span></div>
-        <div class="ph-b-acct">
+        <div class="ph-b-acct" data-od-id="bm-acct-main">
           <a class="ph-b-ahead ph-b-aopen" href="billing--detail-quota-claude.html" data-rd-keep-theme title="查看 Claude 详情">
             <span class="ph-b-adot normal"></span>
             <span class="ph-b-aname" title="Claude">Claude</span>
@@ -3250,7 +3255,7 @@ html[data-theme="dark"] .rd-snip { --desk-base: #141821; --pin-paper: #26272d; }
           <div class="ph-b-wrow" data-level="normal"><span class="ph-b-wname">每周 Sonnet</span><span class="ph-b-wval">78%</span><span class="ph-b-wusage">—</span><span class="ph-b-wreset"><span class="ph-b-wpace">↓ 落后</span> · 3 天 7 小时后重置</span></div>
           <div class="ph-b-wrow" data-level="danger"><span class="ph-b-wname">每周 Opus</span><span class="ph-b-wval">3.7%</span><span class="ph-b-wusage">—</span><span class="ph-b-wreset"><span class="ph-b-wpace">↓ 落后</span> · 3 天 7 小时后重置</span></div>
         </div>
-        <div class="ph-b-acct">
+        <div class="ph-b-acct" data-od-id="bm-acct-work">
           <a class="ph-b-ahead ph-b-aopen" href="billing--detail-quota-claude.html" data-rd-keep-theme title="查看 Claude · 工作号详情">
             <span class="ph-b-adot normal"></span>
             <span class="ph-b-aname" title="Claude · 工作号">Claude · 工作号</span>
@@ -3260,7 +3265,7 @@ html[data-theme="dark"] .rd-snip { --desk-base: #141821; --pin-paper: #26272d; }
           <div class="ph-b-wrow" data-level="normal"><span class="ph-b-wname">5 小时</span><span class="ph-b-wval">100%</span><span class="ph-b-wusage">—</span><span class="ph-b-wreset">4 小时后重置</span></div>
           <div class="ph-b-wrow" data-level="normal"><span class="ph-b-wname">每周</span><span class="ph-b-wval">88%</span><span class="ph-b-wusage">—</span><span class="ph-b-wreset"><span class="ph-b-wpace">↓ 落后</span> · 6 天后重置</span></div>
         </div>
-        <div class="ph-b-acct">
+        <div class="ph-b-acct" data-od-id="bm-acct-backup">
           <a class="ph-b-ahead ph-b-aopen" href="billing--credential-dialog.html#provider=claude&from=panel--billing-merged&instance=claude::backup" data-rd-keep-theme title="更新 Claude · 备用号凭据">
             <span class="ph-b-adot danger"></span>
             <span class="ph-b-aname" title="Claude · 备用号">Claude · 备用号</span>
@@ -3268,22 +3273,22 @@ html[data-theme="dark"] .rd-snip { --desk-base: #141821; --pin-paper: #26272d; }
             <span class="ph-b-astamp">21:56</span>
             <span class="ph-b-chev"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></span>
           </a>
-          <div class="ph-b-aerr">
+          <div class="ph-b-aerr" data-od-id="bm-acct-backup-error">
             <span class="txt">凭据已过期（401），请更新 access token</span>
             <a class="retry" href="billing--credential-dialog.html#provider=claude&from=panel--billing-merged&instance=claude::backup" data-rd-keep-theme>更新凭据</a>
           </div>
         </div>
-        <div class="ph-b-actions" role="group" aria-label="合并卡操作">
-          <a class="ph-b-act" href="billing--detail-quota-claude.html" data-rd-keep-theme>查看 Claude 详情</a>
-          <a class="ph-b-act" href="billing--credential-dialog.html#provider=claude&from=panel--billing-merged" data-rd-keep-theme>更新凭据</a>
-          <a class="ph-b-act" href="billing--instances.html" data-rd-keep-theme>管理来源</a>
-          <a class="ph-b-act" href="panel--billing.html" data-rd-keep-theme>返回额度</a>
+        <div class="ph-b-actions" role="group" aria-label="合并卡操作" data-od-id="bm-actions">
+          <a class="ph-b-act" href="billing--detail-quota-claude.html" data-rd-keep-theme data-od-id="bm-act-detail">查看 Claude 详情</a>
+          <a class="ph-b-act" href="billing--credential-dialog.html#provider=claude&from=panel--billing-merged" data-rd-keep-theme data-od-id="bm-act-cred">更新凭据</a>
+          <a class="ph-b-act" href="billing--instances.html" data-rd-keep-theme data-od-id="bm-act-manage">管理来源</a>
+          <a class="ph-b-act" href="panel--billing.html" data-rd-keep-theme data-od-id="bm-act-back">返回额度</a>
         </div>
-        <div class="ph-b-legend">竖线 = 均匀消耗线（按窗口已过时间）· ↑ 超前 = 消耗快于均匀节奏 · ↓ 落后 · 合并剩余为账号均值（有同单位金额时按限额加权）</div>
+        <div class="ph-b-legend" data-od-id="bm-legend">竖线 = 均匀消耗线（按窗口已过时间）· ↑ 超前 = 消耗快于均匀节奏 · ↓ 落后 · 合并剩余为账号均值（有同单位金额时按限额加权）</div>
       </div>
     </article>
   </div>
-  <div class="ph-b-toast" data-toast-box role="status" aria-live="polite" hidden></div>
+  <div class="ph-b-toast" data-toast-box role="status" aria-live="polite" hidden data-od-id="bm-toast"></div>
   <script>(function () {
     var root = document.querySelector('.rd[data-view="panel/billing-merged"]');
     if (!root) return;

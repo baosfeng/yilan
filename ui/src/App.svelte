@@ -60,7 +60,16 @@
   let txHistory = $state<number[]>([]);
   let contentEl = $state<HTMLElement | null>(null);
   /// 快捷键速查浮层（P0-8）：打开不改动 content 滚动，关闭后还焦点（组件内处理）。
-  let shortcutsOpen = $state(false);
+  /// ?shortcuts=1 直达速查（docs/46 路由映射；global--shortcuts-sheet parity 依赖）。
+  const shortcutsFromUrl = typeof location !== "undefined" && new URLSearchParams(location.search).get("shortcuts") === "1";
+  let shortcutsOpen = $state(shortcutsFromUrl);
+  /// 关闭速查并把 shortcuts 参数从 URL 去掉（保留 tab/detail 与其他参数）。
+  function closeShortcuts(): void {
+    shortcutsOpen = false;
+    if (route.params.shortcuts !== undefined) {
+      navigate(route.tab, { detail: route.detail, params: { ...route.params, shortcuts: undefined }, replace: true });
+    }
+  }
   /// 面板设置读取失败（首次 / settings:changed / 重试）：保留上次成功的 panelSettings，底部状态带可重试。
   let settingsFailed = $state(false);
   let settingsRetrying = $state(false);
@@ -409,7 +418,7 @@
     ><span class="rd-q-box">?</span></button>
   </footer>
   {#if shortcutsOpen}
-    <ShortcutsSheet settings={panelSettings} onclose={() => (shortcutsOpen = false)} />
+    <ShortcutsSheet settings={panelSettings} onclose={closeShortcuts} />
   {/if}
 </div>
 {/if}
