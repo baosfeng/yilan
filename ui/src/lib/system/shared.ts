@@ -10,9 +10,36 @@ import type {
   SmartStatus,
   WifiLink,
 } from "../types";
+import { procMatches } from "./processMeta.ts";
 
-/// 系统页的二级详情页（M13.6 增加 sensors）。
-export type SubView = "cpu" | "gpu" | "memory" | "disk" | "pressure" | "sensors";
+/// 系统页的二级详情页（M21 增加 process-tree / history-export / process-detail）。
+export type SubView =
+  | "cpu"
+  | "gpu"
+  | "memory"
+  | "disk"
+  | "pressure"
+  | "sensors"
+  | "process-tree"
+  | "history-export"
+  | "process-detail";
+
+export const SUB_VIEWS: readonly SubView[] = [
+  "cpu",
+  "gpu",
+  "memory",
+  "disk",
+  "pressure",
+  "sensors",
+  "process-tree",
+  "history-export",
+  "process-detail",
+];
+
+/// 路由 detail → 系统二级页；未知 detail 一律回总览（不渲染半空白）。
+export function isSubView(value: string | null | undefined): value is SubView {
+  return typeof value === "string" && (SUB_VIEWS as readonly string[]).includes(value);
+}
 
 /// 历史点上限：48 点 ≈ 48s，与网络页 sparkline 同口径。
 const HISTORY_LIMIT = 48;
@@ -48,10 +75,10 @@ export function memorySegments(
   if (breakdown <= 0) return null;
   const total = scaleTo && scaleTo > breakdown ? scaleTo : breakdown;
   const items = [
-    { key: "app", label: "应用", color: "var(--green)", bytes: memory.app },
-    { key: "wired", label: "联动", color: "var(--blue)", bytes: memory.wired },
-    { key: "compressed", label: "压缩", color: "var(--amber)", bytes: memory.compressed },
-    { key: "cached", label: "缓存", color: "var(--cyan)", bytes: memory.cached },
+    { key: "app", label: "应用", color: "var(--success-fill)", bytes: memory.app },
+    { key: "wired", label: "联动", color: "var(--accent)", bytes: memory.wired },
+    { key: "compressed", label: "压缩", color: "var(--warning-fill)", bytes: memory.compressed },
+    { key: "cached", label: "缓存", color: "var(--teal-fill)", bytes: memory.cached },
   ];
   return items.map((item) => ({ ...item, share: item.bytes / total }));
 }
@@ -220,7 +247,8 @@ export function flattenTree(
 
   function keep(node: ProcessTreeNode): boolean {
     if (!keyword) return true;
-    if (node.name.toLowerCase().includes(keyword) || String(node.pid) === keyword) return true;
+    // 中文名 / 英文名 / 别名 / PID 命中（CONTRACT §2）；父节点命中则整支保留。
+    if (procMatches(node.name, node.pid, keyword)) return true;
     return node.children.some(keep);
   }
 

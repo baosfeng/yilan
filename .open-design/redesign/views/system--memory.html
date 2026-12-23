@@ -2852,6 +2852,11 @@ html[data-theme="dark"] .rd-snip { --desk-base: #141821; --pin-paper: #26272d; }
 .rd-system .sys-pd-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .rd-system .sys-pd-id { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .rd-system .sys-pd-name { font-size: 13px; font-weight: 700; line-height: 17px; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+/* 生产入口：进程树卡片标题 → 独立进程树页；内嵌详情名称 → 完整进程详情页（视觉同原型 span，去下划线）。 */
+.rd-system a.sys-ctitle { text-decoration: none; cursor: pointer; align-items: center; min-height: 28px; margin: -5px 0; }
+.rd-system a.sys-ctitle:hover { color: var(--accent-ink); }
+.rd-system a.sys-pd-name { text-decoration: none; cursor: pointer; display: inline-flex; align-items: center; min-height: 28px; margin: -5px 0; }
+.rd-system a.sys-pd-name:hover { color: var(--accent-ink); }
 .rd-system .sys-pd-sub { display: flex; align-items: baseline; gap: 6px; min-width: 0; font-size: 11px; line-height: 14px; color: var(--ink-3); }
 .rd-system .sys-pd-raw { min-width: 0; font-size: 11px; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rd-system .sys-pd-sub .sys-meta { flex: none; }
@@ -3192,41 +3197,41 @@ html[data-theme="dark"] .rd-snip { --desk-base: #141821; --pin-paper: #26272d; }
       <div class="rd-seg" role="tablist" aria-label="面板页签（网络 / 额度 / Token / 系统）"><a class="rd-tab" role="tab" href="panel--network.html" data-rd-keep-theme aria-selected="false"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.6 8h2.9l1.7-4 3 8 1.7-4h3.5"/></svg><span>网络</span></a><a class="rd-tab" role="tab" href="panel--billing.html" data-rd-keep-theme aria-selected="false"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.4 11.6a5.8 5.8 0 1 1 11.2 0"/><path d="M8 11.4l2.7-3.3"/><circle cx="8" cy="11.5" r=".6" fill="currentColor" stroke="none"/></svg><span>额度</span></a><a class="rd-tab" role="tab" href="panel--token.html" data-rd-keep-theme aria-selected="false"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3 8 8l5-5"/><path d="M8 8v5"/></svg><span>Token</span></a><a class="rd-tab" role="tab" href="panel--system.html" data-rd-keep-theme aria-selected="true" aria-current="page"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.8" y="2.6" width="12.4" height="8.4" rx="1.8"/><path d="M5.2 13.4h5.6M8 11v2.4"/></svg><span>系统</span></a></div>
     </header>
     <main class="rd-content" id="rd-content" role="tabpanel">
-<div class="rd rd-system" data-view="system/memory">
-  <header class="sys-head">
-    <a class="sys-back" href="panel--system.html" data-rd-keep-theme aria-label="返回系统总览" title="返回系统总览">
+<div class="rd rd-system" data-view="system/memory" data-od-id="mem-root">
+  <header class="sys-head" data-od-id="mem-head">
+    <a class="sys-back" href="panel--system.html" data-rd-keep-theme aria-label="返回系统总览" title="返回系统总览" data-od-id="mem-back">
       <svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="m10 3.6-4.4 4.4L10 12.4"/></svg><span>系统</span>
     </a>
     <span class="sys-sep" aria-hidden="true">/</span>
-    <h1 class="sys-title">内存详情</h1>
+    <h1 class="sys-title" data-od-id="mem-title">内存详情</h1>
     <span class="sys-sub">物理内存 16.0 G</span>
   </header>
 
-  <section class="sys-card" aria-label="内存四段构成">
+  <section class="sys-card" aria-label="内存四段构成" data-od-id="mem-card-usage">
     <div class="sys-chead">
       <span class="sys-ctitle"><i class="sys-dot green"></i>四段构成</span>
       <button type="button" class="sys-badge-btn" id="sys-mem-pressure" data-demo-only="true" aria-label="内存压力：正常 34%，点击切换状态演示" title="点击切换压力状态演示"><span class="sys-badge green" data-badge-visual>正常 34%</span></button>
     </div>
-    <div class="sys-segs" role="img" aria-label="内存四段构成：应用 45%、联动 17%、压缩 6%、缓存 14%，其余为可用内存">
+    <div class="sys-segs" role="img" aria-label="内存四段构成：应用 45%、联动 17%、压缩 6%、缓存 14%，其余为可用内存" data-od-id="mem-segs">
       <span class="sys-seg-part" style="width:44.78%;background:var(--success-fill)"></span>
       <span class="sys-seg-part" style="width:16.88%;background:var(--accent)"></span>
       <span class="sys-seg-part" style="width:6.49%;background:var(--warning-fill)"></span>
       <span class="sys-seg-part" style="width:13.75%;background:var(--teal-fill)"></span>
     </div>
-    <div class="sys-mem-grid">
-      <div class="sys-mem-item"><i class="sys-dot" style="background:var(--success-fill)"></i><span class="sys-mem-k">应用</span><span class="sys-mem-v">7.16 G</span><span class="sys-mem-s">45%</span></div>
+    <div class="sys-mem-grid" data-od-id="mem-grid">
+      <div class="sys-mem-item" data-od-id="mem-item-0"><i class="sys-dot" style="background:var(--success-fill)"></i><span class="sys-mem-k">应用</span><span class="sys-mem-v">7.16 G</span><span class="sys-mem-s">45%</span></div>
       <div class="sys-mem-item"><i class="sys-dot" style="background:var(--accent)"></i><span class="sys-mem-k">联动</span><span class="sys-mem-v">2.70 G</span><span class="sys-mem-s">17%</span></div>
       <div class="sys-mem-item"><i class="sys-dot" style="background:var(--warning-fill)"></i><span class="sys-mem-k">压缩</span><span class="sys-mem-v">1.04 G</span><span class="sys-mem-s">6%</span></div>
-      <div class="sys-mem-item"><i class="sys-dot" style="background:var(--teal-fill)"></i><span class="sys-mem-k">缓存</span><span class="sys-mem-v">2.20 G</span><span class="sys-mem-s">14%</span></div>
+      <div class="sys-mem-item" data-od-id="mem-item-3"><i class="sys-dot" style="background:var(--teal-fill)"></i><span class="sys-mem-k">缓存</span><span class="sys-mem-v">2.20 G</span><span class="sys-mem-s">14%</span></div>
     </div>
-    <div class="sys-mem-total"><span class="sys-muted">四段合计 13.1 G</span><span class="sys-muted">物理内存 16.0 G</span></div>
-    <div class="sys-swap-line"><span class="sys-mem-k">交换空间（已用 / 总量）</span><span class="sys-swap-val">1.61 G / 4.29 G</span></div>
+    <div class="sys-mem-total" data-od-id="mem-total"><span class="sys-muted">四段合计 13.1 G</span><span class="sys-muted">物理内存 16.0 G</span></div>
+    <div class="sys-swap-line" data-od-id="mem-swap"><span class="sys-mem-k">交换空间（已用 / 总量）</span><span class="sys-swap-val">1.61 G / 4.29 G</span></div>
   </section>
 
-  <section class="sys-card sys-chart-card" data-chart="mem" aria-label="内存历史">
+  <section class="sys-card sys-chart-card" data-chart="mem" aria-label="内存历史" data-od-id="mem-chart-card">
     <div class="sys-chead">
       <span class="sys-ctitle"><i class="sys-dot green"></i>内存历史</span>
-      <div class="sys-seg" role="group" aria-label="内存历史 时间范围">
+      <div class="sys-seg" role="group" aria-label="内存历史 时间范围" data-od-id="mem-chart-range">
         <button type="button" data-range="1h" aria-pressed="false">1h</button>
         <button type="button" data-range="6h" aria-pressed="false">6h</button>
         <button type="button" data-range="24h" aria-pressed="true">24h</button>
@@ -3237,7 +3242,7 @@ html[data-theme="dark"] .rd-snip { --desk-base: #141821; --pin-paper: #26272d; }
       <div class="sys-legend"><span class="sys-leg"><i style="background:var(--success-fill)"></i>内存占比 <b data-latest>82%</b></span></div>
       <span class="sys-exp-actions"><button type="button" class="sys-btn" data-export="csv">导出 CSV</button><button type="button" class="sys-btn" data-export="json">导出 JSON</button></span>
     </div>
-    <div class="sys-plot">
+    <div class="sys-plot" data-od-id="mem-chart-plot">
       <span class="sys-ymax" data-ymax>100%</span>
       <svg class="sys-chart" viewBox="0 0 300 88" preserveAspectRatio="none" role="img" aria-label="内存占比历史曲线">
         <line class="grid" x1="0" x2="300" y1="22" y2="22"/>
@@ -3251,7 +3256,7 @@ html[data-theme="dark"] .rd-snip { --desk-base: #141821; --pin-paper: #26272d; }
     <p class="sys-exp-msg" data-exp-msg hidden></p>
   </section>
 
-  <section class="sys-card sys-chart-card" data-chart="pressure" aria-label="内存压力历史">
+  <section class="sys-card sys-chart-card" data-chart="pressure" aria-label="内存压力历史" data-od-id="mem-pressure-card">
     <div class="sys-chead">
       <span class="sys-ctitle"><i class="sys-dot amber"></i>内存压力历史</span>
       <div class="sys-seg" role="group" aria-label="内存压力历史 时间范围">
@@ -3277,7 +3282,7 @@ html[data-theme="dark"] .rd-snip { --desk-base: #141821; --pin-paper: #26272d; }
     </div>
   </section>
 
-  <section class="sys-card sys-chart-card" data-chart="swap" aria-label="交换空间历史">
+  <section class="sys-card sys-chart-card" data-chart="swap" aria-label="交换空间历史" data-od-id="mem-swap-card">
     <div class="sys-chead">
       <span class="sys-ctitle"><i class="sys-dot cyan"></i>交换空间历史</span>
       <div class="sys-seg" role="group" aria-label="交换空间历史 时间范围">

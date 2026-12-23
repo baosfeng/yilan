@@ -1,29 +1,29 @@
 <!-- view {"group":"billing","id":"instances","title":"额度 · 实例管理","kind":"panel","tab":"billing","canvas":"432x560","flush":false,"domain":"billing"} -->
-<div class="rd rd-billing" data-view="billing/instances">
-  <div class="bt-view">
-    <header class="bt-bar">
-      <a class="bt-back" href="panel--billing.html" data-rd-keep-theme title="返回额度" aria-label="返回额度"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M9.8 3.4 5.2 8l4.6 4.6"/></svg><span>额度</span></a>
-      <h2 class="bt-h2">额度来源</h2>
-      <span class="bt-count" id="bt-count">18 / 19 已配置</span>
-      <button type="button" class="bt-iconbtn bt-push" id="bt-refresh" aria-label="刷新额度" title="刷新额度"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.6-3.7M13 2.6V6h-3.4"/></svg></button>
+<div class="rd rd-billing" data-view="billing/instances" data-od-id="bi-root">
+  <div class="bt-view" data-od-id="bi-view">
+    <header class="bt-bar" data-od-id="bi-bar">
+      <a class="bt-back" href="panel--billing.html" data-rd-keep-theme title="返回额度" aria-label="返回额度" data-od-id="bi-back"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M9.8 3.4 5.2 8l4.6 4.6"/></svg><span>额度</span></a>
+      <h2 class="bt-h2" data-od-id="bi-title">额度来源</h2>
+      <span class="bt-count" id="bt-count" data-od-id="bi-count">18 / 19 已配置</span>
+      <button type="button" class="bt-iconbtn bt-push" id="bt-refresh" aria-label="刷新额度" title="刷新额度" data-od-id="bi-refresh"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.6-3.7M13 2.6V6h-3.4"/></svg></button>
     </header>
 
-    <section class="bt-card bt-prefs" aria-label="提醒开关">
-      <div class="bt-ghead"><span class="bt-gtitle">数据源</span><span class="bt-gsub">提醒开关 · 同一额度同周期只提醒一次</span></div>
-      <div class="bt-prefrow">
-        <button type="button" class="bt-chip on" data-pref="exhausted" aria-pressed="true"><i class="bt-dot"></i>用尽 / 偏低</button>
-        <button type="button" class="bt-chip on" data-pref="recovered" aria-pressed="true"><i class="bt-dot"></i>恢复</button>
-        <button type="button" class="bt-chip" data-pref="recovery" aria-pressed="false"><i class="bt-dot"></i>回升</button>
-        <label class="bt-thr off" id="bt-thr" for="bt-thrv">回升 ≥ <input id="bt-thrv" type="number" min="1" max="50" value="10" inputmode="numeric" aria-label="回升提醒阈值（百分点）" disabled> 个百分点</label>
+    <section class="bt-card bt-prefs" aria-label="提醒开关" data-od-id="bi-prefs">
+      <div class="bt-ghead" data-od-id="bi-prefs-head"><span class="bt-gtitle">数据源</span><span class="bt-gsub">提醒开关 · 同一额度同周期只提醒一次</span></div>
+      <div class="bt-prefrow" data-od-id="bi-prefrow">
+        <button type="button" class="bt-chip on" data-pref="exhausted" aria-pressed="true" data-od-id="bi-pref-exhausted"><i class="bt-dot"></i>用尽 / 偏低</button>
+        <button type="button" class="bt-chip on" data-pref="recovered" aria-pressed="true" data-od-id="bi-pref-recovered"><i class="bt-dot"></i>恢复</button>
+        <button type="button" class="bt-chip" data-pref="recovery" aria-pressed="false" data-od-id="bi-pref-recovery"><i class="bt-dot"></i>回升</button>
+        <label class="bt-thr off" id="bt-thr" for="bt-thrv" data-od-id="bi-thr">回升 ≥ <input id="bt-thrv" type="number" min="1" max="50" value="10" inputmode="numeric" aria-label="回升提醒阈值（百分点）" disabled> 个百分点</label>
       </div>
     </section>
 
-    <section class="bt-card bt-listcard" aria-label="额度实例">
-      <div class="bt-listhead bt-ghead"><span class="bt-gtitle">实例</span><span class="bt-gsub">未配置只在「已启用」后才会出现在额度页 · 点名称查看详情</span></div>
-      <div class="bt-list" id="bt-list"></div>
+    <section class="bt-card bt-listcard" aria-label="额度实例" data-od-id="bi-listcard">
+      <div class="bt-listhead bt-ghead" data-od-id="bi-listhead"><span class="bt-gtitle">实例</span><span class="bt-gsub">未配置只在「已启用」后才会出现在额度页 · 点名称查看详情</span></div>
+      <div class="bt-list" id="bt-list" data-od-id="bi-list"></div>
       <div id="bt-addslot"></div>
     </section>
-    <div class="bt-toast" id="bt-toast" role="status" aria-live="polite"></div>
+    <div class="bt-toast" id="bt-toast" role="status" aria-live="polite" data-od-id="bi-toast"></div>
   </div>
   <script>
   (function () {

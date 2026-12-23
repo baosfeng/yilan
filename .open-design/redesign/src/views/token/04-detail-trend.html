@@ -1,25 +1,25 @@
 <!-- view {"group":"token","id":"detail-trend","title":"Token · 天趋势明细","kind":"panel","tab":"token","canvas":"432x560","flush":false,"domain":"token"} -->
-<div class="rd rd-token" data-view="token/detail-trend">
-  <div class="tk-view">
-    <header class="tk-bar">
-      <a class="tk-back" href="panel--token.html" data-rd-keep-theme data-nav="back" title="返回 Token（Esc）" aria-label="返回 Token"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M9.8 3.4 5.2 8l4.6 4.6"/></svg></a>
-      <span class="tk-crumb">Token</span><span class="tk-sep" aria-hidden="true">›</span>
-      <h1 class="tk-h1" id="tk-h1">趋势明细</h1>
-      <span class="tk-sub" data-ctx>近 7 天 · 全部来源</span>
+<div class="rd rd-token" data-view="token/detail-trend" data-od-id="tkt-root">
+  <div class="tk-view" data-od-id="tkt-view">
+    <header class="tk-bar" data-od-id="tkt-bar">
+      <a class="tk-back" href="panel--token.html" data-rd-keep-theme data-nav="back" title="返回 Token（Esc）" aria-label="返回 Token" data-od-id="tkt-back"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M9.8 3.4 5.2 8l4.6 4.6"/></svg></a>
+      <span class="tk-crumb" data-od-id="tkt-crumb">Token</span><span class="tk-sep" aria-hidden="true">›</span>
+      <h1 class="tk-h1" id="tk-h1" data-od-id="tkt-title">趋势明细</h1>
+      <span class="tk-sub" data-ctx data-od-id="tkt-sub">近 7 天 · 全部来源</span>
     </header>
-    <div class="tk-jumps">
-      <a class="tk-linkbtn" href="token--detail-hourly.html" data-nav="hourly" data-rd-keep-theme>按小时三段 <span aria-hidden="true">›</span></a>
-      <a class="tk-linkbtn" href="token--detail-cache.html" data-nav="cache" data-rd-keep-theme>缓存命中 <span aria-hidden="true">›</span></a>
-      <a class="tk-linkbtn" href="token--distro.html" data-nav="distro" data-rd-keep-theme>分布 <span aria-hidden="true">›</span></a>
+    <div class="tk-jumps" data-od-id="tkt-jumps">
+      <a class="tk-linkbtn" href="token--detail-hourly.html" data-nav="hourly" data-rd-keep-theme data-od-id="tkt-jump-hourly">按小时三段 <span aria-hidden="true">›</span></a>
+      <a class="tk-linkbtn" href="token--detail-cache.html" data-nav="cache" data-rd-keep-theme data-od-id="tkt-jump-cache">缓存命中 <span aria-hidden="true">›</span></a>
+      <a class="tk-linkbtn" href="token--distro.html" data-nav="distro" data-rd-keep-theme data-od-id="tkt-jump-distro">分布 <span aria-hidden="true">›</span></a>
     </div>
-    <section class="tk-card tk-trendhead" id="tk-trend-head" aria-label="趋势概览"></section>
-    <div class="tk-body" id="tk-body">
-      <div id="tk-chart-mode" class="tk-chartwrap tk-card">
-        <div class="tk-chead"><span class="tk-ctitle" id="tk-ctitle">每日用量</span><span class="tk-legend" style="margin-left:auto"><span class="tk-key"><i style="background:var(--purple-fill)"></i>缓存读</span><span class="tk-key"><i style="background:var(--blue)"></i>未缓存</span><span class="tk-key"><i style="background:var(--green)"></i>输出</span><span class="tk-key"><i class="tk-empty-swatch"></i>无会话</span></span></div>
-        <div class="tk-bars" id="tk-bars"></div>
+    <section class="tk-card tk-trendhead" id="tk-trend-head" aria-label="趋势概览" data-od-id="tkt-trendhead"></section>
+    <div class="tk-body" id="tk-body" data-od-id="tkt-body">
+      <div id="tk-chart-mode" class="tk-chartwrap tk-card" data-od-id="tkt-chartwrap">
+        <div class="tk-chead" data-od-id="tkt-chead"><span class="tk-ctitle" id="tk-ctitle">每日用量</span><span class="tk-legend" style="margin-left:auto"><span class="tk-key"><i style="background:var(--purple-fill)"></i>缓存读</span><span class="tk-key"><i style="background:var(--blue)"></i>未缓存</span><span class="tk-key"><i style="background:var(--green)"></i>输出</span><span class="tk-key"><i class="tk-empty-swatch"></i>无会话</span></span></div>
+        <div class="tk-bars" id="tk-bars" data-od-id="tkt-bars"></div>
       </div>
-      <section class="tk-card tk-selbar" id="tk-sel" aria-live="polite" aria-label="已选分桶"></section>
-      <section class="tk-card tk-trendcard" id="tk-table-mode" aria-label="趋势明细表"></section>
+      <section class="tk-card tk-selbar" id="tk-sel" aria-live="polite" aria-label="已选分桶" data-od-id="tkt-sel"></section>
+      <section class="tk-card tk-trendcard" id="tk-table-mode" aria-label="趋势明细表" data-od-id="tkt-table"></section>
     </div>
   </div>
   <script>

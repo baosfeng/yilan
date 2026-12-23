@@ -1,90 +1,63 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
-  import "./detail-compact.css";
+  import { href, navigate } from "../router.svelte";
 
+  /// 系统二级页返回条（原型 system/*.html 的 .sys-head）：返回保留来源参数（路由），Esc 同样返回。
   let {
     title,
     subtitle = "",
-    onBack,
+    backLabel = "系统",
+    backDetail = null as string | null,
+    onBack = undefined,
+    dataView = "",
     children,
   }: {
     title: string;
     subtitle?: string;
-    onBack: () => void;
+    backLabel?: string;
+    /// 返回目标 detail；null = 系统总览。
+    backDetail?: string | null;
+    onBack?: () => void;
+    dataView?: string;
     children: Snippet;
   } = $props();
+
+  const backTitle = $derived(backLabel === "系统" ? "返回系统总览" : `返回${backLabel}`);
+
+  function goBack() {
+    if (onBack) onBack();
+    else navigate("system", { detail: backDetail });
+  }
+
+  function onKeydown(event: KeyboardEvent) {
+    if (event.key !== "Escape" || event.defaultPrevented) return;
+    const target = event.target;
+    if (target instanceof HTMLElement && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName))) return;
+    event.preventDefault();
+    goBack();
+  }
 </script>
 
-<div class="detail" data-testid="detail-page">
-  <header class="dhead">
-    <button class="back" type="button" aria-label="返回系统页" title="返回" onclick={onBack} data-testid="back">
-      <svg viewBox="0 0 16 16" aria-hidden="true">
-        <path d="M9.5 3.5 5 8l4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
-      </svg>
-    </button>
-    <h1>{title}</h1>
-    {#if subtitle}<span class="sub">{subtitle}</span>{/if}
+<svelte:window onkeydown={onKeydown} />
+
+<div class="rd rd-system" data-view={dataView || undefined} data-testid="detail-page">
+  <header class="sys-head">
+    <a
+      class="sys-back"
+      href={href("system", { detail: backDetail })}
+      aria-label={backTitle}
+      title={backTitle}
+      data-testid="back"
+      onclick={(event) => {
+        event.preventDefault();
+        goBack();
+      }}
+    >
+      <svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="m10 3.6-4.4 4.4L10 12.4" /></svg><span>{backLabel}</span>
+    </a>
+    <span class="sys-sep" aria-hidden="true">/</span>
+    <h1 class="sys-title">{title}</h1>
+    {#if subtitle}<span class="sys-sub">{subtitle}</span>{/if}
   </header>
   {@render children()}
 </div>
-
-<style>
-  .dhead {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    margin: 0 0 6px;
-  }
-
-  .back {
-    width: 24px;
-    height: 24px;
-    flex: 0 0 auto;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    padding: 0;
-    border: 1px solid var(--hairline);
-    border-radius: var(--r-control);
-    background: var(--control);
-    color: var(--ink-2);
-    cursor: pointer;
-    transition:
-      background var(--dur-fast) var(--ease),
-      color var(--dur-fast) var(--ease),
-      border-color var(--dur-fast) var(--ease);
-  }
-
-  .back:hover {
-    color: var(--accent);
-    border-color: color-mix(in srgb, var(--accent) 30%, var(--hairline));
-  }
-
-  .back:focus-visible {
-    outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent);
-    outline-offset: 1px;
-  }
-
-  .back svg {
-    width: 13px;
-    height: 13px;
-    display: block;
-  }
-
-  .dhead h1 {
-    font-size: 14.5px;
-    margin: 0;
-    font-weight: 700;
-    letter-spacing: -0.01em;
-    line-height: 1.2;
-  }
-
-  .sub {
-    margin-left: auto;
-    color: var(--ink-3);
-    font-size: 11px;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-</style>

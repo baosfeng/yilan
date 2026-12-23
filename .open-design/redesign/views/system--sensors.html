@@ -2852,6 +2852,11 @@ html[data-theme="dark"] .rd-snip { --desk-base: #141821; --pin-paper: #26272d; }
 .rd-system .sys-pd-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .rd-system .sys-pd-id { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .rd-system .sys-pd-name { font-size: 13px; font-weight: 700; line-height: 17px; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+/* 生产入口：进程树卡片标题 → 独立进程树页；内嵌详情名称 → 完整进程详情页（视觉同原型 span，去下划线）。 */
+.rd-system a.sys-ctitle { text-decoration: none; cursor: pointer; align-items: center; min-height: 28px; margin: -5px 0; }
+.rd-system a.sys-ctitle:hover { color: var(--accent-ink); }
+.rd-system a.sys-pd-name { text-decoration: none; cursor: pointer; display: inline-flex; align-items: center; min-height: 28px; margin: -5px 0; }
+.rd-system a.sys-pd-name:hover { color: var(--accent-ink); }
 .rd-system .sys-pd-sub { display: flex; align-items: baseline; gap: 6px; min-width: 0; font-size: 11px; line-height: 14px; color: var(--ink-3); }
 .rd-system .sys-pd-raw { min-width: 0; font-size: 11px; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rd-system .sys-pd-sub .sys-meta { flex: none; }
@@ -3192,32 +3197,32 @@ html[data-theme="dark"] .rd-snip { --desk-base: #141821; --pin-paper: #26272d; }
       <div class="rd-seg" role="tablist" aria-label="面板页签（网络 / 额度 / Token / 系统）"><a class="rd-tab" role="tab" href="panel--network.html" data-rd-keep-theme aria-selected="false"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.6 8h2.9l1.7-4 3 8 1.7-4h3.5"/></svg><span>网络</span></a><a class="rd-tab" role="tab" href="panel--billing.html" data-rd-keep-theme aria-selected="false"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.4 11.6a5.8 5.8 0 1 1 11.2 0"/><path d="M8 11.4l2.7-3.3"/><circle cx="8" cy="11.5" r=".6" fill="currentColor" stroke="none"/></svg><span>额度</span></a><a class="rd-tab" role="tab" href="panel--token.html" data-rd-keep-theme aria-selected="false"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3 8 8l5-5"/><path d="M8 8v5"/></svg><span>Token</span></a><a class="rd-tab" role="tab" href="panel--system.html" data-rd-keep-theme aria-selected="true" aria-current="page"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.8" y="2.6" width="12.4" height="8.4" rx="1.8"/><path d="M5.2 13.4h5.6M8 11v2.4"/></svg><span>系统</span></a></div>
     </header>
     <main class="rd-content" id="rd-content" role="tabpanel">
-<div class="rd rd-system" data-view="system/sensors">
-  <header class="sys-head">
-    <a class="sys-back" href="panel--system.html" data-rd-keep-theme aria-label="返回系统总览" title="返回系统总览">
+<div class="rd rd-system" data-view="system/sensors" data-od-id="sen-root">
+  <header class="sys-head" data-od-id="sen-head">
+    <a class="sys-back" href="panel--system.html" data-rd-keep-theme aria-label="返回系统总览" title="返回系统总览" data-od-id="sen-back">
       <svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="m10 3.6-4.4 4.4L10 12.4"/></svg><span>系统</span>
     </a>
     <span class="sys-sep" aria-hidden="true">/</span>
-    <h1 class="sys-title">传感器</h1>
+    <h1 class="sys-title" data-od-id="sen-title">传感器</h1>
     <span class="sys-sub">IOHID · 9 路 · 2 风扇</span>
   </header>
 
-  <section class="sys-card" aria-label="重点传感器历史">
+  <section class="sys-card" aria-label="重点传感器历史" data-od-id="sen-card-rows">
     <div class="sys-chead">
       <span class="sys-ctitle"><i class="sys-dot violet"></i>重点传感器历史</span>
       <span class="sys-meta">5 路 · 10s 采样 · 24h</span>
     </div>
-    <div class="sys-hrows">
-      <div class="sys-hrow"><span class="sys-hname" title="CPU · PMU TP0s">CPU · PMU TP0s</span><strong class="sys-hvalue">53°C</strong><svg class="sys-hspark" viewBox="0 0 64 24" preserveAspectRatio="none" aria-hidden="true"><path data-spark="tp0s" fill="none" stroke="var(--warning-fill)" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke" d=""/></svg></div>
-      <div class="sys-hrow"><span class="sys-hname" title="CPU · PMU tdie0">CPU · PMU tdie0</span><strong class="sys-hvalue">54°C</strong><svg class="sys-hspark" viewBox="0 0 64 24" preserveAspectRatio="none" aria-hidden="true"><path data-spark="tdie0" fill="none" stroke="var(--warning-fill)" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke" d=""/></svg></div>
+    <div class="sys-hrows" data-od-id="sen-hrows">
+      <div class="sys-hrow" data-od-id="sen-hrow-0"><span class="sys-hname" title="CPU · PMU TP0s">CPU · PMU TP0s</span><strong class="sys-hvalue">53°C</strong><svg class="sys-hspark" viewBox="0 0 64 24" preserveAspectRatio="none" aria-hidden="true"><path data-spark="tp0s" fill="none" stroke="var(--warning-fill)" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke" d=""/></svg></div>
+      <div class="sys-hrow" data-od-id="sen-hrow-1"><span class="sys-hname" title="CPU · PMU tdie0">CPU · PMU tdie0</span><strong class="sys-hvalue">54°C</strong><svg class="sys-hspark" viewBox="0 0 64 24" preserveAspectRatio="none" aria-hidden="true"><path data-spark="tdie0" fill="none" stroke="var(--warning-fill)" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke" d=""/></svg></div>
       <div class="sys-hrow"><span class="sys-hname" title="SSD · NAND CH0 temp">SSD · NAND CH0 temp</span><strong class="sys-hvalue">42°C</strong><svg class="sys-hspark" viewBox="0 0 64 24" preserveAspectRatio="none" aria-hidden="true"><path data-spark="nand" fill="none" stroke="var(--warning-fill)" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke" d=""/></svg></div>
       <div class="sys-hrow"><span class="sys-hname" title="风扇 1">风扇 1</span><strong class="sys-hvalue">2334 RPM</strong><svg class="sys-hspark" viewBox="0 0 64 24" preserveAspectRatio="none" aria-hidden="true"><path data-spark="fan0" fill="none" stroke="var(--teal-fill)" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke" d=""/></svg></div>
-      <div class="sys-hrow"><span class="sys-hname" title="风扇 2">风扇 2</span><strong class="sys-hvalue">2506 RPM</strong><svg class="sys-hspark" viewBox="0 0 64 24" preserveAspectRatio="none" aria-hidden="true"><path data-spark="fan1" fill="none" stroke="var(--teal-fill)" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke" d=""/></svg></div>
+      <div class="sys-hrow" data-od-id="sen-hrow-4"><span class="sys-hname" title="风扇 2">风扇 2</span><strong class="sys-hvalue">2506 RPM</strong><svg class="sys-hspark" viewBox="0 0 64 24" preserveAspectRatio="none" aria-hidden="true"><path data-spark="fan1" fill="none" stroke="var(--teal-fill)" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke" d=""/></svg></div>
     </div>
     <span class="sys-history-note">白名单：CPU 温度 ×2、GPU 温度、SSD 温度、风扇 RPM ×4；有读数才记，缺失显示「—」</span>
   </section>
 
-  <div class="sys-histbar">
+  <div class="sys-histbar" data-od-id="sen-histbar">
     <span class="sys-histbar-label">历史</span>
     <div class="sys-seg" role="group" aria-label="传感器历史类型">
       <button type="button" data-hist="temp" aria-pressed="true">温度</button>
@@ -3225,7 +3230,7 @@ html[data-theme="dark"] .rd-snip { --desk-base: #141821; --pin-paper: #26272d; }
     </div>
   </div>
 
-  <section class="sys-card sys-chart-card" data-chart="sensor-temp" data-hist-card="temp" aria-label="温度历史">
+  <section class="sys-card sys-chart-card" data-chart="sensor-temp" data-hist-card="temp" aria-label="温度历史" data-od-id="sen-card-temp">
     <div class="sys-chead">
       <span class="sys-ctitle"><i class="sys-dot amber"></i>温度历史</span>
       <div class="sys-seg" role="group" aria-label="温度历史 时间范围">
@@ -3241,7 +3246,7 @@ html[data-theme="dark"] .rd-snip { --desk-base: #141821; --pin-paper: #26272d; }
         <span class="sys-leg"><i style="background:var(--purple-fill)"></i>SSD · NAND CH0 temp <b>42°C</b></span>
       </div>
     </div>
-    <div class="sys-plot">
+    <div class="sys-plot" data-od-id="sen-temp-plot">
       <span class="sys-ymax" data-ymax>58°C</span>
       <svg class="sys-chart" viewBox="0 0 300 88" preserveAspectRatio="none" role="img" aria-label="温度历史曲线">
         <line class="grid" x1="0" x2="300" y1="22" y2="22"/>
@@ -3256,7 +3261,7 @@ html[data-theme="dark"] .rd-snip { --desk-base: #141821; --pin-paper: #26272d; }
     </div>
   </section>
 
-  <section class="sys-card sys-chart-card" data-chart="sensor-fan" data-hist-card="fan" aria-label="风扇历史" hidden>
+  <section class="sys-card sys-chart-card" data-chart="sensor-fan" data-hist-card="fan" aria-label="风扇历史" hidden data-od-id="sen-card-fan">
     <div class="sys-chead">
       <span class="sys-ctitle"><i class="sys-dot cyan"></i>风扇历史</span>
       <div class="sys-seg" role="group" aria-label="风扇历史 时间范围">
@@ -3285,42 +3290,42 @@ html[data-theme="dark"] .rd-snip { --desk-base: #141821; --pin-paper: #26272d; }
     </div>
   </section>
 
-  <section class="sys-card" aria-label="逐路读数">
+  <section class="sys-card" aria-label="逐路读数" data-od-id="sen-card-groups">
     <div class="sys-chead">
       <span class="sys-ctitle"><i class="sys-dot blue"></i>逐路读数</span>
       <span class="sys-meta">8 / 9 有读数</span>
     </div>
-    <div class="sys-groups">
-      <button type="button" class="sys-group-head" data-group="cpu" aria-expanded="true" aria-controls="sys-srows-cpu">
+    <div class="sys-groups" data-od-id="sen-groups">
+      <button type="button" class="sys-group-head" data-group="cpu" aria-expanded="true" aria-controls="sys-srows-cpu" data-od-id="sen-group-cpu">
         <span class="sys-chev"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="m3.4 2 3.4 3-3.4 3"/></svg></span>
         <span class="sys-group-label">CPU</span><span class="sys-group-meta">4 / 4 路有读数</span>
       </button>
       <div class="sys-srows" id="sys-srows-cpu" data-rows="cpu">
-        <button type="button" class="sys-srow" data-key="PMU tdie0" title="PMU tdie0 · 来源 CPU · temperature"><span class="sys-sname">PMU tdie0</span><span class="sys-ssrc">CPU</span><span class="sys-sval">54°C</span><span class="sys-scopy">复制</span></button>
+        <button type="button" class="sys-srow" data-key="PMU tdie0" title="PMU tdie0 · 来源 CPU · temperature" data-od-id="sen-row-0"><span class="sys-sname">PMU tdie0</span><span class="sys-ssrc">CPU</span><span class="sys-sval">54°C</span><span class="sys-scopy">复制</span></button>
         <button type="button" class="sys-srow" data-key="PMU tdie1" title="PMU tdie1 · 来源 CPU · temperature"><span class="sys-sname">PMU tdie1</span><span class="sys-ssrc">CPU</span><span class="sys-sval">55°C</span><span class="sys-scopy">复制</span></button>
         <button type="button" class="sys-srow" data-key="PMU tdie2" title="PMU tdie2 · 来源 CPU · temperature"><span class="sys-sname">PMU tdie2</span><span class="sys-ssrc">CPU</span><span class="sys-sval">53°C</span><span class="sys-scopy">复制</span></button>
         <button type="button" class="sys-srow" data-key="PMU TP0s" title="PMU TP0s · 来源 CPU · temperature"><span class="sys-sname">PMU TP0s</span><span class="sys-ssrc">CPU</span><span class="sys-sval">53°C</span><span class="sys-scopy">复制</span></button>
       </div>
-      <button type="button" class="sys-group-head" data-group="battery" aria-expanded="false" aria-controls="sys-srows-battery">
+      <button type="button" class="sys-group-head" data-group="battery" aria-expanded="false" aria-controls="sys-srows-battery" data-od-id="sen-group-battery">
         <span class="sys-chev"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="m3.4 2 3.4 3-3.4 3"/></svg></span>
         <span class="sys-group-label">电池</span><span class="sys-group-meta">1 / 1 路有读数</span>
       </button>
       <div class="sys-srows" id="sys-srows-battery" data-rows="battery" hidden>
-        <button type="button" class="sys-srow" data-key="gas gauge battery" title="gas gauge battery · 来源 电池 · temperature"><span class="sys-sname">gas gauge battery</span><span class="sys-ssrc">电池</span><span class="sys-sval">30°C</span><span class="sys-scopy">复制</span></button>
+        <button type="button" class="sys-srow" data-key="gas gauge battery" title="gas gauge battery · 来源 电池 · temperature" data-od-id="sen-row-battery"><span class="sys-sname">gas gauge battery</span><span class="sys-ssrc">电池</span><span class="sys-sval">30°C</span><span class="sys-scopy">复制</span></button>
       </div>
-      <button type="button" class="sys-group-head" data-group="storage" aria-expanded="false" aria-controls="sys-srows-storage">
+      <button type="button" class="sys-group-head" data-group="storage" aria-expanded="false" aria-controls="sys-srows-storage" data-od-id="sen-group-storage">
         <span class="sys-chev"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="m3.4 2 3.4 3-3.4 3"/></svg></span>
         <span class="sys-group-label">SSD</span><span class="sys-group-meta">1 / 1 路有读数</span>
       </button>
       <div class="sys-srows" id="sys-srows-storage" data-rows="storage" hidden>
-        <button type="button" class="sys-srow" data-key="NAND CH0 temp" title="NAND CH0 temp · 来源 SSD · temperature"><span class="sys-sname">NAND CH0 temp</span><span class="sys-ssrc">SSD</span><span class="sys-sval">42°C</span><span class="sys-scopy">复制</span></button>
+        <button type="button" class="sys-srow" data-key="NAND CH0 temp" title="NAND CH0 temp · 来源 SSD · temperature" data-od-id="sen-row-storage"><span class="sys-sname">NAND CH0 temp</span><span class="sys-ssrc">SSD</span><span class="sys-sval">42°C</span><span class="sys-scopy">复制</span></button>
       </div>
-      <button type="button" class="sys-group-head" data-group="other" aria-expanded="false" aria-controls="sys-srows-other">
+      <button type="button" class="sys-group-head" data-group="other" aria-expanded="false" aria-controls="sys-srows-other" data-od-id="sen-group-other">
         <span class="sys-chev"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="m3.4 2 3.4 3-3.4 3"/></svg></span>
         <span class="sys-group-label">主板 / 电源轨</span><span class="sys-group-meta">2 / 3 路有读数</span>
       </button>
       <div class="sys-srows" id="sys-srows-other" data-rows="other" hidden>
-        <button type="button" class="sys-srow" data-key="PMU ibuck8" title="PMU ibuck8 · 来源 主板 / 电源轨 · current"><span class="sys-sname">PMU ibuck8</span><span class="sys-ssrc">主板 / 电源轨</span><span class="sys-sval missing">—</span><span class="sys-scopy">复制</span></button>
+        <button type="button" class="sys-srow" data-key="PMU ibuck8" title="PMU ibuck8 · 来源 主板 / 电源轨 · current" data-od-id="sen-row-other"><span class="sys-sname">PMU ibuck8</span><span class="sys-ssrc">主板 / 电源轨</span><span class="sys-sval missing">—</span><span class="sys-scopy">复制</span></button>
         <button type="button" class="sys-srow" data-key="PMU vbuck7" title="PMU vbuck7 · 来源 主板 / 电源轨 · voltage"><span class="sys-sname">PMU vbuck7</span><span class="sys-ssrc">主板 / 电源轨</span><span class="sys-sval">16.21 V</span><span class="sys-scopy">复制</span></button>
         <button type="button" class="sys-srow" data-key="PMU vldo4" title="PMU vldo4 · 来源 主板 / 电源轨 · voltage"><span class="sys-sname">PMU vldo4</span><span class="sys-ssrc">主板 / 电源轨</span><span class="sys-sval">3.30 V</span><span class="sys-scopy">复制</span></button>
       </div>

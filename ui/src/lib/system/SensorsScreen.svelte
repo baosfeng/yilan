@@ -1,5 +1,4 @@
 <script lang="ts">
-  import Card from "../Card.svelte";
   import type { MetricsSnapshot, SensorCategory } from "../types";
   import { formatTemp } from "../format";
   import DetailShell from "./DetailShell.svelte";
@@ -8,6 +7,7 @@
   import { systemSensorHistory, type SensorHistory, type SensorHistorySeries } from "./api";
   import { groupSensors, sensorValueText } from "./shared";
 
+  /// 传感器详情（原型 system/06-sensors.html）：重点传感器历史、温度/风扇历史切换、逐路读数分组与复制。
   let { snap, onBack }: { snap: MetricsSnapshot | null; onBack: () => void } = $props();
 
   const sensorSnap = $derived(snap?.sensors ?? null);
@@ -18,14 +18,13 @@
     (sensorSnap?.sensors ?? []).filter((sensor) => sensor.value !== null && sensor.value !== undefined).length,
   );
 
-  /// 默认全部折叠（64 路温度 + 100 路电源轨一次铺开没法看），点分类展开。
-  let expanded = $state<Set<SensorCategory>>(new Set());
+  /// 默认展开 CPU 组（原型状态），其余分类折叠；点分类头切换。
+  let expanded = $state<Set<SensorCategory>>(new Set(["cpu"]));
   let copiedKey = $state<string | null>(null);
   /// 精简：温度历史与风扇历史量纲不同、不同时展示，切页签看（高度 −1 张曲线卡）。
   let historyKind = $state<"temp" | "fan">("temp");
 
-  /// 白名单传感器 / 风扇的 24h 历史（M16.4 · S7）：进入页面且传感器快照可用后拉一次；
-  /// 当前值仍走 live snap 逐拍刷新。
+  /// 白名单传感器 / 风扇的 24h 历史（M16.4 · S7）：传感器快照可用后拉一次；当前值仍走 live snap 逐拍刷新。
   let sensorHistory = $state<SensorHistory | null>(null);
   let historyLoading = $state(true);
   let historyFailed = $state(false);
@@ -79,6 +78,10 @@
     return item.kind === "temperature" ? formatTemp(value) : `${Math.round(value)} RPM`;
   }
 
+  const liveText = $derived(
+    Object.fromEntries(historySeries.map((item) => [item.key, seriesText(item)])),
+  );
+
   /// 每路历史 sparkline（与 HistoryCurve 同一套断线 / 归一化逻辑；单点只画 M 不显示是预期）。
   function sparkPath(item: SensorHistorySeries): string {
     let yMax = 0;
@@ -105,25 +108,33 @@
   }
 </script>
 
-<DetailShell title="传感器" subtitle={sensorSnap ? `IOHID · ${totalCount} 路${fans.length ? ` · ${fans.length} 风扇` : ""}` : "—"} {onBack}>
-  <Card title="重点传感器历史" accent="violet">
-    {#snippet right()}
-      <span class="muted">{historySeries.length > 0 ? `${historySeries.length} 路 · 10s 采样 · 24h` : "—"}</span>
-    {/snippet}
-    {#if historyLoading && historySeries.length === 0}
-      <p class="empty">载入历史…</p>
+<DetailShell
+  title="传感器"
+  subtitle={sensorSnap ? `IOHID · ${totalCount} 路${fans.length ? ` · ${fans.length} 风扇` : ""}` : "—"}
+  {onBack}
+  dataView="system/sensors"
+>
+  <section class="sys-card" aria-label="重点传感器历史">
+    <div class="sys-chead">
+      <span class="sys-ctitle"><i class="sys-dot violet"></i>重点传感器历史</span>
+      <span class="sys-meta">{historySeries.length > 0 ? `${historySeries.length} 路 · 10s 采样 · 24h` : "—"}</span>
+    </div>
+    {#if !sensorSnap}
+      <p class="sys-empty">传感器探针不可用（私有 API 缺失或非 macOS）</p>
+    {:else if historyLoading && historySeries.length === 0}
+      <p class="sys-empty">载入历史…</p>
     {:else if historyFailed && historySeries.length === 0}
-      <p class="empty">历史读取失败 —</p>
+      <p class="sys-empty">历史读取失败 —</p>
     {:else if historySeries.length === 0}
-      <p class="empty">暂无历史采样 —</p>
+      <p class="sys-empty">暂无历史采样 —</p>
     {:else}
-      <div class="hrows">
+      <div class="sys-hrows">
         {#each historySeries as item (item.key)}
           {@const path = sparkPath(item)}
-          <div class="hrow">
-            <span class="hname" title={item.label}>{item.label}</span>
-            <strong class="hvalue">{seriesText(item)}</strong>
-            <svg class="spark" viewBox="0 0 64 24" preserveAspectRatio="none" aria-hidden="true">
+          <div class="sys-hrow">
+            <span class="sys-hname" title={item.label}>{item.label}</span>
+            <strong class="sys-hvalue">{seriesText(item)}</strong>
+            <svg class="sys-hspark" viewBox="0 0 64 24" preserveAspectRatio="none" aria-hidden="true">
               {#if path}
                 <path
                   d={path}
@@ -139,212 +150,67 @@
           </div>
         {/each}
       </div>
-      <p class="muted history-note">白名单：CPU 温度 ×2、GPU 温度、SSD 温度、风扇 RPM ×4；有读数才记，缺失显示「—」</p>
+      <span class="sys-history-note">白名单：CPU 温度 ×2、GPU 温度、SSD 温度、风扇 RPM ×4；有读数才记，缺失显示「—」</span>
     {/if}
-  </Card>
+  </section>
 
   {#if tempSeries.length > 0 || fanSeries.length > 0}
-    <div class="hist-switch">
-      <span class="hist-label">历史</span>
-      <div class="hist-tabs" role="group" aria-label="传感器历史类型">
-        <button type="button" class:on={historyKind === "temp"} aria-pressed={historyKind === "temp"} onclick={() => (historyKind = "temp")}>温度</button>
-        <button type="button" class:on={historyKind === "fan"} aria-pressed={historyKind === "fan"} onclick={() => (historyKind = "fan")}>风扇</button>
+    <div class="sys-histbar">
+      <span class="sys-histbar-label">历史</span>
+      <div class="sys-seg" role="group" aria-label="传感器历史类型">
+        <button type="button" aria-pressed={historyKind === "temp"} onclick={() => (historyKind = "temp")}>温度</button>
+        <button type="button" aria-pressed={historyKind === "fan"} onclick={() => (historyKind = "fan")}>风扇</button>
       </div>
     </div>
     {#if historyKind === "temp" && tempSeries.length > 0}
-      <HistoryCurve title="温度历史" accent="amber" unit="celsius" series={tempSeries} mode="sensors" />
-    {:else}
-      <HistoryCurve title="风扇历史" accent="cyan" unit="rpm" series={fanSeries} mode="sensors" />
+      <HistoryCurve title="温度历史" accent="amber" unit="celsius" series={tempSeries} mode="sensors" {liveText} />
+    {:else if fanSeries.length > 0}
+      <HistoryCurve title="风扇历史" accent="cyan" unit="rpm" series={fanSeries} mode="sensors" {liveText} />
     {/if}
   {/if}
 
-  <Card title="逐路读数" accent="blue">
-    {#snippet right()}
-      <span class="muted">{availableCount} / {totalCount} 有读数</span>
-    {/snippet}
+  <section class="sys-card" aria-label="逐路读数">
+    <div class="sys-chead">
+      <span class="sys-ctitle"><i class="sys-dot blue"></i>逐路读数</span>
+      <span class="sys-meta">{availableCount} / {totalCount} 有读数</span>
+    </div>
     {#if groups.length === 0}
-      <p class="empty">传感器探针不可用（私有 API 缺失或非 macOS）</p>
+      <p class="sys-empty">传感器探针不可用（私有 API 缺失或非 macOS）</p>
     {:else}
-      <div class="groups">
+      <div class="sys-groups">
         {#each groups as group (group.category)}
           {@const open = expanded.has(group.category)}
+          {@const rowsId = `sys-srows-${group.category}`}
           <button
             type="button"
-            class="group-head"
+            class="sys-group-head"
             aria-expanded={open}
-            onclick={() => toggle(group.category)}
+            aria-controls={rowsId}
             data-testid="sensor-group"
+            onclick={() => toggle(group.category)}
           >
-            <span class="chev" class:open>{open ? "▾" : "▸"}</span>
-            <span class="group-label">{group.label}</span>
-            <span class="group-meta">{group.available} / {group.sensors.length} 路有读数</span>
+            <span class="sys-chev"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="m3.4 2 3.4 3-3.4 3" /></svg></span>
+            <span class="sys-group-label">{group.label}</span>
+            <span class="sys-group-meta">{group.available} / {group.sensors.length} 路有读数</span>
           </button>
-          {#if open}
-            <div class="rows">
-              {#each group.sensors as sensor (sensor.key)}
-                <button
-                  type="button"
-                  class="row"
-                  title={`${sensor.name} · 来源 ${group.label} · ${sensor.kind}`}
-                  onclick={() => copyRow(sensor.name, sensorValueText(sensor), sensor.key)}
-                >
-                  <span class="name">{sensor.name}</span>
-                  <span class="src">{group.label}</span>
-                  <span class="value" class:missing={sensor.value === null}>{sensorValueText(sensor)}</span>
-                  <span class="copy">{copiedKey === sensor.key ? "已复制" : "复制"}</span>
-                </button>
-              {/each}
-            </div>
-          {/if}
+          <div class="sys-srows" id={rowsId} hidden={!open}>
+            {#each group.sensors as sensor (sensor.key)}
+              <button
+                type="button"
+                class="sys-srow"
+                class:copied={copiedKey === sensor.key}
+                title={`${sensor.name} · 来源 ${group.label} · ${sensor.kind}`}
+                onclick={() => copyRow(sensor.name, sensorValueText(sensor), sensor.key)}
+              >
+                <span class="sys-sname">{sensor.name}</span>
+                <span class="sys-ssrc">{group.label}</span>
+                <span class="sys-sval" class:missing={sensor.value === null || sensor.value === undefined}>{sensorValueText(sensor)}</span>
+                <span class="sys-scopy">{copiedKey === sensor.key ? "已复制" : "复制"}</span>
+              </button>
+            {/each}
+          </div>
         {/each}
       </div>
     {/if}
-  </Card>
+  </section>
 </DetailShell>
-
-<style>
-  .muted { color: var(--ink-3); font-size: 11px; line-height: 1.4; }
-  .hist-switch {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    margin: 0 0 2px;
-  }
-
-  .hist-label { font-size: 12px; font-weight: 600; color: var(--ink); }
-
-  .hist-tabs {
-    display: inline-flex;
-    align-items: center;
-    gap: 1px;
-    height: 28px;
-    padding: 1px;
-    border-radius: var(--r-control);
-    background: var(--fill);
-  }
-
-  .hist-tabs button {
-    appearance: none;
-    border: 0;
-    background: transparent;
-    color: var(--ink-2);
-    font: inherit;
-    font-size: 11px;
-    line-height: 1;
-    height: 24px;
-    padding: 0 10px;
-    border-radius: 6px;
-    cursor: default;
-    transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
-  }
-
-  .hist-tabs button.on {
-    background: var(--control);
-    color: var(--ink);
-    font-weight: 600;
-    box-shadow:
-      var(--control-highlight),
-      0 0.5px 1.5px color-mix(in srgb, var(--ink) 16%, transparent);
-  }
-
-  .groups { display: flex; flex-direction: column; gap: 2px; }
-
-  .group-head {
-    appearance: none;
-    border: 0;
-    background: var(--fill);
-    border-radius: var(--r-control);
-    padding: 3px 8px;
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    width: 100%;
-    font: inherit;
-    font-size: 11.5px;
-    color: var(--ink);
-    cursor: pointer;
-    text-align: left;
-    transition: background var(--dur-fast) var(--ease);
-  }
-
-  .group-head:hover { background: var(--fill-2); }
-
-  .chev { color: var(--ink-3); font-size: 11px; width: 10px; }
-  .group-label { font-weight: 600; }
-  .group-meta { margin-left: auto; color: var(--ink-3); font-size: 11px; font-variant-numeric: tabular-nums; }
-
-  .rows { display: flex; flex-direction: column; gap: 1px; padding: 1px 0 4px; }
-
-  .row {
-    appearance: none;
-    border: 0;
-    background: transparent;
-    border-radius: 6px;
-    padding: 2px 8px;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 58px auto 42px;
-    align-items: center;
-    gap: 5px;
-    font: inherit;
-    font-size: 11.5px;
-    line-height: 1.4;
-    color: var(--ink-2);
-    cursor: pointer;
-    text-align: left;
-  }
-
-  .row:hover { background: var(--fill); }
-
-  .name {
-    color: var(--ink);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .src { color: var(--ink-3); font-size: 11px; }
-
-  .value {
-    font-variant-numeric: tabular-nums;
-    font-weight: 600;
-    text-align: right;
-  }
-
-  .value.missing { color: var(--ink-3); font-weight: 500; }
-
-  .copy { color: var(--ink-3); font-size: 11px; text-align: right; }
-
-  .empty { margin: 6px 0; font-size: 12px; color: var(--ink-3); }
-
-  .hrows { display: flex; flex-direction: column; gap: 1px; margin-bottom: 3px; }
-
-  .hrow {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto 64px;
-    align-items: center;
-    gap: 6px;
-    padding: 1px 2px;
-  }
-
-  .hrow + .hrow { border-top: 1px solid var(--hairline); }
-
-  .hname {
-    color: var(--ink);
-    font-size: 11.5px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .hvalue {
-    font-size: 11.5px;
-    font-weight: 650;
-    font-variant-numeric: tabular-nums;
-    text-align: right;
-    white-space: nowrap;
-  }
-
-  .spark { width: 64px; height: 20px; display: block; }
-
-  .history-note { display: block; line-height: 1.4; margin-top: 2px; }
-</style>

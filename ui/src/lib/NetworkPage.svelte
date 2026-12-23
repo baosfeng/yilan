@@ -1,12 +1,15 @@
 <script lang="ts">
   import type { MetricsSnapshot, WifiLink } from "./types";
   import { formatMbps } from "./format";
-  import ProcessNetCard from "./network/ProcessNetCard.svelte";
+  import { route } from "./router.svelte";
   import NetworkHero from "./network/NetworkHero.svelte";
-  import "./network/network-v2.css";
+  import ProcessNetCard from "./network/ProcessNetCard.svelte";
+  import ProcessNetDetail from "./network/ProcessNetDetail.svelte";
+  import "../../../.open-design/redesign/src/shell.css";
+  import "../../../.open-design/redesign/src/domains/panel.css";
 
-  /// M18.2 网络页：hero（实时 + 历史 + 今日）→ 进程流量 → Wi‑Fi 单行条。
-  /// v2 不再画迷你 sparkline，但保留 rxHistory / txHistory 入参，App.svelte 的调用点不用动。
+  /// M21 网络页（原型 panel/network + panel/network-process）：hero（实时 + 历史 + 今日）→ 进程流量 → Wi‑Fi。
+  /// 详情态由统一路由 ?tab=network&detail=network-process 决定；保留 rxHistory / txHistory 入参，App 调用点不动。
   let props: {
     snap: MetricsSnapshot | null;
     rxHistory?: number[];
@@ -19,6 +22,7 @@
   const net = $derived(snap?.network ?? null);
   const wifi = $derived(net?.wifi ?? null);
   const top = $derived(net?.top_processes.slice(0, 10) ?? []);
+  const inDetail = $derived(route.tab === "network" && route.detail === "network-process");
 
   /// RSSI -92..-37 dBm 线性映射到 0..1，用于信号条。
   function rssiRatio(rssi: number): number {
@@ -36,38 +40,42 @@
   }
 
   const wifiSsid = $derived(displaySsid(wifi));
+  const wifiTitle = $derived(
+    wifi === null
+      ? "Wi‑Fi 未连接"
+      : wifiSsid !== null
+        ? `Wi‑Fi 已连接 · ${wifiSsid}`
+        : "已连接（系统未授予定位权限，SSID 不下发）",
+  );
 </script>
 
-<div class="n2-page">
-  <h1 class="n2-sr">网络</h1>
-  <NetworkHero {snap} />
-  <ProcessNetCard top={top} enabled={processNetEnabled} />
-  <section class="n2-card n2-wifi" aria-label="Wi‑Fi 链路" title={wifiSsid ?? undefined}>
-    <span class="n2-wico">
-      <svg
-        class="ic"
-        viewBox="0 0 16 16"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="1.5"
-        stroke-linecap="round"
-        aria-hidden="true"
-      >
-        <path d="M2.2 5.8a8.6 8.6 0 0 1 11.6 0M4.5 8.3a5.2 5.2 0 0 1 7 0M6.6 10.6a2.1 2.1 0 0 1 2.8 0" />
-        <circle cx="8" cy="12.6" r=".7" fill="currentColor" stroke="none" />
-      </svg>
-    </span>
-    <span class="n2-wname">Wi‑Fi</span>
-    <span class="n2-wstate" class:off={wifi === null}><i></i>{wifi ? "已连接" : "—"}</span>
-    <span class="n2-wmeta">
-      <span>信道 {wifi ? wifi.channel : "—"}</span>
-      <span>{wifi ? `${wifi.rssi < 0 ? "−" : ""}${Math.abs(wifi.rssi)} dBm` : "—"}</span>
-      <span>{wifi ? formatMbps(wifi.tx_rate_mbps) : "—"}</span>
-      <span class="n2-sig" aria-hidden="true">
-        {#each [1, 2, 3, 4] as level (level)}
-          <i class:on={wifi !== null && rssiRatio(wifi.rssi) >= level / 4 - 0.06}></i>
-        {/each}
-      </span>
-    </span>
-  </section>
-</div>
+{#if inDetail}
+  <ProcessNetDetail {snap} enabled={processNetEnabled} />
+{:else}
+  <div class="rd rd-panel" data-view="panel/network">
+    <div class="ph-page ph-net">
+      <NetworkHero {snap} />
+      <ProcessNetCard {top} enabled={processNetEnabled} />
+      <section class="ph-card ph-n-wifi" aria-label="Wi‑Fi 链路" title={wifiTitle}>
+        <span class="ph-n-wico">
+          <svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
+            <path d="M2.2 5.8a8.6 8.6 0 0 1 11.6 0M4.5 8.3a5.2 5.2 0 0 1 7 0M6.6 10.6a2.1 2.1 0 0 1 2.8 0" />
+            <circle cx="8" cy="12.6" r=".7" fill="currentColor" stroke="none" />
+          </svg>
+        </span>
+        <span class="ph-n-wname">Wi‑Fi</span>
+        <span class="ph-n-wstate" class:off={wifi === null}><i></i>{wifi ? "已连接" : "—"}</span>
+        <span class="ph-n-wmeta">
+          <span>信道 {wifi ? wifi.channel : "—"}</span>
+          <span>{wifi ? `${wifi.rssi < 0 ? "−" : ""}${Math.abs(wifi.rssi)} dBm` : "—"}</span>
+          <span>{wifi ? formatMbps(wifi.tx_rate_mbps) : "—"}</span>
+          <span class="ph-n-sig" aria-hidden="true">
+            {#each [1, 2, 3, 4] as level (level)}
+              <i class:on={wifi !== null && rssiRatio(wifi.rssi) >= level / 4 - 0.06}></i>
+            {/each}
+          </span>
+        </span>
+      </section>
+    </div>
+  </div>
+{/if}

@@ -1,22 +1,22 @@
 <!-- view {"group":"token","id":"detail-bucket","title":"Token · 单桶详情","kind":"panel","tab":"token","canvas":"432x560","flush":false,"domain":"token"} -->
-<div class="rd rd-token" data-view="token/detail-bucket">
-  <div class="tk-view">
-    <header class="tk-bar">
-      <a class="tk-back" href="panel--token.html" data-rd-keep-theme data-nav="back" title="返回 Token（Esc）" aria-label="返回 Token"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M9.8 3.4 5.2 8l4.6 4.6"/></svg></a>
-      <span class="tk-crumb">Token</span><span class="tk-sep" aria-hidden="true">›</span>
-      <h1 class="tk-h1">单桶详情</h1>
-      <span class="tk-sub" data-ctx>今日 · 全部来源</span>
-      <span class="tk-nav tk-nav-fixed">
-        <button type="button" class="tk-navbtn" id="tk-prev" aria-label="上一桶" title="上一桶（←）"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M9.8 3.4 5.2 8l4.6 4.6"/></svg></button>
-        <button type="button" class="tk-navbtn" id="tk-next" aria-label="下一桶" title="下一桶（→）"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M6.2 3.4 10.8 8l-4.6 4.6"/></svg></button>
+<div class="rd rd-token" data-view="token/detail-bucket" data-od-id="tkb-root">
+  <div class="tk-view" data-od-id="tkb-view">
+    <header class="tk-bar" data-od-id="tkb-bar">
+      <a class="tk-back" href="panel--token.html" data-rd-keep-theme data-nav="back" title="返回 Token（Esc）" aria-label="返回 Token" data-od-id="tkb-back"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M9.8 3.4 5.2 8l4.6 4.6"/></svg></a>
+      <span class="tk-crumb" data-od-id="tkb-crumb">Token</span><span class="tk-sep" aria-hidden="true">›</span>
+      <h1 class="tk-h1" data-od-id="tkb-title">单桶详情</h1>
+      <span class="tk-sub" data-ctx data-od-id="tkb-sub">今日 · 全部来源</span>
+      <span class="tk-nav tk-nav-fixed" data-od-id="tkb-nav">
+        <button type="button" class="tk-navbtn" id="tk-prev" aria-label="上一桶" title="上一桶（←）" data-od-id="tkb-prev"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M9.8 3.4 5.2 8l4.6 4.6"/></svg></button>
+        <button type="button" class="tk-navbtn" id="tk-next" aria-label="下一桶" title="下一桶（→）" data-od-id="tkb-next"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M6.2 3.4 10.8 8l-4.6 4.6"/></svg></button>
       </span>
     </header>
-    <div class="tk-jumps">
-      <a class="tk-linkbtn" href="token--detail-hourly.html" data-nav="hourly" data-rd-keep-theme>三段明细 <span aria-hidden="true">›</span></a>
-      <a class="tk-linkbtn" href="token--detail-trend.html" data-nav="trend-days" data-rd-keep-theme>14 天趋势 <span aria-hidden="true">›</span></a>
-      <a class="tk-linkbtn" href="token--detail-cache.html" data-nav="cache" data-rd-keep-theme>缓存命中 <span aria-hidden="true">›</span></a>
+    <div class="tk-jumps" data-od-id="tkb-jumps">
+      <a class="tk-linkbtn" href="token--detail-hourly.html" data-nav="hourly" data-rd-keep-theme data-od-id="tkb-jump-hourly">三段明细 <span aria-hidden="true">›</span></a>
+      <a class="tk-linkbtn" href="token--detail-trend.html" data-nav="trend-days" data-rd-keep-theme data-od-id="tkb-jump-trend">14 天趋势 <span aria-hidden="true">›</span></a>
+      <a class="tk-linkbtn" href="token--detail-cache.html" data-nav="cache" data-rd-keep-theme data-od-id="tkb-jump-cache">缓存命中 <span aria-hidden="true">›</span></a>
     </div>
-    <div class="tk-body" id="tk-body"></div>
+    <div class="tk-body" id="tk-body" data-od-id="tkb-body"></div>
   </div>
   <script>
   (function () {

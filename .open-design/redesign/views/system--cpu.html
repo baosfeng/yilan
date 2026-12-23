@@ -2852,6 +2852,11 @@ html[data-theme="dark"] .rd-snip { --desk-base: #141821; --pin-paper: #26272d; }
 .rd-system .sys-pd-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .rd-system .sys-pd-id { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .rd-system .sys-pd-name { font-size: 13px; font-weight: 700; line-height: 17px; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+/* 生产入口：进程树卡片标题 → 独立进程树页；内嵌详情名称 → 完整进程详情页（视觉同原型 span，去下划线）。 */
+.rd-system a.sys-ctitle { text-decoration: none; cursor: pointer; align-items: center; min-height: 28px; margin: -5px 0; }
+.rd-system a.sys-ctitle:hover { color: var(--accent-ink); }
+.rd-system a.sys-pd-name { text-decoration: none; cursor: pointer; display: inline-flex; align-items: center; min-height: 28px; margin: -5px 0; }
+.rd-system a.sys-pd-name:hover { color: var(--accent-ink); }
 .rd-system .sys-pd-sub { display: flex; align-items: baseline; gap: 6px; min-width: 0; font-size: 11px; line-height: 14px; color: var(--ink-3); }
 .rd-system .sys-pd-raw { min-width: 0; font-size: 11px; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rd-system .sys-pd-sub .sys-meta { flex: none; }
@@ -3192,38 +3197,38 @@ html[data-theme="dark"] .rd-snip { --desk-base: #141821; --pin-paper: #26272d; }
       <div class="rd-seg" role="tablist" aria-label="面板页签（网络 / 额度 / Token / 系统）"><a class="rd-tab" role="tab" href="panel--network.html" data-rd-keep-theme aria-selected="false"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.6 8h2.9l1.7-4 3 8 1.7-4h3.5"/></svg><span>网络</span></a><a class="rd-tab" role="tab" href="panel--billing.html" data-rd-keep-theme aria-selected="false"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.4 11.6a5.8 5.8 0 1 1 11.2 0"/><path d="M8 11.4l2.7-3.3"/><circle cx="8" cy="11.5" r=".6" fill="currentColor" stroke="none"/></svg><span>额度</span></a><a class="rd-tab" role="tab" href="panel--token.html" data-rd-keep-theme aria-selected="false"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3 8 8l5-5"/><path d="M8 8v5"/></svg><span>Token</span></a><a class="rd-tab" role="tab" href="panel--system.html" data-rd-keep-theme aria-selected="true" aria-current="page"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.8" y="2.6" width="12.4" height="8.4" rx="1.8"/><path d="M5.2 13.4h5.6M8 11v2.4"/></svg><span>系统</span></a></div>
     </header>
     <main class="rd-content" id="rd-content" role="tabpanel">
-<div class="rd rd-system" data-view="system/cpu">
-  <header class="sys-head">
-    <a class="sys-back" href="panel--system.html" data-rd-keep-theme aria-label="返回系统总览" title="返回系统总览">
+<div class="rd rd-system" data-view="system/cpu" data-od-id="cpu-root">
+  <header class="sys-head" data-od-id="cpu-head">
+    <a class="sys-back" href="panel--system.html" data-rd-keep-theme aria-label="返回系统总览" title="返回系统总览" data-od-id="cpu-back">
       <svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="m10 3.6-4.4 4.4L10 12.4"/></svg><span>系统</span>
     </a>
     <span class="sys-sep" aria-hidden="true">/</span>
-    <h1 class="sys-title">CPU 详情</h1>
+    <h1 class="sys-title" data-od-id="cpu-title">CPU 详情</h1>
     <span class="sys-sub">10 核</span>
   </header>
 
-  <section class="sys-card" aria-label="CPU 总利用率">
+  <section class="sys-card" aria-label="CPU 总利用率" data-od-id="cpu-card-now">
     <div class="sys-chead">
       <span class="sys-ctitle"><i class="sys-dot blue"></i>总利用率</span>
       <span class="sys-meta">当前采样 · 近 48s</span>
     </div>
-    <div class="sys-cpu-hero">
+    <div class="sys-cpu-hero" data-od-id="cpu-hero">
       <div class="sys-cpu-now">
-        <strong class="sys-hero t-blue" aria-label="当前 CPU 总利用率 39%">39<span class="sys-unit">%</span></strong>
+        <strong class="sys-hero t-blue" aria-label="当前 CPU 总利用率 39%" data-od-id="cpu-hero-now">39<span class="sys-unit">%</span></strong>
         <span class="sys-muted">10 核平均 · 1s 采样</span>
       </div>
       <svg class="sys-spark" viewBox="0 0 300 64" preserveAspectRatio="none" aria-hidden="true">
         <path id="sys-cpu-spark" fill="none" stroke="var(--accent)" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke" d=""/>
       </svg>
     </div>
-    <div class="sys-facts">
+    <div class="sys-facts" data-od-id="cpu-facts">
       <div class="sys-fact"><span class="sys-fact-k">48s 峰值</span><span class="sys-fact-v" id="sys-cpu-peak">—</span></div>
       <div class="sys-fact"><span class="sys-fact-k">48s 均值</span><span class="sys-fact-v" id="sys-cpu-avg">—</span></div>
       <div class="sys-fact"><span class="sys-fact-k">最忙核心</span><span class="sys-fact-v">核心 8 · 58%</span></div>
     </div>
   </section>
 
-  <a class="sys-loadstrip" href="system--pressure.html" data-rd-keep-theme aria-label="平均负载 1 分钟 2.94、5 分钟 2.18、15 分钟 1.96，打开压力详情">
+  <a class="sys-loadstrip" href="system--pressure.html" data-rd-keep-theme aria-label="平均负载 1 分钟 2.94、5 分钟 2.18、15 分钟 1.96，打开压力详情" data-od-id="cpu-loadstrip">
     <span class="sys-loadstrip-t"><i class="sys-dot amber"></i>平均负载</span>
     <span class="sys-loadstrip-cells">
       <span class="sys-loadstrip-cell"><b>2.94</b><i>1m</i></span>
@@ -3233,10 +3238,10 @@ html[data-theme="dark"] .rd-snip { --desk-base: #141821; --pin-paper: #26272d; }
     <span class="sys-loadstrip-go">压力详情<svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3.6 4.4 4.4L6 12.4"/></svg></span>
   </a>
 
-  <section class="sys-card sys-chart-card" data-chart="cpu-history" aria-label="CPU 历史">
+  <section class="sys-card sys-chart-card" data-chart="cpu-history" aria-label="CPU 历史" data-od-id="cpu-chart-card">
     <div class="sys-chead">
       <span class="sys-ctitle"><i class="sys-dot blue"></i>CPU 历史</span>
-      <div class="sys-seg" role="group" aria-label="CPU 历史 时间范围">
+      <div class="sys-seg" role="group" aria-label="CPU 历史 时间范围" data-od-id="cpu-chart-range">
         <button type="button" data-range="1h" aria-pressed="false">1h</button>
         <button type="button" data-range="6h" aria-pressed="false">6h</button>
         <button type="button" data-range="24h" aria-pressed="true">24h</button>
@@ -3246,7 +3251,7 @@ html[data-theme="dark"] .rd-snip { --desk-base: #141821; --pin-paper: #26272d; }
     <div class="sys-chart-sub">
       <div class="sys-legend"><span class="sys-leg"><i style="background:var(--accent)"></i>总利用率 <b data-latest>39%</b></span></div>
     </div>
-    <div class="sys-plot">
+    <div class="sys-plot" data-od-id="cpu-chart-plot">
       <span class="sys-ymax" data-ymax>100%</span>
       <svg class="sys-chart" viewBox="0 0 300 88" preserveAspectRatio="none" role="img" aria-label="CPU 历史曲线">
         <line class="grid" x1="0" x2="300" y1="22" y2="22"/>
@@ -3259,13 +3264,13 @@ html[data-theme="dark"] .rd-snip { --desk-base: #141821; --pin-paper: #26272d; }
     </div>
   </section>
 
-  <section class="sys-card" aria-label="每核热力">
+  <section class="sys-card" aria-label="每核热力" data-od-id="cpu-card-cores">
     <div class="sys-chead">
       <span class="sys-ctitle"><i class="sys-dot cyan"></i>每核热力</span>
       <span class="sys-meta">当前采样 · 10 核</span>
     </div>
-    <div class="sys-heat">
-      <div class="sys-tile" style="--load:33%"><span class="sys-tile-idx">核心 0</span><strong class="sys-tile-val">33%</strong></div>
+    <div class="sys-heat" data-od-id="cpu-heat">
+      <div class="sys-tile" style="--load:33%" data-od-id="cpu-tile-0"><span class="sys-tile-idx">核心 0</span><strong class="sys-tile-val">33%</strong></div>
       <div class="sys-tile" style="--load:54%"><span class="sys-tile-idx">核心 1</span><strong class="sys-tile-val">54%</strong></div>
       <div class="sys-tile" style="--load:56%"><span class="sys-tile-idx">核心 2</span><strong class="sys-tile-val">56%</strong></div>
       <div class="sys-tile" style="--load:37%"><span class="sys-tile-idx">核心 3</span><strong class="sys-tile-val">37%</strong></div>
@@ -3274,9 +3279,9 @@ html[data-theme="dark"] .rd-snip { --desk-base: #141821; --pin-paper: #26272d; }
       <div class="sys-tile" style="--load:26%"><span class="sys-tile-idx">核心 6</span><strong class="sys-tile-val">26%</strong></div>
       <div class="sys-tile" style="--load:49%"><span class="sys-tile-idx">核心 7</span><strong class="sys-tile-val">49%</strong></div>
       <div class="sys-tile" style="--load:58%"><span class="sys-tile-idx">核心 8</span><strong class="sys-tile-val">58%</strong></div>
-      <div class="sys-tile" style="--load:43%"><span class="sys-tile-idx">核心 9</span><strong class="sys-tile-val">43%</strong></div>
+      <div class="sys-tile" style="--load:43%" data-od-id="cpu-tile-9"><span class="sys-tile-idx">核心 9</span><strong class="sys-tile-val">43%</strong></div>
     </div>
-    <div class="sys-heat-foot">
+    <div class="sys-heat-foot" data-od-id="cpu-heat-foot">
       <span>最忙 核心 8 · 58%</span>
       <span class="sys-ramp">空闲<i style="background:color-mix(in srgb, var(--accent) 14%, var(--card))"></i><i style="background:color-mix(in srgb, var(--accent) 32%, var(--card))"></i><i style="background:color-mix(in srgb, var(--accent) 50%, var(--card))"></i>满载</span>
     </div>

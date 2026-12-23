@@ -1,7 +1,4 @@
 <script lang="ts">
-  import Card from "../Card.svelte";
-  import HistoryCurve from "./HistoryCurve.svelte";
-  import HistoryExport from "./HistoryExport.svelte";
   import {
     formatBytesShort,
     formatIops,
@@ -13,11 +10,14 @@
     sparklinePath,
   } from "../format";
   import type { MetricsSnapshot } from "../types";
+  import { href, navigate } from "../router.svelte";
+  import { HISTORY_RANGES, type HistoryRange } from "./api";
+  import BatteryHistoryCard from "./BatteryHistoryCard.svelte";
   import { batteryEtaText, batteryPowerText } from "./battery";
+  import { procMeta } from "./processMeta";
   import {
     clamp01,
     displaySsid,
-    fanSummary,
     formatHealth,
     memorySegments,
     pressureBadge,
@@ -26,6 +26,8 @@
     type SubView,
   } from "./shared";
 
+  /// 系统总览（原型 panel/07-system.html）：关键读数 → GPU/压力/磁盘/内存/CPU/电池/传感器卡 → 电池历史 → 状态带。
+  /// 每张卡可点进对应详情（统一路由 ?tab=system&detail=…）；页头导出进历史导出页（范围 / 格式在二级页选定）。
   let {
     snap,
     cpuHistory = [],
@@ -53,7 +55,6 @@
   const disk = $derived(snap?.disk ?? null);
   const thermal = $derived(snap?.thermal ?? null);
   const battery = $derived(snap?.battery ?? null);
-  const batteryHistorySeries = [{ key: "battery_percent" as const, label: "电量", color: "var(--success-fill)" }];
   const memory = $derived(snap?.memory ?? null);
   const load = $derived(snap?.load ?? null);
   const wifi = $derived(snap?.network?.wifi ?? null);
@@ -74,11 +75,32 @@
       ? memory.pressure_percent
       : null,
   );
+  /// 压力卡一行放不下两处单位（原型 mock「1.50 G / 4 G」更短），单位收到末尾：交换 1.61 / 4.29 G。
+  const swapCardText = $derived(swapText.replace(/ ([BKMGTP]B?) \/ /, " / "));
+  /// 与原型压力卡一致：「内存压力 正常 · 交换 1.50 G / 4 G」（百分比只在内存卡徽标显示）。
+  const pressureMetaLine = $derived(`内存压力 ${pressure.text} · 交换 ${swapCardText}`);
   const gpuMemRatio = $derived(
     gpu && gpu.mem_used !== null && gpu.mem_total ? gpu.mem_used / gpu.mem_total : 0,
   );
+  const gpuMemText = $derived(
+    gpu
+      ? `${gpu.mem_used !== null ? formatBytesShort(gpu.mem_used) : "—"} / ${gpu.mem_total !== null ? formatBytesShort(gpu.mem_total) : "—"}`
+      : "— / —",
+  );
+  const gpuMeta = $derived(
+    `${gpu?.freq_mhz != null ? `${gpu.freq_mhz} MHz` : "—"} · ${gpu?.temp_c != null ? formatTemp(gpu.temp_c) : "—"}`,
+  );
   const diskUsedRatio = $derived(disk && disk.total > 0 ? disk.used / disk.total : 0);
+  const diskBusy = $derived(disk?.busy_percent != null ? `${Math.round(disk.busy_percent)}%` : "—");
   const topProc = $derived(rankProcesses(snap?.top_cpu, "cpu", 1)[0] ?? null);
+  const topProcText = $derived(
+    topProc
+      ? `Top ${procMeta(topProc.name).zh} ${topProc.cpu != null ? formatPercent(topProc.cpu) : "—"}`
+      : "Top 进程 —",
+  );
+  const pressureRight = $derived(
+    load ? `5m ${formatLoad(load.five)} · 15m ${formatLoad(load.fifteen)}` : "—",
+  );
   const batteryHealth = $derived(snap?.battery_health ?? null);
   const sensorSnap = $derived(snap?.sensors ?? null);
   const sensorRows = $derived(sensorSnap?.sensors ?? []);
@@ -98,518 +120,152 @@
   const gpuMaxTemp = $derived(maxTempOf("gpu"));
   const storageTemp = $derived(maxTempOf("storage"));
   const batteryTemp = $derived(maxTempOf("battery"));
-  const fanText = $derived(fanSummary(sensorSnap?.fans));
+  /// 总览一行只放转速数值（原型「风扇 2334 / 2506」）；RPM 单位在传感器详情里。
+  const fanText = $derived.by(() => {
+    const running = (sensorSnap?.fans ?? []).filter(
+      (fan) => fan.rpm !== null && fan.rpm !== undefined && Number.isFinite(fan.rpm),
+    );
+    return running.length > 0 ? running.map((fan) => String(Math.round(fan.rpm ?? 0))).join(" / ") : "—";
+  });
+
+  /// 页头导出：带上当前范围与格式进「历史导出」二级页（目录选择器在导出前弹）。
+  let exportRange = $state<HistoryRange>("24h");
+  function goExport(format: "csv" | "json") {
+    navigate("system", { detail: "history-export", params: { range: exportRange, format } });
+  }
+  function openDetail(view: SubView, event: MouseEvent) {
+    event.preventDefault();
+    onOpen(view);
+  }
 </script>
 
-<div class="stack" data-testid="system-stack">
-  <div class="pagehead">
-    <h1>系统</h1>
-    <span class="muted">采样 {sampleLabel} · {snap?.process_count ?? "—"} 进程</span>
-    <HistoryExport />
-  </div>
+<div class="rd rd-panel" data-view="panel/system">
+  <div class="ph-page ph-sys">
+    <div class="ph-sys-stack" data-testid="system-stack">
+      <div class="ph-head">
+        <h1 class="ph-h1">系统</h1>
+        <span class="ph-muted">采样 {sampleLabel} · {snap?.process_count ?? "—"} 进程</span>
+        <span class="ph-spring"></span>
+        <div class="ph-sys-export">
+          <div class="ph-seg" role="group" aria-label="导出时间范围">
+            {#each HISTORY_RANGES as option (option)}
+              <button type="button" aria-pressed={option === exportRange} onclick={() => (exportRange = option)}>{option}</button>
+            {/each}
+          </div>
+          <button type="button" class="ph-btn" title="导出历史采样为 CSV（下一步选目录）" onclick={() => goExport("csv")}>CSV</button>
+          <button type="button" class="ph-btn" title="导出历史采样为 JSON（下一步选目录）" onclick={() => goExport("json")}>JSON</button>
+        </div>
+      </div>
 
-  <section class="quad" aria-label="关键读数">
-    {#if showCpu}
-      <div class="cell">
-        <span class="cell-label">CPU</span>
-        <strong class="cell-value blue">{snap ? formatPercent(snap.cpu) : "—"}</strong>
-      </div>
-    {/if}
-    {#if showGpu}
-      <div class="cell">
-        <span class="cell-label">GPU</span>
-        <strong class="cell-value violet">{gpu ? formatPercent(gpu.usage) : "—"}</strong>
-      </div>
-    {/if}
-    {#if showMemory}
-      <div class="cell">
-        <span class="cell-label">内存</span>
-        <strong class="cell-value green">{snap ? formatPercent(memRatio) : "—"}</strong>
-      </div>
-    {/if}
-    <div class="cell">
-      <span class="cell-label">负载</span>
-      <strong class="cell-value amber">{load ? formatLoad(load.one) : "—"}</strong>
-    </div>
-  </section>
+      <section class="ph-card ph-sys-quad" aria-label="关键读数">
+        {#if showCpu}
+          <div class="ph-sys-cell"><span class="k">CPU</span><strong class="v blue">{snap ? formatPercent(snap.cpu) : "—"}</strong></div>
+        {/if}
+        {#if showGpu}
+          <div class="ph-sys-cell"><span class="k">GPU</span><strong class="v violet">{gpu ? formatPercent(gpu.usage) : "—"}</strong></div>
+        {/if}
+        {#if showMemory}
+          <div class="ph-sys-cell"><span class="k">内存</span><strong class="v green">{snap ? formatPercent(memRatio) : "—"}</strong></div>
+        {/if}
+        <div class="ph-sys-cell"><span class="k">负载</span><strong class="v amber">{load ? formatLoad(load.one) : "—"}</strong></div>
+      </section>
 
-  <div class="duo">
-    {#if showGpu}
-    <Card title="GPU" accent="violet" onclick={() => onOpen("gpu")}>
-      {#snippet right()}
-        <span class="muted">{gpu ? `显存 ${formatPercent(gpuMemRatio)}` : "—"}</span>
-      {/snippet}
-      <div class="tile-row">
-        <strong class="mini-hero violet">{gpu ? formatPercent(gpu.usage) : "—"}</strong>
-        <span class="meta">
-          {gpu && gpu.mem_used !== null ? formatBytesShort(gpu.mem_used) : "—"} /
-          {gpu && gpu.mem_total !== null ? formatBytesShort(gpu.mem_total) : "—"}
-        </span>
+      <div class="ph-sys-duo">
+        {#if showGpu}
+          <a class="ph-card ph-sys-card" href={href("system", { detail: "gpu" })} title="打开 GPU 详情" onclick={(event) => openDetail("gpu", event)}>
+            <span class="ph-sys-chead"><span class="ph-sys-ctitle violet">GPU</span><span class="ph-muted">{gpu ? `显存 ${formatPercent(gpuMemRatio)}` : "—"}</span></span>
+            <span class="ph-sys-tile"><strong class="ph-sys-mini violet">{gpu ? formatPercent(gpu.usage) : "—"}</strong><span class="ph-sys-meta">{gpuMemText}</span></span>
+            <span class="ph-sys-bar"><i class="violet" style={`width:${Math.round(clamp01(gpuMemRatio) * 100)}%`}></i></span>
+            <span class="ph-sys-meta">{gpuMeta}</span>
+          </a>
+        {/if}
+        <a class="ph-card ph-sys-card" href={href("system", { detail: "pressure" })} title="打开压力详情" onclick={(event) => openDetail("pressure", event)}>
+          <span class="ph-sys-chead"><span class="ph-sys-ctitle amber">压力</span><span class="ph-muted">{pressureRight}</span></span>
+          <span class="ph-sys-tile"><strong class="ph-sys-mini amber">{load ? formatLoad(load.one) : "—"}</strong><span class="ph-sys-meta" title={topProc ? `Top ${topProc.name} ${topProc.cpu != null ? formatPercent(topProc.cpu) : "—"}` : "Top 进程 —"}>{topProcText}</span></span>
+          <span class="ph-sys-meta">{pressureMetaLine}</span>
+        </a>
       </div>
-      <div class="bar">
-        <span class="fill violet" style={`width:${Math.round(clamp01(gpuMemRatio) * 100)}%`}></span>
-      </div>
-    </Card>
-    {/if}
 
-    <Card title="压力" accent="amber" onclick={() => onOpen("pressure")}>
-      {#snippet right()}
-        <span class="muted">{load ? `5m ${formatLoad(load.five)} · 15m ${formatLoad(load.fifteen)}` : "—"}</span>
-      {/snippet}
-      <div class="tile-row">
-        <strong class="mini-hero amber">{load ? formatLoad(load.one) : "—"}</strong>
-        <span class="meta" title={topProc ? `Top ${topProc.name} ${formatPercent(topProc.cpu ?? 0)}` : "Top 进程 —"}>
-          {#if topProc}
-            Top {topProc.name} {formatPercent(topProc.cpu ?? 0)}
-          {:else}
-            Top 进程 —
+      {#if showDisk || showMemory}
+        <div class="ph-sys-duo">
+          {#if showDisk}
+            <a class="ph-card ph-sys-card" href={href("system", { detail: "disk" })} title="打开磁盘详情" onclick={(event) => openDetail("disk", event)}>
+              <span class="ph-sys-chead"><span class="ph-sys-ctitle cyan">磁盘</span><span class="ph-muted">{disk && disk.iops !== null ? `${formatIops(disk.iops)} IOPS` : "—"}</span></span>
+              <span class="ph-sys-pair"><span class="d">↓ {disk ? formatRate(disk.read_bps) : "—"}</span><span class="u">↑ {disk ? formatRate(disk.write_bps) : "—"}</span></span>
+              <span class="ph-sys-bar"><i class="cyan" style={`width:${Math.round(clamp01(diskUsedRatio) * 100)}%`}></i></span>
+              <span class="ph-sys-meta">容量 {disk ? `${formatBytesShort(disk.used)} / ${formatBytesShort(disk.total)}` : "—"} · 忙碌 {diskBusy}</span>
+            </a>
           {/if}
-        </span>
-      </div>
-    </Card>
-  </div>
+          {#if showMemory}
+            <a class="ph-card ph-sys-card" href={href("system", { detail: "memory" })} title="打开内存详情" onclick={(event) => openDetail("memory", event)}>
+              <span class="ph-sys-chead"><span class="ph-sys-ctitle green">内存</span><span class="ph-sys-badge {pressure.tone}">{pressure.text}{pressurePercent !== null ? ` ${Math.round(pressurePercent)}%` : ""}</span></span>
+              <span class="ph-sys-segbar" aria-hidden="true">
+                {#if segments}
+                  {#each segments as segment (segment.key)}
+                    <i style={`width:${(segment.share * 100).toFixed(2)}%;background:${segment.color}`}></i>
+                  {/each}
+                {/if}
+              </span>
+              <span class="ph-sys-legend">
+                {#each segments ?? [] as segment (segment.key)}
+                  <span><i style={`background:${segment.color}`}></i>{segment.label} {formatBytesShort(segment.bytes)}</span>
+                {:else}
+                  <span><i style="background:var(--ink-3)"></i>四段未采集 —</span>
+                {/each}
+              </span>
+              <span class="ph-sys-meta">交换 {swapText}</span>
+            </a>
+          {/if}
+        </div>
+      {/if}
 
-  {#if showDisk || showMemory}
-  <div class="duo">
-    {#if showDisk}
-    <Card title="磁盘" accent="cyan" onclick={() => onOpen("disk")}>
-      {#snippet right()}
-        <span class="muted">{disk && disk.iops !== null ? `${formatIops(disk.iops)} IOPS` : "—"}</span>
-      {/snippet}
-      <div class="pair">
-        <span class="pair-item blue"><i>↓</i>{disk ? formatRate(disk.read_bps) : "—"}</span>
-        <span class="pair-item violet"><i>↑</i>{disk ? formatRate(disk.write_bps) : "—"}</span>
-      </div>
-      <div class="bar">
-        <span class="fill cyan" style={`width:${Math.round(clamp01(diskUsedRatio) * 100)}%`}></span>
-      </div>
-      <span class="meta">
-        容量 {disk ? `${formatBytesShort(disk.used)} / ${formatBytesShort(disk.total)}` : "—"}
-      </span>
-    </Card>
-    {/if}
+      {#if showCpu}
+        <a class="ph-card ph-sys-card" href={href("system", { detail: "cpu" })} title="打开 CPU 详情" onclick={(event) => openDetail("cpu", event)}>
+          <span class="ph-sys-chead"><span class="ph-sys-ctitle">CPU</span><span class="ph-muted">{cores.length ? `${cores.length} 核` : "—"}</span></span>
+          <span class="ph-sys-cpu-body">
+            <strong class="ph-sys-mini blue">{snap ? formatPercent(snap.cpu) : "—"}</strong>
+            <svg class="ph-sys-spark" viewBox="0 0 220 30" preserveAspectRatio="none" aria-hidden="true">
+              <path d={sparklinePath(cpuHistory, 220, 30)} fill="none" stroke="var(--accent)" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke" />
+            </svg>
+          </span>
+          <span class="ph-sys-cores" aria-hidden="true">
+            {#each cores as value, i (i)}
+              <i style={`--load:${Math.round(clamp01(value) * 100)}%`} title={`核心 ${i}: ${formatPercent(value)}`}></i>
+            {:else}
+              <span class="ph-sys-meta">每核利用率 —</span>
+            {/each}
+          </span>
+        </a>
+      {/if}
 
-    {#if showMemory}
-    <Card title="内存" accent="green" onclick={() => onOpen("memory")}>
-      {#snippet right()}<span class="badge {pressure.tone}">{pressure.text}{pressurePercent !== null ? ` ${Math.round(pressurePercent)}%` : ""}</span>{/snippet}
-      <div class="segs">
-        {#if segments}
-          {#each segments as segment (segment.key)}
-            <span
-              class="seg"
-              style={`width:${(segment.share * 100).toFixed(2)}%;background:${segment.color}`}
-              title={`${segment.label} ${formatBytesShort(segment.bytes)}`}
-            ></span>
-          {/each}
-        {:else}
-          <span class="seg-empty">—</span>
+      <div class="ph-sys-duo">
+        <div class="ph-card ph-sys-card static" aria-label="电池">
+          <span class="ph-sys-chead"><span class="ph-sys-ctitle green">电池</span><span class="ph-sys-badge {batteryHealth?.health_percent != null ? 'green' : 'neutral'}">健康 {formatHealth(batteryHealth?.health_percent)}</span></span>
+          <span class="ph-sys-tile"><strong class="ph-sys-mini green">{battery ? `${battery.percent}%` : "—"}</strong><span class="ph-sys-meta">{batteryEtaText(battery, batteryHealth)}</span></span>
+          <span class="ph-sys-kvline"><span>设计 {batteryHealth?.design_capacity_mah != null ? `${batteryHealth.design_capacity_mah} mAh` : "—"}</span><span>满充 {batteryHealth?.max_capacity_mah != null ? `${batteryHealth.max_capacity_mah} mAh` : "—"}</span></span>
+          <span class="ph-sys-kvline"><span>循环 {batteryHealth?.cycle_count ?? "—"}</span><span>电压 {batteryHealth?.voltage_mv != null ? (batteryHealth.voltage_mv / 1000).toFixed(2) + " V" : "—"}</span></span>
+          <span class="ph-sys-kvline"><span>电流 {batteryHealth?.amperage_ma != null ? (batteryHealth.amperage_ma / 1000).toFixed(2) + " A" : "—"}</span><span>功率 {batteryPowerText(batteryHealth)}</span></span>
+        </div>
+        {#if showThermal}
+          <a class="ph-card ph-sys-card" href={href("system", { detail: "sensors" })} title="打开传感器详情（逐路读数与风扇）" onclick={(event) => openDetail("sensors", event)}>
+            <span class="ph-sys-chead"><span class="ph-sys-ctitle amber">传感器</span><span class="ph-muted">{sensorAvailable} / {sensorRows.length} 路</span></span>
+            <span class="ph-sys-tile"><strong class="ph-sys-mini amber">{cpuMaxTemp !== null ? formatTemp(cpuMaxTemp) : "—"}</strong><span class="ph-sys-meta">{sensorRows.length > 0 ? "CPU 最高 · 点击看逐路" : "传感器探针不可用"}</span></span>
+            <span class="ph-sys-kvline"><span>GPU {gpuMaxTemp !== null ? formatTemp(gpuMaxTemp) : "—"}</span><span>SSD {storageTemp !== null ? formatTemp(storageTemp) : "—"}</span></span>
+            <span class="ph-sys-kvline"><span>电池 {batteryTemp !== null ? formatTemp(batteryTemp) : "—"}</span><span>风扇 {fanText}</span></span>
+          </a>
         {/if}
       </div>
-      <div class="legend">
-        {#each segments ?? [] as segment (segment.key)}
-          <span><i class="dot" style={`background:${segment.color}`}></i>{segment.label} {formatBytesShort(segment.bytes)}</span>
-        {:else}
-          <span class="meta">四段未采集</span>
-        {/each}
-      </div>
-      <span class="meta">交换 {swapText}</span>
-    </Card>
-    {/if}
+
+      <BatteryHistoryCard />
+
+      <section class="ph-card ph-sys-status" aria-label="状态带" data-testid="status-band">
+        {#if showThermal}
+          <div class="ph-sys-st"><span class="k">温度</span><strong class="v">{thermal && thermal.cpu_temp_c !== null ? formatTemp(thermal.cpu_temp_c) : "—"}</strong></div>
+        {/if}
+        <div class="ph-sys-st"><span class="k">电量</span><strong class="v">{battery ? `${battery.percent}%` : "—"}</strong></div>
+        <div class="ph-sys-st"><span class="k">功耗</span><strong class="v">{thermal && thermal.gpu_power_w !== null ? formatPower(thermal.gpu_power_w) : "—"}</strong></div>
+        <div class="ph-sys-st"><span class="k">Wi‑Fi</span><strong class="v" title={wifiLabel(wifi)}>{wifi ? `${displaySsid(wifi)} ${wifi.rssi} dBm` : "—"}</strong></div>
+      </section>
+    </div>
   </div>
-  {/if}
-
-  {#if showCpu}
-  <Card title="CPU" accent="blue" onclick={() => onOpen("cpu")}>
-    {#snippet right()}<span class="muted">{cores.length ? `${cores.length} 核` : "—"}</span>{/snippet}
-    <div class="cpu-body">
-      <strong class="mini-hero blue">{snap ? formatPercent(snap.cpu) : "—"}</strong>
-      <svg class="spark" viewBox="0 0 220 30" preserveAspectRatio="none" aria-hidden="true">
-        <path d={sparklinePath(cpuHistory, 220, 30)} fill="none" stroke="var(--accent)" stroke-width="1.5" stroke-linejoin="round" />
-      </svg>
-    </div>
-    <div class="cores">
-      {#each cores as value, i (i)}
-        <span
-          class="core"
-          style={`--load:${Math.round(clamp01(value) * 100)}%`}
-          title={`核心 ${i}: ${formatPercent(value)}`}
-        ></span>
-      {:else}
-        <span class="meta">每核利用率 —</span>
-      {/each}
-    </div>
-  </Card>
-  {/if}
-
-  <div class="duo">
-    <Card title="电池" accent="green">
-      {#snippet right()}
-        <span class="badge {batteryHealth?.health_percent != null ? 'green' : 'neutral'}">
-          健康 {formatHealth(batteryHealth?.health_percent)}
-        </span>
-      {/snippet}
-      <div class="tile-row">
-        <strong class="mini-hero green">
-          {battery ? `${battery.percent}%` : "—"}{#if battery?.charging}<span class="bolt">⚡</span>{/if}
-        </strong>
-        <span class="meta">{batteryEtaText(battery, batteryHealth)}</span>
-      </div>
-      <div class="kvline">
-        <span>设计 {batteryHealth?.design_capacity_mah != null ? `${batteryHealth.design_capacity_mah} mAh` : "—"}</span>
-        <span>满充 {batteryHealth?.max_capacity_mah != null ? `${batteryHealth.max_capacity_mah} mAh` : "—"}</span>
-      </div>
-      <div class="kvline">
-        <span>循环 {batteryHealth?.cycle_count ?? "—"}</span>
-        <span>电压 {batteryHealth?.voltage_mv != null ? (batteryHealth.voltage_mv / 1000).toFixed(2) + " V" : "—"}</span>
-      </div>
-      <div class="kvline">
-        <span>电流 {batteryHealth?.amperage_ma != null ? (batteryHealth.amperage_ma / 1000).toFixed(2) + " A" : "—"}</span>
-        <span>功率 {batteryPowerText(batteryHealth)}</span>
-      </div>
-    </Card>
-
-    {#if showThermal}
-    <Card title="传感器" accent="amber" onclick={() => onOpen("sensors")}>
-      {#snippet right()}
-        <span class="muted">{sensorAvailable} / {sensorRows.length} 路</span>
-      {/snippet}
-      <div class="tile-row">
-        <strong class="mini-hero amber">{cpuMaxTemp !== null ? formatTemp(cpuMaxTemp) : "—"}</strong>
-        <span class="meta">{sensorRows.length > 0 ? "点击查看逐路读数与风扇" : "传感器探针不可用"}</span>
-      </div>
-      <div class="kvline">
-        <span>GPU {gpuMaxTemp !== null ? formatTemp(gpuMaxTemp) : "—"}</span>
-        <span>SSD {storageTemp !== null ? formatTemp(storageTemp) : "—"}</span>
-      </div>
-      <div class="kvline">
-        <span>电池 {batteryTemp !== null ? formatTemp(batteryTemp) : "—"}</span>
-        <span>风扇 {fanText}</span>
-      </div>
-    </Card>
-    {/if}
-  </div>
-
-  {#if battery}
-    <HistoryCurve title="电池历史" accent="green" unit="percent100" series={batteryHistorySeries} />
-  {/if}
-
-  <section class="status" data-testid="status-band">
-    {#if showThermal}
-    <div class="st">
-      <span class="st-label">温度</span>
-      <strong class="st-value">{thermal && thermal.cpu_temp_c !== null ? formatTemp(thermal.cpu_temp_c) : "—"}</strong>
-    </div>
-    {/if}
-    <div class="st">
-      <span class="st-label">电量</span>
-      <strong class="st-value">
-        {battery ? `${battery.percent}%` : "—"}{#if battery?.charging}<span class="bolt">⚡</span>{/if}
-      </strong>
-    </div>
-    <div class="st">
-      <span class="st-label">功耗</span>
-      <strong class="st-value">{thermal && thermal.gpu_power_w !== null ? formatPower(thermal.gpu_power_w) : "—"}</strong>
-    </div>
-    <div class="st">
-      <span class="st-label">Wi-Fi</span>
-      <strong class="st-value" title={wifiLabel(wifi)}>{wifi ? `${displaySsid(wifi)} ${wifi.rssi} dBm` : "—"}</strong>
-    </div>
-  </section>
 </div>
-
-<style>
-  .stack {
-    display: flex;
-    flex-direction: column;
-  }
-
-  .pagehead {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    margin: 0 0 3px;
-    min-height: 22px;
-  }
-
-  .pagehead h1 {
-    margin: 0;
-    font-size: 14.5px;
-    font-weight: 700;
-    letter-spacing: -0.01em;
-    line-height: 1.2;
-    white-space: nowrap;
-  }
-
-  .muted {
-    color: var(--ink-3);
-    font-size: 11px;
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-  }
-
-  .pagehead .muted { margin-right: auto; }
-
-  /* 关键读数：一条 4 列仪表盘，列间用 hairline 分隔，不再用 4 张独立描边小卡。 */
-  .quad {
-    display: grid;
-    grid-auto-flow: column;
-    grid-auto-columns: 1fr;
-    background: var(--card);
-    border: 1px solid var(--hairline);
-    border-radius: var(--r-card);
-    box-shadow: inset 0 0.5px 0 var(--card-highlight);
-    margin-bottom: 5px;
-    overflow: hidden;
-  }
-
-  .cell {
-    padding: 3px 8px 4px;
-    display: flex;
-    flex-direction: column;
-    gap: 1px;
-    min-width: 0;
-    border-left: 1px solid var(--hairline);
-  }
-
-  .cell:first-child { border-left: 0; }
-
-  .cell-label {
-    color: var(--ink-3);
-    font-size: 11px;
-    line-height: 1.2;
-    font-weight: 500;
-  }
-
-  .cell-value {
-    font-family: var(--font-num);
-    font-size: 19px;
-    font-weight: 680;
-    letter-spacing: -0.02em;
-    line-height: 1.1;
-    font-variant-numeric: tabular-nums;
-  }
-
-  .duo {
-    display: grid;
-    grid-auto-flow: column;
-    grid-auto-columns: 1fr;
-    column-gap: 6px;
-    align-items: stretch;
-  }
-
-  .tile-row {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 6px;
-    min-width: 0;
-  }
-
-  .mini-hero {
-    display: block;
-    flex: 0 0 auto;
-    font-family: var(--font-num);
-    font-size: 19px;
-    font-weight: 680;
-    letter-spacing: -0.02em;
-    line-height: 1.1;
-    font-variant-numeric: tabular-nums;
-  }
-
-  .bar {
-    height: 4px;
-    border-radius: 3px;
-    background: var(--track);
-    overflow: hidden;
-    margin: 2px 0 0;
-  }
-
-  .fill {
-    display: block;
-    height: 100%;
-    border-radius: 3px;
-    transition: width var(--dur) var(--ease);
-  }
-
-  .fill.violet { background: var(--purple-fill); }
-  .fill.cyan { background: var(--teal-fill); }
-
-  .meta {
-    display: block;
-    min-width: 0;
-    color: var(--ink-3);
-    font-size: 11px;
-    line-height: 1.35;
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  .pair {
-    display: flex;
-    justify-content: space-between;
-    gap: 6px;
-    font-family: var(--font-num);
-    font-size: 13.5px;
-    font-weight: 600;
-    letter-spacing: -0.01em;
-    font-variant-numeric: tabular-nums;
-    line-height: 1.2;
-  }
-
-  .pair-item {
-    display: inline-flex;
-    align-items: center;
-    gap: 3px;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  .pair-item i { font-style: normal; font-size: 11px; }
-
-  .blue { color: var(--accent); }
-  .violet { color: var(--purple); }
-  .green { color: var(--success); }
-  .amber { color: var(--warning); }
-  .cyan { color: var(--teal); }
-
-  .segs {
-    display: flex;
-    height: 5px;
-    border-radius: 3px;
-    background: var(--track);
-    overflow: hidden;
-    margin: 1px 0 2px;
-  }
-
-  .seg { display: block; height: 100%; }
-
-  .seg-empty {
-    display: flex;
-    flex: 1 1 auto;
-    align-items: center;
-    justify-content: center;
-    color: var(--ink-3);
-    font-size: 11px;
-  }
-
-  .legend {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 0 6px;
-    font-size: 11px;
-    line-height: 1.2;
-    color: var(--ink-2);
-    font-variant-numeric: tabular-nums;
-  }
-
-  .legend span {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  .dot {
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    display: inline-block;
-    flex: 0 0 auto;
-    background: var(--ink-3);
-  }
-
-  .badge {
-    font-size: 11px;
-    line-height: 1.4;
-    padding: 0 6px;
-    border-radius: var(--r-pill);
-    font-weight: 600;
-    white-space: nowrap;
-  }
-
-  .badge.green { background: var(--success-tint); color: var(--success); }
-  .badge.amber { background: var(--warning-tint); color: var(--warning); }
-  .badge.red { background: var(--danger-tint); color: var(--danger); }
-  .badge.neutral { background: var(--fill); color: var(--ink-2); }
-
-  .cpu-body {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-
-  .spark { flex: 1 1 auto; height: 14px; min-width: 0; }
-
-  .cores {
-    display: flex;
-    gap: 3px;
-    margin-top: 2px;
-    height: 6px;
-    align-items: flex-end;
-  }
-
-  .core {
-    flex: 1 1 0;
-    height: 100%;
-    border-radius: 2px;
-    background: color-mix(in srgb, var(--accent) var(--load), var(--track));
-  }
-
-  .status {
-    display: grid;
-    grid-auto-flow: column;
-    grid-auto-columns: 1fr;
-    background: var(--card);
-    border: 1px solid var(--hairline);
-    border-radius: var(--r-card);
-    box-shadow: inset 0 0.5px 0 var(--card-highlight);
-    padding: 3px 0;
-    margin-bottom: 0;
-  }
-
-  .st {
-    display: flex;
-    flex-direction: column;
-    gap: 1px;
-    min-width: 0;
-    padding: 0 7px;
-    border-left: 1px solid var(--hairline);
-  }
-
-  .st:first-child { border-left: 0; }
-
-  .st-label {
-    font-size: 11px;
-    line-height: 1.3;
-    color: var(--ink-3);
-  }
-
-  .st-value {
-    font-size: 11.5px;
-    font-weight: 600;
-    line-height: 1.2;
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  .bolt { font-size: 11px; margin-left: 2px; }
-
-  .kvline {
-    display: flex;
-    justify-content: space-between;
-    gap: 6px;
-    font-size: 11px;
-    color: var(--ink-2);
-    font-variant-numeric: tabular-nums;
-    line-height: 1.2;
-    white-space: nowrap;
-    overflow: hidden;
-  }
-</style>

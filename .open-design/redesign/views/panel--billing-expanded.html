@@ -2852,6 +2852,11 @@ html[data-theme="dark"] .rd-snip { --desk-base: #141821; --pin-paper: #26272d; }
 .rd-system .sys-pd-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .rd-system .sys-pd-id { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .rd-system .sys-pd-name { font-size: 13px; font-weight: 700; line-height: 17px; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+/* 生产入口：进程树卡片标题 → 独立进程树页；内嵌详情名称 → 完整进程详情页（视觉同原型 span，去下划线）。 */
+.rd-system a.sys-ctitle { text-decoration: none; cursor: pointer; align-items: center; min-height: 28px; margin: -5px 0; }
+.rd-system a.sys-ctitle:hover { color: var(--accent-ink); }
+.rd-system a.sys-pd-name { text-decoration: none; cursor: pointer; display: inline-flex; align-items: center; min-height: 28px; margin: -5px 0; }
+.rd-system a.sys-pd-name:hover { color: var(--accent-ink); }
 .rd-system .sys-pd-sub { display: flex; align-items: baseline; gap: 6px; min-width: 0; font-size: 11px; line-height: 14px; color: var(--ink-3); }
 .rd-system .sys-pd-raw { min-width: 0; font-size: 11px; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rd-system .sys-pd-sub .sys-meta { flex: none; }
@@ -3192,17 +3197,17 @@ html[data-theme="dark"] .rd-snip { --desk-base: #141821; --pin-paper: #26272d; }
       <div class="rd-seg" role="tablist" aria-label="面板页签（网络 / 额度 / Token / 系统）"><a class="rd-tab" role="tab" href="panel--network.html" data-rd-keep-theme aria-selected="false"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.6 8h2.9l1.7-4 3 8 1.7-4h3.5"/></svg><span>网络</span></a><a class="rd-tab" role="tab" href="panel--billing.html" data-rd-keep-theme aria-selected="true" aria-current="page"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.4 11.6a5.8 5.8 0 1 1 11.2 0"/><path d="M8 11.4l2.7-3.3"/><circle cx="8" cy="11.5" r=".6" fill="currentColor" stroke="none"/></svg><span>额度</span></a><a class="rd-tab" role="tab" href="panel--token.html" data-rd-keep-theme aria-selected="false"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3 8 8l5-5"/><path d="M8 8v5"/></svg><span>Token</span></a><a class="rd-tab" role="tab" href="panel--system.html" data-rd-keep-theme aria-selected="false"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.8" y="2.6" width="12.4" height="8.4" rx="1.8"/><path d="M5.2 13.4h5.6M8 11v2.4"/></svg><span>系统</span></a></div>
     </header>
     <main class="rd-content" id="rd-content" role="tabpanel">
-<div class="rd rd-panel" data-view="panel/billing-expanded">
+<div class="rd rd-panel" data-view="panel/billing-expanded" data-od-id="bx-root">
   <div class="ph-page ph-billing">
-    <div class="ph-n-backbar">
-      <a class="ph-btn ghost" href="panel--billing.html" data-rd-keep-theme aria-label="返回额度列表"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5"/></svg>额度</a>
+    <div class="ph-n-backbar" data-od-id="bx-backbar">
+      <a class="ph-btn ghost" href="panel--billing.html" data-rd-keep-theme aria-label="返回额度列表" data-od-id="bx-back"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5"/></svg>额度</a>
       <span class="ph-n-crumb">额度详情 / <b>Ollama</b></span>
       <span class="ph-spring"></span>
-      <button type="button" class="ph-btn icon" data-refresh aria-label="刷新 Ollama 额度" title="刷新额度（force）"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.6-3.7M13 2.6V6h-3.4"/></svg></button>
+      <button type="button" class="ph-btn icon" data-refresh aria-label="刷新 Ollama 额度" title="刷新额度（force）" data-od-id="bx-refresh"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.6-3.7M13 2.6V6h-3.4"/></svg></button>
     </div>
 
-    <article class="ph-b-card expanded ph-b-detail" data-tone="normal" data-id="ollama">
-      <div class="ph-b-headrow">
+    <article class="ph-b-card expanded ph-b-detail" data-tone="normal" data-id="ollama" data-od-id="bx-detail">
+      <div class="ph-b-headrow" data-od-id="bx-headrow">
         <div class="ph-b-head ph-b-open" aria-label="Ollama 额度详情">
           <span class="ph-b-sym ollama" aria-hidden="true">O</span>
           <span class="ph-b-name">Ollama</span>
@@ -3210,49 +3215,49 @@ html[data-theme="dark"] .rd-snip { --desk-base: #141821; --pin-paper: #26272d; }
           <span class="ph-b-dot"></span><span class="ph-b-stamp" data-stamp>22:38</span>
         </div>
       </div>
-      <div class="ph-b-detail-line" title="余额明细">内含 $42.50 / $50 · 12/22 重置 · 已购 $12.75</div>
-      <div class="ph-b-actions" role="group" aria-label="Ollama 操作">
-        <a class="ph-b-act" href="billing--credential-dialog.html#provider=ollama&from=panel--billing-expanded" data-rd-keep-theme>更新凭据</a>
-        <a class="ph-b-act" href="billing--usage-chart.html" data-rd-keep-theme>查看用量趋势</a>
-        <a class="ph-b-act" href="billing--instances.html" data-rd-keep-theme>管理来源</a>
-        <button type="button" class="ph-b-act" data-refresh>刷新</button>
+      <div class="ph-b-detail-line" title="余额明细" data-od-id="bx-detail-line">内含 $42.50 / $50 · 12/22 重置 · 已购 $12.75</div>
+      <div class="ph-b-actions" role="group" aria-label="Ollama 操作" data-od-id="bx-actions">
+        <a class="ph-b-act" href="billing--credential-dialog.html#provider=ollama&from=panel--billing-expanded" data-rd-keep-theme data-od-id="bx-act-cred">更新凭据</a>
+        <a class="ph-b-act" href="billing--usage-chart.html" data-rd-keep-theme data-od-id="bx-act-usage">查看用量趋势</a>
+        <a class="ph-b-act" href="billing--instances.html" data-rd-keep-theme data-od-id="bx-act-manage">管理来源</a>
+        <button type="button" class="ph-b-act" data-refresh data-od-id="bx-act-refresh">刷新</button>
       </div>
-      <div class="ph-b-exp">
-        <section class="ph-b-block" aria-label="全部窗口">
+      <div class="ph-b-exp" data-od-id="bx-exp">
+        <section class="ph-b-block" aria-label="全部窗口" data-od-id="bx-block-windows">
           <div class="ph-b-shead"><span>全部窗口</span><span class="ph-b-shead-sp"></span><span class="note">3 个 · 均为剩余比例</span></div>
-          <div class="ph-b-wrow" data-level="normal"><span class="ph-b-wname" title="每月">每月</span><span class="ph-b-wval">85%</span><span class="ph-b-wusage">已用 $7.50 / $50</span><span class="ph-b-wreset"><span class="ph-b-wpace">↓ 落后</span> · 18 天后重置</span></div>
-          <div class="ph-b-wrow" data-level="normal"><span class="ph-b-wname" title="5 小时">5 小时</span><span class="ph-b-wval">92%</span><span class="ph-b-wusage">—</span><span class="ph-b-wreset"><span class="ph-b-wpace">↓ 落后</span> · 1 小时 8 分后重置</span></div>
-          <div class="ph-b-wrow" data-level="normal"><span class="ph-b-wname" title="每周">每周</span><span class="ph-b-wval">55%</span><span class="ph-b-wusage">—</span><span class="ph-b-wreset"><span class="ph-b-wpace ahead">↑ 超前</span> · 4 天 2 小时后重置</span></div>
+          <div class="ph-b-wrow" data-level="normal" data-od-id="bx-wrow-1"><span class="ph-b-wname" title="每月">每月</span><span class="ph-b-wval">85%</span><span class="ph-b-wusage">已用 $7.50 / $50</span><span class="ph-b-wreset"><span class="ph-b-wpace">↓ 落后</span> · 18 天后重置</span></div>
+          <div class="ph-b-wrow" data-level="normal" data-od-id="bx-wrow-2"><span class="ph-b-wname" title="5 小时">5 小时</span><span class="ph-b-wval">92%</span><span class="ph-b-wusage">—</span><span class="ph-b-wreset"><span class="ph-b-wpace">↓ 落后</span> · 1 小时 8 分后重置</span></div>
+          <div class="ph-b-wrow" data-level="normal" data-od-id="bx-wrow-3"><span class="ph-b-wname" title="每周">每周</span><span class="ph-b-wval">55%</span><span class="ph-b-wusage">—</span><span class="ph-b-wreset"><span class="ph-b-wpace ahead">↑ 超前</span> · 4 天 2 小时后重置</span></div>
           <div class="ph-b-legend">竖线 = 均匀消耗线（按窗口已过时间）· ↑ 超前 = 消耗快于均匀节奏 · ↓ 落后</div>
         </section>
-        <section class="ph-b-block" aria-label="用量">
+        <section class="ph-b-block" aria-label="用量" data-od-id="bx-block-usage">
           <div class="ph-b-shead">
             <span>用量</span>
-            <div class="ph-seg" role="group" aria-label="用量范围" data-usage-range>
+            <div class="ph-seg" role="group" aria-label="用量范围" data-usage-range data-od-id="bx-usage-range">
               <button type="button" aria-pressed="true" data-range="24h">24h</button>
               <button type="button" aria-pressed="false" data-range="7d">7d</button>
               <button type="button" aria-pressed="false" data-range="30d">30d</button>
             </div>
           </div>
-          <div class="ph-b-metrics">
-            <div class="ph-b-mline"><span class="k">请求</span><b data-u-req>1,842</b><span class="k">次</span><span class="sep">·</span><span class="k">花费</span><b data-u-cost>$3.86</b></div>
+          <div class="ph-b-metrics" data-od-id="bx-metrics">
+            <div class="ph-b-mline"><span class="k">请求</span><b data-u-req data-od-id="bx-u-req">1,842</b><span class="k">次</span><span class="sep">·</span><span class="k">花费</span><b data-u-cost data-od-id="bx-u-cost">$3.86</b></div>
             <div class="ph-b-mline"><span class="k">输入</span><span class="m" data-u-in>128.4 万</span><span class="sep">·</span><span class="k">缓存</span><span class="m" data-u-cache>1,920.4 万</span><span class="sep">·</span><span class="k">输出</span><span class="m" data-u-out>21.6 万</span></div>
           </div>
-          <div class="ph-b-chart" data-usage-chart>
-            <div class="ph-b-readout"><span>峰值 <b data-u-peak>164</b> 次</span><span class="sp"></span><span class="picked" data-u-picked>最新 <b>8</b> 次</span></div>
+          <div class="ph-b-chart" data-usage-chart data-od-id="bx-chart">
+            <div class="ph-b-readout" data-od-id="bx-readout"><span>峰值 <b data-u-peak>164</b> 次</span><span class="sp"></span><span class="picked" data-u-picked>最新 <b>8</b> 次</span></div>
             <svg viewBox="0 0 380 64" preserveAspectRatio="none" role="img" aria-label="用量趋势：近 24 小时请求数" data-u-svg></svg>
           </div>
           <div class="ph-b-axis"><span data-u-from>12-22 00:00</span><span>现在</span></div>
           <div class="ph-b-divider"></div>
           <div class="ph-b-shead"><span>按模型</span><span class="ph-b-shead-sp"></span><span class="note">Top 3</span></div>
-          <div class="ph-b-mrow"><span class="ph-b-mname" title="glm-5.3-flash">glm-5.3-flash</span><span class="ph-b-mreq">1,164 次</span><span class="ph-b-mamt">$2.42</span></div>
-          <div class="ph-b-mrow"><span class="ph-b-mname" title="qwen3-coder:480b">qwen3-coder:480b</span><span class="ph-b-mreq">462 次</span><span class="ph-b-mamt">$1.01</span></div>
-          <div class="ph-b-mrow"><span class="ph-b-mname" title="gpt-oss:120b">gpt-oss:120b</span><span class="ph-b-mreq">216 次</span><span class="ph-b-mamt">$0.43</span></div>
+          <div class="ph-b-mrow" data-od-id="bx-model-1"><span class="ph-b-mname" title="glm-5.3-flash">glm-5.3-flash</span><span class="ph-b-mreq">1,164 次</span><span class="ph-b-mamt">$2.42</span></div>
+          <div class="ph-b-mrow" data-od-id="bx-model-2"><span class="ph-b-mname" title="qwen3-coder:480b">qwen3-coder:480b</span><span class="ph-b-mreq">462 次</span><span class="ph-b-mamt">$1.01</span></div>
+          <div class="ph-b-mrow" data-od-id="bx-model-3"><span class="ph-b-mname" title="gpt-oss:120b">gpt-oss:120b</span><span class="ph-b-mreq">216 次</span><span class="ph-b-mamt">$0.43</span></div>
         </section>
       </div>
     </article>
   </div>
-  <div class="ph-b-toast" data-toast-box role="status" aria-live="polite" hidden></div>
+  <div class="ph-b-toast" data-toast-box role="status" aria-live="polite" hidden data-od-id="bx-toast"></div>
   <script>(function () {
     var root = document.querySelector('.rd[data-view="panel/billing-expanded"]');
     if (!root) return;
