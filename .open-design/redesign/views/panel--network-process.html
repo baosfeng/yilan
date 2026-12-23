@@ -3192,47 +3192,47 @@ html[data-theme="dark"] .rd-snip { --desk-base: #141821; --pin-paper: #26272d; }
       <div class="rd-seg" role="tablist" aria-label="面板页签（网络 / 额度 / Token / 系统）"><a class="rd-tab" role="tab" href="panel--network.html" data-rd-keep-theme aria-selected="true" aria-current="page"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.6 8h2.9l1.7-4 3 8 1.7-4h3.5"/></svg><span>网络</span></a><a class="rd-tab" role="tab" href="panel--billing.html" data-rd-keep-theme aria-selected="false"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.4 11.6a5.8 5.8 0 1 1 11.2 0"/><path d="M8 11.4l2.7-3.3"/><circle cx="8" cy="11.5" r=".6" fill="currentColor" stroke="none"/></svg><span>额度</span></a><a class="rd-tab" role="tab" href="panel--token.html" data-rd-keep-theme aria-selected="false"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3 8 8l5-5"/><path d="M8 8v5"/></svg><span>Token</span></a><a class="rd-tab" role="tab" href="panel--system.html" data-rd-keep-theme aria-selected="false"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.8" y="2.6" width="12.4" height="8.4" rx="1.8"/><path d="M5.2 13.4h5.6M8 11v2.4"/></svg><span>系统</span></a></div>
     </header>
     <main class="rd-content" id="rd-content" role="tabpanel">
-<div class="rd rd-panel" data-view="panel/network-process">
+<div class="rd rd-panel" data-view="panel/network-process" data-od-id="np-root">
   <div class="ph-page ph-net">
-    <div class="ph-n-backbar">
-      <a class="ph-btn ghost" href="panel--network.html" data-rd-keep-theme aria-label="返回进程流量列表"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5"/></svg>进程流量</a>
-      <span class="ph-n-crumb">
+    <div class="ph-n-backbar" data-od-id="np-backbar">
+      <a class="ph-btn ghost" href="panel--network.html" data-rd-keep-theme aria-label="返回进程流量列表" data-od-id="np-back"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5"/></svg>进程流量</a>
+      <span class="ph-n-crumb" data-od-id="np-crumb">
         <span class="ph-n-crumb-k">按应用 /</span>
         <span class="rd-appicon rd-appicon--crumb" data-detail-icon aria-hidden="true"></span>
         <b data-detail-name>谷歌浏览器 · 辅助进程</b>
       </span>
       <span class="ph-spring"></span>
-      <a class="ph-n-detail-close" href="panel--network.html" data-rd-keep-theme aria-label="关闭进程详情" title="关闭并返回网络页">×</a>
+      <a class="ph-n-detail-close" href="panel--network.html" data-rd-keep-theme aria-label="关闭进程详情" title="关闭并返回网络页" data-od-id="np-close">×</a>
     </div>
 
-    <section class="ph-card ph-n-detail" aria-label="进程流量详情">
-      <div class="ph-n-detail-head">
+    <section class="ph-card ph-n-detail" aria-label="进程流量详情" data-od-id="np-detail">
+      <div class="ph-n-detail-head" data-od-id="np-detail-head">
         <span class="rd-appicon rd-appicon--lg" data-detail-icon aria-hidden="true"></span>
         <div class="ph-n-detail-title">
           <strong data-detail-name>谷歌浏览器 · 辅助进程</strong>
           <span class="ph-n-detail-subline"><span class="ph-n-detail-raw" data-detail-raw>Google Chrome Helper</span><span class="ph-muted" data-detail-sub>同名合并 · 4 个进程</span></span>
         </div>
       </div>
-      <div class="ph-n-dmetrics">
-        <div class="ph-n-metric"><span>当前下行</span><strong class="rx">8.34 MB/s</strong></div>
-        <div class="ph-n-metric"><span>当前上行</span><strong class="tx">2.38 MB/s</strong></div>
-        <div class="ph-n-metric"><span>近 5 分钟 ↓</span><strong>412 MB</strong></div>
-        <div class="ph-n-metric"><span>近 5 分钟 ↑</span><strong>118 MB</strong></div>
+      <div class="ph-n-dmetrics" data-od-id="np-metrics">
+        <div class="ph-n-metric" data-od-id="np-metric-down"><span>当前下行</span><strong class="rx">8.34 MB/s</strong></div>
+        <div class="ph-n-metric" data-od-id="np-metric-up"><span>当前上行</span><strong class="tx">2.38 MB/s</strong></div>
+        <div class="ph-n-metric" data-od-id="np-metric-5m-down"><span>近 5 分钟 ↓</span><strong>412 MB</strong></div>
+        <div class="ph-n-metric" data-od-id="np-metric-5m-up"><span>近 5 分钟 ↑</span><strong>118 MB</strong></div>
       </div>
-      <div class="ph-n-curve">
+      <div class="ph-n-curve" data-od-id="np-curve">
         <span class="ymax" data-curve-max>9.6 MB/s</span>
         <svg viewBox="0 0 300 88" preserveAspectRatio="none" role="img" aria-label="谷歌浏览器 · 辅助进程（Google Chrome Helper）近 5 分钟下行 / 上行速率" data-curve></svg>
         <div class="axis"><span>22:33</span><span class="hint"><i class="dot down"></i>下行 <i class="dot up"></i>上行</span><span>22:38</span></div>
       </div>
-      <p class="ph-n-note-line"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.6"/><path d="M8 7.2v3.4M8 5.2v.3"/></svg><span><b>同名合并</b>：按应用聚合时，4 个 Chrome Helper 进程（渲染 / GPU / 网络 / 工具）的实时速率相加为一条；切到「按进程」可按 PID 查看各自的曲线。</span></p>
+      <p class="ph-n-note-line" data-od-id="np-note"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.6"/><path d="M8 7.2v3.4M8 5.2v.3"/></svg><span><b>同名合并</b>：按应用聚合时，4 个 Chrome Helper 进程（渲染 / GPU / 网络 / 工具）的实时速率相加为一条；切到「按进程」可按 PID 查看各自的曲线。</span></p>
     </section>
 
-    <section class="ph-card ph-n-proc" aria-label="进程流量列表">
-      <div class="ph-n-card-head">
+    <section class="ph-card ph-n-proc" aria-label="进程流量列表" data-od-id="np-proc">
+      <div class="ph-n-card-head" data-od-id="np-proc-head">
         <span class="ph-block-title">进程流量</span>
         <span class="ph-muted">按实时速率 · Top 10 · 点击切换详情</span>
       </div>
-      <div class="ph-n-toplist" data-detail-list></div>
+      <div class="ph-n-toplist" data-detail-list data-od-id="np-proc-list"></div>
     </section>
   </div>
   <script>(function () {

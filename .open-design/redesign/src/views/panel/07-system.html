@@ -1,39 +1,39 @@
 <!-- view {"group":"panel","id":"system","title":"主面板 · 系统","kind":"panel","tab":"system","canvas":"432x560","flush":false,"domain":"panel"} -->
-<div class="rd rd-panel" data-view="panel/system">
-  <div class="ph-page ph-sys">
-    <div class="ph-sys-stack">
-      <div class="ph-head">
-        <h1 class="ph-h1">系统</h1>
+<div class="rd rd-panel" data-view="panel/system" data-od-id="sy-root">
+  <div class="ph-page ph-sys" data-od-id="sy-page">
+    <div class="ph-sys-stack" data-od-id="sy-stack">
+      <div class="ph-head" data-od-id="sy-head">
+        <h1 class="ph-h1" data-od-id="sy-title">系统</h1>
         <span class="ph-muted">采样 1s · 486 进程</span>
         <span class="ph-spring"></span>
-        <div class="ph-sys-export">
-          <div class="ph-seg" role="group" aria-label="导出时间范围" data-export-range>
+        <div class="ph-sys-export" data-od-id="sy-export">
+          <div class="ph-seg" role="group" aria-label="导出时间范围" data-export-range data-od-id="sy-export-range">
             <button type="button" aria-pressed="false" data-span="1h">1h</button>
             <button type="button" aria-pressed="false" data-span="6h">6h</button>
             <button type="button" aria-pressed="true" data-span="24h">24h</button>
             <button type="button" aria-pressed="false" data-span="7d">7d</button>
           </div>
-          <button type="button" class="ph-btn" data-export="csv" title="导出历史采样为 CSV（先选目录）">CSV</button>
-          <button type="button" class="ph-btn" data-export="json" title="导出历史采样为 JSON（先选目录）">JSON</button>
+          <button type="button" class="ph-btn" data-export="csv" title="导出历史采样为 CSV（先选目录）" data-od-id="sy-export-csv">CSV</button>
+          <button type="button" class="ph-btn" data-export="json" title="导出历史采样为 JSON（先选目录）" data-od-id="sy-export-json">JSON</button>
         </div>
       </div>
       <p class="ph-sys-msg" data-export-msg role="status" aria-live="polite" hidden></p>
 
-      <section class="ph-card ph-sys-quad" aria-label="关键读数">
-        <div class="ph-sys-cell"><span class="k">CPU</span><strong class="v blue">38.2%</strong></div>
-        <div class="ph-sys-cell"><span class="k">GPU</span><strong class="v violet">24%</strong></div>
-        <div class="ph-sys-cell"><span class="k">内存</span><strong class="v green">82%</strong></div>
-        <div class="ph-sys-cell"><span class="k">负载</span><strong class="v amber">2.14</strong></div>
+      <section class="ph-card ph-sys-quad" aria-label="关键读数" data-od-id="sy-vitals">
+        <div class="ph-sys-cell" data-od-id="sy-vital-cpu"><span class="k">CPU</span><strong class="v blue">38.2%</strong></div>
+        <div class="ph-sys-cell" data-od-id="sy-vital-gpu"><span class="k">GPU</span><strong class="v violet">24%</strong></div>
+        <div class="ph-sys-cell" data-od-id="sy-vital-mem"><span class="k">内存</span><strong class="v green">82%</strong></div>
+        <div class="ph-sys-cell" data-od-id="sy-vital-pressure"><span class="k">负载</span><strong class="v amber">2.14</strong></div>
       </section>
 
       <div class="ph-sys-duo">
-        <a class="ph-card ph-sys-card" href="system--gpu.html" data-keep-theme title="打开 GPU 详情">
+        <a class="ph-card ph-sys-card" href="system--gpu.html" data-keep-theme title="打开 GPU 详情" data-od-id="sy-card-gpu">
           <span class="ph-sys-chead"><span class="ph-sys-ctitle violet">GPU</span><span class="ph-muted">显存 24%</span></span>
           <span class="ph-sys-tile"><strong class="ph-sys-mini violet">24%</strong><span class="ph-sys-meta">3.84 G / 16 G</span></span>
           <span class="ph-sys-bar"><i class="violet" style="width:24%"></i></span>
           <span class="ph-sys-meta">486 MHz · 52°C</span>
         </a>
-        <a class="ph-card ph-sys-card" href="system--pressure.html" data-keep-theme title="打开压力详情">
+        <a class="ph-card ph-sys-card" href="system--pressure.html" data-keep-theme title="打开压力详情" data-od-id="sy-card-pressure">
           <span class="ph-sys-chead"><span class="ph-sys-ctitle amber">压力</span><span class="ph-muted">5m 1.92 · 15m 1.40</span></span>
           <span class="ph-sys-tile"><strong class="ph-sys-mini amber">2.14</strong><span class="ph-sys-meta">Top node 11.2%</span></span>
           <span class="ph-sys-meta">内存压力 正常 · 交换 1.50 G / 4 G</span>
@@ -41,13 +41,13 @@
       </div>
 
       <div class="ph-sys-duo">
-        <a class="ph-card ph-sys-card" href="system--disk.html" data-keep-theme title="打开磁盘详情">
+        <a class="ph-card ph-sys-card" href="system--disk.html" data-keep-theme title="打开磁盘详情" data-od-id="sy-card-disk">
           <span class="ph-sys-chead"><span class="ph-sys-ctitle cyan">磁盘</span><span class="ph-muted">412 IOPS</span></span>
           <span class="ph-sys-pair"><span class="d">↓ 3.2 MB/s</span><span class="u">↑ 1.1 MB/s</span></span>
           <span class="ph-sys-bar"><i class="cyan" style="width:40%"></i></span>
           <span class="ph-sys-meta">容量 402 G / 1 T · 忙碌 18%</span>
         </a>
-        <a class="ph-card ph-sys-card" href="system--memory.html" data-keep-theme title="打开内存详情">
+        <a class="ph-card ph-sys-card" href="system--memory.html" data-keep-theme title="打开内存详情" data-od-id="sy-card-memory">
           <span class="ph-sys-chead"><span class="ph-sys-ctitle green">内存</span><span class="ph-sys-badge green">正常 34%</span></span>
           <span class="ph-sys-segbar" aria-hidden="true"><i style="width:40%;background:var(--success-fill)"></i><i style="width:17%;background:var(--accent)"></i><i style="width:6%;background:var(--warning-fill)"></i><i style="width:14%;background:var(--teal-fill)"></i></span>
           <span class="ph-sys-legend"><span><i style="background:var(--success-fill)"></i>应用 6.4 G</span><span><i style="background:var(--accent)"></i>联动 2.7 G</span><span><i style="background:var(--warning-fill)"></i>压缩 0.9 G</span><span><i style="background:var(--teal-fill)"></i>缓存 2.2 G</span></span>
@@ -55,7 +55,7 @@
         </a>
       </div>
 
-      <a class="ph-card ph-sys-card" href="system--cpu.html" data-keep-theme title="打开 CPU 详情">
+      <a class="ph-card ph-sys-card" href="system--cpu.html" data-keep-theme title="打开 CPU 详情" data-od-id="sy-card-cpu">
         <span class="ph-sys-chead"><span class="ph-sys-ctitle">CPU</span><span class="ph-muted">10 核</span></span>
         <span class="ph-sys-cpu-body">
           <strong class="ph-sys-mini blue">38.2%</strong>
@@ -68,14 +68,14 @@
       </a>
 
       <div class="ph-sys-duo">
-        <div class="ph-card ph-sys-card static" aria-label="电池">
+        <div class="ph-card ph-sys-card static" aria-label="电池" data-od-id="sy-card-battery">
           <span class="ph-sys-chead"><span class="ph-sys-ctitle green">电池</span><span class="ph-sys-badge green">健康 92.8%</span></span>
           <span class="ph-sys-tile"><strong class="ph-sys-mini green">86%</strong><span class="ph-sys-meta">剩余 5 小时 12 分 · 放电中</span></span>
           <span class="ph-sys-kvline"><span>设计 6075 mAh</span><span>满充 5640 mAh</span></span>
           <span class="ph-sys-kvline"><span>循环 89</span><span>电压 12.72 V</span></span>
           <span class="ph-sys-kvline"><span>电流 −0.81 A</span><span>功率 −10.3 W</span></span>
         </div>
-        <a class="ph-card ph-sys-card" href="system--sensors.html" data-keep-theme title="打开传感器详情（逐路读数与风扇）">
+        <a class="ph-card ph-sys-card" href="system--sensors.html" data-keep-theme title="打开传感器详情（逐路读数与风扇）" data-od-id="sy-card-sensors">
           <span class="ph-sys-chead"><span class="ph-sys-ctitle amber">传感器</span><span class="ph-muted">8 / 9 路</span></span>
           <span class="ph-sys-tile"><strong class="ph-sys-mini amber">55.1°C</strong><span class="ph-sys-meta">CPU 最高 · 点击看逐路</span></span>
           <span class="ph-sys-kvline"><span>GPU —</span><span>SSD 42.1°C</span></span>
@@ -83,13 +83,13 @@
         </a>
       </div>
 
-      <div class="ph-card ph-sys-hist" aria-label="电池历史">
+      <div class="ph-card ph-sys-hist" aria-label="电池历史" data-od-id="sy-hist">
         <div class="ph-sys-chead"><span class="ph-sys-ctitle green">电池历史</span><span class="ph-muted">电量 % · 近 2 小时</span></div>
         <svg viewBox="0 0 380 38" preserveAspectRatio="none" aria-hidden="true" data-battery-chart></svg>
         <div class="axis"><span>20:38</span><span>2 小时前</span><span>22:38</span></div>
       </div>
 
-      <section class="ph-card ph-sys-status" aria-label="状态带">
+      <section class="ph-card ph-sys-status" aria-label="状态带" data-od-id="sy-status">
         <div class="ph-sys-st"><span class="k">温度</span><strong class="v">51.2°C</strong></div>
         <div class="ph-sys-st"><span class="k">电量</span><strong class="v">86%</strong></div>
         <div class="ph-sys-st"><span class="k">功耗</span><strong class="v">3.6 W</strong></div>

@@ -1,37 +1,37 @@
 <!-- view {"group":"system","id":"process-tree","title":"系统 · 进程树","kind":"panel","tab":"system","canvas":"432x560","flush":false,"domain":"system"} -->
-<div class="rd rd-system" data-view="system/process-tree">
-  <header class="sys-head">
-    <a class="sys-back" href="system--pressure.html" data-rd-keep-theme aria-label="返回压力详情" title="返回压力详情">
+<div class="rd rd-system" data-view="system/process-tree" data-od-id="pt-root">
+  <header class="sys-head" data-od-id="pt-head">
+    <a class="sys-back" href="system--pressure.html" data-rd-keep-theme aria-label="返回压力详情" title="返回压力详情" data-od-id="pt-back">
       <svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="m10 3.6-4.4 4.4L10 12.4"/></svg><span>压力详情</span>
     </a>
     <span class="sys-sep" aria-hidden="true">/</span>
-    <h1 class="sys-title">进程树</h1>
+    <h1 class="sys-title" data-od-id="pt-title">进程树</h1>
     <span class="sys-sub" data-count>8 节点</span>
   </header>
 
-  <p class="sys-note">入口：<b>系统 → 压力 → 进程树</b>（压力详情内嵌卡片）。默认折叠，点箭头展开子进程，点进程行看详情；搜索时自动展开命中分支。</p>
+  <p class="sys-note" data-od-id="pt-note">入口：<b>系统 → 压力 → 进程树</b>（压力详情内嵌卡片）。默认折叠，点箭头展开子进程，点进程行看详情；搜索时自动展开命中分支。</p>
 
-  <section class="sys-card" aria-label="进程树">
+  <section class="sys-card" aria-label="进程树" data-od-id="pt-card">
     <div class="sys-chead">
       <span class="sys-ctitle"><i class="sys-dot blue"></i>进程树</span>
       <span class="sys-meta">默认折叠 · 点进程看详情</span>
     </div>
-    <div class="sys-proc-toolbar">
-      <label class="sys-search">
+    <div class="sys-proc-toolbar" data-od-id="pt-toolbar">
+      <label class="sys-search" data-od-id="pt-search">
         <svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.2"/><path d="m10.2 10.2 3 3"/></svg>
         <input type="search" data-search placeholder="搜索中文名 / 英文名 / PID" aria-label="搜索进程" autocomplete="off">
         <button type="button" class="sys-search-clear" aria-label="清空搜索" title="清空搜索"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8"/></svg></button>
       </label>
-      <button type="button" class="sys-btn" data-refresh>刷新</button>
+      <button type="button" class="sys-btn" data-refresh data-od-id="pt-refresh">刷新</button>
     </div>
-    <p class="sys-proc-error" data-error hidden>进程树读取失败：无法连接指标服务</p>
-    <p class="sys-proc-loading" data-loading hidden>读取中…</p>
-    <div class="sys-proc" data-tree role="tree" aria-label="进程树"></div>
-    <p class="sys-proc-empty" data-empty hidden>没有匹配的进程</p>
-    <div class="sys-pd" data-pd hidden></div>
+    <p class="sys-proc-error" data-error hidden data-od-id="pt-error">进程树读取失败：无法连接指标服务</p>
+    <p class="sys-proc-loading" data-loading hidden data-od-id="pt-loading">读取中…</p>
+    <div class="sys-proc" data-tree role="tree" aria-label="进程树" data-od-id="pt-tree"></div>
+    <p class="sys-proc-empty" data-empty hidden data-od-id="pt-empty">没有匹配的进程</p>
+    <div class="sys-pd" data-pd hidden data-od-id="pt-pd"></div>
   </section>
 
-  <p class="sys-note">可试试：搜索 <b>谷歌</b>（中文）、<b>chrome</b>（英文）、<b>窗口</b> 或 <b>700</b>（PID）看命中分支；搜索不存在的名称看空态；刷新看读取中。</p>
+  <p class="sys-note" data-od-id="pt-foot-note">可试试：搜索 <b>谷歌</b>（中文）、<b>chrome</b>（英文）、<b>窗口</b> 或 <b>700</b>（PID）看命中分支；搜索不存在的名称看空态；刷新看读取中。</p>
 
   <script>
   (function () {

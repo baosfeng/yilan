@@ -1,28 +1,28 @@
 <!-- view {"group":"panel","id":"billing-empty","title":"主面板 · 额度 · 空态 / 未配置","kind":"panel","tab":"billing","canvas":"432x560","flush":false,"domain":"panel"} -->
-<div class="rd rd-panel" data-view="panel/billing-empty">
+<div class="rd rd-panel" data-view="panel/billing-empty" data-od-id="be-root">
   <div class="ph-page ph-billing">
-    <header class="ph-head">
-      <h1 class="ph-h1">额度</h1>
+    <header class="ph-head" data-od-id="be-head">
+      <h1 class="ph-h1" data-od-id="be-title">额度</h1>
       <span class="ph-muted">最近刷新 22:38</span>
       <span class="ph-spring"></span>
       <div class="ph-seg" role="group" aria-label="空态演示切换（演示件，非产品界面）" data-empty-mode>
         <button type="button" aria-pressed="true" data-mode="unconfigured">未配置</button>
         <button type="button" aria-pressed="false" data-mode="disabled">已停用</button>
       </div>
-      <a class="ph-btn" href="billing--instances.html" data-rd-keep-theme title="管理额度来源（实例 / 凭据 / 提醒）">管理</a>
+      <a class="ph-btn" href="billing--instances.html" data-rd-keep-theme title="管理额度来源（实例 / 凭据 / 提醒）" data-od-id="be-manage">管理</a>
     </header>
-    <div class="ph-b-band" style="cursor:default">
+    <div class="ph-b-band" style="cursor:default" data-od-id="be-band">
       <span class="line"><span data-empty-band>0 个实例 · 0 已配置 · 0 窗口 · 暂无数据</span></span>
     </div>
-    <section class="ph-b-emptywrap" aria-live="polite">
-      <div class="ph-b-emptycard">
-        <span class="ph-b-emptyico" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M8 1.8 13 3.6v4c0 3.1-2 5.6-5 6.6-3-1-5-3.5-5-6.6v-4z"/><path d="m5.8 8 1.6 1.6 2.8-3"/></svg></span>
-        <p class="ph-b-emptytitle" data-empty-title>还没有配置任何额度来源</p>
-        <p class="ph-b-emptyhint" data-empty-hint>16 个来源等待配置凭据（API Key 或 Cookie），只保存在本机密文存储。</p>
-        <a class="ph-btn primary ph-b-emptybtn" href="billing--instances.html" data-rd-keep-theme data-empty-btn>去管理额度来源</a>
+    <section class="ph-b-emptywrap" aria-live="polite" data-od-id="be-emptywrap">
+      <div class="ph-b-emptycard" data-od-id="be-emptycard">
+        <span class="ph-b-emptyico" aria-hidden="true" data-od-id="be-emptyico"><svg viewBox="0 0 16 16"><path d="M8 1.8 13 3.6v4c0 3.1-2 5.6-5 6.6-3-1-5-3.5-5-6.6v-4z"/><path d="m5.8 8 1.6 1.6 2.8-3"/></svg></span>
+        <p class="ph-b-emptytitle" data-empty-title data-od-id="be-emptytitle">还没有配置任何额度来源</p>
+        <p class="ph-b-emptyhint" data-empty-hint data-od-id="be-emptyhint">16 个来源等待配置凭据（API Key 或 Cookie），只保存在本机密文存储。</p>
+        <a class="ph-btn primary ph-b-emptybtn" href="billing--instances.html" data-rd-keep-theme data-empty-btn data-od-id="be-emptybtn">去管理额度来源</a>
       </div>
     </section>
-    <p class="ph-b-emptyfoot">凭据只存本机：额度凭据以 <code>enc:v1</code>（AES-256-GCM）加密保存在 SQLite；拿不到的数据显示「—」，不隐藏整块也不塞假 0。</p>
+    <p class="ph-b-emptyfoot" data-od-id="be-emptyfoot">凭据只存本机：额度凭据以 <code>enc:v1</code>（AES-256-GCM）加密保存在 SQLite；拿不到的数据显示「—」，不隐藏整块也不塞假 0。</p>
   </div>
   <script>(function () {
     var root = document.querySelector('.rd[data-view="panel/billing-empty"]');

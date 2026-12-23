@@ -3192,8 +3192,8 @@ html[data-theme="dark"] .rd-snip { --desk-base: #141821; --pin-paper: #26272d; }
       <div class="rd-seg" role="tablist" aria-label="面板页签（网络 / 额度 / Token / 系统）"><a class="rd-tab" role="tab" href="panel--network.html" data-rd-keep-theme aria-selected="false"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.6 8h2.9l1.7-4 3 8 1.7-4h3.5"/></svg><span>网络</span></a><a class="rd-tab" role="tab" href="panel--billing.html" data-rd-keep-theme aria-selected="false"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.4 11.6a5.8 5.8 0 1 1 11.2 0"/><path d="M8 11.4l2.7-3.3"/><circle cx="8" cy="11.5" r=".6" fill="currentColor" stroke="none"/></svg><span>额度</span></a><a class="rd-tab" role="tab" href="panel--token.html" data-rd-keep-theme aria-selected="false"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3 8 8l5-5"/><path d="M8 8v5"/></svg><span>Token</span></a><a class="rd-tab" role="tab" href="panel--system.html" data-rd-keep-theme aria-selected="false"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.8" y="2.6" width="12.4" height="8.4" rx="1.8"/><path d="M5.2 13.4h5.6M8 11v2.4"/></svg><span>系统</span></a></div>
     </header>
     <main class="rd-content" id="rd-content" role="tabpanel">
-<div class="rd rd-panel rd-global" data-view="global/shortcuts-sheet">
-  <div class="g-under" aria-hidden="true">
+<div class="rd rd-panel rd-global" data-view="global/shortcuts-sheet" data-od-id="sc-root">
+  <div class="g-under" aria-hidden="true" data-od-id="sc-under">
     <div class="ph-page ph-net">
       <section class="ph-card ph-n-hero">
         <div class="ph-n-hero-head"><span class="ph-block-title">实时速率</span><span class="ph-muted">采样 1s · 486 进程</span><span class="ph-muted ph-n-total">合计 <b>10.7 MB/s</b></span></div>
@@ -3218,19 +3218,19 @@ html[data-theme="dark"] .rd-snip { --desk-base: #141821; --pin-paper: #26272d; }
       <section class="ph-card ph-n-wifi"><span class="ph-n-wico"><svg class="ic" viewBox="0 0 16 16"><path d="M2.2 5.8a8.6 8.6 0 0 1 11.6 0M4.5 8.3a5.2 5.2 0 0 1 7 0M6.6 10.6a2.1 2.1 0 0 1 2.8 0"/></svg></span><span class="ph-n-wname">Wi‑Fi</span><span class="ph-n-wstate"><i></i>已连接</span><span class="ph-n-wmeta"><span>信道 149</span><span>−54 dBm</span><span>866.7 Mbps</span></span></section>
     </div>
   </div>
-  <div class="g-layer" data-layer>
-    <div class="g-scrim" data-close role="presentation"></div>
-    <div class="g-sheet" role="dialog" aria-modal="true" aria-labelledby="g-title" tabindex="-1" data-sheet>
-      <div class="g-body" data-body>
-        <header class="g-head">
-          <h2 id="g-title">快捷键速查</h2>
-          <button type="button" class="g-close" data-close aria-label="关闭快捷键速查">✕</button>
+  <div class="g-layer" data-layer data-od-id="sc-layer">
+    <div class="g-scrim" data-close role="presentation" data-od-id="sc-scrim"></div>
+    <div class="g-sheet" role="dialog" aria-modal="true" aria-labelledby="g-title" tabindex="-1" data-sheet data-od-id="sc-sheet">
+      <div class="g-body" data-body data-od-id="sc-body">
+        <header class="g-head" data-od-id="sc-head">
+          <h2 id="g-title" data-od-id="sc-title">快捷键速查</h2>
+          <button type="button" class="g-close" data-close aria-label="关闭快捷键速查" data-od-id="sc-close">✕</button>
         </header>
-        <section class="g-group" data-group="global">
+        <section class="g-group" data-group="global" data-od-id="sc-group-global">
           <h3>全局 <span>实时来自设置里的热键（默认值）</span></h3>
-          <ul class="g-rows">
-          <li class="g-row"><span class="g-keys"><kbd>⌥⌘V</kbd></span><span class="g-label">剪贴板：呼出 / 收起面板</span></li>
-          <li class="g-row"><span class="g-keys"><kbd>⌃⇧S</kbd></span><span class="g-label">区域截图</span></li>
+          <ul class="g-rows" data-od-id="sc-rows-global">
+          <li class="g-row" data-od-id="sc-row-0"><span class="g-keys"><kbd>⌥⌘V</kbd></span><span class="g-label">剪贴板：呼出 / 收起面板</span></li>
+          <li class="g-row" data-od-id="sc-row-1"><span class="g-keys"><kbd>⌃⇧S</kbd></span><span class="g-label">区域截图</span></li>
           <li class="g-row"><span class="g-keys"><kbd>⌃⇧W</kbd></span><span class="g-label">窗口截图</span></li>
           <li class="g-row"><span class="g-keys"><kbd>⌃⇧F</kbd></span><span class="g-label">全屏截图</span></li>
           <li class="g-row"><span class="g-keys"><kbd>⌃⇧L</kbd></span><span class="g-label">滚动截图</span></li>
@@ -3238,7 +3238,7 @@ html[data-theme="dark"] .rd-snip { --desk-base: #141821; --pin-paper: #26272d; }
           <li class="g-row"><span class="g-keys"><kbd>⌃⇧P</kbd></span><span class="g-label">截图并贴图</span></li>
           </ul>
         </section>
-        <section class="g-group" data-group="clipboard">
+        <section class="g-group" data-group="clipboard" data-od-id="sc-group-clipboard">
           <h3>剪贴板</h3>
           <ul class="g-rows">
           <li class="g-row"><span class="g-keys"><kbd>⌘/⌃</kbd><kbd>F</kbd></span><span class="g-label">搜索剪贴板</span></li>
@@ -3257,7 +3257,7 @@ html[data-theme="dark"] .rd-snip { --desk-base: #141821; --pin-paper: #26272d; }
           <li class="g-row"><span class="g-keys"><kbd>⌥⌘V</kbd></span><span class="g-label">Quick Mode：按住修饰键连按主键逐项下移，松开粘贴当前项；Esc 取消</span></li>
           </ul>
         </section>
-        <section class="g-group" data-group="snip">
+        <section class="g-group" data-group="snip" data-od-id="sc-group-snip">
           <h3>截图</h3>
           <ul class="g-rows">
           <li class="g-row"><span class="g-keys"><kbd>Esc</kbd></span><span class="g-label">取消截图；先取消选中、清空多选区</span></li>
@@ -3279,7 +3279,7 @@ html[data-theme="dark"] .rd-snip { --desk-base: #141821; --pin-paper: #26272d; }
           <li class="g-row"><span class="g-keys"><kbd>Esc</kbd></span><span class="g-label">关闭截图历史的行菜单，焦点回到 ⋯ 按钮</span></li>
           </ul>
         </section>
-        <section class="g-group" data-group="settings">
+        <section class="g-group" data-group="settings" data-od-id="sc-group-settings">
           <h3>设置</h3>
           <ul class="g-rows">
           <li class="g-row"><span class="g-keys"><kbd>↑</kbd><kbd>↓</kbd></span><span class="g-label">在设置搜索结果间移动</span></li>
@@ -3289,7 +3289,7 @@ html[data-theme="dark"] .rd-snip { --desk-base: #141821; --pin-paper: #26272d; }
           </ul>
         </section>
       </div>
-      <footer class="g-foot"><span><kbd>Tab</kbd> 移动焦点</span><span><kbd>Esc</kbd> 关闭</span></footer>
+      <footer class="g-foot" data-od-id="sc-foot"><span><kbd>Tab</kbd> 移动焦点</span><span><kbd>Esc</kbd> 关闭</span></footer>
     </div>
   </div>
   <p class="g-closed-hint" data-hint hidden>速查已关闭 · 面板恢复交互</p>

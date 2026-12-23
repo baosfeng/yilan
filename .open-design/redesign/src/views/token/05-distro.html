@@ -1,28 +1,28 @@
 <!-- view {"group":"token","id":"distro","title":"Token · 分布屏","kind":"panel","tab":"token","canvas":"432x560","flush":false,"domain":"token"} -->
-<div class="rd rd-token" data-view="token/distro">
-  <div class="tk-view">
-    <header class="tk-head">
-      <h1>Token</h1>
-      <span class="tk-sourcebadge" id="tk-badge" title="数据源：DSH · Claude Code · Codex · OpenCode（本机会话事件流）">全部来源</span>
-      <span class="tk-sess" id="tk-sess">2,392 会话</span>
-      <div class="tk-headactions">
-        <div class="tk-seg" role="tablist" aria-label="统计范围" id="tk-range">
+<div class="rd rd-token" data-view="token/distro" data-od-id="tkd-root">
+  <div class="tk-view" data-od-id="tkd-view">
+    <header class="tk-head" data-od-id="tkd-head">
+      <h1 data-od-id="tkd-title">Token</h1>
+      <span class="tk-sourcebadge" id="tk-badge" title="数据源：DSH · Claude Code · Codex · OpenCode（本机会话事件流）" data-od-id="tkd-badge">全部来源</span>
+      <span class="tk-sess" id="tk-sess" data-od-id="tkd-sess">2,392 会话</span>
+      <div class="tk-headactions" data-od-id="tkd-headactions">
+        <div class="tk-seg" role="tablist" aria-label="统计范围" id="tk-range" data-od-id="tkd-range">
           <button type="button" role="tab" class="on" data-range="today" aria-selected="true">今日</button>
           <button type="button" role="tab" data-range="days7" aria-selected="false">近 7 天</button>
           <button type="button" role="tab" data-range="days30" aria-selected="false">近 30 天</button>
         </div>
-        <button type="button" class="tk-iconbtn" id="tk-refresh" aria-label="刷新 Token 索引" title="刷新索引（增量）"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.6-3.7M13 2.6V6h-3.4"/></svg></button>
+        <button type="button" class="tk-iconbtn" id="tk-refresh" aria-label="刷新 Token 索引" title="刷新索引（增量）" data-od-id="tkd-refresh"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.6-3.7M13 2.6V6h-3.4"/></svg></button>
       </div>
     </header>
-    <div class="tk-switch">
-      <div class="tk-seg" role="tablist" aria-label="切换 Token 屏：总览 / 分布" id="tk-screen">
-        <a href="panel--token.html" data-rd-keep-theme data-nav="back" role="tab" aria-selected="false">总览</a>
-        <button type="button" role="tab" class="on" aria-selected="true">分布</button>
+    <div class="tk-switch" data-od-id="tkd-switch">
+      <div class="tk-seg" role="tablist" aria-label="切换 Token 屏：总览 / 分布" id="tk-screen" data-od-id="tkd-screen">
+        <a href="panel--token.html" data-rd-keep-theme data-nav="back" role="tab" aria-selected="false" data-od-id="tkd-tab-overview">总览</a>
+        <button type="button" role="tab" class="on" aria-selected="true" data-od-id="tkd-tab-distro">分布</button>
       </div>
     </div>
-    <div class="tk-sources" role="group" aria-label="按来源筛选：全部 / DSH / Claude Code / Codex / OpenCode / Gemini CLI / GitHub Copilot CLI / OpenClaw" id="tk-sources"></div>
-    <div class="tk-dwrap" id="tk-dwrap"></div>
-    <footer class="tk-band"><span class="tk-bandleft" id="tk-bandleft" title="已索引 2,548 / 2,548 文件 · 72,683 事件 · 上次扫描 2 分钟前">2,548 文件 · 72,683 事件 · 2 分钟前</span><span class="tk-bandright" id="tk-bandright">生成于 — · Asia/Shanghai</span></footer>
+    <div class="tk-sources" role="group" aria-label="按来源筛选：全部 / DSH / Claude Code / Codex / OpenCode / Gemini CLI / GitHub Copilot CLI / OpenClaw" id="tk-sources" data-od-id="tkd-sources"></div>
+    <div class="tk-dwrap" id="tk-dwrap" data-od-id="tkd-dwrap"></div>
+    <footer class="tk-band" data-od-id="tkd-band"><span class="tk-bandleft" id="tk-bandleft" title="已索引 2,548 / 2,548 文件 · 72,683 事件 · 上次扫描 2 分钟前" data-od-id="tkd-bandleft">2,548 文件 · 72,683 事件 · 2 分钟前</span><span class="tk-bandright" id="tk-bandright" data-od-id="tkd-bandright">生成于 — · Asia/Shanghai</span></footer>
   </div>
   <script>
   (function () {

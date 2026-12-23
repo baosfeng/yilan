@@ -3192,25 +3192,25 @@ html[data-theme="dark"] .rd-snip { --desk-base: #141821; --pin-paper: #26272d; }
       <div class="rd-seg" role="tablist" aria-label="面板页签（网络 / 额度 / Token / 系统）"><a class="rd-tab" role="tab" href="panel--network.html" data-rd-keep-theme aria-selected="false"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.6 8h2.9l1.7-4 3 8 1.7-4h3.5"/></svg><span>网络</span></a><a class="rd-tab" role="tab" href="panel--billing.html" data-rd-keep-theme aria-selected="false"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.4 11.6a5.8 5.8 0 1 1 11.2 0"/><path d="M8 11.4l2.7-3.3"/><circle cx="8" cy="11.5" r=".6" fill="currentColor" stroke="none"/></svg><span>额度</span></a><a class="rd-tab" role="tab" href="panel--token.html" data-rd-keep-theme aria-selected="false"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3 8 8l5-5"/><path d="M8 8v5"/></svg><span>Token</span></a><a class="rd-tab" role="tab" href="panel--system.html" data-rd-keep-theme aria-selected="true" aria-current="page"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.8" y="2.6" width="12.4" height="8.4" rx="1.8"/><path d="M5.2 13.4h5.6M8 11v2.4"/></svg><span>系统</span></a></div>
     </header>
     <main class="rd-content" id="rd-content" role="tabpanel">
-<div class="rd rd-system" data-view="system/disk">
-  <header class="sys-head">
-    <a class="sys-back" href="panel--system.html" data-rd-keep-theme aria-label="返回系统总览" title="返回系统总览">
+<div class="rd rd-system" data-view="system/disk" data-od-id="disk-root">
+  <header class="sys-head" data-od-id="disk-head">
+    <a class="sys-back" href="panel--system.html" data-rd-keep-theme aria-label="返回系统总览" title="返回系统总览" data-od-id="disk-back">
       <svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="m10 3.6-4.4 4.4L10 12.4"/></svg><span>系统</span>
     </a>
     <span class="sys-sep" aria-hidden="true">/</span>
-    <h1 class="sys-title">磁盘详情</h1>
+    <h1 class="sys-title" data-od-id="disk-title">磁盘详情</h1>
     <span class="sys-sub">IOBlockStorageDriver</span>
   </header>
 
-  <section class="sys-card" aria-label="磁盘读写速率">
+  <section class="sys-card" aria-label="磁盘读写速率" data-od-id="disk-card-rates">
     <div class="sys-chead">
       <span class="sys-ctitle"><i class="sys-dot blue"></i>读写速率</span>
       <span class="sys-meta">387 IOPS · 近 48s</span>
     </div>
-    <div class="sys-disk-rates">
-      <div class="sys-disk-rate"><span class="sys-disk-rate-k"><i class="t-blue">↓</i>读</span><strong class="sys-disk-rate-v t-blue">17.5 MB/s</strong></div>
-      <div class="sys-disk-rate"><span class="sys-disk-rate-k"><i class="t-violet">↑</i>写</span><strong class="sys-disk-rate-v t-violet">6.22 MB/s</strong></div>
-      <div class="sys-disk-rate"><span class="sys-disk-rate-k"><i class="t-amber">●</i>忙时</span><strong class="sys-disk-rate-v t-amber">36%</strong></div>
+    <div class="sys-disk-rates" data-od-id="disk-rates">
+      <div class="sys-disk-rate" data-od-id="disk-rate-0"><span class="sys-disk-rate-k"><i class="t-blue">↓</i>读</span><strong class="sys-disk-rate-v t-blue">17.5 MB/s</strong></div>
+      <div class="sys-disk-rate" data-od-id="disk-rate-1"><span class="sys-disk-rate-k"><i class="t-violet">↑</i>写</span><strong class="sys-disk-rate-v t-violet">6.22 MB/s</strong></div>
+      <div class="sys-disk-rate" data-od-id="disk-rate-2"><span class="sys-disk-rate-k"><i class="t-amber">●</i>忙时</span><strong class="sys-disk-rate-v t-amber">36%</strong></div>
     </div>
     <svg class="sys-disk-spark" viewBox="0 0 420 48" preserveAspectRatio="none" aria-hidden="true">
       <line class="base" x1="0" x2="420" y1="47" y2="47"/>
@@ -3219,12 +3219,12 @@ html[data-theme="dark"] .rd-snip { --desk-base: #141821; --pin-paper: #26272d; }
     </svg>
   </section>
 
-  <section class="sys-card" aria-label="磁盘容量">
+  <section class="sys-card" aria-label="磁盘容量" data-od-id="disk-card-cap">
     <div class="sys-chead">
       <span class="sys-ctitle"><i class="sys-dot cyan"></i>容量</span>
       <span class="sys-meta">已用 40%</span>
     </div>
-    <div class="sys-caprow">
+    <div class="sys-caprow" data-od-id="disk-caprow">
       <strong class="sys-cap-value">402 G</strong>
       <span class="sys-muted">/ 1.00 T</span>
       <span class="sys-muted sys-cap-free">可用 598 G</span>
@@ -3232,18 +3232,18 @@ html[data-theme="dark"] .rd-snip { --desk-base: #141821; --pin-paper: #26272d; }
     <div class="sys-track" role="progressbar" aria-label="磁盘已用容量占比" aria-valuemin="0" aria-valuemax="100" aria-valuenow="40"><span class="sys-fill cyan" style="width:40%"></span></div>
   </section>
 
-  <section class="sys-card" aria-label="分区容量">
+  <section class="sys-card" aria-label="分区容量" data-od-id="disk-card-vols">
     <div class="sys-chead">
       <span class="sys-ctitle"><i class="sys-dot violet"></i>分区容量</span>
       <span class="sys-meta">2 个卷</span>
     </div>
-    <div class="sys-vols">
-      <div class="sys-vol">
+    <div class="sys-vols" data-od-id="disk-vols">
+      <div class="sys-vol" data-od-id="disk-vol-0">
         <div class="sys-vol-head"><span class="sys-vol-name">Macintosh HD</span><span class="sys-vol-type">apfs</span><span class="sys-vol-size">13.8 G / 995 G</span></div>
         <div class="sys-vol-track"><span class="sys-vol-fill" style="width:1.4%"></span></div>
         <span class="sys-vol-mount">/</span>
       </div>
-      <div class="sys-vol">
+      <div class="sys-vol" data-od-id="disk-vol-1">
         <div class="sys-vol-head"><span class="sys-vol-name">Macintosh HD - Data</span><span class="sys-vol-type">apfs</span><span class="sys-vol-size">508 G / 995 G</span></div>
         <div class="sys-vol-track"><span class="sys-vol-fill" style="width:51.1%"></span></div>
         <span class="sys-vol-mount">/System/Volumes/Data</span>
@@ -3251,13 +3251,13 @@ html[data-theme="dark"] .rd-snip { --desk-base: #141821; --pin-paper: #26272d; }
     </div>
   </section>
 
-  <section class="sys-card" id="sys-smart-card" aria-label="SMART 状态">
+  <section class="sys-card" id="sys-smart-card" aria-label="SMART 状态" data-od-id="disk-card-smart">
     <div class="sys-chead">
       <span class="sys-ctitle"><i class="sys-dot green" id="sys-smart-dot"></i>SMART</span>
       <button type="button" class="sys-badge-btn" id="sys-smart-badge" data-demo-only="true" aria-label="SMART 状态：Verified，点击切换状态演示" title="点击切换 SMART 状态演示"><span class="sys-badge green" data-badge-visual>Verified</span></button>
     </div>
-    <div class="sys-smart-row"><span class="sys-muted">设备</span><strong class="sys-smart-device" id="sys-smart-device">disk3</strong></div>
-    <p class="sys-smart-note" id="sys-smart-note">整盘自检通过；SMART 是硬盘将坏的早期信号，定期看这里。</p>
+    <div class="sys-smart-row" data-od-id="disk-smart-row"><span class="sys-muted">设备</span><strong class="sys-smart-device" id="sys-smart-device">disk3</strong></div>
+    <p class="sys-smart-note" id="sys-smart-note" data-od-id="disk-smart-note">整盘自检通过；SMART 是硬盘将坏的早期信号，定期看这里。</p>
   </section>
 
   <script>

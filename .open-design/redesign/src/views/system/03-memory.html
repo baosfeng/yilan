@@ -1,39 +1,39 @@
 <!-- view {"group":"system","id":"memory","title":"系统 · 内存详情","kind":"panel","tab":"system","canvas":"432x560","flush":false,"domain":"system"} -->
-<div class="rd rd-system" data-view="system/memory">
-  <header class="sys-head">
-    <a class="sys-back" href="panel--system.html" data-rd-keep-theme aria-label="返回系统总览" title="返回系统总览">
+<div class="rd rd-system" data-view="system/memory" data-od-id="mem-root">
+  <header class="sys-head" data-od-id="mem-head">
+    <a class="sys-back" href="panel--system.html" data-rd-keep-theme aria-label="返回系统总览" title="返回系统总览" data-od-id="mem-back">
       <svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="m10 3.6-4.4 4.4L10 12.4"/></svg><span>系统</span>
     </a>
     <span class="sys-sep" aria-hidden="true">/</span>
-    <h1 class="sys-title">内存详情</h1>
+    <h1 class="sys-title" data-od-id="mem-title">内存详情</h1>
     <span class="sys-sub">物理内存 16.0 G</span>
   </header>
 
-  <section class="sys-card" aria-label="内存四段构成">
+  <section class="sys-card" aria-label="内存四段构成" data-od-id="mem-card-usage">
     <div class="sys-chead">
       <span class="sys-ctitle"><i class="sys-dot green"></i>四段构成</span>
       <button type="button" class="sys-badge-btn" id="sys-mem-pressure" data-demo-only="true" aria-label="内存压力：正常 34%，点击切换状态演示" title="点击切换压力状态演示"><span class="sys-badge green" data-badge-visual>正常 34%</span></button>
     </div>
-    <div class="sys-segs" role="img" aria-label="内存四段构成：应用 45%、联动 17%、压缩 6%、缓存 14%，其余为可用内存">
+    <div class="sys-segs" role="img" aria-label="内存四段构成：应用 45%、联动 17%、压缩 6%、缓存 14%，其余为可用内存" data-od-id="mem-segs">
       <span class="sys-seg-part" style="width:44.78%;background:var(--success-fill)"></span>
       <span class="sys-seg-part" style="width:16.88%;background:var(--accent)"></span>
       <span class="sys-seg-part" style="width:6.49%;background:var(--warning-fill)"></span>
       <span class="sys-seg-part" style="width:13.75%;background:var(--teal-fill)"></span>
     </div>
-    <div class="sys-mem-grid">
-      <div class="sys-mem-item"><i class="sys-dot" style="background:var(--success-fill)"></i><span class="sys-mem-k">应用</span><span class="sys-mem-v">7.16 G</span><span class="sys-mem-s">45%</span></div>
+    <div class="sys-mem-grid" data-od-id="mem-grid">
+      <div class="sys-mem-item" data-od-id="mem-item-0"><i class="sys-dot" style="background:var(--success-fill)"></i><span class="sys-mem-k">应用</span><span class="sys-mem-v">7.16 G</span><span class="sys-mem-s">45%</span></div>
       <div class="sys-mem-item"><i class="sys-dot" style="background:var(--accent)"></i><span class="sys-mem-k">联动</span><span class="sys-mem-v">2.70 G</span><span class="sys-mem-s">17%</span></div>
       <div class="sys-mem-item"><i class="sys-dot" style="background:var(--warning-fill)"></i><span class="sys-mem-k">压缩</span><span class="sys-mem-v">1.04 G</span><span class="sys-mem-s">6%</span></div>
-      <div class="sys-mem-item"><i class="sys-dot" style="background:var(--teal-fill)"></i><span class="sys-mem-k">缓存</span><span class="sys-mem-v">2.20 G</span><span class="sys-mem-s">14%</span></div>
+      <div class="sys-mem-item" data-od-id="mem-item-3"><i class="sys-dot" style="background:var(--teal-fill)"></i><span class="sys-mem-k">缓存</span><span class="sys-mem-v">2.20 G</span><span class="sys-mem-s">14%</span></div>
     </div>
-    <div class="sys-mem-total"><span class="sys-muted">四段合计 13.1 G</span><span class="sys-muted">物理内存 16.0 G</span></div>
-    <div class="sys-swap-line"><span class="sys-mem-k">交换空间（已用 / 总量）</span><span class="sys-swap-val">1.61 G / 4.29 G</span></div>
+    <div class="sys-mem-total" data-od-id="mem-total"><span class="sys-muted">四段合计 13.1 G</span><span class="sys-muted">物理内存 16.0 G</span></div>
+    <div class="sys-swap-line" data-od-id="mem-swap"><span class="sys-mem-k">交换空间（已用 / 总量）</span><span class="sys-swap-val">1.61 G / 4.29 G</span></div>
   </section>
 
-  <section class="sys-card sys-chart-card" data-chart="mem" aria-label="内存历史">
+  <section class="sys-card sys-chart-card" data-chart="mem" aria-label="内存历史" data-od-id="mem-chart-card">
     <div class="sys-chead">
       <span class="sys-ctitle"><i class="sys-dot green"></i>内存历史</span>
-      <div class="sys-seg" role="group" aria-label="内存历史 时间范围">
+      <div class="sys-seg" role="group" aria-label="内存历史 时间范围" data-od-id="mem-chart-range">
         <button type="button" data-range="1h" aria-pressed="false">1h</button>
         <button type="button" data-range="6h" aria-pressed="false">6h</button>
         <button type="button" data-range="24h" aria-pressed="true">24h</button>
@@ -44,7 +44,7 @@
       <div class="sys-legend"><span class="sys-leg"><i style="background:var(--success-fill)"></i>内存占比 <b data-latest>82%</b></span></div>
       <span class="sys-exp-actions"><button type="button" class="sys-btn" data-export="csv">导出 CSV</button><button type="button" class="sys-btn" data-export="json">导出 JSON</button></span>
     </div>
-    <div class="sys-plot">
+    <div class="sys-plot" data-od-id="mem-chart-plot">
       <span class="sys-ymax" data-ymax>100%</span>
       <svg class="sys-chart" viewBox="0 0 300 88" preserveAspectRatio="none" role="img" aria-label="内存占比历史曲线">
         <line class="grid" x1="0" x2="300" y1="22" y2="22"/>
@@ -58,7 +58,7 @@
     <p class="sys-exp-msg" data-exp-msg hidden></p>
   </section>
 
-  <section class="sys-card sys-chart-card" data-chart="pressure" aria-label="内存压力历史">
+  <section class="sys-card sys-chart-card" data-chart="pressure" aria-label="内存压力历史" data-od-id="mem-pressure-card">
     <div class="sys-chead">
       <span class="sys-ctitle"><i class="sys-dot amber"></i>内存压力历史</span>
       <div class="sys-seg" role="group" aria-label="内存压力历史 时间范围">
@@ -84,7 +84,7 @@
     </div>
   </section>
 
-  <section class="sys-card sys-chart-card" data-chart="swap" aria-label="交换空间历史">
+  <section class="sys-card sys-chart-card" data-chart="swap" aria-label="交换空间历史" data-od-id="mem-swap-card">
     <div class="sys-chead">
       <span class="sys-ctitle"><i class="sys-dot cyan"></i>交换空间历史</span>
       <div class="sys-seg" role="group" aria-label="交换空间历史 时间范围">
