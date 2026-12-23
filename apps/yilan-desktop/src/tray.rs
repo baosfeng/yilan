@@ -153,9 +153,11 @@ fn open_snip_history_panel(app: &AppHandle) {
     crate::panel::show(app, None, Some("snip"));
 }
 
-/// 「剪贴板…」：打开面板并切到剪贴板页（页签写进 URL query，首帧即目标页）。
+/// 「剪贴板…」：唤起独立的剪贴板底部弹出条窗口（不再是主面板页签）。
 fn open_clipboard_panel(app: &AppHandle) {
-    crate::panel::show(app, None, Some("clipboard"));
+    if let Some(state) = app.try_state::<Arc<crate::clipboard::ClipboardState>>() {
+        crate::clipboard::popup::show(app, state.inner());
+    }
 }
 
 /// 「延时截图」子菜单：复用热键的权限检查与延时启动入口（后端延时分支会先收起面板）。

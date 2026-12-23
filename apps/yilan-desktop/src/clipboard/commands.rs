@@ -414,6 +414,22 @@ pub fn clipboard_capture_now(
     item
 }
 
+/// 粘贴任意文本（渲染后的片段 / 占位符填写结果）：写剪贴板并按 mode 粘贴或仅复制。
+#[tauri::command]
+pub fn clipboard_paste_text(
+    text: String,
+    mode: String,
+    app: AppHandle,
+    state: State<'_, Arc<ClipboardState>>,
+) -> ClipPasteResult {
+    if state.is_locked() {
+        return ClipPasteResult::new(PasteOutcome::Failed, "已锁定，请先解锁", None);
+    }
+    let result = paste::paste_text(&app, &state, &text, &mode);
+    deliver_clipboard_action(&app, &result);
+    result
+}
+
 #[tauri::command]
 pub fn clipboard_set_paused(
     paused: bool,
@@ -1112,6 +1128,32 @@ pub fn clipboard_snippet_paste(
         .clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32;
     let rendered = render_now(&snippet.body, now_secs() as i64, offset);
     let result = paste::paste_text(&app, &state, &rendered, &mode);
+    if result.outcome != PasteOutcome::Failed {
+        if let Err(err) = store.snippet_mark_used(&id, now_secs()) {
+            eprintln!("yilan: 片段使用计数失败 {err}");
+        }
+        emit_changed(&app, reason::SNIPPETS, count_of(&state));
+    }
+    deliver_clipboard_action(&app, &result);
+    result
+}
+
+/// 粘贴已渲染好的片段文本（占位符填写结果），成功后同样累计使用次数。
+#[tauri::command]
+pub fn clipboard_snippet_paste_text(
+    id: String,
+    text: String,
+    mode: String,
+    app: AppHandle,
+    state: State<'_, Arc<ClipboardState>>,
+) -> ClipPasteResult {
+    let Some(store) = state.store.as_ref() else {
+        return ClipPasteResult::new(PasteOutcome::Failed, "历史暂不可用", state.target_bundle());
+    };
+    if store.snippet_get(&id).ok().flatten().is_none() {
+        return ClipPasteResult::new(PasteOutcome::Failed, "片段不存在", state.target_bundle());
+    }
+    let result = paste::paste_text(&app, &state, &text, &mode);
     if result.outcome != PasteOutcome::Failed {
         if let Err(err) = store.snippet_mark_used(&id, now_secs()) {
             eprintln!("yilan: 片段使用计数失败 {err}");

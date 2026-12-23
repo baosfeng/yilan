@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use tauri::{AppHandle, Manager};
+use tauri::AppHandle;
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 use yilan_platform::clipboard::hotkey::{HotkeyModifier, HotkeySpec};
 
@@ -73,7 +73,7 @@ pub fn apply(app: &AppHandle, state: &Arc<ClipboardState>) -> HotkeyStatus {
                     .global_shortcut()
                     .on_shortcut(shortcut, move |app, _key, event| {
                         if event.state() == ShortcutState::Pressed {
-                            toggle_panel(app, &handler_state);
+                            crate::clipboard::popup::toggle(app, &handler_state);
                         }
                     }) {
                     Ok(()) => {
@@ -155,24 +155,4 @@ fn code_for_key(key: &str) -> Option<Code> {
         "9" => Some(Code::Digit9),
         _ => None,
     }
-}
-
-fn toggle_panel(app: &AppHandle, state: &ClipboardState) {
-    let Some(window) = app.get_webview_window(crate::panel::PANEL_LABEL) else {
-        return;
-    };
-    if window.is_visible().unwrap_or(false) {
-        // Quick Mode（M16.2 · G2）：面板已可见且启用时，重复按主键交给面板内状态机
-        // （按住修饰键重复按主键选下一项），不再用全局热键 toggle 关闭面板。
-        let settings = state.clip_settings();
-        if settings.quick_mode_enabled && !settings.hotkey.key.trim().is_empty() {
-            return;
-        }
-        crate::panel::hide(app);
-        return;
-    }
-    // 必须在面板成为 key window 之前记录目标 App。
-    state.record_target();
-    // 定位 / 高度统一走 panel：读 clipboard.panelPosition / panelHeight*。
-    crate::panel::show_from_hotkey(app);
 }

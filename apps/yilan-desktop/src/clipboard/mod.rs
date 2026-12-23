@@ -8,8 +8,10 @@ pub mod hotkey;
 pub mod images;
 pub mod linkpreview;
 pub mod lock;
+pub mod names;
 pub mod ocr;
 pub mod paste;
+pub mod popup;
 
 use std::collections::HashSet;
 use std::fs;

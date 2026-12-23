@@ -65,6 +65,7 @@ fn finish(
         );
     }
     crate::panel::hide(app);
+    crate::clipboard::popup::hide(app);
     if let Some(bundle) = target.as_deref() {
         state.port.activate(bundle);
         thread::sleep(Duration::from_millis(150));
