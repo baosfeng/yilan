@@ -78,6 +78,20 @@ function routeFor(group, id) {
     };
     return map[id] || ('?window=clipboard-popup&clipview=' + id);
   }
+  if (group === 'snip') {
+    if (id === 'snip-spec') return null;
+    const demo = '?overlay=demo&display=0&scale=1&demo=';
+    const map = {
+      'overlay-select': demo + 'select', 'overlay-window': demo + 'window', 'overlay-annotate': demo + 'annotate',
+      'overlay-options': demo + 'options', 'overlay-text': demo + 'text', 'overlay-ocr-flow': demo + 'ocr-flow',
+      'ocr-panel': demo + 'ocr-panel', 'overlay-scroll': demo + 'scroll', 'overlay-multi': demo + 'multi',
+      'overlay-delay': demo + 'delay&countdown=3000', 'overlay-quick': demo + 'quick',
+      'overlay-pin-edit': demo + 'pin-edit&pinEdit=1', 'pin-window': demo + 'pin-window', 'pin-menu': demo + 'pin-menu',
+      'history-gallery': '?overlay=history-gallery&display=0&scale=1&demo=history-gallery',
+      'pin-manager': '?overlay=pin-manager&display=0&scale=1&demo=pin-manager',
+    };
+    return map[id] || null;
+  }
   return null;
 }
 
