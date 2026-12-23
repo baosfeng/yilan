@@ -219,10 +219,17 @@ function todayBuckets(now: number): { series: TokenBucket[]; previous: TokenBuck
   const requests = dayRequests(0, usage);
   const yesterdayRequests = dayRequests(1, yesterday);
   const currentHour = shanghaiHour(now);
+  /// 凌晨（00:00–06:59）：当日尚未进入白天活跃时段，若仍按 HOUR_WEIGHTS 则整窗全空；
+  /// 开发 mock 的「今日」在凌晨用已过小时均分当日用量，保证主屏 / 详情在任何时刻都有可验收的真实形状数据。
+  const early = currentHour < 7;
   const activeFrom = 7;
   const activeTo = Math.max(activeFrom, currentHour);
   let weightSum = 0;
-  for (let hour = activeFrom; hour <= activeTo; hour += 1) weightSum += HOUR_WEIGHTS[hour];
+  if (early) {
+    for (let hour = 0; hour <= currentHour; hour += 1) weightSum += 1;
+  } else {
+    for (let hour = activeFrom; hour <= activeTo; hour += 1) weightSum += HOUR_WEIGHTS[hour];
+  }
   const dayStart = shanghaiDayStart(now);
   const dayStartYesterday = dayStart - DAY_MS;
   const series: TokenBucket[] = [];
@@ -230,10 +237,10 @@ function todayBuckets(now: number): { series: TokenBucket[]; previous: TokenBuck
   for (let hour = 0; hour < 24; hour += 1) {
     const start = dayStart + hour * HOUR_MS;
     const label = `${String(hour).padStart(2, "0")}:00`;
-    const weight = HOUR_WEIGHTS[hour];
-    const inWindow = hour <= currentHour && hour >= activeFrom && weight > 0;
-    /// 每小时都有数据太假：按噪声抽掉约 1/5 的小时，验证折线断点 / 空列。
-    const present = inWindow && noise(hour, 71) > 0.18;
+    const weight = early ? 1 : HOUR_WEIGHTS[hour];
+    const inWindow = hour <= currentHour && (early || (hour >= activeFrom && weight > 0));
+    /// 每小时都有数据太假：按噪声抽掉约 1/5 的小时，验证折线断点 / 空列（凌晨只有已过小时，保留它们）。
+    const present = inWindow && (early || noise(hour, 71) > 0.18);
     const share = weightSum > 0 ? weight / weightSum : 0;
     series.push({
       label,
@@ -259,7 +266,7 @@ function todayBuckets(now: number): { series: TokenBucket[]; previous: TokenBuck
     previous.push({
       label,
       start_ms: dayStartYesterday + hour * HOUR_MS,
-      usage: yesterday && hour <= currentHour && noise(hour, 71) > 0.18 && weight > 0
+      usage: yesterday && hour <= currentHour && (early || (noise(hour, 71) > 0.18 && weight > 0))
         ? {
             uncached_in: Math.round(yesterday.uncached_in * share),
             output: Math.round(yesterday.output * share),
@@ -478,6 +485,33 @@ function sourceRowsFor(usage: TokenUsage, requests: number, sessions: number, pr
   }).sort((left, right) => usageTotal(right.totals.usage) - usageTotal(left.totals.usage));
 }
 
+/// 空窗口的 5h 块：无会话、无 burn / 预测（与空快照口径一致，不借 mockBlocks 的假数）。
+function emptyBlocks(now: number): TokenBlockReport {
+  const start = blockStartMs(now);
+  const end = start + BLOCK_MS;
+  return {
+    start_ms: start,
+    end_ms: end,
+    label: blockRangeLabel(start),
+    elapsed_ms: Math.max(1, now - start),
+    remaining_ms: Math.max(0, end - now),
+    totals: { usage: zero(), requests: 0, sessions: 0, cost: null },
+    previous: null,
+    hours: Array.from({ length: 5 }, (_, index) => ({
+      label: slotLabel(start + index * HOUR_MS),
+      start_ms: start + index * HOUR_MS,
+      usage: null,
+      cost: null,
+    })),
+    burn_window_ms: 0,
+    burn_tokens_per_min: null,
+    burn_cost_per_hour: null,
+    projected_tokens: null,
+    projected_cost: null,
+    unpriced_events: 0,
+  };
+}
+
 function emptyMode(): boolean {
   if (typeof window === "undefined") return false;
   return new URLSearchParams(window.location.search).get("token_mock") === "empty";
@@ -511,7 +545,7 @@ function emptySnapshot(range: TokenRange, dimension: TokenDimension, source = "a
     cost_previous: null,
     cost_currency: "USD",
     unpriced_models: [],
-    blocks: mockBlocks(now),
+    blocks: emptyBlocks(now),
   };
 }
 
@@ -696,16 +730,22 @@ export async function mockDetail(
     const found = snapshot.series.findIndex((item) => item.start_ms === bucket);
     const index = Math.max(0, Math.min(snapshot.series.length - 1, found < 0 ? 0 : found));
     const item = snapshot.series[index];
-    const models = MODELS.slice(0, 3).map((profile, order) => ({
-      label: profile.label,
-      usage: {
-        uncached_in: Math.round((item.usage?.uncached_in ?? 0) * profile.share * 1.8),
-        output: Math.round((item.usage?.output ?? 0) * profile.share * 1.8),
-        cache_read: Math.round((item.usage?.cache_read ?? 0) * profile.share * 1.8),
-        cache_write: 0,
-      },
-      share: 0.42 - order * 0.11,
-    }));
+    /// 展示的 share 必须与 usage 同口径（旧 mock 用 profile.share 缩放却显示 0.42/0.31/0.20，
+    /// 导致 42% 的模型只占 22% 的量；这里统一按展示份额缩放，保持原型 Top 模型的量级）。
+    const modelShares = [0.42, 0.31, 0.2];
+    const models = MODELS.slice(0, 3).map((profile, order) => {
+      const share = modelShares[order] ?? 0.1;
+      return {
+        label: profile.label,
+        usage: {
+          uncached_in: Math.round((item.usage?.uncached_in ?? 0) * share * 1.8),
+          output: Math.round((item.usage?.output ?? 0) * share * 1.8),
+          cache_read: Math.round((item.usage?.cache_read ?? 0) * share * 1.8),
+          cache_write: 0,
+        },
+        share,
+      };
+    });
     const detail: TokenBucketDetail = {
       kind: "bucket",
       range,
