@@ -26,6 +26,7 @@ pub mod pin_store;
 pub mod pin_window;
 pub mod quick_actions;
 pub mod scroll;
+pub mod sheets;
 pub mod upload;
 
 use std::sync::atomic::{AtomicU64, Ordering};

@@ -1,5 +1,11 @@
 <script lang="ts">
   import { onMount, tick } from "svelte";
+  import { isMockMode } from "../mock";
+  import { demoScene, installSnipDevMock, mockDesktopImage } from "./devmock";
+  import HistoryGallery from "./HistoryGallery.svelte";
+  import PinManager from "./PinManager.svelte";
+  import PinShowcase from "./PinShowcase.svelte";
+  import SnipSpec from "./SnipSpec.svelte";
   import {
     cancelSnip,
     cancelPinEdit,
@@ -121,6 +127,11 @@
 
   const params = new URLSearchParams(location.search);
   const autotest = params.get("autotest");
+  /** Vite dev（非 Tauri）直达：?overlay=demo&display=0&scale=1&demo=<view>。 */
+  const demoView = isMockMode ? params.get("demo") : null;
+  /** 独立屏幕浮层窗口入口：?overlay=history-gallery | pin-manager（Rust snip_sheet_open 创建）。 */
+  const sheetKind = $derived(sessionId === "history-gallery" ? "history" : sessionId === "pin-manager" ? "pin" : null);
+  installSnipDevMock();
   // M11.6：URL `mode=scroll|ocr` 来自 scroll / ocr 全局热键；框选后自动开始对应流程。
   const entryMode = params.get("mode") ?? "region";
   // M11.6：URL `pinEdit=<id>` 表示这是贴图内再标注窗（复用同一套覆盖层标注 / 压平）。
@@ -259,7 +270,7 @@
   const canRedo = $derived(redoStack.length > 0);
   const selectedAnnotation = $derived(annotations.find((item) => item.id === selectedId) ?? null);
   const showMagnifier = $derived(
-    !isCountdown && !!backdrop && !!cursor && !busy && !textEdit && !ocr.open && !quickActions && (tool === "pick" || !selection),
+    !isCountdown && !!backdrop && !!cursor && !busy && !textEdit && !ocr.open && !quickActions && !hoverWindow && (tool === "pick" || !selection),
   );
   const hoverLabel = $derived(
     hoverControlShown
@@ -327,6 +338,11 @@
   const toolbarStyle = $derived.by(() => {
     const selected = selection;
     const placement = snipPrefs.toolbar.position;
+    if (placement === "bottom") {
+      if (!selected && !snipPrefs.toolbar.pinned) return "display:none";
+      // 原型 .tb-anchor：底部居中（left 50% / bottom 14px / translateX(-50%)）。
+      return "";
+    }
     // 14 个工具 + 选项行后工具条更宽更高：按行数估高，避免贴边被裁或钻到 Dock 下。
     const optionRows =
       tool === "watermark"
@@ -338,7 +354,6 @@
     if (!selected) {
       if (!snipPrefs.toolbar.pinned) return "display:none";
       // snip.toolbar.pinned：无选区也常驻；按 position 放屏内边缘。
-      if (placement === "bottom") return `left:${viewport.w / 2}px;bottom:16px;transform:translate(-50%, 0);`;
       if (placement === "left") return `left:12px;top:${Math.max(8, viewport.h / 2 - height / 2)}px;`;
       if (placement === "right") return `right:12px;top:${Math.max(8, viewport.h / 2 - height / 2)}px;`;
       return `left:${viewport.w / 2}px;top:32px;transform:translate(-50%, 0);`;
@@ -356,8 +371,7 @@
     if (!canAbove && !canBelow) {
       return `left:${viewport.w / 2}px;top:32px;transform:translate(-50%, 0);`;
     }
-    const preferAbove = placement !== "bottom";
-    const above = preferAbove ? canAbove : !canBelow;
+    const above = canAbove;
     const top = above ? selected.y - 10 : below;
     return `left:${left}px;top:${top}px;transform:translate(-50%, ${above ? "-100%" : "0"});`;
   });
@@ -400,17 +414,19 @@
   }
 
   onMount(() => {
+    if (sheetKind) return;
     hintTier = readHintTier();
     updateViewport();
-    void loadSnipPrefs();
     if (isCountdown) {
-      startCountdown();
+      void loadSnipPrefs();
+      // demo=delay 冻结在起始数字，便于截图对照原型 10-overlay-delay。
+      if (!demoView) startCountdown();
     } else if (pinEditId !== null) {
-      void loadPinEditBackdrop(pinEditId);
+      void Promise.all([loadSnipPrefs(), loadPinEditBackdrop(pinEditId)]).then(() => applyDemoIfAny());
     } else if (historyEdit) {
-      void loadHistoryEditBackdrop();
+      void Promise.all([loadSnipPrefs(), loadHistoryEditBackdrop()]).then(() => applyDemoIfAny());
     } else {
-      void loadBackdrop();
+      void Promise.all([loadSnipPrefs(), loadBackdrop()]).then(() => applyDemoIfAny());
       void loadPermission();
       if (autotest) void runAutotest();
     }
@@ -465,6 +481,31 @@
     void candidateMarks;
     scheduleDraw();
   });
+
+  /** dev mock 直达：底图加载后按 demo=<view> 预置场景状态（生产 demoView=null 不执行）。 */
+  function applyDemoIfAny() {
+    if (!demoView) return;
+    const scene = demoScene(demoView);
+    if (!scene) return;
+    if (scene.selection !== undefined) selection = scene.selection;
+    if (scene.annotations) annotations = scene.annotations.map((item) => ({ ...item }));
+    if (scene.tool !== undefined) tool = scene.tool;
+    if (scene.textEdit !== undefined) textEdit = scene.textEdit;
+    if (scene.ocr) ocr = scene.ocr;
+    if (scene.scroll) scroll = scene.scroll;
+    if (scene.multiRegions) multiRegions = scene.multiRegions;
+    if (scene.quickActions) quickActions = scene.quickActions;
+    if (scene.cursor) cursor = scene.cursor;
+    if (scene.hoverWindow) {
+      hoverWindow = scene.hoverWindow;
+      hoverRect = scene.hoverRect ?? null;
+      hoverKind = "window";
+      hoverControlShown = null;
+    }
+    if (scene.fontSize) fontSize = scene.fontSize;
+    if (scene.color) color = scene.color;
+    scheduleDraw();
+  }
 
   async function loadBackdrop() {
     try {
@@ -1572,6 +1613,7 @@
   }
 
   function onKeyDown(event: KeyboardEvent) {
+    if (sheetKind) return;
     if (textEdit || isCountdown) return;
     // 快速动作条打开期间：Esc 关闭退出，其余键不穿透到画布 / 工具栏。
     if (quickActions) {
@@ -1918,8 +1960,21 @@
   onresize={updateViewport}
 />
 
-{#if isCountdown}
+{#if sheetKind === "history"}
+  <HistoryGallery demo={isMockMode && (demoView === "history-gallery" || demoView === "history")} />
+{:else if sheetKind === "pin"}
+  <PinManager demo={isMockMode && (demoView === "pin-manager" || demoView === "pins")} />
+{:else if isMockMode && demoView === "pin-window"}
+  <PinShowcase view="window" />
+{:else if isMockMode && demoView === "pin-menu"}
+  <PinShowcase view="menu" />
+{:else if isMockMode && demoView === "spec"}
+  <SnipSpec />
+{:else if isCountdown}
   <div class="rd rd-snip snip-free overlay-root">
+    {#if isMockMode}
+      <img class="snip-backdrop" src={mockDesktopImage()} alt="" />
+    {/if}
     <div class="countdown">
       <div class="countdown-card">
         {#key countdownDigit}
@@ -2022,7 +2077,7 @@
         <i class="hd s"></i>
         <i class="hd sw"></i>
         <i class="hd w"></i>
-        <span class="size-tag">{formatSize(selection, scale)}{scroll ? " · 滚动区域" : ""}</span>
+        <span class="size-tag" style="right:8px;top:8px;bottom:auto">{formatSize(selection, scale)}{scroll ? " · 滚动区域" : ""}</span>
       </div>
     {/if}
 
@@ -2162,6 +2217,11 @@
     {/if}
 
     {#if showMagnifier && backdrop && cursor && !scroll}
+      {#if isMockMode && cursor}
+        <svg class="snip-pointer" viewBox="0 0 24 24" style:left={`${cursor.x}px`} style:top={`${cursor.y}px`} aria-hidden="true">
+          <path d="M5 3l14 8-6.2 1.6L10 19z" fill="#101014" stroke="#ffffff" stroke-width="1.5" stroke-linejoin="round" />
+        </svg>
+      {/if}
       <Magnifier {backdrop} {cursor} {scale} {viewport} shift={shiftHeld} revision={backdropRevision} />
     {/if}
 
@@ -2172,7 +2232,15 @@
       </div>
     {/if}
 
-    {#if ocr.open}
+    {#if ocr.open && ocr.phase === "running" && !ocr.result}
+      <div class="flow-card" role="status">
+        <div class="flow-head">
+          <span class="dot"></span><span>识别文字</span><span class="local">本地 Vision</span>
+        </div>
+        <div class="flow-running"><span class="ocr-spinner"></span><span>正在识别选区…</span></div>
+        <div class="flow-text">本地 Vision 在设备端识别，图片不会上传。</div>
+      </div>
+    {:else if ocr.open}
       <OcrPanel
         {ocr}
         applied={ocrApplied}

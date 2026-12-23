@@ -4,6 +4,8 @@ html.snip-window, html.snip-window body { background: transparent; }
 .overlay-root { position: fixed; inset: 0; overflow: hidden; background: transparent; cursor: crosshair; }
 .snip-backdrop { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: fill; pointer-events: none; user-select: none; -webkit-user-drag: none; }
 canvas.stage { display: block; width: 100%; height: 100%; outline: none; /* 透明 WKWebView 里 canvas 不提升为独立图层时首帧可能不合成。 */ transform: translateZ(0); will-change: transform; }
-.snip-sheet-live { position: fixed; inset: 0; }
-.snip-sheet-live .sheet-win,
-.snip-sheet-live .pm-win { position: absolute; inset: 0; left: 0; top: 0; width: auto; height: auto; max-height: none; border-radius: 0; }
+/* 独立浮层窗口（截图历史 / 贴图管理）：真实窗口里铺满透明窗口，去掉原型模拟桌面的背景与绝对偏移。 */
+.rd-snip.snip-free.snip-sheet-live { position: fixed; inset: 0; background: transparent; border-radius: 0; }
+.rd-snip.snip-free.snip-sheet-live .sheet-win,
+.rd-snip.snip-free.snip-sheet-live .pm-win { position: absolute; inset: 0; left: 0; top: 0; width: auto; height: auto; max-height: none; border-radius: 16px; }
+.rd-snip.snip-free.snip-sheet-live .sheet-veil { display: none; }

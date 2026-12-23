@@ -1,0 +1,522 @@
+<script lang="ts">
+  /** 截图历史浮层（原型 15-history-gallery）：模板/类名沿用 .rd-snip 原型域。 */
+  import { onMount } from "svelte";
+  import { isMockMode } from "../mock";
+  import { settingsGet, settingsPatch } from "../settings/api";
+  import type { Settings, OutputPreset } from "../settings/types";
+  import { beginSnip, closeSnipSheet, type HistoryView, type PinView } from "./api";
+  import * as backend from "./page_api";
+  import {
+    buildCombineRequest,
+    combinePlan,
+    toggleSelection,
+    COMBINE_GAP_DEFAULT,
+    COMBINE_GAP_MAX,
+    COMBINE_LAYOUTS,
+    type CombineLayout,
+  } from "./outputTools";
+  import { baseName, modeLabel, presetLabel, previewTemplate, relativeSnipTime, PRESET_OPTIONS } from "./page";
+  import { mockDesktopImage } from "./devmock";
+
+  interface Props {
+    /** dev mock 原型直达：显示模拟桌面并按原型绝对位置摆放浮层窗口。 */
+    demo?: boolean;
+  }
+  let { demo = false }: Props = $props();
+
+  let settings = $state<Settings | null>(null);
+  let entries = $state<HistoryView[]>([]);
+  let pins = $state<PinView[]>([]);
+  let limit = $state(20);
+  let loading = $state(true);
+  let error = $state<string | null>(null);
+  let toast = $state("");
+  let toastTimer: ReturnType<typeof setTimeout> | undefined;
+  let templateDraft = $state("");
+  let selected = $state<string[]>([]);
+  let activeId = $state<string | null>(null);
+  let combineLayout = $state<CombineLayout>("vertical");
+  let combineGap = $state(String(COMBINE_GAP_DEFAULT));
+  let combineBg = $state("#F2F2F7");
+  let combineOpen = $state(false);
+  let combining = $state(false);
+  let busyId = $state<string | null>(null);
+  let menuId = $state<string | null>(null);
+  let confirmDelete = $state(false);
+  let scaleDrafts = $state<Record<string, string>>({});
+  let menuPos = $state({ left: 0, top: 0 });
+  let rootEl: HTMLDivElement | undefined = $state();
+
+  function notify(message: string) {
+    toast = message;
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => (toast = ""), 3200);
+  }
+
+  const selectedPreset = $derived(settings?.snip.outputPreset ?? "none");
+  const presetDesc = $derived.by(() => {
+    const option = PRESET_OPTIONS.find((item) => item.slug === selectedPreset);
+    if (!option) return "";
+    return selectedPreset === "none" ? `${option.description}（默认「无」保持原图字节不变）` : `${option.description} · 新截图保存时自动合成`;
+  });
+  const templatePreview = $derived(previewTemplate(templateDraft || "Snipaste_{date}_{time}"));
+  const throughCount = $derived(pins.filter((pin) => pin.clickThrough).length);
+  const orderedIds = $derived(entries.map((entry) => entry.id));
+  const empty = $derived(!loading && !error && entries.length === 0);
+  const chosen = $derived(entries.filter((entry) => selected.includes(entry.id)));
+  const combinePlanResult = $derived.by(() => {
+    if (chosen.length < 2) return null;
+    const gapText = combineGap.trim();
+    const gap = /^\d+$/.test(gapText) ? Math.min(COMBINE_GAP_MAX, Number(gapText)) : 0;
+    const plan = combinePlan(
+      chosen.map((entry) => {
+        const factor = entry.scale > 0 ? entry.scale : 1;
+        return { w: Math.max(1, Math.round(entry.width * factor)), h: Math.max(1, Math.round(entry.height * factor)) };
+      }),
+      combineLayout,
+      gap,
+    );
+    return plan.ok ? { w: plan.value.width, h: plan.value.height, gap } : null;
+  });
+  const combineHint = $derived.by(() => {
+    if (chosen.length < 2) return chosen.length === 1 ? "已选 1 张 · 再勾选 1 张后可合并" : "勾选至少 2 张后可合并";
+    const plan = combinePlanResult;
+    if (!plan) return "勾选至少 2 张后可合并";
+    const label = COMBINE_LAYOUTS.find((item) => item.slug === combineLayout)?.label ?? "竖排";
+    return `合并后 ${plan.w} × ${plan.h} px（${label} · 间距 ${plan.gap} px · 背景 ${combineBg}）`;
+  });
+  const combineExpanded = $derived(combineOpen || selected.length >= 2);
+  const menuEntry = $derived(entries.find((entry) => entry.id === menuId) ?? null);
+
+  function scaleDraft(id: string): string {
+    return scaleDrafts[id] ?? "100";
+  }
+
+  async function load() {
+    loading = true;
+    error = null;
+    try {
+      const [nextSettings, history, pinList] = await Promise.all([settingsGet(), backend.fetchHistory(), backend.fetchPins()]);
+      settings = nextSettings;
+      templateDraft = nextSettings.snip.namingTemplate || "Snipaste_{date}_{time}";
+      entries = history.entries;
+      selected = selected.filter((id) => history.entries.some((entry) => entry.id === id));
+      limit = history.limit;
+      pins = pinList;
+    } catch (cause) {
+      error = String(cause);
+    } finally {
+      loading = false;
+    }
+  }
+
+  onMount(() => {
+    void load();
+    return () => {
+      if (toastTimer) clearTimeout(toastTimer);
+    };
+  });
+
+  async function closeSheet() {
+    if (demo) return;
+    try {
+      await closeSnipSheet("history");
+    } catch (cause) {
+      console.warn("关闭截图历史浮层失败", cause);
+    }
+  }
+
+  async function applyPreset(slug: string) {
+    if (!settings || settings.snip.outputPreset === slug) return;
+    try {
+      settings = await settingsPatch({ snip: { outputPreset: slug as OutputPreset } });
+      notify(`默认输出增强已设为：${presetLabel(slug)}`);
+    } catch (cause) {
+      notify(`保存预设失败：${String(cause)}`);
+    }
+  }
+
+  async function applyTemplate() {
+    if (!settings) return;
+    const next = templateDraft.trim();
+    if (next === settings.snip.namingTemplate) return;
+    try {
+      settings = await settingsPatch({ snip: { namingTemplate: next } });
+      templateDraft = settings.snip.namingTemplate;
+      notify(`命名模板已保存：${templatePreview}`);
+    } catch (cause) {
+      notify(`保存命名模板失败：${String(cause)}`);
+    }
+  }
+
+  async function startDelayed(seconds: number) {
+    try {
+      await beginSnip(seconds * 1000, "region");
+      notify(`延时 ${seconds} 秒截图已启动 · ${seconds} 秒后进入选区（面板会先收起）`);
+    } catch (cause) {
+      notify(`延时截图启动失败：${String(cause)}`);
+    }
+  }
+
+  async function captureRegion() {
+    if (isMockMode) {
+      notify("按 ⌃⇧S 开始框选区域 · 保存后会出现在这里");
+      return;
+    }
+    try {
+      await beginSnip(0, "region");
+    } catch (cause) {
+      notify(`截取区域启动失败：${String(cause)}`);
+    }
+  }
+
+  async function reopen(entry: HistoryView) {
+    if (!entry.originalExists) {
+      notify("原图缺失，无法重新标注");
+      return;
+    }
+    busyId = entry.id;
+    try {
+      await backend.reopenHistory(entry.id);
+      notify("已在标注窗打开；保存后生成新条目");
+    } catch (cause) {
+      notify(`重开失败：${String(cause)}`);
+    } finally {
+      busyId = null;
+    }
+  }
+
+  function togglePick(entry: HistoryView) {
+    if (!entry.originalExists) {
+      notify("原图缺失，无法用于合并");
+      return;
+    }
+    selected = toggleSelection(orderedIds, selected, entry.id);
+    activeId = entry.id;
+    notify(selected.includes(entry.id) ? `已勾选 ${baseName(entry.outputPath)} · 已选 ${selected.length} 张` : `已取消勾选 · 已选 ${selected.length} 张`);
+  }
+
+  async function refreshEntries() {
+    entries = (await backend.fetchHistory()).entries;
+    selected = selected.filter((id) => entries.some((entry) => entry.id === id));
+  }
+
+  async function combineSelected() {
+    if (chosen.length < 2) {
+      notify("勾选至少 2 张后可合并");
+      return;
+    }
+    const built = buildCombineRequest(selected, combineLayout, combineGap, combineBg);
+    if (!built.ok) {
+      notify(built.error);
+      return;
+    }
+    combining = true;
+    try {
+      const result = await backend.combineHistory(built.value.ids, built.value.layout, built.value.gap, built.value.background);
+      await refreshEntries();
+      selected = [];
+      combineOpen = false;
+      activeId = entries[0]?.id ?? null;
+      notify(`已合并为新条目（${result.pixelW} × ${result.pixelH} px）`);
+    } catch (cause) {
+      notify(`合并失败：${String(cause)}`);
+    } finally {
+      combining = false;
+    }
+  }
+
+  function openMenu(entry: HistoryView, event: MouseEvent) {
+    if (menuId === entry.id) {
+      closeMenu();
+      return;
+    }
+    const trigger = event.currentTarget as HTMLElement | null;
+    const root = rootEl?.getBoundingClientRect();
+    if (trigger && root) {
+      const rect = trigger.getBoundingClientRect();
+      const width = 248;
+      const height = confirmDelete ? 150 : 320;
+      const x = Math.max(8, Math.min((rootEl?.clientWidth ?? 1280) - width - 8, rect.right - root.left - width));
+      const y = Math.max(8, Math.min((rootEl?.clientHeight ?? 800) - height - 8, rect.bottom - root.top + 4));
+      menuPos = { left: x, top: y };
+    }
+    menuId = entry.id;
+    activeId = entry.id;
+    confirmDelete = false;
+    scaleDrafts[entry.id] = scaleDrafts[entry.id] ?? "100";
+  }
+
+  function closeMenu() {
+    menuId = null;
+    confirmDelete = false;
+  }
+
+  async function copyEntry(entry: HistoryView) {
+    if (!entry.exists) {
+      notify("成品文件缺失，无法复制");
+      return;
+    }
+    try {
+      const ok = await backend.copyHistory(entry.id);
+      notify(ok ? `已复制成品图到剪贴板，可直接粘贴：${baseName(entry.outputPath)}` : "复制失败（文件可能已缺失）");
+    } catch (cause) {
+      notify(`复制失败：${String(cause)}`);
+    }
+    closeMenu();
+  }
+
+  async function revealEntry(entry: HistoryView) {
+    if (!entry.exists) {
+      notify("成品文件缺失，无法在 Finder 显示");
+      return;
+    }
+    try {
+      const ok = await backend.revealHistory(entry.id);
+      notify(ok ? `已在 Finder 显示：${baseName(entry.outputPath)}` : "未找到成品文件");
+    } catch (cause) {
+      notify(`显示失败：${String(cause)}`);
+    }
+    closeMenu();
+  }
+
+  async function removeEntry(entry: HistoryView) {
+    busyId = entry.id;
+    try {
+      const ok = await backend.removeHistory(entry.id);
+      closeMenu();
+      if (ok) {
+        entries = entries.filter((item) => item.id !== entry.id);
+        selected = selected.filter((id) => id !== entry.id);
+        if (activeId === entry.id) activeId = entries[0]?.id ?? null;
+        notify(`已删除历史记录（成品文件保留）：${baseName(entry.outputPath)}`);
+      } else {
+        notify("删除失败（条目可能已不存在）");
+      }
+    } catch (cause) {
+      notify(`删除失败：${String(cause)}`);
+    } finally {
+      busyId = null;
+    }
+  }
+
+  async function rotateEntry(entry: HistoryView) {
+    if (!entry.originalExists) {
+      notify("原图缺失，无法旋转");
+      return;
+    }
+    try {
+      const result = await backend.transformHistory(entry.id, 90, null);
+      await refreshEntries();
+      activeId = entries[0]?.id ?? null;
+      closeMenu();
+      notify(`已旋转 90° 并另存为新条目（${result.pixelW} × ${result.pixelH} px）`);
+    } catch (cause) {
+      notify(`旋转失败：${String(cause)}`);
+    }
+  }
+
+  async function scaleEntry(entry: HistoryView) {
+    if (!entry.originalExists) {
+      notify("原图缺失，无法缩放");
+      return;
+    }
+    const raw = Number.parseInt(scaleDraft(entry.id), 10);
+    const value = Math.max(10, Math.min(400, Number.isFinite(raw) ? raw : 100));
+    try {
+      const result = await backend.transformHistory(entry.id, null, value);
+      await refreshEntries();
+      activeId = entries[0]?.id ?? null;
+      closeMenu();
+      notify(`已缩放至 ${value}% 并另存为新条目（${result.pixelW} × ${result.pixelH} px）`);
+    } catch (cause) {
+      notify(`缩放失败：${String(cause)}`);
+    }
+  }
+
+  async function openPins() {
+    try {
+      const { openSnipSheet } = await import("./api");
+      await openSnipSheet("pin-manager");
+    } catch (cause) {
+      notify(`打开贴图管理失败：${String(cause)}`);
+    }
+  }
+
+  function onKeydown(event: KeyboardEvent) {
+    if (event.key !== "Escape") return;
+    if (menuId) {
+      closeMenu();
+      return;
+    }
+    void closeSheet();
+  }
+</script>
+
+<svelte:window
+  onkeydown={onKeydown}
+  onpointerdown={(event) => {
+    if (!menuId) return;
+    const target = event.target as HTMLElement | null;
+    if (target && (target.closest(".hg-menu") || target.closest("[data-more]"))) return;
+    closeMenu();
+  }}
+/>
+
+<div class={`rd rd-snip snip-free ${demo ? "" : "snip-sheet-live"}`} bind:this={rootEl}>
+  {#if demo}
+    <img class="snip-backdrop" src={mockDesktopImage()} alt="" aria-hidden="true" />
+    <div class="sheet-veil" data-veil></div>
+  {/if}
+  <div class="sheet-win hg-win" role="dialog" aria-label="截图历史" style={demo ? "left:70px;top:52px;width:1140px;height:660px" : ""}>
+    <header class="sheet-head">
+      <div class="sheet-title">
+        <h2>截图历史</h2>
+        <span class="sheet-sub">最近 {limit} 张 · 可重新打开继续标注</span>
+      </div>
+      <span class="sheet-pill accent">{entries.length} / {limit}</span>
+      <span class="sheet-spring"></span>
+      <button type="button" class="sheet-close" aria-label="关闭截图历史" title="关闭（Esc）" onclick={() => void closeSheet()}>×</button>
+    </header>
+    <div class="hg-body">
+      <section class="hg-main">
+        {#if !empty}
+          <div class="hg-bar">
+            <button type="button" class="hg-combine-toggle" aria-expanded={combineExpanded} aria-controls="hg-combine" onclick={() => { if (selected.length >= 2) { notify(`已选 ${selected.length} 张 · 选择布局后点击「合并为新条目」`); return; } combineOpen = !combineOpen; }}>
+              <span>多选合并</span>
+              {#if selected.length > 0}<span class="count-pill">已选 {selected.length} 张</span>{/if}
+              <svg class="chev" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5 5 6.5 8 3.5" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" /></svg>
+            </button>
+            <span class="hg-hint">{selected.length < 2 ? "勾选至少 2 张后可合并" : combineHint}</span>
+          </div>
+          {#if combineExpanded}
+            <div class="hg-combine" id="hg-combine" role="group" aria-label="多图合并">
+              <div class="hg-combine-row">
+                <select class="hg-select" bind:value={combineLayout} aria-label="合并布局">
+                  {#each COMBINE_LAYOUTS as item (item.slug)}<option value={item.slug}>{item.label}</option>{/each}
+                </select>
+                <label class="hg-field">间距 <input class="hg-input gap" type="number" min="0" max="200" step="1" bind:value={combineGap} aria-label="合并间距（px）" /> px</label>
+                <label class="hg-field">背景 <input class="hg-input bg" type="text" spellcheck="false" bind:value={combineBg} aria-label="合并背景色（#RRGGBB）" /></label>
+                <button type="button" class="btn primary" disabled={chosen.length < 2 || combining} onclick={() => void combineSelected()}>{combining ? "合并中…" : "合并为新条目"}</button>
+              </div>
+              <div class="hg-plan"><b>{combineHint}</b></div>
+            </div>
+          {/if}
+        {/if}
+
+        {#if loading}
+          <div class="hg-empty"><div class="et">正在读取历史…</div></div>
+        {:else if error}
+          <div class="hg-empty">
+            <div class="et">历史读取失败</div>
+            <p class="ec">{error}</p>
+            <button type="button" class="btn primary" onclick={() => void load()}>重试</button>
+          </div>
+        {:else if empty}
+          <div class="hg-empty">
+            <span class="ei">
+              <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2" /><rect x="8" y="8" width="8" height="8" rx="1.5" /></svg>
+            </span>
+            <div class="et">还没有截图</div>
+            <p class="ec">按 <kbd>⌃⇧S</kbd> 框选区域，保存后会出现在这里（最多保留 20 条）。也可以按 <kbd>⌃⇧W</kbd> 截窗口、<kbd>⌃⇧L</kbd> 滚动长截图。</p>
+            <button type="button" class="btn primary" onclick={() => void captureRegion()}>截取区域</button>
+          </div>
+        {:else}
+          <ul class="hg-list" role="list" aria-label="截图历史列表">
+            {#each entries as entry, index (entry.id)}
+              {@const name = baseName(entry.outputPath)}
+              {@const missing = !entry.originalExists ? "原图缺失" : !entry.exists ? "成品缺失" : !entry.sidecarExists ? "无标注文件" : ""}
+              <li class={`hg-row${entry.id === activeId ? " is-active" : ""}${selected.includes(entry.id) ? " is-picked" : ""}${missing ? " is-missing" : ""}`}>
+                <button type="button" class="hg-pick" role="checkbox" aria-checked={selected.includes(entry.id)} aria-label={`选择 ${name} 用于合并`} title={!entry.originalExists ? "原图缺失，无法合并" : "勾选后可合并为新条目"} disabled={!entry.originalExists} onclick={() => togglePick(entry)}><i></i></button>
+                <span
+                  class={`hg-thumb t${index % 6}${entry.pixelHeight > entry.pixelWidth * 1.8 ? " tall" : ""}`}
+                  style={entry.thumb ? `background-image:url(${entry.thumb});background-size:cover;background-position:center` : ""}
+                >{#if !entry.thumb}<i></i>{/if}</span>
+                <div class="hg-meta">
+                  <div class="hg-name" title={name}>{name}</div>
+                  <div class="hg-sub">
+                    <span>{relativeSnipTime(entry.createdAt)}</span><span class="dot">·</span>
+                    <span class="mono">{entry.pixelWidth} × {entry.pixelHeight} px</span><span class="dot">·</span>
+                    <span>{modeLabel(entry.mode)}</span><span class="dot">·</span>
+                    <span>{presetLabel(entry.preset)}</span>
+                    {#if entry.annotationCount > 0}<span class="tag anno">{entry.annotationCount} 标注</span>{/if}
+                    {#if missing}<span class={`tag ${missing === "成品缺失" ? "danger" : "warn"}`}>{missing}</span>{/if}
+                  </div>
+                </div>
+                <div class="hg-acts">
+                  <button type="button" class="btn primary" disabled={!entry.originalExists || busyId === entry.id} title="打开到标注窗，恢复原图与当时标注" onclick={() => void reopen(entry)}>继续标注</button>
+                  <button type="button" class="hg-more" class:open={menuId === entry.id} data-more aria-label={`更多操作：${name}`} aria-haspopup="menu" aria-expanded={menuId === entry.id} title="更多操作：复制 / Finder / 旋转 90° / 缩放另存 / 删除" onclick={(event) => openMenu(entry, event)}>⋯</button>
+                </div>
+              </li>
+            {/each}
+          </ul>
+        {/if}
+      </section>
+
+      <aside class="hg-side">
+        <section class="hg-sec">
+          <div class="hg-sec-h"><b>输出增强</b><span>保存 / 导出时合成到成品</span></div>
+          <div class="hg-preset" role="radiogroup" aria-label="默认输出增强预设">
+            {#each PRESET_OPTIONS as option (option.slug)}
+              <button type="button" class="hg-preset-btn" class:active={selectedPreset === option.slug} role="radio" aria-checked={selectedPreset === option.slug} title={option.description} onclick={() => void applyPreset(option.slug)}>{option.label}</button>
+            {/each}
+          </div>
+          <div class="hg-desc">{presetDesc}</div>
+        </section>
+        <section class="hg-sec">
+          <div class="hg-sec-h"><b>命名模板</b><span>{"{date} {time} {datetime} {seq} …"}</span></div>
+          <div class="hg-template">
+            <label for="hg-tpl">模板</label>
+            <input id="hg-tpl" class="hg-tpl-input" spellcheck="false" autocomplete="off" aria-label="命名模板" bind:value={templateDraft} onchange={() => void applyTemplate()} />
+          </div>
+          <div class="hg-tpl-preview" title="同秒冲突自动追加 _2">预览 <b>{templatePreview}</b></div>
+        </section>
+        <section class="hg-sec">
+          <div class="hg-sec-h"><b>延时截图</b><span>倒计时后可打开菜单</span></div>
+          <div class="hg-delay">
+            <span class="lab">延时</span>
+            {#each [3, 5, 10] as seconds (seconds)}
+              <button type="button" class="btn" onclick={() => void startDelayed(seconds)}>{seconds} 秒</button>
+            {/each}
+          </div>
+        </section>
+        <section class="hg-sec">
+          <div class="hg-sec-h"><b>贴图管理</b><span>{pins.length} 张贴图 · {throughCount} 张点击穿透</span></div>
+          <button type="button" class="btn soft hg-pin-link" onclick={() => void openPins()}>打开贴图管理 →</button>
+        </section>
+      </aside>
+    </div>
+    <footer class="sheet-foot">
+      <span><code>⌃⇧S</code> 区域 · <code>⌃⇧W</code> 窗口 · <code>⌃⇧F</code> 全屏 · <code>⌃⇧L</code> 滚动长截图 · <code>⌃⇧O</code> OCR</span>
+      <span>最多保留 20 条 · 超出自动清理最旧（不删成品文件）</span>
+    </footer>
+  </div>
+
+  {#if menuEntry}
+    {@const entry = menuEntry}
+    {@const originalOk = entry.originalExists}
+    <div class="hg-menu" role="menu" aria-label="历史的更多操作" style={`left:${menuPos.left}px;top:${menuPos.top}px`}>
+      {#if confirmDelete}
+        <div class="hg-menu-note">删除这条历史记录？</div>
+        <div class="hg-menu-note">只删历史，成品保留 · {baseName(entry.outputPath)}</div>
+        <div class="hg-menu-confirm">
+          <button type="button" class="btn danger" onclick={() => void removeEntry(entry)}>确认删除</button>
+          <button type="button" class="btn" onclick={() => (confirmDelete = false)}>取消</button>
+        </div>
+      {:else}
+        <div class="hg-menu-note">{baseName(entry.outputPath)}</div>
+        <button type="button" class="hg-menu-item" disabled={!entry.exists} onclick={() => void copyEntry(entry)}>复制<span class="hint">⌘C</span></button>
+        <button type="button" class="hg-menu-item" disabled={!entry.exists} onclick={() => void revealEntry(entry)}>Finder<span class="hint">在 Finder 显示</span></button>
+        <div class="hg-menu-sep"></div>
+        <button type="button" class="hg-menu-item" disabled={!originalOk} onclick={() => void rotateEntry(entry)}>旋转 90°<span class="hint">顺时针 · 另存</span></button>
+        <div class="hg-menu-scale">
+          <label>缩放 <input class="hg-scale-input" type="number" min="10" max="400" step="10" disabled={!originalOk} value={scaleDraft(entry.id)} oninput={(event) => (scaleDrafts[entry.id] = (event.currentTarget as HTMLInputElement).value)} /> %</label>
+          <button type="button" class="btn" disabled={!originalOk} onclick={() => void scaleEntry(entry)}>缩放另存</button>
+        </div>
+        <div class="hg-menu-sep"></div>
+        <button type="button" class="hg-menu-item danger" onclick={() => (confirmDelete = true)}>删除<span class="hint">只删历史，成品保留</span></button>
+      {/if}
+    </div>
+  {/if}
+  <div class="snip-toast top" class:show={toast !== ""} role="status" aria-live="polite">{toast}</div>
+</div>
