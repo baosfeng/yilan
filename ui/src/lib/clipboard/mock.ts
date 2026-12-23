@@ -33,6 +33,8 @@ const params = new URLSearchParams(typeof location === "undefined" ? "" : locati
 const MODE = params.get("clip");
 const EMPTY = MODE === "empty";
 const NO_AX = MODE === "noax";
+const LIST_FAILS = MODE === "failed";
+const LOCKED_VIEW = MODE === "locked";
 const HOTKEY_STATE = MODE === "hotkey" ? "occupied" : MODE === "hotkeyinvalid" ? "invalid" : "ok";
 const HOTKEY_REASON =
   HOTKEY_STATE === "occupied"
@@ -178,12 +180,11 @@ let rows: ClipItem[] = EMPTY
 /// 栈顺序：队首为 1，与 stack_position 一一对应。
 let stackIds: string[] = EMPTY ? [] : ["clip-01", "clip-02", "clip-03"];
 
-let collections: ClipCollection[] = EMPTY
-  ? []
-  : [
-      { id: 1, name: "工作", count: 0, created_at: NOW - 1000 },
-      { id: 2, name: "常用模板", count: 0, created_at: NOW - 900 },
-    ];
+/// 集合是管理实体，空历史场景下仍可存在（计数按 0 计算），条内集合 chips 与真实产品一致。
+let collections: ClipCollection[] = [
+  { id: 1, name: "工作", count: 0, created_at: NOW - 1000 },
+  { id: 2, name: "常用模板", count: 0, created_at: NOW - 900 },
+];
 let nextCollectionId = 3;
 
 interface TrashEntry {
@@ -235,9 +236,13 @@ const SETTINGS: ClipSettings = {
 };
 
 /// DEV mock 的口令锁状态（只活在本页内存；真实后端是 PBKDF2 文件 + 原子锁）。
-let mockPasscode: string | null = null;
-let mockLocked = false;
+let mockPasscode: string | null = LOCKED_VIEW ? "yilan" : null;
+let mockLocked = LOCKED_VIEW;
 let mockFailures = 0;
+/// M21 弹出条：暂停状态 + 自定义显示名（与生产侧车名称表同形）。
+let mockPaused = false;
+let mockPausedUntil = 0;
+let mockNames: Record<string, string> = {};
 
 /// 敏感条目对外只给掩码字段（与后端 state.item 同口径）；原文留在 rows 里供 reveal / 复制。
 function maskedItem(item: ClipItem): ClipItem {
@@ -455,8 +460,16 @@ function mockHash(text: string): string {
 }
 
 export const mockClipboard: ClipboardPort = {
+  async get(id) {
+    await delay(10);
+    if (LIST_FAILS) throw new Error("mock read failure");
+    const item = rows.find((row) => row.id === id);
+    return item ? maskedItem(decorate(item)) : null;
+  },
+
   async list(query) {
     await delay();
+    if (LIST_FAILS) throw new Error("mock read failure");
     const limit = Math.max(0, query.limit ?? 200);
     const offset = Math.max(0, query.offset ?? 0);
     const hits = sorted(rows.filter((item) => matchesQuery(item, query)), mockSortMode(), mockPinTo());
@@ -465,6 +478,7 @@ export const mockClipboard: ClipboardPort = {
 
   async search(query, filter, mode) {
     await delay(80);
+    if (LIST_FAILS) throw new Error("mock read failure");
     const base = sorted(rows.filter((item) => matchesQuery(item, filter)), mockSortMode(), mockPinTo());
     const result = searchRows(query, base, mode);
     const items = result.items.slice(0, Math.max(0, filter.limit ?? 100)).map((item) => {
@@ -516,6 +530,34 @@ export const mockClipboard: ClipboardPort = {
     return stackSnapshot();
   },
 
+  async pasteText(text, mode): Promise<ClipPasteResult> {
+    await delay(40);
+    if (!text.trim()) return { outcome: "failed", message: "内容为空", target_bundle_id: null };
+    if (mode === "copy") return { outcome: "copied_only", message: "已复制到剪贴板", target_bundle_id: null };
+    if (NO_AX) return { outcome: "copied_only", message: "内容已复制，请手动粘贴", target_bundle_id: null };
+    return { outcome: "pasted", message: "已粘贴", target_bundle_id: null };
+  },
+
+  async snippetPasteText(id, text, mode): Promise<ClipPasteResult> {
+    const snippet = snippets.find((item) => item.id === id);
+    if (!snippet) return { outcome: "failed", message: "片段不存在", target_bundle_id: null };
+    snippet.use_count += 1;
+    return this.pasteText(text, mode);
+  },
+
+  async names() {
+    await delay(10);
+    return { ...mockNames };
+  },
+
+  async setName(id, name) {
+    await delay(20);
+    const trimmed = name.trim().slice(0, 40);
+    if (trimmed) mockNames[id] = trimmed;
+    else delete mockNames[id];
+    return { ...mockNames };
+  },
+
   async paste(id, mode, plainText = false): Promise<ClipPasteResult> {
     await delay(80);
     const item = rows.find((row) => row.id === id);
@@ -536,8 +578,8 @@ export const mockClipboard: ClipboardPort = {
     await delay(20);
     return {
       running: true,
-      paused: false,
-      paused_until: 0,
+      paused: mockPaused,
+      paused_until: mockPausedUntil,
       capture_mode: "polling",
       db_ready: true,
       item_count: rows.length,
@@ -549,6 +591,13 @@ export const mockClipboard: ClipboardPort = {
       hotkey_state: HOTKEY_STATE,
       hotkey_reason: HOTKEY_REASON,
     };
+  },
+
+  async setPaused(paused, minutes = null) {
+    await delay(20);
+    mockPaused = paused;
+    mockPausedUntil = paused && minutes && minutes > 0 ? Date.now() / 1000 + minutes * 60 : 0;
+    return this.status();
   },
 
   async settings() {
@@ -642,7 +691,7 @@ export const mockClipboard: ClipboardPort = {
     return mockLockStatus();
   },
 
-  async importPreview(): Promise<ClipImportPreview> {
+  async importPreview(_dir?: string | null): Promise<ClipImportPreview> {
     await delay(60);
     if (!lastExport) {
       return {

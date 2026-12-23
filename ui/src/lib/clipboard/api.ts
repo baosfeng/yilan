@@ -58,6 +58,12 @@ export async function clipboardList(query: ClipQuery = {}) {
   return invoke<ClipItem[]>("clipboard_list", { ...args });
 }
 
+/// 单条读取（名称命中合并 / 预览原文用）。
+export async function clipboardGet(id: string) {
+  if (isMockMode) return (await mock()).get(id);
+  return invoke<ClipItem | null>("clipboard_get", { id });
+}
+
 /// 搜索：走 M12.2 新命令，带模式、过滤与可恢复错误；`error` 非空时 `items` 为空。
 export async function clipboardSearch(
   query: string,
@@ -111,6 +117,53 @@ export async function clipboardPaste(
 ) {
   if (isMockMode) return (await mock()).paste(id, mode, plainText);
   return invoke<ClipPasteResult>("clipboard_paste", { id, mode, plainText });
+}
+
+/// 粘贴已渲染的任意文本（片段占位符填写结果）。
+export async function clipboardPasteText(text: string, mode: "paste" | "copy") {
+  if (isMockMode) return (await mock()).pasteText(text, mode);
+  return invoke<ClipPasteResult>("clipboard_paste_text", { text, mode });
+}
+
+/// 暂停 / 恢复采集（⌘T）：minutes 省略即一直暂停到手动恢复。
+export async function clipboardSetPaused(paused: boolean, minutes: number | null = null) {
+  if (isMockMode) return (await mock()).setPaused(paused, minutes);
+  return invoke<ClipStatus>("clipboard_set_paused", { paused, minutes });
+}
+
+/// 自定义显示名（⌘R）：返回更新后的整张名称表。
+export async function clipboardNames(): Promise<Record<string, string>> {
+  if (isMockMode) return (await mock()).names();
+  return invoke<Record<string, string>>("clipboard_names");
+}
+
+export async function clipboardSetName(id: string, name: string): Promise<Record<string, string>> {
+  if (isMockMode) return (await mock()).setName(id, name);
+  return invoke<Record<string, string>>("clipboard_set_name", { id, name });
+}
+
+/// 条上方浮层开关时调整弹出条窗口高度（原生窗口；DEV 浏览器无操作）。
+export async function clipboardPopupResize(height: number): Promise<void> {
+  if (isMockMode) return;
+  await invoke("clipboard_popup_resize", { height });
+}
+
+/// 收起独立弹出条窗口（DEV 浏览器由页面内 dismissed 态演示）。
+export async function clipboardPopupHide(): Promise<void> {
+  if (isMockMode) return;
+  await invoke("clipboard_popup_hide");
+}
+
+/// 打开主面板（空态 / 动作菜单出口）：收起弹出条并唤起主面板窗口。
+export async function openMainPanel(): Promise<void> {
+  if (isMockMode) return;
+  await invoke("clipboard_popup_open_panel");
+}
+
+/// 打开系统设置 › 隐私与安全性 › 辅助功能（无权限降级提示的「去开启」）。
+export async function openAccessibilitySettings(): Promise<boolean> {
+  if (isMockMode) return true;
+  return invoke<boolean>("system_permission_open_settings", { kind: "accessibility" });
 }
 
 /// M16.2：把剪贴板条目贴到屏幕（文本 / 颜色 → 对应命令；图片 / 文件走 snip_pin_create_file）。
@@ -223,9 +276,9 @@ export async function clipboardLockTouch() {
 }
 
 /// 导入预检：只读清单，给确认浮层展示「哪个包 / 多少条 / 备份落哪」。
-export async function clipboardImportPreview() {
-  if (isMockMode) return (await mock()).importPreview();
-  return invoke<ClipImportPreview>("clipboard_import_preview", {});
+export async function clipboardImportPreview(dir?: string | null) {
+  if (isMockMode) return (await mock()).importPreview(dir ?? null);
+  return invoke<ClipImportPreview>("clipboard_import_preview", { dir: dir ?? null });
 }
 
 /// 真正导入：先自动备份现有库，再单事务合并；失败整批回滚。
@@ -332,6 +385,12 @@ export async function clipboardRenderTemplate(body: string) {
 export async function clipboardPasteSnippet(id: string, mode: "paste" | "copy") {
   if (isMockMode) return (await mock()).pasteSnippet(id, mode);
   return invoke<ClipPasteResult>("clipboard_snippet_paste", { id, mode });
+}
+
+/// 粘贴已渲染的片段文本并累计使用次数。
+export async function clipboardSnippetPasteText(id: string, text: string, mode: "paste" | "copy") {
+  if (isMockMode) return (await mock()).snippetPasteText(id, text, mode);
+  return invoke<ClipPasteResult>("clipboard_snippet_paste_text", { id, text, mode });
 }
 
 /// 缩略图地址：契约给绝对路径，经 convertFileSrc 转 asset://；data URI 原样返回。

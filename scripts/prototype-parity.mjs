@@ -48,10 +48,16 @@ const ROUTES = {
   "token--distro": { query: "?tab=token&detail=distro" },
   "global--shortcuts-sheet": { query: "?shortcuts=1" },
 };
-const CLIP_REASON = "占位映射：clipboard 为独立窗口（?window=clipboard-popup），视图状态参数由 clipboard 域定并写进交接文档；当前 view=<id> 仅为占位";
 const SNIP_REASON = "占位映射：snip 真实运行时走 ?overlay=…，开发直达参数由 snip 域定并写进交接文档；当前 overlay=dev&view=<id> 仅为占位";
+// clipboard 域：独立弹出条窗口 ?window=clipboard-popup；clipview 只在 DEV mock 下生效（生产不带该参数）。
+// 特殊视图：search 需给初始查询词（否则建议条/高亮锚点不出现）；lock/empty 走 mock 的全局状态开关。
+const CLIP_VIEW_QUERY = {
+  "popup-search": "?window=clipboard-popup&clipview=popup-search&clipq=ui",
+  "popup-lock": "?window=clipboard-popup&clip=locked&clipview=popup-lock",
+  "popup-empty": "?window=clipboard-popup&clip=empty&clipview=popup-empty",
+};
 for (const id of ["popup-default", "popup-search", "popup-favorites", "popup-filters", "popup-preview", "popup-actions", "popup-stack", "popup-snippets", "popup-organize", "popup-trash", "popup-confirm", "popup-import", "popup-lock", "popup-empty"]) {
-  ROUTES["clipboard--" + id] = { placeholder: "?window=clipboard-popup&view=" + id, reason: CLIP_REASON };
+  ROUTES["clipboard--" + id] = { query: CLIP_VIEW_QUERY[id] || ("?window=clipboard-popup&clipview=" + id) };
 }
 for (const id of ["overlay-select", "overlay-window", "overlay-annotate", "overlay-options", "overlay-text", "overlay-ocr-flow", "ocr-panel", "overlay-scroll", "overlay-multi", "overlay-delay", "overlay-quick", "overlay-pin-edit", "pin-window", "pin-menu", "history-gallery", "pin-manager"]) {
   ROUTES["snip--" + id] = { placeholder: "?overlay=dev&view=" + id, reason: SNIP_REASON };

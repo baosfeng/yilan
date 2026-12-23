@@ -86,6 +86,8 @@ export interface ClipItem {
   secret?: boolean;
   /// 链接视觉预览（M16.4 · G6）：仅文本 URL 且缓存 status=ok 时有值。
   link?: ClipLinkMeta | null;
+  /// 自定义显示名（M21 弹出条 ⌘R）：由前端按 id 合并侧车名称表，后端列表不下发。
+  name?: string | null;
 }
 
 /// 标签聚合（M12.5）。
@@ -240,6 +242,7 @@ export interface ClipSettings {
 /// 命令入口的统一形状：真实 invoke 与 DEV mock 都实现它，页面只认这一层。
 export interface ClipboardPort {
   list(query: ClipQuery): Promise<ClipItem[]>;
+  get(id: string): Promise<ClipItem | null>;
   search(query: string, filter: ClipQuery, mode: SearchMode): Promise<ClipSearchResult>;
   sources(limit: number): Promise<ClipSource[]>;
   remove(id: string): Promise<boolean>;
@@ -248,6 +251,7 @@ export interface ClipboardPort {
   stackPush(id: string): Promise<ClipStack>;
   stackClear(): Promise<ClipStack>;
   paste(id: string, mode: "paste" | "copy", plainText?: boolean): Promise<ClipPasteResult>;
+  setPaused(paused: boolean, minutes?: number | null): Promise<ClipStatus>;
   status(): Promise<ClipStatus>;
   settings(): Promise<ClipSettings>;
   thumbnail(id: string): Promise<string | null>;
@@ -262,7 +266,7 @@ export interface ClipboardPort {
   lockTouch(): Promise<ClipLockStatus>;
   /// 不传目录 → 默认 ~/Downloads/yilan-clipboard/；传目录（系统选择器）→ 导出到该目录。
   exportBackup(targetDir?: string, includeSecret?: boolean): Promise<ClipExportResult>;
-  importPreview(): Promise<ClipImportPreview>;
+  importPreview(dir?: string | null): Promise<ClipImportPreview>;
   importBackup(dir: string): Promise<ClipImportResult>;
   reveal(path: string): Promise<boolean>;
   // ---- M12.5 标签 / 集合 ----
@@ -286,4 +290,8 @@ export interface ClipboardPort {
   deleteSnippet(id: string): Promise<boolean>;
   renderTemplate(body: string): Promise<string>;
   pasteSnippet(id: string, mode: "paste" | "copy"): Promise<ClipPasteResult>;
+  pasteText(text: string, mode: "paste" | "copy"): Promise<ClipPasteResult>;
+  snippetPasteText(id: string, text: string, mode: "paste" | "copy"): Promise<ClipPasteResult>;
+  names(): Promise<Record<string, string>>;
+  setName(id: string, name: string): Promise<Record<string, string>>;
 }

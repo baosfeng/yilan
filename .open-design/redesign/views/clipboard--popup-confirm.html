@@ -994,6 +994,7 @@ html[data-theme="dark"] .rd-idx-theme .rd-ic-moon { display: inline; }
 .rd-clip .clip-help:hover { color: var(--ink); border-color: var(--hairline-strong); }
 .rd-clip .clip-cards { position: relative; flex: 0 0 132px; height: 132px; overflow-x: clip; overflow-y: visible; overflow-clip-margin: 5px; outline: none; }
 .rd-clip .clip-cards:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 42%, transparent); outline-offset: -1px; border-radius: 10px; }
+.rd-clip .clip-cards.clip-cards--focus-ring { border-radius: 10px; }
 .rd-clip .clip-track { display: flex; align-items: flex-start; gap: 10px; height: 132px; margin: 0; padding: 0; transition: transform var(--dur) var(--ease); will-change: transform; }
 
 /* ---------- 卡片（固定 136×132） ---------- */
@@ -1013,7 +1014,7 @@ html[data-theme="dark"] .rd-idx-theme .rd-ic-moon { display: inline; }
 .rd-clip .clip-card--vscode { --clip-accent: var(--accent); }
 .rd-clip .clip-card--figma { --clip-accent: var(--purple-fill); }
 .rd-clip .clip-card-head { flex: none; height: 22px; display: flex; align-items: center; gap: 5px; min-width: 0; padding-right: 22px; }
-.rd-clip .clip-appic { flex: none; width: 15px; height: 15px; display: inline-flex; align-items: center; justify-content: center; border-radius: 4px; font-size: 11px; font-weight: 700; line-height: 1; }
+.rd-clip .clip-appic { flex: none; width: 15px; height: 15px; display: inline-flex; align-items: center; justify-content: center; border-radius: 4px; background: var(--fill); color: var(--ink-2); font-size: 11px; font-weight: 700; line-height: 1; }
 .rd-clip .clip-appic--terminal { background: var(--fill); color: var(--ink-2); }
 .rd-clip .clip-appic--safari { background: var(--accent-tint); color: var(--accent-ink); }
 .rd-clip .clip-appic--notes { background: var(--warning-tint); color: var(--warning); }
@@ -1098,7 +1099,7 @@ html[data-theme="dark"] .rd-idx-theme .rd-ic-moon { display: inline; }
 .rd-clip .clip-pop--filters { width: 700px; }
 .rd-clip .clip-pop--stack { width: 620px; }
 .rd-clip .clip-pop--import { width: 560px; }
-.rd-clip .clip-pop--actions { left: calc(50% - 550px + 16px); transform: none; width: 264px; max-height: 470px; }
+.rd-clip .clip-pop--actions { left: max(16px, calc(50% - 550px + 16px)); transform: none; width: 264px; max-height: 470px; }
 .rd-clip .clip-pop--shortcuts { width: 580px; }
 .rd-clip .clip-pop--result { width: 900px; max-height: none; height: auto; }
 .rd-clip .clip-pop-head { flex: none; display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; padding: 13px 16px 8px; }
@@ -1344,7 +1345,7 @@ html[data-theme="dark"] .rd-idx-theme .rd-ic-moon { display: inline; }
 .rd-clip .clip-pop--edit .clip-pop-body .clip-notice--error { margin-top: 6px; }
 .rd-clip .clip-pv-headright { display: inline-flex; align-items: center; gap: 8px; font-size: 11px; color: var(--ink-3); white-space: nowrap; }
 .rd-clip .clip-pv-headright .clip-pop-close { margin: -3px -4px 0 0; }
-.rd-clip .clip-search-pop { position: absolute; left: calc(50% - 550px + 16px); bottom: 256px; z-index: 36; display: flex; align-items: center; gap: 5px; height: 40px; padding: 0 8px 0 10px; border: 1px solid var(--hairline); border-radius: 11px; background: linear-gradient(var(--raised), var(--raised)), var(--raised); box-shadow: var(--shadow-pop); font-size: 11px; color: var(--ink-3); white-space: nowrap; }
+.rd-clip .clip-search-pop { position: absolute; left: max(16px, calc(50% - 550px + 16px)); bottom: 256px; z-index: 36; display: flex; align-items: center; gap: 5px; height: 40px; padding: 0 8px 0 10px; border: 1px solid var(--hairline); border-radius: 11px; background: linear-gradient(var(--raised), var(--raised)), var(--raised); box-shadow: var(--shadow-pop); font-size: 11px; color: var(--ink-3); white-space: nowrap; }
 .rd-clip .clip-search-pop .clip-suggest-lbl { margin-right: 2px; font-size: 11px; font-weight: 600; color: var(--ink-3); }
 .rd-clip .clip-tag-input { height: auto; min-height: 32px; padding: 6px 9px; line-height: 1.4; resize: none; font-family: inherit; font-size: 12.5px; overflow-y: auto; }
 .rd-clip .clip-confirm-wrap { position: absolute; left: 50%; bottom: 260px; transform: translateX(-50%); z-index: 40; width: 380px; }
@@ -1365,6 +1366,21 @@ html[data-theme="dark"] .rd-idx-theme .rd-ic-moon { display: inline; }
 /* ---------- P3 修正：链接卡域名在固定 136 卡片内省略号截断（flex 容器内文本需放在可收缩子项上） ---------- */
 .rd-clip .clip-link-site { min-width: 0; }
 .rd-clip .clip-link-site > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---------- M21 生产适配：真实缩略图 / 独立弹出条窗口（Tauri 窗口宽即条宽） ---------- */
+.rd-clip .clip-thumb > img.clip-thumb-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.rd-clip .clip-pv-img.has-img { padding: 6px; background: var(--fill); }
+.rd-clip .clip-pv-img.has-img img { max-width: 100%; max-height: 224px; object-fit: contain; border-radius: 8px; }
+.rd-clip.clip-win { width: 100vw; height: 100vh; }
+/* DEV mock 舞台：与原型 1280×800 画布同尺寸，便于 parity / 截图逐点对照（生产窗口用 clip-win）。 */
+.rd-clip.clip-stage { width: 1280px; height: 800px; flex: none; }
+.rd-clip.clip-win .clip-bar { left: 0; transform: none; width: 100%; }
+.rd-clip.clip-win .clip-pop--result { width: min(900px, calc(100% - 32px)); }
+.rd-clip .clip-pop { max-width: calc(100vw - 32px); }
+.rd-clip .clip-confirm-wrap { max-width: calc(100vw - 32px); }
+.rd-clip .clip-empty .clip-spin { width: 14px; height: 14px; border: 2px solid var(--hairline-strong); border-top-color: var(--accent); border-radius: 50%; animation: clip-spin .8s linear infinite; }
+@keyframes clip-spin { to { transform: rotate(360deg); } }
+.rd-clip .clip-search-error { margin: 0 0 6px; }
 
 /* ---- domains/global.css ---- */
 /* 一览 · 重设计原型 · 全局浮层：快捷键速查（domain=global，作用域 .rd-global）
