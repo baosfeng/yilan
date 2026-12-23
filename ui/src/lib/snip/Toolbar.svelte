@@ -63,6 +63,8 @@
     /** 贴图内再标注：隐藏滚动 / 上传入口（那些依赖截图会话）。 */
     pinEdit?: boolean;
     uploading?: boolean;
+    /** dev mock 原型 parity 锚点（原型的 data-od-id，按视图映射）。 */
+    anchors?: Record<string, string>;
   }
 
   let {
@@ -108,6 +110,7 @@
     onDelete,
     pinEdit = false,
     uploading = false,
+    anchors,
   }: Props = $props();
 
   const showLabels = $derived(hintTier === 0);
@@ -122,6 +125,7 @@
   tabindex="-1"
   aria-label="截图标注工具条"
   onpointerdown={(event) => event.stopPropagation()}
+  data-od-id={anchors?.toolbar}
 >
   <div class="tb-row tb-tools">
     {#each tools as item (item.kind)}
@@ -131,6 +135,7 @@
         class:active={tool === item.kind}
         title={showTitles ? `${item.label}（${item.key.toUpperCase()}）` : ""}
         aria-pressed={tool === item.kind}
+        data-od-id={item.kind === "rectangle" ? anchors?.toolRect : item.kind === "arrow" ? anchors?.toolArrow : item.kind === "text" ? anchors?.toolText : undefined}
         onclick={() => onTool(tool === item.kind ? null : item.kind)}
       >
         <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -206,9 +211,9 @@
           {uploading ? "上传中" : "上传"}
         </button>
       {/if}
-      <button type="button" class="tb-action" title="撤销（⌘Z）" disabled={!canUndo} onclick={onUndo}>↶</button>
-      <button type="button" class="tb-action" title="重做（⌘Y）" disabled={!canRedo} onclick={onRedo}>↷</button>
-      <button type="button" class="tb-action" title="清空标注（⌘⇧Z）" disabled={!canUndo && !canRedo} onclick={onClear}>⌫</button>
+      <button type="button" class="tb-action" title="撤销（⌘Z）" disabled={!canUndo} onclick={onUndo} data-od-id={anchors?.actUndo}>↶</button>
+      <button type="button" class="tb-action" title="重做（⌘Y）" disabled={!canRedo} onclick={onRedo} data-od-id={anchors?.actRedo}>↷</button>
+      <button type="button" class="tb-action" title="清空标注（⌘⇧Z）" disabled={!canUndo && !canRedo} onclick={onClear} data-od-id={anchors?.actClear}>⌫</button>
     </div>
   </div>
 
@@ -293,10 +298,13 @@
   </div>
   <div class="tb-row tb-footer">
     <span class="tb-spring"></span>
-    <button type="button" class="tb-text-btn cancel" onclick={onCancel}>取消</button>
-    {#if onCopyOnly}
-      <button type="button" class="tb-text-btn copy" title="仅复制到剪贴板（⌘⇧C）；是否同时保存由「仅复制时同时保存」设置决定" onclick={onCopyOnly}>仅复制</button>
+    <button type="button" class="tb-text-btn cancel" onclick={onCancel} data-od-id={anchors?.actCancel}>取消</button>
+    {#if pinEdit}
+      <button type="button" class="tb-text-btn copy" title="保存并写回贴图" onclick={onCommit} data-od-id={anchors?.actSave}>保存</button>
     {/if}
-    <button type="button" class="tb-text-btn confirm" onclick={onCommit}>完成</button>
+    {#if onCopyOnly}
+      <button type="button" class="tb-text-btn copy" title="仅复制到剪贴板（⌘⇧C）；是否同时保存由「仅复制时同时保存」设置决定" onclick={onCopyOnly} data-od-id={anchors?.actCopyonly}>仅复制</button>
+    {/if}
+    <button type="button" class="tb-text-btn confirm" onclick={onCommit} data-od-id={anchors?.actCommit}>完成</button>
   </div>
 </div>

@@ -23,6 +23,12 @@
     demo?: boolean;
   }
   let { demo = false }: Props = $props();
+  /** 原型 15-history-gallery 锚点（仅 dev demo 输出，供 prototype-parity 对表）。 */
+  const A = $derived(
+    demo
+      ? { root: "hg-root", desk: "hg-desk", veil: "hg-veil", win: "hg-win", head: "hg-head", body: "hg-body", foot: "hg-foot", menu: "hg-menu", reopen: "hg-reopen", toast: "hg-toast" }
+      : null,
+  );
 
   let settings = $state<Settings | null>(null);
   let entries = $state<HistoryView[]>([]);
@@ -363,13 +369,15 @@
   }}
 />
 
-<div class={`rd rd-snip snip-free ${demo ? "" : "snip-sheet-live"}`} bind:this={rootEl}>
+<div class={`rd rd-snip snip-free ${demo ? "" : "snip-sheet-live"}`} bind:this={rootEl} data-od-id={A?.root}>
   {#if demo}
-    <img class="snip-backdrop" src={mockDesktopImage()} alt="" aria-hidden="true" />
-    <div class="sheet-veil" data-veil></div>
+    <div class="snip-desk" data-od-id={A?.desk} aria-hidden="true">
+      <img class="snip-backdrop" src={mockDesktopImage()} alt="" />
+    </div>
+    <div class="sheet-veil" data-veil data-od-id={A?.veil}></div>
   {/if}
-  <div class="sheet-win hg-win" role="dialog" aria-label="截图历史" style={demo ? "left:70px;top:52px;width:1140px;height:660px" : ""}>
-    <header class="sheet-head">
+  <div class="sheet-win hg-win" role="dialog" aria-label="截图历史" data-od-id={A?.win} style={demo ? "left:70px;top:52px;width:1140px;height:660px" : ""}>
+    <header class="sheet-head" data-od-id={A?.head}>
       <div class="sheet-title">
         <h2>截图历史</h2>
         <span class="sheet-sub">最近 {limit} 张 · 可重新打开继续标注</span>
@@ -378,7 +386,7 @@
       <span class="sheet-spring"></span>
       <button type="button" class="sheet-close" aria-label="关闭截图历史" title="关闭（Esc）" onclick={() => void closeSheet()}>×</button>
     </header>
-    <div class="hg-body">
+    <div class="hg-body" data-od-id={A?.body}>
       <section class="hg-main">
         {#if !empty}
           <div class="hg-bar">
@@ -486,16 +494,16 @@
         </section>
       </aside>
     </div>
-    <footer class="sheet-foot">
+    <footer class="sheet-foot" data-od-id={A?.foot}>
       <span><code>⌃⇧S</code> 区域 · <code>⌃⇧W</code> 窗口 · <code>⌃⇧F</code> 全屏 · <code>⌃⇧L</code> 滚动长截图 · <code>⌃⇧O</code> OCR</span>
       <span>最多保留 20 条 · 超出自动清理最旧（不删成品文件）</span>
     </footer>
   </div>
 
+  <div class="hg-menu" role="menu" aria-label="历史的更多操作" hidden={!menuEntry} data-od-id={A?.menu} style={`left:${menuPos.left}px;top:${menuPos.top}px`}>
   {#if menuEntry}
     {@const entry = menuEntry}
     {@const originalOk = entry.originalExists}
-    <div class="hg-menu" role="menu" aria-label="历史的更多操作" style={`left:${menuPos.left}px;top:${menuPos.top}px`}>
       {#if confirmDelete}
         <div class="hg-menu-note">删除这条历史记录？</div>
         <div class="hg-menu-note">只删历史，成品保留 · {baseName(entry.outputPath)}</div>
@@ -516,7 +524,10 @@
         <div class="hg-menu-sep"></div>
         <button type="button" class="hg-menu-item danger" onclick={() => (confirmDelete = true)}>删除<span class="hint">只删历史，成品保留</span></button>
       {/if}
-    </div>
   {/if}
-  <div class="snip-toast top" class:show={toast !== ""} role="status" aria-live="polite">{toast}</div>
+  </div>
+  {#if A?.reopen}
+    <button type="button" class="snip-chip" hidden data-od-id={A.reopen} style="position:absolute;z-index:62;left:50%;top:50%;transform:translate(-50%,-50%);border:0">从托盘「截图历史…」重新打开</button>
+  {/if}
+  <div class="snip-toast top" class:show={toast !== ""} role="status" aria-live="polite" data-od-id={A?.toast}>{toast}</div>
 </div>

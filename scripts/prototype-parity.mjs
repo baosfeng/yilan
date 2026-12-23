@@ -49,13 +49,31 @@ const ROUTES = {
   "global--shortcuts-sheet": { query: "?shortcuts=1" },
 };
 const CLIP_REASON = "占位映射：clipboard 为独立窗口（?window=clipboard-popup），视图状态参数由 clipboard 域定并写进交接文档；当前 view=<id> 仅为占位";
-const SNIP_REASON = "占位映射：snip 真实运行时走 ?overlay=…，开发直达参数由 snip 域定并写进交接文档；当前 overlay=dev&view=<id> 仅为占位";
 for (const id of ["popup-default", "popup-search", "popup-favorites", "popup-filters", "popup-preview", "popup-actions", "popup-stack", "popup-snippets", "popup-organize", "popup-trash", "popup-confirm", "popup-import", "popup-lock", "popup-empty"]) {
   ROUTES["clipboard--" + id] = { placeholder: "?window=clipboard-popup&view=" + id, reason: CLIP_REASON };
 }
-for (const id of ["overlay-select", "overlay-window", "overlay-annotate", "overlay-options", "overlay-text", "overlay-ocr-flow", "ocr-panel", "overlay-scroll", "overlay-multi", "overlay-delay", "overlay-quick", "overlay-pin-edit", "pin-window", "pin-menu", "history-gallery", "pin-manager"]) {
-  ROUTES["snip--" + id] = { placeholder: "?overlay=dev&view=" + id, reason: SNIP_REASON };
-}
+// snip 开发直达（dev mock）：真实运行时走 ?overlay=<sessionId>&display=&scale=…（覆盖层 / 再标注窗）
+// 与 ?overlay=history-gallery|pin-manager&display=0&scale=1（浮层窗口）；原型 parity 用 demo=<view> 预置状态。
+const SNIP_DEMO = "?overlay=demo&display=0&scale=1&demo=";
+const SNIP_ROUTES = {
+  "overlay-select": SNIP_DEMO + "select",
+  "overlay-window": SNIP_DEMO + "window",
+  "overlay-annotate": SNIP_DEMO + "annotate",
+  "overlay-options": SNIP_DEMO + "options",
+  "overlay-text": SNIP_DEMO + "text",
+  "overlay-ocr-flow": SNIP_DEMO + "ocr-flow",
+  "ocr-panel": SNIP_DEMO + "ocr-panel",
+  "overlay-scroll": SNIP_DEMO + "scroll",
+  "overlay-multi": SNIP_DEMO + "multi",
+  "overlay-delay": SNIP_DEMO + "delay&countdown=3000",
+  "overlay-quick": SNIP_DEMO + "quick",
+  "overlay-pin-edit": SNIP_DEMO + "pin-edit&pinEdit=1",
+  "pin-window": SNIP_DEMO + "pin-window",
+  "pin-menu": SNIP_DEMO + "pin-menu",
+  "history-gallery": "?overlay=history-gallery&display=0&scale=1&demo=history-gallery",
+  "pin-manager": "?overlay=pin-manager&display=0&scale=1&demo=pin-manager",
+};
+for (const [id, query] of Object.entries(SNIP_ROUTES)) ROUTES["snip--" + id] = { query };
 ROUTES["clipboard--popup-spec"] = { skip: "演示规格页（data-demo-only），不进产品界面，无 parity 基线" };
 ROUTES["snip--snip-spec"] = { skip: "演示规格页（data-demo-only），不进产品界面，无 parity 基线" };
 

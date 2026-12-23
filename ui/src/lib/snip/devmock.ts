@@ -153,6 +153,7 @@ export interface DemoScene {
   hoverRect?: Rect;
   fontSize?: number;
   color?: string;
+  pickColorHex?: string;
 }
 
 /** 开发直达 demo=<view> 的预置状态（仅 dev mock 生效）。 */
@@ -232,6 +233,7 @@ export function demoScene(view: string): DemoScene | null {
       return {
         selection: { x: 210, y: 118, w: 620, h: 380 },
         quickActions: { path: DEMO_PATH, openWith: "预览", notice: "", error: "" },
+        pickColorHex: "#0A84FF",
       };
     case "pin-edit": {
       const pinArea: Rect = { x: 0, y: 0, w: 1280, h: 800 };

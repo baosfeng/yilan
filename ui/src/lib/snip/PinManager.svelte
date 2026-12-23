@@ -12,6 +12,12 @@
     demo?: boolean;
   }
   let { demo = false }: Props = $props();
+  /** 原型 16-pin-manager 锚点（仅 dev demo 输出）。 */
+  const A = $derived(
+    demo
+      ? { root: "pmg-root", desk: "pmg-desk", veil: "pmg-veil", win: "pmg-win", head: "pmg-head", body: "pmg-body", foot: "pmg-foot", reopen: "pmg-reopen", toast: "pmg-toast" }
+      : null,
+  );
 
   let pins = $state<PinView[]>([]);
   let loading = $state(true);
@@ -129,13 +135,15 @@
 
 <svelte:window onkeydown={(event) => { if (event.key === "Escape") void closeSheet(); }} />
 
-<div class={`rd rd-snip snip-free ${demo ? "" : "snip-sheet-live"}`}>
+<div class={`rd rd-snip snip-free ${demo ? "" : "snip-sheet-live"}`} data-od-id={A?.root}>
   {#if demo}
-    <img class="snip-backdrop" src={mockDesktopImage()} alt="" aria-hidden="true" />
-    <div class="sheet-veil" data-veil></div>
+    <div class="snip-desk" data-od-id={A?.desk} aria-hidden="true">
+      <img class="snip-backdrop" src={mockDesktopImage()} alt="" />
+    </div>
+    <div class="sheet-veil" data-veil data-od-id={A?.veil}></div>
   {/if}
-  <div class="pm-win" role="dialog" aria-label="贴图管理">
-    <header class="sheet-head">
+  <div class="pm-win" role="dialog" aria-label="贴图管理" data-od-id={A?.win}>
+    <header class="sheet-head" data-od-id={A?.head}>
       <div class="sheet-title">
         <h2>贴图管理</h2>
         <span class="sheet-sub">{hiddenCount} 张已隐藏 · {pins.length} 张总计</span>
@@ -148,7 +156,7 @@
       </div>
       <button type="button" class="sheet-close" aria-label="关闭贴图管理" onclick={() => void closeSheet()}>×</button>
     </header>
-    <div class="pm-body">
+    <div class="pm-body" data-od-id={A?.body}>
       {#if loading}
         <div class="pm-empty"><div class="et">正在读取贴图…</div></div>
       {:else if error}
@@ -205,10 +213,13 @@
         </ul>
       {/if}
     </div>
-    <footer class="sheet-foot">
+    <footer class="sheet-foot" data-od-id={A?.foot}>
       <span><code>右键贴图</code> 点击穿透 · <code>⌃⇧V</code> 找回穿透贴图</span>
       <span>入口：截图历史浮层 · 托盘菜单</span>
     </footer>
   </div>
-  <div class="snip-toast top" class:show={toast !== ""} role="status" aria-live="polite">{toast}</div>
+  {#if A?.reopen}
+    <button type="button" class="snip-chip" hidden data-od-id={A.reopen} style="position:absolute;z-index:62;left:50%;top:50%;transform:translate(-50%,-50%);border:0">从截图历史浮层重新打开「贴图管理」</button>
+  {/if}
+  <div class="snip-toast top" class:show={toast !== ""} role="status" aria-live="polite" data-od-id={A?.toast}>{toast}</div>
 </div>

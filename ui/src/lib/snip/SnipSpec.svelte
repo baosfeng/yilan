@@ -3,7 +3,7 @@
   const tools = ["选择", "矩形", "椭圆", "箭头", "直线", "画笔", "文字", "序号", "马赛克", "模糊", "高亮", "聚光", "水印", "放大", "气泡", "擦除", "裁剪", "取色"];
 </script>
 
-<div class="rd rd-snip snip-free">
+<div class="rd rd-snip snip-free" data-od-id="sspec-root">
   <div class="spec-wrap">
     <div class="spec-head">
       <h2>截图 · 交互规格速查</h2>

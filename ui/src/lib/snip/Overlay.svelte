@@ -2,6 +2,7 @@
   import { onMount, tick } from "svelte";
   import { isMockMode } from "../mock";
   import { demoScene, installSnipDevMock, mockDesktopImage } from "./devmock";
+  import { DEMO_ANCHORS, type AnchorMap } from "./anchors";
   import HistoryGallery from "./HistoryGallery.svelte";
   import PinManager from "./PinManager.svelte";
   import PinShowcase from "./PinShowcase.svelte";
@@ -131,6 +132,8 @@
   const demoView = isMockMode ? params.get("demo") : null;
   /** 独立屏幕浮层窗口入口：?overlay=history-gallery | pin-manager（Rust snip_sheet_open 创建）。 */
   const sheetKind = $derived(sessionId === "history-gallery" ? "history" : sessionId === "pin-manager" ? "pin" : null);
+  /** dev mock 直达视图的原型锚点映射（生产 demoView=null → A=null，不输出 data-od-id）。 */
+  const A = $derived<AnchorMap | null>(demoView ? (DEMO_ANCHORS[demoView] ?? null) : null);
   installSnipDevMock();
   // M11.6：URL `mode=scroll|ocr` 来自 scroll / ocr 全局热键；框选后自动开始对应流程。
   const entryMode = params.get("mode") ?? "region";
@@ -230,6 +233,8 @@
   let multiPending = false;
   let windowIndex = $state<number | null>(null);
   let pickToast = $state<string | null>(null);
+  /** 取色提示专用色值（原型 11 quick 的 .pick-toast：已复制 <code>#…</code> 到剪贴板）。 */
+  let pickColorHex = $state<string | null>(null);
   let copyPath = $state("");
   let clickCandidate: Rect | null = null;
   /** OCR 结果面板状态（非 null 时面板打开，画布选区锁定）。 */
@@ -496,6 +501,10 @@
     if (scene.multiRegions) multiRegions = scene.multiRegions;
     if (scene.quickActions) quickActions = scene.quickActions;
     if (scene.cursor) cursor = scene.cursor;
+    if (scene.pickColorHex) {
+      pickColorHex = scene.pickColorHex;
+      pickToast = "color";
+    }
     if (scene.hoverWindow) {
       hoverWindow = scene.hoverWindow;
       hoverRect = scene.hoverRect ?? null;
@@ -1321,7 +1330,8 @@
     const hex = formatHex(sampled.r, sampled.g, sampled.b);
     color = hex;
     await copyText(hex);
-    notify(`已取色 ${hex} · 已复制（${copyPath}）`, 12000);
+    pickColorHex = hex;
+    notify("color", 12000);
   }
 
   /** 覆盖层底部 toast（取色 / OCR / 上传 / 贴图结果共用；长文案可换行）。 */
@@ -1331,11 +1341,13 @@
     toastTimer = window.setTimeout(() => {
       toastTimer = undefined;
       pickToast = null;
+      pickColorHex = null;
     }, ms);
   }
 
   function finishPickToast() {
     pickToast = null;
+    pickColorHex = null;
   }
 
   /** 取色写剪贴板：优先后端 write_text（覆盖层 webview 实测拿不到 key 状态），
@@ -1971,48 +1983,82 @@
 {:else if isMockMode && demoView === "spec"}
   <SnipSpec />
 {:else if isCountdown}
-  <div class="rd rd-snip snip-free overlay-root">
-    {#if isMockMode}
-      <img class="snip-backdrop" src={mockDesktopImage()} alt="" />
-    {/if}
-    <div class="countdown">
-      <div class="countdown-card">
-        {#key countdownDigit}
-          <div class="cd-num">{countdownDigit}</div>
-        {/key}
-        <div class="cd-copy">延时截图 · 现在可以打开菜单 / 悬浮层</div>
-        <div class="cd-hint">倒计时结束后自动抓屏</div>
+  <div class="rd rd-snip snip-free overlay-root" data-od-id={A?.root}>
+    {#if isMockMode && demoView}
+      <div class="snip-desk" data-od-id={A?.desk} aria-hidden="true">
+        <img class="snip-backdrop" src={mockDesktopImage()} alt="" />
       </div>
-      <div class="delay-seg" role="group" aria-label="延时秒数">
+    {/if}
+    <div class="countdown" data-od-id={A?.countdown}>
+      {#if A?.menupop}
+        <div class="menupop" style="left:44px;top:22px" aria-hidden="true" data-od-id={A.menupop}>
+          <span>新建窗口<em>⌘N</em></span>
+          <span class="on">截取区域<em>⌃⇧S</em></span>
+          <span>截取窗口<em>⌃⇧W</em></span>
+          <span>截取全屏<em>⌃⇧F</em></span>
+          <span>滚动长截图<em>⌃⇧L</em></span>
+          <span>OCR 识别<em>⌃⇧O</em></span>
+          <span>贴图<em>⌃⇧P</em></span>
+        </div>
+      {/if}
+      <div class="countdown-card" data-od-id={A?.cdCard}>
+        {#key countdownDigit}
+          <div class="cd-num" data-od-id={A?.cdNum}>{countdownDigit}</div>
+        {/key}
+        <div class="cd-copy" data-od-id={A?.cdCopy}>延时截图 · 现在可以打开菜单 / 悬浮层</div>
+        <div class="cd-hint" data-od-id={A?.cdHint}>倒计时结束后自动抓屏</div>
+      </div>
+      <div class="delay-seg" role="group" aria-label="延时秒数" data-od-id={A?.delaySeg}>
         {#each [3, 5, 10] as seconds (seconds)}
           <button
             type="button"
             class:on={Math.round(countdownTotal / 1000) === seconds}
             aria-pressed={Math.round(countdownTotal / 1000) === seconds}
+            data-od-id={seconds === 3 ? A?.delay3 : seconds === 5 ? A?.delay5 : A?.delay10}
             onclick={() => void beginSnip(seconds * 1000, "region")}
           >{seconds} 秒</button>
         {/each}
-        <button type="button" title="开始 / 重置倒计时" onclick={() => void beginSnip(countdownTotal, "region")}>开始倒计时</button>
+        <button type="button" title="开始 / 重置倒计时" data-od-id={A?.delayStart} onclick={() => void beginSnip(countdownTotal, "region")}>开始倒计时</button>
       </div>
     </div>
+    <div class="snip-toast top" class:show={pickToast !== "" && pickToast !== "color"} role="status" aria-live="polite" data-od-id={A?.toast}>{pickToast !== "color" ? pickToast ?? "" : ""}</div>
   </div>
 {:else}
-  <div class="rd rd-snip snip-free overlay-root">
+  <div class="rd rd-snip snip-free overlay-root" data-od-id={A?.root}>
     {#if backdropUrl && scroll?.phase !== "running"}
-      <img
-        class="snip-backdrop"
-        src={backdropUrl}
-        alt=""
-        draggable="false"
-        bind:this={backdrop}
-        onload={() => {
-          backdropRevision += 1;
-          scheduleDraw();
-        }}
-      />
+      <div class="snip-desk" data-od-id={A?.desk} aria-hidden="true">
+        <img
+          class="snip-backdrop"
+          src={backdropUrl}
+          alt=""
+          draggable="false"
+          bind:this={backdrop}
+          onload={() => {
+            backdropRevision += 1;
+            scheduleDraw();
+          }}
+        />
+      </div>
+    {:else if isMockMode && demoView}
+      <div class="snip-desk" data-od-id={A?.desk} aria-hidden="true"></div>
+    {/if}
+    {#if A?.veil}
+      <div class="snip-veil" style="opacity:0" data-od-id={A.veil} aria-hidden="true"></div>
+    {/if}
+    {#if A?.paper && A?.docSheet}
+      <div class="snip-paper" style="left:140px;top:180px;width:620px;height:402px;visibility:hidden" data-od-id={A.paper} aria-hidden="true">
+        <div class="snip-doc-sheet" data-od-id={A.docSheet}><div class="ds-title">差旅费用报销单</div></div>
+      </div>
+    {/if}
+    {#if A?.pinEditContent}
+      <div class="pin-edit-content" style="visibility:hidden" data-od-id={A.pinEditContent} aria-hidden="true"></div>
+    {/if}
+    {#if A?.scrollPreview}
+      <div class="scroll-preview" style="left:350px;top:96px;width:520px;height:440px;visibility:hidden" data-od-id={A.scrollPreview} aria-hidden="true"></div>
     {/if}
     <canvas
       class="stage ov-stage"
+      data-od-id={A?.stage}
       bind:this={canvasEl}
       tabindex="-1"
       onpointerdown={onPointerDown}
@@ -2027,26 +2073,30 @@
     {#if showHover && hoverRect}
       <div
         class="ov-hot"
+        data-od-id={A?.hot}
         class:is-ctl={hoverKind === "control"}
         style:left={`${hoverRect.x}px`}
         style:top={`${hoverRect.y}px`}
         style:width={`${hoverRect.w}px`}
         style:height={`${hoverRect.h}px`}
       >
-        <span class="hot-tag" class:below={hoverTagBelow}>
+        <span class="hot-tag" class:below={hoverTagBelow} data-od-id={A?.hotTag}>
           {hoverLabel}<em>{hoverKind === "control" ? "控件" : "窗口"} · {formatSize(hoverRect, scale)}</em>
         </span>
       </div>
+    {:else if A?.hot}
+      <div class="ov-hot" hidden data-od-id={A.hot} aria-hidden="true"><span class="hot-tag" data-od-id={A.hotTag}></span></div>
     {/if}
 
     {#if multiMode}
-      <svg class="multi-svg" viewBox={`0 0 ${viewport.w} ${viewport.h}`} preserveAspectRatio="none" aria-hidden="true">
+      <svg class="multi-svg" data-od-id={A?.multiSvg} viewBox={`0 0 ${viewport.w} ${viewport.h}`} preserveAspectRatio="none" aria-hidden="true">
         <path d={multiPath} />
       </svg>
       {#each multiRegions as rect, index (index)}
         <button
           type="button"
           class="multi-region is-on"
+          data-od-id={index === 0 ? A?.region1 : index === 1 ? A?.region2 : index === 2 ? A?.region3 : undefined}
           aria-pressed="true"
           aria-label={`区域 ${index + 1}`}
           style:left={`${rect.x}px`}
@@ -2059,42 +2109,52 @@
           }}
         ><span class="multi-badge">{index + 1}</span></button>
       {/each}
+      {#if A?.regionAdd}
+        <button
+          type="button"
+          class="multi-region"
+          data-od-id={A.regionAdd}
+          aria-label="添加区域"
+          style="left:600px;top:270px;width:456px;height:96px"
+          onclick={() => notify("Shift+点击窗口或控件添加区域", 3000)}
+        ><span class="multi-badge">+ 添加</span></button>
+      {/if}
     {/if}
 
-    {#if selection && scroll?.phase !== "running"}
-      <div
-        class="snip-sel no-dim"
-        style:left={`${selection.x}px`}
-        style:top={`${selection.y}px`}
-        style:width={`${selection.w}px`}
-        style:height={`${selection.h}px`}
-      >
-        <i class="hd nw"></i>
-        <i class="hd n"></i>
-        <i class="hd ne"></i>
-        <i class="hd e"></i>
-        <i class="hd se"></i>
-        <i class="hd s"></i>
-        <i class="hd sw"></i>
-        <i class="hd w"></i>
-        <span class="size-tag" style="right:8px;top:8px;bottom:auto">{formatSize(selection, scale)}{scroll ? " · 滚动区域" : ""}</span>
-      </div>
-    {/if}
+    <div
+      class="snip-sel no-dim"
+      data-od-id={A?.sel}
+      hidden={!selection || scroll?.phase === "running"}
+      style={selection ? `left:${selection.x}px;top:${selection.y}px;width:${selection.w}px;height:${selection.h}px` : ""}
+    >
+      <i class="hd nw"></i>
+      <i class="hd n"></i>
+      <i class="hd ne"></i>
+      <i class="hd e"></i>
+      <i class="hd se"></i>
+      <i class="hd s"></i>
+      <i class="hd sw"></i>
+      <i class="hd w"></i>
+      <span class="size-tag" data-od-id={A?.sizeTag} style="right:8px;top:8px;bottom:auto">{selection ? formatSize(selection, scale) : "0 × 0"}{selection && scroll ? " · 滚动区域" : ""}</span>
+      {#if A?.annLayer}
+        <div class="ann-layer" style="visibility:hidden" data-od-id={A.annLayer} aria-hidden="true"></div>
+      {/if}
+    </div>
 
     {#if pinEdit}
-      <div class="pin-edit-chip">贴图再标注 · 完成写回贴图</div>
+      <div class="pin-edit-chip" data-od-id={A?.pinEditChip}>贴图再标注 · 完成写回贴图</div>
     {:else if historyEdit}
       <div class="pin-edit-chip is-history">历史重新标注 · 保存为新条目</div>
     {:else if scroll?.phase !== "running"}
-      <div class="snip-hint">
-        <span>{hintMain}</span>
+      <div class="snip-hint" data-od-id={A?.hint}>
+        <span data-od-id={A?.hintMain}>{hintMain}</span>
         <span class="sep"></span>
-        <span class="dim">{hintDim}</span>
+        <span class="dim" data-od-id={A?.hintDim}>{hintDim}</span>
       </div>
     {/if}
 
     {#if !scroll && !ocr.open && !quickActions && (selection || (snipPrefs.toolbar.pinned && !pinEdit && !historyEdit))}
-      <div class="tb-anchor" style={toolbarStyle}>
+      <div class="tb-anchor" style={toolbarStyle} data-od-id={A?.tbAnchor}>
         <Toolbar
           {tool}
           tools={resolveToolbarTools(snipPrefs.toolbar, TOOLS)}
@@ -2112,6 +2172,7 @@
           {anchor}
           pinEdit={pinEdit || historyEdit}
           {uploading}
+          anchors={A ?? undefined}
           onTool={(kind) => {
             tool = kind;
             if (kind !== "select") selectedId = null;
@@ -2146,21 +2207,21 @@
     {/if}
 
     {#if multiRegions.length >= 2 && !scroll && !ocr.open && !quickActions}
-      <div class="multi-bar" role="status">
-        <span class="mc">已选 {multiRegions.length} 个</span>
+      <div class="multi-bar" role="status" data-od-id={A?.multiBar}>
+        <span class="mc" data-od-id={A?.multiCount}>已选 {multiRegions.length} 个</span>
         <span class="mh">Shift 再点添加 / 已选再点移除 · Enter 拼合 · Esc 清空</span>
-        <button type="button" class="primary" disabled={busy} onclick={() => void captureMulti()}>拼合截图</button>
-        <button type="button" class="ghost" disabled={busy} onclick={() => { multiRegions = []; clearHover(); scheduleDraw(); }}>清空</button>
+        <button type="button" class="primary" data-od-id={A?.multiMerge} disabled={busy} onclick={() => void captureMulti()}>拼合截图</button>
+        <button type="button" class="ghost" data-od-id={A?.multiClear} disabled={busy} onclick={() => { multiRegions = []; clearHover(); scheduleDraw(); }}>清空</button>
       </div>
     {/if}
 
     {#if quickActions}
-      <div class="quick-card" role="dialog" aria-label="截图快速动作">
-        <div class="qh">
+      <div class="quick-card" role="dialog" aria-label="截图快速动作" data-od-id={A?.quickCard}>
+        <div class="qh" data-od-id={A?.quickHead}>
           <span class="qt">截图已保存</span>
           <span class="qp" title={quickActions.path}>{quickActions.path}</span>
         </div>
-        <div class="qa">
+        <div class="qa" data-od-id={A?.quickActions}>
           {#each quickActionButtons(quickActions.openWith) as button (button.kind)}
             <button
               type="button"
@@ -2173,9 +2234,13 @@
           <button type="button" class="qbtn ghost" onclick={() => void closeQuickActions()}>关闭</button>
         </div>
         {#if quickActions.error}<div class="qnotice" role="alert">失败：{quickActions.error}</div>{/if}
-        <div class="qnotice" role="status" aria-live="polite">{quickActions.notice ?? ""}</div>
-        <div class="qhint">Esc 关闭 · 不会重复保存或复制</div>
+        <div class="qnotice" role="status" aria-live="polite" data-od-id={A?.quickNotice}>{quickActions.notice ?? ""}</div>
+        <div class="qhint" data-od-id={A?.quickHint}>Esc 关闭 · 不会重复保存或复制</div>
       </div>
+    {/if}
+
+    {#if A?.reopen}
+      <button type="button" class="snip-chip" hidden data-od-id={A.reopen} style="position:absolute;z-index:50;left:50%;bottom:22px;transform:translateX(-50%);border:0">重新演示</button>
     {/if}
 
     <input
@@ -2189,6 +2254,7 @@
     {#if textEdit}
       <input
         class="ov-inline-text"
+        data-od-id={A?.inlineText}
         bind:this={textInputEl}
         value={textEdit.value}
         aria-label="文字标注输入"
@@ -2216,34 +2282,41 @@
       />
     {/if}
 
+    {#if isMockMode && cursor && !scroll}
+      <svg class="snip-pointer" data-od-id={A?.pointer} viewBox="0 0 24 24" style:left={`${cursor.x}px`} style:top={`${cursor.y}px`} aria-hidden="true">
+        <path d="M5 3l14 8-6.2 1.6L10 19z" fill="#101014" stroke="#ffffff" stroke-width="1.5" stroke-linejoin="round" />
+      </svg>
+    {/if}
     {#if showMagnifier && backdrop && cursor && !scroll}
-      {#if isMockMode && cursor}
-        <svg class="snip-pointer" viewBox="0 0 24 24" style:left={`${cursor.x}px`} style:top={`${cursor.y}px`} aria-hidden="true">
-          <path d="M5 3l14 8-6.2 1.6L10 19z" fill="#101014" stroke="#ffffff" stroke-width="1.5" stroke-linejoin="round" />
-        </svg>
-      {/if}
-      <Magnifier {backdrop} {cursor} {scale} {viewport} shift={shiftHeld} revision={backdropRevision} />
+      <Magnifier {backdrop} {cursor} {scale} {viewport} shift={shiftHeld} revision={backdropRevision} anchors={A ?? undefined} />
     {/if}
 
-    {#if pickToast}
-      <div class="pick-toast" role="status" aria-live="polite">
-        <span class="sw" style:background={color}></span>{pickToast}
-        <button type="button" class="x" aria-label="关闭提示" onclick={finishPickToast}>×</button>
+    {#if pickToast === "color" && pickColorHex}
+      <div class="pick-toast" role="status" aria-live="polite" data-od-id={A?.pickToast}>
+        <span class="sw" style:background={pickColorHex}></span>已复制 <code data-od-id={A?.pickCode}>{pickColorHex}</code> 到剪贴板，可直接粘贴
+        <button type="button" class="x" aria-label="关闭提示" data-od-id={A?.pickX} onclick={finishPickToast}>×</button>
       </div>
     {/if}
+    <div class="snip-toast top" class:show={pickToast !== "" && pickToast !== "color"} role="status" aria-live="polite" data-od-id={A?.toast}>{pickToast !== "color" ? pickToast ?? "" : ""}</div>
 
     {#if ocr.open && ocr.phase === "running" && !ocr.result}
-      <div class="flow-card" role="status">
-        <div class="flow-head">
+      <div class="flow-card" role="status" data-od-id={A?.flowCard}>
+        <div class="flow-head" data-od-id={A?.flowHead}>
           <span class="dot"></span><span>识别文字</span><span class="local">本地 Vision</span>
         </div>
-        <div class="flow-running"><span class="ocr-spinner"></span><span>正在识别选区…</span></div>
-        <div class="flow-text">本地 Vision 在设备端识别，图片不会上传。</div>
+        <div data-od-id={A?.stateRunning}>
+          <div class="flow-running"><span class="ocr-spinner"></span><span>正在识别选区…</span></div>
+          <div class="flow-text">本地 Vision 在设备端识别，图片不会上传。</div>
+        </div>
+        <div hidden data-od-id={A?.stateDone}></div>
+        <div hidden data-od-id={A?.stateContinuous}></div>
+        <div hidden data-od-id={A?.stateFail}></div>
       </div>
     {:else if ocr.open}
       <OcrPanel
         {ocr}
         applied={ocrApplied}
+        anchors={A ?? undefined}
         onCopyAll={() => void copyOcrAll()}
         onCopyBlock={(text) => void copyOcrBlock(text)}
         onCopyText={(text) => void copyOcrBlock(text)}
@@ -2258,8 +2331,8 @@
     {/if}
 
     {#if scroll}
-      <div class="scroll-card" style={`${scrollCardStyle};bottom:auto;transform:none;`} role="status">
-        {#if scroll.phase === "running"}
+      <div class="scroll-card" data-od-id={A?.scrollCard} style={`${scrollCardStyle};bottom:auto;transform:none;`} role="status">
+        <div hidden={scroll.phase === "running"} data-od-id={A?.scrollStateRunning}>
           <div class="scroll-status running">
             <span class="scroll-dot"></span>
             <span class="scroll-title">滚动截图进行中…</span>
@@ -2286,7 +2359,8 @@
           <div class="scroll-actions">
             <button type="button" class="primary" onclick={() => void stopScroll()}>停止并保留已抓段</button>
           </div>
-        {:else}
+        </div>
+        <div hidden={scroll.phase !== "running"} data-od-id={A?.scrollStateDone}>
           <div class={`scroll-status ${scroll.status === "success" ? "success" : "running"}`}>
             <span class="scroll-dot"></span>
             <span class="scroll-title">{scrollStatusLabel(scroll.status)}</span>
@@ -2301,7 +2375,7 @@
             <button type="button" onclick={dismissScroll}>关闭提示</button>
             <button type="button" class="primary" onclick={() => void cancel()}>结束</button>
           </div>
-        {/if}
+        </div>
       </div>
     {/if}
 

@@ -17,9 +17,11 @@
     shift: boolean;
     /** 底图解码完成计数（img.onload 后加一，触发重绘）。 */
     revision: number;
+    /** dev mock 原型 parity 锚点。 */
+    anchors?: Record<string, string>;
   }
 
-  let { backdrop, cursor, scale, viewport, shift, revision }: Props = $props();
+  let { backdrop, cursor, scale, viewport, shift, revision, anchors }: Props = $props();
 
   let canvasEl: HTMLCanvasElement | undefined = $state();
 
@@ -70,18 +72,19 @@
 
 <div
   class="snip-mag"
+  data-od-id={anchors?.mag}
   class:above={plan.readoutAbove}
   style:left={`${plan.dest.x}px`}
   style:top={`${plan.dest.y}px`}
 >
-  <div class="mag-lens">
+  <div class="mag-lens" data-od-id={anchors?.magLens}>
     <canvas class="mag-canvas" bind:this={canvasEl} aria-hidden="true"></canvas>
     <div class="mag-grid"></div>
     <div class="mag-cross-h"></div>
     <div class="mag-cross-v"></div>
     <div class="mag-pix"></div>
   </div>
-  <div class="mag-read">
+  <div class="mag-read" data-od-id={anchors?.magRead}>
     <div class="mag-line">
       <span class="mag-coord">{coordinate}</span>
       <span class="mag-sw" style:background={sampled ? `rgb(${sampled.r}, ${sampled.g}, ${sampled.b})` : "transparent"}></span>

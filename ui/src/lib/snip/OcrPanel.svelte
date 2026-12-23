@@ -24,6 +24,8 @@
     onSetOptions: (patch: { scale?: 1 | 2; singleLine?: boolean }) => void;
     onToggleContinuous: () => void;
     onReselect: () => void;
+    /** dev mock 原型 parity 锚点。 */
+    anchors?: Record<string, string>;
   }
 
   let {
@@ -39,6 +41,7 @@
     onSetOptions,
     onToggleContinuous,
     onReselect,
+    anchors,
   }: Props = $props();
 
   // 一键全部马赛克需要二次确认（用户确认后才写入标注）。
@@ -68,8 +71,9 @@
   tabindex="-1"
   aria-label="OCR 识别结果"
   onpointerdown={(event) => event.stopPropagation()}
+  data-od-id={anchors?.ocrPanel}
 >
-  <header class="ocr-head">
+  <header class="ocr-head" data-od-id={anchors?.ocrHead}>
     <div class="ocr-title">
       <span class="ocr-mark"></span>
       <span>识别文字</span>
@@ -78,13 +82,12 @@
     <button type="button" class="ocr-close" title="关闭（Esc）" aria-label="关闭 OCR 结果" onclick={onClose}>×</button>
   </header>
 
-  {#if ocr.phase === "running"}
-    <div class="ocr-running">
-      <span class="ocr-spinner"></span>
-      正在识别选区…
-    </div>
-  {:else if ocr.phase === "error"}
-    <div class="ocr-error">{ocr.message || "识别失败"}</div>
+  <div class="ocr-running" hidden={ocr.phase !== "running"} data-od-id={anchors?.ocrRunning}>
+    <span class="ocr-spinner"></span>
+    正在识别选区…
+  </div>
+  <div class="ocr-error" hidden={ocr.phase !== "error"} data-od-id={anchors?.ocrError}>{ocr.message || "识别失败"}</div>
+  {#if ocr.phase === "error"}
     <div class="ocr-actions">
       <button type="button" class="ocr-btn" onclick={onReselect}>重新选择</button>
       <button type="button" class="ocr-btn" onclick={onClose}>关闭</button>
@@ -92,8 +95,9 @@
     {#if ocr.reselect}
       <div class="ocr-reselect-hint">拖选新区域继续识别 · Esc 取消</div>
     {/if}
-  {:else if result}
-    <div class="ocr-body">
+  {/if}
+  {#if ocr.phase !== "running" && ocr.phase !== "error" && result}
+    <div class="ocr-body" data-od-id={anchors?.ocrBody}>
       <div class="ocr-summary">
         <span class="ocr-strong">{blocks.length} 个文本块</span>
         <span class="ocr-dim">{result.width}×{result.height}px</span>
