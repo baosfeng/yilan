@@ -205,18 +205,11 @@ define_class!(
         }
 
         #[unsafe(method(rightMouseDown:))]
-        fn right_mouse_down(&self, _event: &NSEvent) {
-            // M11.6：右键切换鼠标穿透（开启后窗口不再接鼠标事件；⌃⇧V 热键找回普通态）。
+        fn right_mouse_down(&self, event: &NSEvent) {
+            // M21：右键弹出原生菜单（原型 14-pin-menu）；菜单内「点击穿透 / 找回穿透」切换后
+            // 窗口不再接鼠标事件，由 ⌃⇧V 热键找回普通态（既有口径保留）。
             let id = self.ivars().id;
-            let next = PINS.with(|pins| {
-                pins.borrow()
-                    .iter()
-                    .find(|entry| entry.id == id)
-                    .map(|entry| !entry.click_through)
-                    .unwrap_or(false)
-            });
-            eprintln!("yilan: 贴图 {id} 右键切换鼠标穿透 → {next}");
-            set_click_through(id, next);
+            super::pin_menu_native::show_context_menu(id, self, event);
         }
     }
 );
@@ -939,6 +932,77 @@ fn apply(id: u64, command: PinCommand) {
         PinCommand::Alpha(steps) => adjust_alpha_for(id, steps),
         PinCommand::Transform(kind) => with_entry(id, |entry| transform(entry, kind)),
         PinCommand::Edit => open_edit(id),
+    }
+}
+
+/// 右键菜单快照（类型 / 尺寸 / 分组 / 穿透态 / 来源文本存在性）→ 纯逻辑菜单规格。
+pub(crate) fn menu_spec(id: u64) -> Option<super::pin_menu::PinMenuSpec> {
+    PINS.with(|pins| {
+        let pins = pins.borrow();
+        let entry = pins.iter().find(|entry| entry.id == id)?;
+        let kind_label = match &entry.content {
+            PinContent::Image => "图片贴图",
+            PinContent::Text { .. } => "文本贴图",
+            PinContent::File { .. } => "文件贴图",
+            PinContent::Color { .. } => "颜色贴图",
+        };
+        let width = entry.frame.size.width.round().max(0.0) as u32;
+        let height = entry.frame.size.height.round().max(0.0) as u32;
+        let has_source = entry
+            .source_text
+            .as_deref()
+            .is_some_and(|text| !text.trim().is_empty());
+        Some(super::pin_menu::build_menu(
+            kind_label,
+            id,
+            width,
+            height,
+            entry.group.as_deref(),
+            entry.click_through,
+            has_source,
+        ))
+    })
+}
+
+fn group_of(id: u64) -> Option<String> {
+    PINS.with(|pins| {
+        pins.borrow()
+            .iter()
+            .find(|entry| entry.id == id)
+            .and_then(|entry| entry.group.clone())
+    })
+}
+
+/// 菜单 target 回传的动作：与键盘（pin_keys）和面板命令共用同一批实现。
+pub(crate) fn run_menu_action(id: u64, action: super::pin_menu::PinMenuAction) {
+    use super::pin_menu::PinMenuAction;
+    match action {
+        PinMenuAction::CopySource => apply(id, PinCommand::CopySource),
+        PinMenuAction::Edit => apply(id, PinCommand::Edit),
+        PinMenuAction::ToggleClickThrough => {
+            let current = PINS.with(|pins| {
+                pins.borrow()
+                    .iter()
+                    .find(|entry| entry.id == id)
+                    .map(|entry| entry.click_through)
+                    .unwrap_or(false)
+            });
+            set_click_through(id, !current);
+        }
+        PinMenuAction::Alpha(steps) => adjust_alpha_for(id, steps),
+        PinMenuAction::Reset => apply(id, PinCommand::Reset),
+        PinMenuAction::Transform(kind) => apply(id, PinCommand::Transform(kind)),
+        PinMenuAction::HideGroup => {
+            if let Some(group) = group_of(id) {
+                set_group_hidden(&group, true);
+            }
+        }
+        PinMenuAction::CloseGroup => {
+            if let Some(group) = group_of(id) {
+                close_group(&group);
+            }
+        }
+        PinMenuAction::Close => close(id),
     }
 }
 
