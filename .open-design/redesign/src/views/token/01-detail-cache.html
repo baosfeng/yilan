@@ -181,17 +181,19 @@ function daysForRange(range) { return range === 'today' ? hoursData() : daysData
     /* ---- 用量拆解（三行可点 → 三段明细） ---- */
     var savedRatio = usage.uncached_in > 0 ? usage.cache_read / usage.uncached_in : null;
     var rows = [
-      { label: "缓存读", value: usage.cache_read, text: fmtShort(usage.cache_read), raw: fmtCount(usage.cache_read), share: input > 0 ? usage.cache_read / input : null, color: "var(--purple-fill)" },
-      { label: "未缓存输入", value: usage.uncached_in, text: fmtShort(usage.uncached_in), raw: fmtCount(usage.uncached_in), share: input > 0 ? usage.uncached_in / input : null, color: "var(--blue)" },
-      { label: "输出", value: usage.output, text: fmtShort(usage.output), raw: fmtCount(usage.output), share: null, color: "var(--green)" },
-      { label: "节省倍数", value: null, text: savedRatio == null ? "—" : savedRatio.toFixed(1) + "×", raw: "缓存读 ÷ 未缓存输入", share: null, color: "var(--warning)" }
+      { label: "缓存读", value: usage.cache_read, text: fmtShort(usage.cache_read), raw: fmtCount(usage.cache_read), share: input > 0 ? usage.cache_read / input : null, color: "var(--purple-fill)", link: true },
+      { label: "未缓存输入", value: usage.uncached_in, text: fmtShort(usage.uncached_in), raw: fmtCount(usage.uncached_in), share: input > 0 ? usage.uncached_in / input : null, color: "var(--blue)", link: true },
+      { label: "输出", value: usage.output, text: fmtShort(usage.output), raw: fmtCount(usage.output), share: null, color: "var(--green)", link: true },
+      { label: "节省倍数", value: null, text: savedRatio == null ? "—" : savedRatio.toFixed(1) + "×", raw: "缓存读 ÷ 未缓存输入", share: null, color: "var(--warning)", link: false }
     ];
+    var schev = '<svg class="tk-schev" viewBox="0 0 16 16" aria-hidden="true"><path d="m6.5 4 4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>';
     root.querySelector("#tk-split").innerHTML = rows.map(function (r) {
       var inner = '<i class="tk-dot" style="background:' + r.color + '"></i><span class="tk-sname">' + r.label + '</span>' +
         '<span class="tk-sbar">' + (r.share != null ? '<i style="width:' + (r.share * 100).toFixed(1) + '%;background:' + r.color + '"></i>' : '') + '</span>' +
         '<span class="tk-sshare">' + (r.share == null ? "" : formatShare(r.share)) + '</span>' +
-        '<span class="tk-svalue" title="' + r.raw + '">' + r.text + '</span>';
-      if (r.share == null) return '<div class="tk-srow">' + inner + '</div>';
+        '<span class="tk-svalue" title="' + r.raw + '">' + r.text + '</span>' +
+        (r.link ? schev : '');
+      if (!r.link) return '<div class="tk-srow">' + inner + '</div>';
       return '<a class="tk-srow tk-srowlink" href="token--detail-hourly.html" data-nav="hourly" data-rd-keep-theme title="' + r.label + ' · 查看三段明细">' + inner + '</a>';
     }).join("");
 

@@ -1653,6 +1653,9 @@ html[data-theme="dark"] .rd-idx-theme .rd-ic-moon { display: inline; }
 .rd-panel .ph-tk-page .ph-seg a:hover { color: var(--ink); background: color-mix(in srgb, var(--ink) 6%, transparent); }
 .rd-panel .ph-tk-page .ph-seg a:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: 1px; }
 .rd-panel .ph-tk-page .ph-seg button[aria-pressed="true"]:hover { color: var(--ink); }
+/* 屏切换（总览 / 分布）选中态：按 aria-selected，与 panel.css 的 .ph-seg button.on 同一组 token（按钮 / 链接形态一致） */
+.rd-panel .ph-tk-switch-row .ph-seg [aria-selected="true"] { background: var(--seg-active); color: var(--ink); font-weight: 600; box-shadow: var(--control-highlight), 0 .5px 1.5px color-mix(in srgb, var(--ink) 16%, transparent); }
+.rd-panel .ph-tk-switch-row .ph-seg a[aria-selected="true"]:hover { background: var(--seg-active); color: var(--ink); }
 .rd-panel .ph-tk-switch { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .rd-panel .ph-tk-switch-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .rd-panel .ph-tk-srcbar { display: flex; flex-wrap: wrap; align-items: center; gap: 1px 3px; min-width: 0; }
@@ -3201,6 +3204,8 @@ html[data-theme="dark"] .rd-snip { --desk-base: #141821; --pin-paper: #26272d; }
 .rd-token .tk-srowlink { appearance: none; width: auto; height: 28px; border: 0; background: transparent; font: inherit; color: inherit; padding: 0 4px; margin: 0 -4px; border-radius: 5px; cursor: pointer; text-align: left; text-decoration: none; }
 .rd-token .tk-srowlink:hover { background: color-mix(in srgb, var(--ink) 5%, transparent); }
 .rd-token .tk-srowlink:hover .tk-svalue { color: var(--accent-ink); }
+.rd-token .tk-schev { flex: none; width: 10px; height: 10px; color: var(--ink-3); transition: color .12s ease; }
+.rd-token .tk-srowlink:hover .tk-schev { color: var(--accent-ink); }
 .rd-token .tk-drow:focus-visible, .rd-token .tk-linkbtn:focus-visible, .rd-token .tk-back:focus-visible, .rd-token .tk-navbtn:focus-visible, .rd-token .tk-seg button:focus-visible, .rd-token .tk-seg a:focus-visible, .rd-token .tk-schip:focus-visible, .rd-token .tk-iconbtn:focus-visible, .rd-token .tk-srowlink:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: 1px; }
 .rd-token .tk-linechart { cursor: pointer; }
 .rd-token .tk-bars svg > :not(.hit) { pointer-events: none; }
@@ -3233,7 +3238,7 @@ html[data-theme="dark"] .rd-snip { --desk-base: #141821; --pin-paper: #26272d; }
     <div class="ph-tk-switch" data-od-id="tk-switch">
       <div class="ph-tk-switch-row">
         <div class="ph-seg" role="tablist" aria-label="切换 Token 屏：总览 / 分布" data-screen-seg data-od-id="tk-screen-seg">
-          <button type="button" role="tab" aria-selected="true" aria-current="page" data-screen="overview" data-od-id="tk-screen-overview">总览</button>
+          <button type="button" role="tab" class="on" aria-selected="true" aria-current="page" data-screen="overview" data-od-id="tk-screen-overview">总览</button>
           <a href="token--distro.html" role="tab" aria-selected="false" data-screen="distro" data-nav="distro" data-rd-keep-theme title="打开完整分布屏" data-od-id="tk-screen-distro">分布</a>
         </div>
         <span class="ph-muted" data-screen-hint>总览 · 用量 / 缓存 / 5h 窗口</span>

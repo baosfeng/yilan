@@ -131,6 +131,7 @@
               <span class="tk-sbar">{#if row.share != null}<i style={`width:${(row.share * 100).toFixed(1)}%;background:${row.color}`}></i>{/if}</span>
               <span class="tk-sshare">{row.share == null ? "" : formatShare(row.share)}</span>
               <span class="tk-svalue" title={row.raw}>{row.text}</span>
+              <svg class="tk-schev" viewBox="0 0 16 16" aria-hidden="true"><path d="m6.5 4 4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
             </a>
           {:else}
             <div class="tk-srow">

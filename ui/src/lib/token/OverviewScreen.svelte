@@ -122,7 +122,7 @@
     <div class="ph-tk-switch" data-od-id="tk-switch">
       <div class="ph-tk-switch-row">
         <div class="ph-seg" role="tablist" aria-label="切换 Token 屏：总览 / 分布" data-screen-seg data-od-id="tk-screen-seg">
-          <button type="button" role="tab" aria-selected="true" aria-current="page" data-screen="overview" data-od-id="tk-screen-overview">总览</button>
+          <button type="button" role="tab" class="on" aria-selected="true" aria-current="page" data-screen="overview" data-od-id="tk-screen-overview">总览</button>
           <a
             href={tokenHref(distroState)}
             data-od-id="tk-screen-distro"

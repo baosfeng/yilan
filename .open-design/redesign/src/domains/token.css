@@ -245,6 +245,8 @@
 .rd-token .tk-srowlink { appearance: none; width: auto; height: 28px; border: 0; background: transparent; font: inherit; color: inherit; padding: 0 4px; margin: 0 -4px; border-radius: 5px; cursor: pointer; text-align: left; text-decoration: none; }
 .rd-token .tk-srowlink:hover { background: color-mix(in srgb, var(--ink) 5%, transparent); }
 .rd-token .tk-srowlink:hover .tk-svalue { color: var(--accent-ink); }
+.rd-token .tk-schev { flex: none; width: 10px; height: 10px; color: var(--ink-3); transition: color .12s ease; }
+.rd-token .tk-srowlink:hover .tk-schev { color: var(--accent-ink); }
 .rd-token .tk-drow:focus-visible, .rd-token .tk-linkbtn:focus-visible, .rd-token .tk-back:focus-visible, .rd-token .tk-navbtn:focus-visible, .rd-token .tk-seg button:focus-visible, .rd-token .tk-seg a:focus-visible, .rd-token .tk-schip:focus-visible, .rd-token .tk-iconbtn:focus-visible, .rd-token .tk-srowlink:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: 1px; }
 .rd-token .tk-linechart { cursor: pointer; }
 .rd-token .tk-bars svg > :not(.hit) { pointer-events: none; }
