@@ -9,6 +9,7 @@
     onRestore,
     onClearAll,
     onClose,
+    aid = () => undefined,
   }: {
     items: ClipItem[];
     loading?: boolean;
@@ -16,6 +17,7 @@
     onRestore: (ids: string[]) => void;
     onClearAll: () => void;
     onClose: () => void;
+    aid?: (name: string) => string | undefined;
   } = $props();
 
   let confirming = $state(false);
@@ -38,8 +40,8 @@
   }
 </script>
 
-<div class="clip-pop clip-pop--trash clip-s-trash" role="dialog" aria-label="最近删除">
-  <div class="clip-pop-head">
+<div class="clip-pop clip-pop--trash clip-s-trash" role="dialog" aria-label="最近删除" data-od-id={aid("pop")}>
+  <div class="clip-pop-head" data-od-id={aid("pop-head")}>
     <div>
       <h2 class="clip-pop-title"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4.4h10M6.2 4.4V3.2h3.6v1.2M4.4 4.4l.6 8.4h6l.6-8.4"/><path d="M6.8 7.2v3.2M9.2 7.2v3.2"/></svg>最近删除</h2>
       <p class="clip-pop-sub">删除的条目保留 7 天，到期自动清除；恢复后回到原位与所属集合。</p>
@@ -49,7 +51,7 @@
       <button type="button" class="clip-pop-close" aria-label="关闭最近删除" onclick={onClose}>×</button>
     </div>
   </div>
-  <div class="clip-pop-body">
+  <div class="clip-pop-body" data-od-id={aid("pop-body")}>
     <div class="clip-s-tr-list">
       {#each items as item (item.id)}
         <div class="clip-s-tr-row">
@@ -78,8 +80,7 @@
     {/if}
     <p class="clip-s-tr-footnote"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.6"/><path d="M8 4.8V8l2.2 1.4"/></svg>剩余天数每天递减；到期自动永久清除。恢复不会改变卡片顺序与当前选中。</p>
   </div>
-  {#if confirming}
-    <div class="clip-inner-confirm" role="alertdialog" aria-label="清空最近删除确认">
+  <div class="clip-inner-confirm" role="alertdialog" aria-label="清空最近删除确认" hidden={!confirming} data-od-id={aid("inner-confirm")}>
       <div class="clip-inner-card">
         <h3>清空最近删除？</h3>
         <p><b>{items.length} 条</b>内容将被永久删除，无法再恢复。当前历史与收藏不受影响。</p>
@@ -89,5 +90,4 @@
         </div>
       </div>
     </div>
-  {/if}
 </div>

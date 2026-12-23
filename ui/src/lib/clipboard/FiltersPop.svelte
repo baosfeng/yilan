@@ -22,6 +22,7 @@
     onFavOnly,
     onReset,
     onClose,
+    aid = () => undefined,
   }: {
     typeFilter: TypeFilter;
     favOnly: boolean;
@@ -41,6 +42,7 @@
     onFavOnly: (value: boolean) => void;
     onReset: () => void;
     onClose: () => void;
+    aid?: (name: string) => string | undefined;
   } = $props();
 
   const TYPES: { id: TypeFilter; label: string }[] = [
@@ -77,12 +79,12 @@
   });
 </script>
 
-<div class="clip-pop clip-pop--filters" role="dialog" aria-label="筛选与排序">
-  <div class="clip-pop-head">
+<div class="clip-pop clip-pop--filters" role="dialog" aria-label="筛选与排序" data-od-id={aid("pop")}>
+  <div class="clip-pop-head" data-od-id={aid("pop-head")}>
     <div><h2 class="clip-pop-title">筛选与排序</h2><p class="clip-pop-sub">条件可叠加；点已选条件移除，Esc 清空筛选与搜索</p></div>
     <button type="button" class="clip-pop-close" aria-label="关闭筛选" onclick={onClose}>×</button>
   </div>
-  <div class="clip-pop-body">
+  <div class="clip-pop-body" data-od-id={aid("pop-body")}>
     <div class="clip-fgroup"><span class="clip-fgroup-title">类型</span><div class="clip-fchips">
       {#each TYPES as option (option.id)}
         <button type="button" class="clip-fchip" class:is-on={typeFilter === option.id} aria-pressed={typeFilter === option.id} onclick={() => onType(option.id)}>{option.label}</button>
@@ -122,7 +124,7 @@
       {/if}
     </div>
   </div>
-  <div class="clip-pop-foot">
+  <div class="clip-pop-foot" data-od-id={aid("pop-foot")}>
     <button type="button" class="clip-btn clip-btn--sm" onclick={onReset}>重置</button><span class="clip-spring"></span>
     <button type="button" class="clip-btn clip-btn--sm clip-btn--primary" onclick={onClose}>完成</button>
   </div>

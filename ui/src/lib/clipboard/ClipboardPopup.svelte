@@ -57,6 +57,48 @@
   const mockView = isMockMode ? (mockParams.get("clipview") ?? "") : "";
   const mockEmpty = isMockMode ? (mockParams.get("clipempty") ?? "") : "";
 
+  // 原型 data-od-id 锚点（anchors 任务生成 spec）：按当前状态取对应视图的前缀与锚点集合，
+  // 同名带到产品态元素上；data-demo-only 的桌面假 App 不进生产（dev mock 用空 .clip-desk 还原舞台）。
+  const ANCHOR_PREFIX: Record<string, string> = {
+    default: "cpd",
+    search: "cps",
+    favorites: "cpv",
+    filters: "cpfl",
+    preview: "cpp",
+    actions: "cpa",
+    stack: "cpk",
+    snippets: "cpsn",
+    organize: "cpo",
+    trash: "cpt",
+    confirm: "cpc",
+    import: "cpi",
+    lock: "cpl",
+    empty: "cpe",
+  };
+  const COMMON_ANCHORS = [
+    "root", "desk", "bar", "top", "search", "search-input", "fav-chip", "type-all", "type-text", "type-link",
+    "coll-all", "coll-common", "snippets", "help", "cards", "foot", "keys", "toast",
+  ];
+  const ANCHOR_EXTRA: Record<string, string[]> = {
+    default: [],
+    search: ["search-pop", "suggest-label", "suggest-0", "suggest-1", "suggest-2"],
+    favorites: ["empty"],
+    filters: ["pop", "pop-head", "pop-body", "pop-foot"],
+    preview: ["pop", "pop-head", "pop-body", "pop-foot", "pv-fav", "pv-copy", "pv-paste"],
+    actions: ["pop", "pop-head", "actlist"],
+    stack: ["pop", "pop-head", "pop-body", "pop-foot"],
+    snippets: ["pop", "pop-head", "pop-top", "pop-body", "pop-foot"],
+    organize: ["pop", "pop-head", "pop-body", "pop-foot"],
+    trash: ["pop", "pop-head", "pop-body", "inner-confirm"],
+    confirm: ["wrap", "card"],
+    import: ["pop", "pop-head", "pop-body", "pop-foot", "result-pop", "result-card"],
+    lock: ["lockzone"],
+    empty: ["empty-noresult", "empty-paused", "empty-failed", "empty-nohistory", "paused-banner"],
+  };
+  const ANCHOR_SETS: Record<string, Set<string>> = Object.fromEntries(
+    Object.entries(ANCHOR_EXTRA).map(([key, extra]) => [key, new Set([...COMMON_ANCHORS, ...extra])]),
+  );
+
   // ---- 数据 ----
   let items = $state<ClipItem[]>([]);
   let names = $state<Record<string, string>>({});
@@ -196,6 +238,31 @@
   const editSub = $derived(selected ? `${sourceName(selected)} · ${formatRelativeTime(selected.created_at)} · 保存即替换正文` : "");
   const renameSub = $derived(selected ? `为「${sourceName(selected)} · ${(selected.preview || "").slice(0, 18)}…」设置显示名称（最多 40 字）` : "");
   const confirmItems = $derived(confirmIds.map((id) => itemsById[id]).filter((item): item is ClipItem => !!item));
+  const anchorKey = $derived.by(() => {
+    if (isMockMode && mockView.startsWith("popup-")) {
+      const key = mockView.slice("popup-".length);
+      if (key === "spec") return "actions";
+      if (key in ANCHOR_PREFIX) return key;
+    }
+    if (locked) return "lock";
+    if (organizeOpen) return "organize";
+    if (trashOpen) return "trash";
+    if (importOpen || resultNotice) return "import";
+    if (confirmOpen) return "confirm";
+    if (snippetsOpen) return "snippets";
+    if (previewOpen) return "preview";
+    if (filtersOpen) return "filters";
+    if (actionsOpen || shortcutsOpen) return "actions";
+    if (queue.length > 0 && !stackHidden) return "stack";
+    if (showFavEmpty) return "favorites";
+    if (showNoResult || showPausedEmpty || showFailed || showNoHistory) return "empty";
+    if (query.trim()) return "search";
+    return "default";
+  });
+  function aid(name: string): string | undefined {
+    const key = anchorKey;
+    return ANCHOR_SETS[key]?.has(name) ? `${ANCHOR_PREFIX[key] ?? "cpd"}-${name}` : undefined;
+  }
 
   function flash(message: string) {
     toast = message;
@@ -327,15 +394,27 @@
       /* 保留上次锁定态 */
     }
     if (locked) {
+      // 锁定态不加载条目；仅取集合等非敏感计数，保持条顶 chips 与原型一致。
       items = [];
       selectedId = null;
       loading = false;
+      await loadMeta();
       return;
     }
     loading = true;
     await Promise.all([loadMeta(), loadList()]);
     if (!selectedId && visible.length > 0) selectedId = visible[0].id;
     await tick();
+    focusInitial();
+  }
+
+  /// 初始焦点：真实运行 / 默认 / 搜索视图聚焦卡片区（输入即搜走单键兜底）；
+  /// 其余 mock 直达视图保持卡片未聚焦，与各自 spec 的聚焦态一致（不抢浮层焦点）。
+  function focusInitial() {
+    if (isMockMode && mockView && mockView !== "popup-search") {
+      (document.activeElement as HTMLElement | null)?.blur();
+      return;
+    }
     cardsEl?.focus();
   }
 
@@ -384,6 +463,7 @@
       /* 忽略 */
     }
     if (locked) {
+      await loadMeta();
       loading = false;
       return;
     }
@@ -397,7 +477,7 @@
     await Promise.all([loadMeta(), loadList()]);
     await applyMockView();
     await tick();
-    cardsEl?.focus();
+    focusInitial();
   }
 
   async function applyMockView(): Promise<void> {
@@ -1449,42 +1529,45 @@
 
 <svelte:window onkeydown={onKeydown} />
 
-<div class="rd rd-clip rd-clip-s" class:clip-win={!isMockMode}>
+<div class="rd rd-clip rd-clip-s" class:clip-win={!isMockMode} class:clip-stage={isMockMode} data-od-id={aid("root")}>
+  {#if isMockMode}
+    <div class="clip-desk" aria-hidden="true" data-od-id={aid("desk")}></div>
+  {/if}
   {#if dismissed && isMockMode}
     <button type="button" class="clip-recall" onclick={() => { dismissed = false; void rehydrate(); }}>
       <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8a5 5 0 1 1 1.6 3.7"/><path d="M3 11.6V8h3.6"/></svg>
       <span>按 <b>⌥⌘V</b> 重新唤起剪贴板条</span>
     </button>
   {:else}
-  <div class="clip-bar" bind:this={barEl} data-locked={locked ? "" : undefined} role="application" aria-label="一览剪贴板条" hidden={dismissed}>
-    <div class="clip-top">
-      <label class="clip-search" class:clip-search--wide={query.length > 0}>
+  <div class="clip-bar" bind:this={barEl} data-locked={locked ? "" : undefined} role="application" aria-label="一览剪贴板条" hidden={dismissed} data-od-id={aid("bar")}>
+    <div class="clip-top" data-od-id={aid("top")}>
+      <label class="clip-search" class:clip-search--wide={query.length > 0} data-od-id={aid("search")}>
         <svg viewBox="0 0 14 14" aria-hidden="true"><circle cx="6.2" cy="6.2" r="4"/><path d="m9.4 9.4 3 3"/></svg>
-        <input class="clip-q" bind:this={qEl} type="search" placeholder="搜索剪贴板… ⌘F" aria-label="搜索剪贴板" spellcheck="false" autocomplete="off" bind:value={query} oninput={onQueryInput} disabled={locked} />
+        <input class="clip-q" bind:this={qEl} type="search" placeholder="搜索剪贴板… ⌘F" aria-label="搜索剪贴板" spellcheck="false" autocomplete="off" bind:value={query} oninput={onQueryInput} disabled={locked} data-od-id={aid("search-input")} />
         <button type="button" class="clip-q-mode" title="切换搜索模式：混合 / 精确 / 模糊 / 正则" hidden={!query.trim()} onclick={cycleMode}>{MODE_LABEL[searchMode]}</button>
         <button type="button" class="clip-q-clear" aria-label="清除搜索" hidden={!query} onclick={clearSearch}>×</button>
       </label>
-      <button type="button" class="clip-chip clip-chip--fav" class:is-on={favOnly} aria-pressed={favOnly} title="只看收藏 ⌘D 收藏选中项" onclick={toggleFavOnly} disabled={locked}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.2 9.9 6l4.1.6-3 2.9.7 4.1L8 11.6l-3.7 2 .7-4.1-3-2.9L6.1 6z"/></svg>收藏</button>
+      <button type="button" class="clip-chip clip-chip--fav" class:is-on={favOnly} aria-pressed={favOnly} title="只看收藏 ⌘D 收藏选中项" onclick={toggleFavOnly} disabled={locked} data-od-id={aid("fav-chip")}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.2 9.9 6l4.1.6-3 2.9.7 4.1L8 11.6l-3.7 2 .7-4.1-3-2.9L6.1 6z"/></svg>收藏</button>
       <span class="clip-vsep" aria-hidden="true"></span>
       <div class="clip-chips" role="group" aria-label="类型筛选">
-        <button type="button" class="clip-chip" class:is-on={typeFilter === "all"} aria-pressed={typeFilter === "all"} onclick={() => chooseType("all")} disabled={locked}>全部</button>
-        <button type="button" class="clip-chip" class:is-on={typeFilter === "text"} aria-pressed={typeFilter === "text"} onclick={() => chooseType("text")} disabled={locked}>文本</button>
-        <button type="button" class="clip-chip" class:is-on={typeFilter === "link"} aria-pressed={typeFilter === "link"} onclick={() => chooseType("link")} disabled={locked}>链接</button>
+        <button type="button" class="clip-chip" class:is-on={typeFilter === "all"} aria-pressed={typeFilter === "all"} onclick={() => chooseType("all")} disabled={locked} data-od-id={aid("type-all")}>全部</button>
+        <button type="button" class="clip-chip" class:is-on={typeFilter === "text"} aria-pressed={typeFilter === "text"} onclick={() => chooseType("text")} disabled={locked} data-od-id={aid("type-text")}>文本</button>
+        <button type="button" class="clip-chip" class:is-on={typeFilter === "link"} aria-pressed={typeFilter === "link"} onclick={() => chooseType("link")} disabled={locked} data-od-id={aid("type-link")}>链接</button>
         <button type="button" class="clip-chip" class:is-on={typeFilter === "image"} aria-pressed={typeFilter === "image"} onclick={() => chooseType("image")} disabled={locked}>图片</button>
         <button type="button" class="clip-chip" class:is-on={typeFilter === "file"} aria-pressed={typeFilter === "file"} onclick={() => chooseType("file")} disabled={locked}>文件</button>
       </div>
       <span class="clip-vsep" aria-hidden="true"></span>
       <div class="clip-chips clip-collchips" role="group" aria-label="集合">
-        <button type="button" class="clip-chip" class:is-on={collectionFilter === null} aria-pressed={collectionFilter === null} onclick={() => chooseCollection(null)} disabled={locked}>全部</button>
-        {#each collections as collection (collection.id)}
-          <button type="button" class="clip-chip" class:is-on={collectionFilter === collection.id} aria-pressed={collectionFilter === collection.id} onclick={() => chooseCollection(collection.id)} disabled={locked}>{collection.name}</button>
+        <button type="button" class="clip-chip" class:is-on={collectionFilter === null} aria-pressed={collectionFilter === null} onclick={() => chooseCollection(null)} disabled={locked} data-od-id={aid("coll-all")}>全部</button>
+        {#each collections as collection, index (collection.id)}
+          <button type="button" class="clip-chip" class:is-on={collectionFilter === collection.id} aria-pressed={collectionFilter === collection.id} onclick={() => chooseCollection(collection.id)} disabled={locked} data-od-id={index === 0 ? aid("coll-common") : undefined}>{collection.name}</button>
         {/each}
       </div>
       <span class="clip-spring"></span>
-      <button type="button" class="clip-topbtn" title="片段：复用型文本模板" onclick={() => openSnippets(null)} disabled={locked}><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M4.4 5 2.2 7l2.2 2M9.6 5l2.2 2-2.2 2M8 3.4 6 10.6"/></svg>片段</button>
-      <button type="button" class="clip-help" aria-label="快捷键速查" title="快捷键速查（?）" onclick={() => (shortcutsOpen = true)}>?</button>
+      <button type="button" class="clip-topbtn" title="片段：复用型文本模板" onclick={() => openSnippets(null)} disabled={locked} data-od-id={aid("snippets")}><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M4.4 5 2.2 7l2.2 2M9.6 5l2.2 2-2.2 2M8 3.4 6 10.6"/></svg>片段</button>
+      <button type="button" class="clip-help" aria-label="快捷键速查" title="快捷键速查（?）" onclick={() => (shortcutsOpen = true)} data-od-id={aid("help")}>?</button>
     </div>
-    <div class="clip-cards" bind:this={cardsEl} role="listbox" aria-label="剪贴板条目" tabindex="0" hidden={visible.length === 0} aria-activedescendant={selected ? `clip-card-${selected.id}` : undefined}>
+    <div class="clip-cards" class:clip-cards--focus-ring={anchorKey === "default" || anchorKey === "search"} bind:this={cardsEl} role="listbox" aria-label="剪贴板条目" tabindex="0" hidden={visible.length === 0} aria-activedescendant={selected ? `clip-card-${selected.id}` : undefined} data-od-id={aid("cards")}>
       <div class="clip-track" bind:this={trackEl}>
         {#each visible as item, index (item.id)}
           <PopupCard
@@ -1501,65 +1584,57 @@
         {/each}
       </div>
     </div>
-    {#if showFailed}
-      <div class="clip-empty clip-s-empty">
-        <div class="clip-empty-title"><svg class="clip-empty-ico is-error" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.2 14.2 13.2H1.8z"/><path d="M8 6.4v3.4M8 11.5v.2"/></svg>读取剪贴板失败</div>
-        <div class="clip-empty-sub">历史库可能正被其他进程占用或已损坏；搜索词与筛选会保留。</div>
-        <div class="clip-empty-actions"><button type="button" class="clip-btn clip-btn--sm clip-btn--primary" onclick={() => void rehydrate()}>重试</button><button type="button" class="clip-btn clip-btn--sm" onclick={() => void openMainPanel()}>打开主面板查看</button></div>
+    <div class="clip-empty" hidden={!showNoResult} data-od-id={aid("empty-noresult")}>
+      <div class="clip-empty-title"><svg class="clip-empty-ico" viewBox="0 0 16 16" aria-hidden="true"><circle cx="6.8" cy="6.8" r="4"/><path d="m10 10 3.4 3.4"/></svg><span>{searchError ? `搜索出错：${searchError}` : query.trim() ? `没有匹配 “${query.trim()}” 的内容` : "没有匹配当前筛选的内容"}</span></div>
+      <div class="clip-empty-sub">输入即搜 · 大小写不敏感 · 空格分词 AND · 可叠加筛选条件</div>
+      <div class="clip-empty-actions"><button type="button" class="clip-btn clip-btn--sm" onclick={() => { if (query) clearSearch(); else resetAllFilters(); }}>清除搜索（Esc）</button><button type="button" class="clip-btn clip-btn--sm" onclick={() => (shortcutsOpen = true)}>查看快捷键</button></div>
+    </div>
+    <div class="clip-empty clip-s-empty" hidden={!showPausedEmpty} data-od-id={aid("empty-paused")}>
+      <div class="clip-empty-title"><svg class="clip-empty-ico is-warn" viewBox="0 0 16 16" aria-hidden="true"><rect x="4.2" y="3.2" width="2.6" height="9.6" rx=".8" fill="currentColor" stroke="none"/><rect x="9.2" y="3.2" width="2.6" height="9.6" rx=".8" fill="currentColor" stroke="none"/></svg>监听已暂停</div>
+      <div class="clip-empty-sub">暂停期间不会记录新的复制内容；恢复后继续采集，已有历史不受影响。</div>
+      <div class="clip-empty-actions"><button type="button" class="clip-btn clip-btn--sm clip-btn--tint" onclick={() => void togglePause()}>恢复监听（⌘T）</button><button type="button" class="clip-btn clip-btn--sm" onclick={() => void openMainPanel()}>打开主面板</button></div>
+    </div>
+    <div class="clip-empty clip-s-empty" hidden={!showFailed} data-od-id={aid("empty-failed")}>
+      <div class="clip-empty-title"><svg class="clip-empty-ico is-error" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.2 14.2 13.2H1.8z"/><path d="M8 6.4v3.4M8 11.5v.2"/></svg>读取剪贴板失败</div>
+      <div class="clip-empty-sub">历史库可能正被其他进程占用或已损坏；搜索词与筛选会保留。</div>
+      <div class="clip-empty-actions"><button type="button" class="clip-btn clip-btn--sm clip-btn--primary" onclick={() => void rehydrate()}>重试</button><button type="button" class="clip-btn clip-btn--sm" onclick={() => void openMainPanel()}>打开主面板查看</button></div>
+    </div>
+    <div class="clip-empty clip-s-empty" hidden={!showNoHistory} data-od-id={aid("empty-nohistory")}>
+      <div class="clip-empty-title">还没有剪贴板记录</div>
+      <div class="clip-steps">
+        <span class="clip-step"><span class="clip-step-num">1</span>复制任意文字或图片</span>
+        <span class="clip-step-arrow" aria-hidden="true">→</span>
+        <span class="clip-step"><span class="clip-step-num">2</span>按 <kbd>⌥⌘V</kbd> 唤起本条</span>
+        <span class="clip-step-arrow" aria-hidden="true">→</span>
+        <span class="clip-step"><span class="clip-step-num">3</span>用 <kbd>↵</kbd> 粘贴回原应用</span>
       </div>
-    {:else if showPausedEmpty}
-      <div class="clip-empty clip-s-empty">
-        <div class="clip-empty-title"><svg class="clip-empty-ico is-warn" viewBox="0 0 16 16" aria-hidden="true"><rect x="4.2" y="3.2" width="2.6" height="9.6" rx=".8" fill="currentColor" stroke="none"/><rect x="9.2" y="3.2" width="2.6" height="9.6" rx=".8" fill="currentColor" stroke="none"/></svg>监听已暂停</div>
-        <div class="clip-empty-sub">暂停期间不会记录新的复制内容；恢复后继续采集，已有历史不受影响。</div>
-        <div class="clip-empty-actions"><button type="button" class="clip-btn clip-btn--sm clip-btn--tint" onclick={() => void togglePause()}>恢复监听（⌘T）</button><button type="button" class="clip-btn clip-btn--sm" onclick={() => void openMainPanel()}>打开主面板</button></div>
-      </div>
-    {:else if showNoHistory}
-      <div class="clip-empty">
-        <div class="clip-empty-title">还没有剪贴板记录</div>
-        <div class="clip-steps">
-          <span class="clip-step"><span class="clip-step-num">1</span>复制任意文字或图片</span>
-          <span class="clip-step-arrow" aria-hidden="true">→</span>
-          <span class="clip-step"><span class="clip-step-num">2</span>按 <kbd>⌥⌘V</kbd> 唤起本条</span>
-          <span class="clip-step-arrow" aria-hidden="true">→</span>
-          <span class="clip-step"><span class="clip-step-num">3</span>用 <kbd>↵</kbd> 粘贴回原应用</span>
-        </div>
-        <div class="clip-empty-actions"><button type="button" class="clip-btn clip-btn--sm" onclick={() => void openMainPanel()}>打开主面板</button><button type="button" class="clip-btn clip-btn--sm" onclick={() => (shortcutsOpen = true)}>查看快捷键</button></div>
-      </div>
-    {:else if showFavEmpty}
-      <div class="clip-empty">
-        <div class="clip-empty-title"><svg class="clip-empty-ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.2 9.9 6l4.1.6-3 2.9.7 4.1L8 11.6l-3.7 2 .7-4.1-3-2.9L6.1 6z"/></svg>还没有收藏</div>
-        <div class="clip-empty-sub">按 ⌘D 收藏常用内容，收藏不会改变列表顺序与当前选中</div>
-        <div class="clip-empty-actions"><button type="button" class="clip-btn clip-btn--sm" onclick={() => { resetAllFilters(); qEl?.focus(); }}>查看全部（Esc）</button><button type="button" class="clip-btn clip-btn--sm" onclick={() => (shortcutsOpen = true)}>查看快捷键</button></div>
-      </div>
-    {:else if showNoResult}
-      <div class="clip-empty">
-        <div class="clip-empty-title"><svg class="clip-empty-ico" viewBox="0 0 16 16" aria-hidden="true"><circle cx="6.8" cy="6.8" r="4"/><path d="m10 10 3.4 3.4"/></svg><span>{searchError ? `搜索出错：${searchError}` : query.trim() ? `没有匹配 “${query.trim()}” 的内容` : "没有匹配当前筛选的内容"}</span></div>
-        <div class="clip-empty-sub">输入即搜 · 大小写不敏感 · 空格分词 AND · 可叠加筛选条件</div>
-        <div class="clip-empty-actions"><button type="button" class="clip-btn clip-btn--sm" onclick={() => { if (query) clearSearch(); else resetAllFilters(); }}>清除搜索（Esc）</button><button type="button" class="clip-btn clip-btn--sm" onclick={() => (shortcutsOpen = true)}>查看快捷键</button></div>
-      </div>
-    {/if}
-    <div class="clip-foot">
+      <div class="clip-empty-actions"><button type="button" class="clip-btn clip-btn--sm" onclick={() => void openMainPanel()}>打开主面板</button><button type="button" class="clip-btn clip-btn--sm" onclick={() => (shortcutsOpen = true)}>查看快捷键</button></div>
+    </div>
+    <div class="clip-empty" hidden={!showFavEmpty} data-od-id={aid("empty")}>
+      <div class="clip-empty-title"><svg class="clip-empty-ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.2 9.9 6l4.1.6-3 2.9.7 4.1L8 11.6l-3.7 2 .7-4.1-3-2.9L6.1 6z"/></svg>还没有收藏</div>
+      <div class="clip-empty-sub">按 ⌘D 收藏常用内容，收藏不会改变列表顺序与当前选中</div>
+      <div class="clip-empty-actions"><button type="button" class="clip-btn clip-btn--sm" onclick={() => { resetAllFilters(); qEl?.focus(); }}>查看全部（Esc）</button><button type="button" class="clip-btn clip-btn--sm" onclick={() => (shortcutsOpen = true)}>查看快捷键</button></div>
+    </div>
+    <div class="clip-foot" data-od-id={aid("foot")}>
       {#if canPaste}
-        <div class="clip-keys"><span><kbd>↵</kbd> 粘贴</span><span><kbd>⌥↵</kbd> 纯文本</span><span><kbd>⌘↵</kbd> 仅复制</span><span><kbd>空格</kbd> 预览</span><span><kbd>⌘D</kbd> 收藏</span></div>
+        <div class="clip-keys" data-od-id={aid("keys")}><span><kbd>↵</kbd> 粘贴</span><span><kbd>⌥↵</kbd> 纯文本</span><span><kbd>⌘↵</kbd> 仅复制</span><span><kbd>空格</kbd> 预览</span><span><kbd>⌘D</kbd> 收藏</span></div>
       {:else}
         <span class="clip-fallback"><svg class="clip-ficon" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M8 4.6v4M8 11.1v.2"/></svg><span>直接粘贴需要辅助功能权限 · <button type="button" class="clip-linkbtn" onclick={() => void api.openAccessibilitySettings()}>去开启</button><span class="clip-fallback-sep">｜</span><button type="button" class="clip-linkbtn" onclick={() => { if (selected) void copySelected(selected); }}>仅复制</button></span></span>
       {/if}
       <div class="clip-footnote"><b>{favOnly ? "收藏" : collectionFilter !== null ? (collections.find((entry) => entry.id === collectionFilter)?.name ?? "—") : "全部"}</b><span class="dot">·</span><span>{selectedIndex >= 0 ? selectedIndex + 1 : 0} / {visible.length}</span></div>
     </div>
     {#if locked}
-      <LockZone formOpen={lockFormOpen} bind:passcode message={lockCooldown > 0 ? `请 ${lockCooldown} 秒后再试` : lockMessage} error={lockError} busy={unlocking} cooldown={lockCooldown} onUnlockClick={() => { lockFormOpen = true; lockMessage = ""; lockError = false; }} onCancel={() => { lockFormOpen = false; passcode = ""; lockMessage = ""; lockError = false; }} onSubmit={(code) => void submitUnlock(code)} />
+      <LockZone formOpen={lockFormOpen} bind:passcode message={lockCooldown > 0 ? `请 ${lockCooldown} 秒后再试` : lockMessage} error={lockError} busy={unlocking} cooldown={lockCooldown} aid={aid} onUnlockClick={() => { lockFormOpen = true; lockMessage = ""; lockError = false; }} onCancel={() => { lockFormOpen = false; passcode = ""; lockMessage = ""; lockError = false; }} onSubmit={(code) => void submitUnlock(code)} />
     {/if}
   </div>
 
-  {#if status?.paused && !locked && !dismissed}
-    <div class="clip-paused-banner"><span class="clip-paused-dot"></span>采集已暂停 · <kbd>⌘T</kbd> 恢复</div>
-  {/if}
+  <div class="clip-paused-banner" hidden={!(status?.paused && !locked && !dismissed)} data-od-id={aid("paused-banner")}><span class="clip-paused-dot"></span>采集已暂停 · <kbd>⌘T</kbd> 恢复</div>
 
   {#if query.trim() && !previewOpen && !filtersOpen && !actionsOpen && !shortcutsOpen && !snippetsOpen && !organizeOpen && !trashOpen && !confirmOpen && !importOpen && resultNotice === null}
-    <div class="clip-search-pop">
-      <span class="clip-suggest-lbl">建议</span>
-      {#each searchSuggestions as suggestion (suggestion.key)}
-        <button type="button" class="clip-fchip" onclick={suggestion.apply}>{suggestion.label}{#if suggestion.count !== null}<span class="n">{suggestion.count}</span>{/if}</button>
+    <div class="clip-search-pop" data-od-id={aid("search-pop")}>
+      <span class="clip-suggest-lbl" data-od-id={aid("suggest-label")}>建议</span>
+      {#each searchSuggestions as suggestion, index (suggestion.key)}
+        <button type="button" class="clip-fchip" onclick={suggestion.apply} data-od-id={aid(`suggest-${index}`)}>{suggestion.label}{#if suggestion.count !== null}<span class="n">{suggestion.count}</span>{/if}</button>
       {/each}
     </div>
   {/if}
@@ -1569,6 +1644,7 @@
       item={selected}
       revealed={revealed?.id === selected.id ? revealed : null}
       {query}
+      aid={aid}
       onClose={closePreview}
       onToggleFav={() => selected && void toggleFav(selected)}
       onCopy={() => selected && void copySelected(selected)}
@@ -1597,6 +1673,7 @@
       {tags}
       {collections}
       shownCount={visible.length}
+      aid={aid}
       onType={chooseType}
       onSource={(value) => { sourceFilter = value; void loadList(); }}
       onTag={(value) => { tagFilter = value; void loadList(); }}
@@ -1609,7 +1686,7 @@
   {/if}
 
   {#if actionsOpen}
-    <ActionsPop selected={selected} onAction={handleAction} onClose={() => (actionsOpen = false)} />
+    <ActionsPop selected={selected} onAction={handleAction} onClose={() => (actionsOpen = false)} aid={aid} />
   {/if}
 
   {#if shortcutsOpen}
@@ -1621,6 +1698,7 @@
       {queue}
       {itemsById}
       busy={stackBusy}
+      aid={aid}
       onPasteOne={(id) => void pasteQueueOne(id)}
       onRemove={removeFromQueue}
       onClear={clearQueue}
@@ -1634,6 +1712,7 @@
     <SnippetsPop
       {snippets}
       startEditor={snippetStartEditor}
+      aid={aid}
       onClose={() => (snippetsOpen = false)}
       onPaste={(snippet, rendered) => void pasteSnippet(snippet, rendered)}
       onCopy={(_snippet, rendered) => void copySnippet(rendered)}
@@ -1643,16 +1722,16 @@
   {/if}
 
   {#if organizeOpen && selected}
-    <OrganizePop item={selected} allTags={tags} {collections} onClose={() => (organizeOpen = false)} onSave={saveOrganize} onCreateCollection={createCollection} onDeleteCollection={deleteCollection} />
+    <OrganizePop item={selected} allTags={tags} {collections} aid={aid} onClose={() => (organizeOpen = false)} onSave={saveOrganize} onCreateCollection={createCollection} onDeleteCollection={deleteCollection} />
   {/if}
 
   {#if trashOpen}
-    <TrashPop items={trash} loading={trashLoading} onRestore={(ids) => void restoreTrash(ids)} onClearAll={() => void clearTrash()} onClose={() => (trashOpen = false)} />
+    <TrashPop items={trash} loading={trashLoading} aid={aid} onRestore={(ids) => void restoreTrash(ids)} onClearAll={() => void clearTrash()} onClose={() => (trashOpen = false)} />
   {/if}
 
   {#if confirmOpen}
-    <div class="clip-confirm-wrap" role="dialog" aria-live="polite" aria-label="破坏性操作确认">
-      <div class="clip-confirm clip-s-confirm">
+    <div class="clip-confirm-wrap" role="dialog" aria-live="polite" aria-label="破坏性操作确认" data-od-id={aid("wrap")}>
+      <div class="clip-confirm clip-s-confirm" data-od-id={aid("card")}>
         <div class="clip-s-cf-head">
           <span class="clip-s-cf-ico" class:is-busy={confirmBusy}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4.6h10M6 4.6V3.2h4v1.4M4.2 4.6l.6 8.4h6.4l.6-8.4"/></svg></span>
           <h2>{confirmBusy ? "正在移入最近删除…" : "删除所选条目？"}</h2>
@@ -1684,6 +1763,7 @@
       busy={importBusy}
       progress={importProgress}
       result={resultNotice}
+      aid={aid}
       onClose={() => { if (!importBusy) { importOpen = false; importPreview = null; } }}
       onCancel={() => { if (!importBusy) { importOpen = false; importPreview = null; } }}
       onConfirm={() => void confirmImport()}
@@ -1693,7 +1773,5 @@
   {/if}
 
   {/if}
-  {#if toast}
-    <div class="clip-toast" role="status" aria-live="polite">{toast}</div>
-  {/if}
+  <div class="clip-toast" role="status" aria-live="polite" hidden={!toast} data-od-id={aid("toast")}>{toast}</div>
 </div>

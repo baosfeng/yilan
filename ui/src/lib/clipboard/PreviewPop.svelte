@@ -27,6 +27,7 @@
     onPaste,
     onToggleReveal,
     onCopyOcr,
+    aid = () => undefined,
   }: {
     item: ClipItem;
     revealed?: ClipItem | null;
@@ -37,6 +38,7 @@
     onPaste: () => void;
     onToggleReveal: () => void;
     onCopyOcr: () => void;
+    aid?: (name: string) => string | undefined;
   } = $props();
 
   const kind = $derived(cardKind(item));
@@ -70,12 +72,12 @@
   }
 </script>
 
-<div class="clip-pop clip-pop--preview" role="dialog" aria-label="预览">
-  <div class="clip-pop-head">
+<div class="clip-pop clip-pop--preview" role="dialog" aria-label="预览" data-od-id={aid("pop")}>
+  <div class="clip-pop-head" data-od-id={aid("pop-head")}>
     <h2 class="clip-pop-title"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="2.6" width="12" height="10.8" rx="2"/><path d="M2 6h12"/></svg>预览 · {title}</h2>
     <span class="clip-pv-headright"><kbd>空格</kbd><span>关闭</span><button type="button" class="clip-pop-close" aria-label="关闭预览" onclick={onClose}>×</button></span>
   </div>
-  <div class="clip-pop-body">
+  <div class="clip-pop-body" data-od-id={aid("pop-body")}>
     <div class="clip-pv-meta">
       <span>{sourceName(item)}</span><span class="sep">·</span><span>{time}</span><span class="sep">·</span><span>复制 {item.copy_count} 次</span><span class="clip-pv-tag">{typeLabel(item)}</span>
     </div>
@@ -120,11 +122,11 @@
       <pre class="clip-pv-text" class:is-mono={kind === "code"}>{#each textSegments as segment}{#if segment.mark}<mark>{segment.text}</mark>{:else}{segment.text}{/if}{/each}</pre>
     {/if}
   </div>
-  <div class="clip-pop-foot">
+  <div class="clip-pop-foot" data-od-id={aid("pop-foot")}>
     <span class="clip-footnote">复制 {item.copy_count} 次 · {time}</span><span class="clip-spring"></span>
     {#if kind === "secret"}<button type="button" class="clip-btn clip-btn--sm" onclick={onToggleReveal}>{secretShown ? "隐藏" : "显示 30 秒"}</button>{/if}
-    <button type="button" class="clip-btn clip-btn--sm" aria-pressed={item.is_pinned} onclick={onToggleFav}>{item.is_pinned ? "取消收藏" : "收藏"}</button>
-    <button type="button" class="clip-btn clip-btn--sm" onclick={onCopy}>仅复制</button>
-    <button type="button" class="clip-btn clip-btn--sm clip-btn--primary" onclick={onPaste}>粘贴 ↵</button>
+    <button type="button" class="clip-btn clip-btn--sm" aria-pressed={item.is_pinned} onclick={onToggleFav} data-od-id={aid("pv-fav")}>{item.is_pinned ? "取消收藏" : "收藏"}</button>
+    <button type="button" class="clip-btn clip-btn--sm" onclick={onCopy} data-od-id={aid("pv-copy")}>仅复制</button>
+    <button type="button" class="clip-btn clip-btn--sm clip-btn--primary" onclick={onPaste} data-od-id={aid("pv-paste")}>粘贴 ↵</button>
   </div>
 </div>

@@ -180,12 +180,11 @@ let rows: ClipItem[] = EMPTY
 /// 栈顺序：队首为 1，与 stack_position 一一对应。
 let stackIds: string[] = EMPTY ? [] : ["clip-01", "clip-02", "clip-03"];
 
-let collections: ClipCollection[] = EMPTY
-  ? []
-  : [
-      { id: 1, name: "工作", count: 0, created_at: NOW - 1000 },
-      { id: 2, name: "常用模板", count: 0, created_at: NOW - 900 },
-    ];
+/// 集合是管理实体，空历史场景下仍可存在（计数按 0 计算），条内集合 chips 与真实产品一致。
+let collections: ClipCollection[] = [
+  { id: 1, name: "工作", count: 0, created_at: NOW - 1000 },
+  { id: 2, name: "常用模板", count: 0, created_at: NOW - 900 },
+];
 let nextCollectionId = 3;
 
 interface TrashEntry {

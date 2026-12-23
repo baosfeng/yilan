@@ -2,14 +2,14 @@
   import type { ClipItem } from "./types";
   import { sourceName, typeLabel } from "./popup";
 
-  let { selected = null, onAction, onClose }: { selected?: ClipItem | null; onAction: (action: string) => void; onClose: () => void } = $props();
+  let { selected = null, onAction, onClose, aid = () => undefined }: { selected?: ClipItem | null; onAction: (action: string) => void; onClose: () => void; aid?: (name: string) => string | undefined } = $props();
 
   const heading = $derived(selected ? `快捷动作 · ${sourceName(selected)} ${typeLabel(selected)}` : "快捷动作");
 </script>
 
-<div class="clip-pop clip-pop--actions" role="menu" aria-label="快捷动作">
-  <div class="clip-pop-head"><h2 class="clip-pop-title">{heading}</h2><button type="button" class="clip-pop-close" aria-label="关闭动作菜单" onclick={onClose}>×</button></div>
-  <div class="clip-actlist">
+<div class="clip-pop clip-pop--actions" role="menu" aria-label="快捷动作" data-od-id={aid("pop")}>
+  <div class="clip-pop-head" data-od-id={aid("pop-head")}><h2 class="clip-pop-title">{heading}</h2><button type="button" class="clip-pop-close" aria-label="关闭动作菜单" onclick={onClose}>×</button></div>
+  <div class="clip-actlist" data-od-id={aid("actlist")}>
     <button type="button" class="clip-act-item" role="menuitem" onclick={() => onAction("paste")}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5.4 3.2h5.2"/><rect x="3.4" y="3.8" width="9.2" height="10" rx="1.8"/><path d="M5.8 8h4.4M5.8 10.6h3"/></svg><span>粘贴到光标</span><span class="clip-act-key">↵</span></button>
     <button type="button" class="clip-act-item" role="menuitem" onclick={() => onAction("plain")}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4.2h10M3 8h7.6M3 11.8h5.4"/></svg><span>纯文本粘贴</span><span class="clip-act-key">⌥↵</span></button>
     <button type="button" class="clip-act-item" role="menuitem" onclick={() => onAction("copy")}><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5.4" y="5.4" width="7.4" height="8" rx="1.6"/><path d="M3.2 10.6V4.2a1.6 1.6 0 0 1 1.6-1.6h5.4"/></svg><span>仅复制</span><span class="clip-act-key">⌘↵</span></button>

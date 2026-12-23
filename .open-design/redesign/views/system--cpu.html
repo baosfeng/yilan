@@ -994,6 +994,7 @@ html[data-theme="dark"] .rd-idx-theme .rd-ic-moon { display: inline; }
 .rd-clip .clip-help:hover { color: var(--ink); border-color: var(--hairline-strong); }
 .rd-clip .clip-cards { position: relative; flex: 0 0 132px; height: 132px; overflow-x: clip; overflow-y: visible; overflow-clip-margin: 5px; outline: none; }
 .rd-clip .clip-cards:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 42%, transparent); outline-offset: -1px; border-radius: 10px; }
+.rd-clip .clip-cards.clip-cards--focus-ring { border-radius: 10px; }
 .rd-clip .clip-track { display: flex; align-items: flex-start; gap: 10px; height: 132px; margin: 0; padding: 0; transition: transform var(--dur) var(--ease); will-change: transform; }
 
 /* ---------- 卡片（固定 136×132） ---------- */
@@ -1371,6 +1372,8 @@ html[data-theme="dark"] .rd-idx-theme .rd-ic-moon { display: inline; }
 .rd-clip .clip-pv-img.has-img { padding: 6px; background: var(--fill); }
 .rd-clip .clip-pv-img.has-img img { max-width: 100%; max-height: 224px; object-fit: contain; border-radius: 8px; }
 .rd-clip.clip-win { width: 100vw; height: 100vh; }
+/* DEV mock 舞台：与原型 1280×800 画布同尺寸，便于 parity / 截图逐点对照（生产窗口用 clip-win）。 */
+.rd-clip.clip-stage { width: 1280px; height: 800px; flex: none; }
 .rd-clip.clip-win .clip-bar { left: 0; transform: none; width: 100%; }
 .rd-clip.clip-win .clip-pop--result { width: min(900px, calc(100% - 32px)); }
 .rd-clip .clip-pop { max-width: calc(100vw - 32px); }

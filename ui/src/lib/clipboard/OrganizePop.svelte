@@ -11,6 +11,7 @@
     onSave,
     onCreateCollection,
     onDeleteCollection,
+    aid = () => undefined,
   }: {
     item: ClipItem;
     allTags: ClipTag[];
@@ -19,6 +20,7 @@
     onSave: (tags: string[], collectionIds: number[]) => Promise<boolean>;
     onCreateCollection: (name: string) => Promise<ClipCollection | null>;
     onDeleteCollection: (id: number) => Promise<boolean>;
+    aid?: (name: string) => string | undefined;
   } = $props();
 
   let localTags = $state<string[]>([...item.tags]);
@@ -106,15 +108,15 @@
   }
 </script>
 
-<div class="clip-pop clip-pop--organize clip-s-org" role="dialog" aria-label="整理当前条" onkeydown={onContainerKey}>
-  <div class="clip-pop-head">
+<div class="clip-pop clip-pop--organize clip-s-org" role="dialog" aria-label="整理当前条" onkeydown={onContainerKey} data-od-id={aid("pop")}>
+  <div class="clip-pop-head" data-od-id={aid("pop-head")}>
     <div>
       <h2 class="clip-pop-title"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.6 4.2h10.8M2.6 8h10.8M2.6 11.8h6.2"/><circle cx="12.2" cy="11.8" r="1.3" fill="currentColor" stroke="none"/></svg>整理这一条</h2>
       <p class="clip-pop-sub">标签与集合只影响当前条；保存后立即在条内筛选生效。</p>
     </div>
     <button type="button" class="clip-pop-close" aria-label="关闭整理" onclick={onClose}>×</button>
   </div>
-  <div class="clip-pop-body">
+  <div class="clip-pop-body" data-od-id={aid("pop-body")}>
     <div class="clip-s-org-now">
       <span class="clip-appic clip-appic--{appKey(item)}">{appLetter(item)}</span>
       <div class="clip-s-org-main">
@@ -165,7 +167,7 @@
       </div>
     {/if}
   </div>
-  <div class="clip-pop-foot">
+  <div class="clip-pop-foot" data-od-id={aid("pop-foot")}>
     <span class="clip-pop-sub">{localTags.length} 个标签 · {localCollections.length} 个集合</span><span class="clip-spring"></span>
     <button type="button" class="clip-btn" disabled={saving} onclick={onClose}>取消</button>
     <button type="button" class="clip-btn clip-btn--primary" disabled={saving} onclick={() => void save()}>保存</button>

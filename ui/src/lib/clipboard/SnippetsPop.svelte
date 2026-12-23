@@ -10,6 +10,7 @@
     onCopy,
     onSave,
     onDelete,
+    aid = () => undefined,
   }: {
     snippets: ClipSnippet[];
     startEditor?: { id: string | null; name: string; body: string } | null;
@@ -18,6 +19,7 @@
     onCopy: (snippet: ClipSnippet, rendered: string) => void;
     onSave: (input: ClipSnippetInput) => Promise<boolean>;
     onDelete: (id: string) => Promise<boolean>;
+    aid?: (name: string) => string | undefined;
   } = $props();
 
   let q = $state("");
@@ -114,8 +116,8 @@
   }
 </script>
 
-<div class="clip-pop clip-pop--snippets" role="dialog" aria-label="片段" onkeydown={onContainerKey}>
-  <div class="clip-pop-head">
+<div class="clip-pop clip-pop--snippets" role="dialog" aria-label="片段" onkeydown={onContainerKey} data-od-id={aid("pop")}>
+  <div class="clip-pop-head" data-od-id={aid("pop-head")}>
     <div>
       <h2 class="clip-pop-title">{editing ? (editing.id ? "编辑片段" : "新建片段") : "片段 · 复用型文本模板"}</h2>
       <p class="clip-pop-sub">{editing ? "正文支持 {{date}} / {{weekday}} 等内置占位符与自定义 {{字段}}（最多 3 个）" : "占位符在粘贴时按当前时间渲染；含占位符的片段先填 1 行字段（最多 3 个），再按 ↵ 粘贴"}</p>
@@ -123,26 +125,26 @@
     <button type="button" class="clip-pop-close" aria-label="关闭片段" onclick={onClose}>×</button>
   </div>
   {#if editing}
-    <div class="clip-pop-body">
+    <div class="clip-pop-body" data-od-id={aid("pop-body")}>
       <div class="clip-field">名称<input class="clip-input" type="text" maxlength="60" placeholder="片段名称" aria-label="片段名称" spellcheck="false" bind:value={editing.name} /></div>
       <div class="clip-field" style="margin-top:8px">正文<textarea class="clip-textarea" rows="6" placeholder={"片段正文，可用 {{date}} 等占位符"} aria-label="片段正文" spellcheck="false" bind:value={editing.body}></textarea></div>
       {#if saveError}<p class="clip-notice clip-notice--error" role="alert" style="margin-top:6px">{saveError}</p>{/if}
     </div>
-    <div class="clip-pop-foot">
+    <div class="clip-pop-foot" data-od-id={aid("pop-foot")}>
       {#if editing.id}<button type="button" class="clip-btn clip-btn--sm clip-btn--danger" disabled={saving} onclick={() => void removeEditing()}>删除片段</button>{/if}
       <span class="clip-spring"></span>
       <button type="button" class="clip-btn" disabled={saving} onclick={() => { editing = null; saveError = ""; }}>取消</button>
       <button type="button" class="clip-btn clip-btn--primary" disabled={saving} onclick={() => void saveEditor()}>保存片段</button>
     </div>
   {:else}
-    <div class="clip-snips-top">
+    <div class="clip-snips-top" data-od-id={aid("pop-top")}>
       <label class="clip-snips-search"><svg viewBox="0 0 14 14" aria-hidden="true"><circle cx="6.2" cy="6.2" r="4"/><path d="m9.4 9.4 3 3"/></svg><input type="search" placeholder="搜索片段…" aria-label="搜索片段" spellcheck="false" autocomplete="off" bind:value={q} /></label>
       <button type="button" class="clip-btn clip-btn--sm" onclick={() => { editing = { id: null, name: "", body: selected ? "" : "" }; saveError = ""; }}>＋ 新建片段</button>
       <span class="clip-empty-note">点卡片选中 · 双击或 ↵ 粘贴 · Esc 返回历史</span>
       <span class="clip-spring"></span>
       {#if notice}<span class="clip-notice clip-notice--ok" role="status">{notice}</span>{/if}
     </div>
-    <div class="clip-pop-body">
+    <div class="clip-pop-body" data-od-id={aid("pop-body")}>
       <div class="clip-snips-grid">
         {#each filtered as snippet (snippet.id)}
           <div class="clip-snip" class:is-on={selected?.id === snippet.id} role="button" tabindex="0" onclick={() => (selectedId = snippet.id)} ondblclick={() => { selectedId = snippet.id; onPaste(snippet, renderWithValues(snippet.body, selected?.id === snippet.id ? values : defaultFillValues(placeholderTokens(snippet.body).slice(0, 3)))); }}>
@@ -165,7 +167,7 @@
         </div>
       {/if}
     </div>
-    <div class="clip-pop-foot">
+    <div class="clip-pop-foot" data-od-id={aid("pop-foot")}>
       <span class="clip-pop-sub">片段来自主面板 › 片段管理；此处只做选择、占位符渲染与粘贴</span><span class="clip-spring"></span>
       <button type="button" class="clip-btn clip-btn--sm" disabled={!selected} onclick={() => { if (selected) { editing = { id: selected.id, name: selected.name, body: selected.body }; saveError = ""; } }}>编辑片段</button>
       <button type="button" class="clip-btn clip-btn--sm" disabled={!selected} onclick={() => selected && onCopy(selected, rendered)}>复制渲染结果</button>

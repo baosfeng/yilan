@@ -9,6 +9,7 @@
     onUnlockClick,
     onCancel,
     onSubmit,
+    aid = () => undefined,
   }: {
     formOpen: boolean;
     passcode?: string;
@@ -19,6 +20,7 @@
     onUnlockClick: () => void;
     onCancel: () => void;
     onSubmit: (passcode: string) => void;
+    aid?: (name: string) => string | undefined;
   } = $props();
 
   let inputEl = $state<HTMLInputElement | undefined>();
@@ -32,7 +34,7 @@
   }
 </script>
 
-<div class="clip-s-lockzone" role="dialog" aria-label="一览已锁定">
+<div class="clip-s-lockzone" role="dialog" aria-label="一览已锁定" data-od-id={aid("lockzone")}>
   {#if !formOpen}
     <div class="clip-s-lock-idle">
       <svg class="clip-s-lock-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2.4"/><path d="M8.4 10.5V8a3.6 3.6 0 0 1 7.2 0v2.5"/><circle cx="12" cy="15.4" r="1.3" fill="currentColor" stroke="none"/></svg>
