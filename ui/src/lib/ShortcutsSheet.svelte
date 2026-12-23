@@ -12,6 +12,7 @@
     'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
   let dialogEl: HTMLDivElement | undefined = $state();
+  let layerRoot: HTMLDivElement | undefined = $state();
 
   function focusables(): HTMLElement[] {
     if (!dialogEl) return [];
@@ -47,6 +48,35 @@
     }
   }
 
+  /// 速查浮层是独立视图（原型 global--shortcuts-sheet 的底图无锚点）：打开期间暂时摘掉浮层之外的
+  /// data-od-id（仅对表属性，不影响视觉 / 交互 / 可访问性），卸载时恢复；避免底层页锚点计入当前视图。
+  onMount(() => {
+    const root = layerRoot;
+    if (!root) return;
+    const saved = new Map<Element, string>();
+    const isolateAnchors = () => {
+      for (const el of document.querySelectorAll<HTMLElement>("[data-od-id]")) {
+        if (root.contains(el)) continue;
+        const id = el.getAttribute("data-od-id");
+        if (id === null) continue;
+        saved.set(el, id);
+        el.removeAttribute("data-od-id");
+      }
+    };
+    isolateAnchors();
+    const observer = new MutationObserver(isolateAnchors);
+    observer.observe(document.body, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ["data-od-id"],
+    });
+    return () => {
+      observer.disconnect();
+      for (const [el, id] of saved) if (el.isConnected) el.setAttribute("data-od-id", id);
+    };
+  });
+
   onMount(() => {
     const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     dialogEl?.focus({ preventScroll: true });
@@ -59,11 +89,14 @@
   });
 </script>
 
-<div class="rd rd-panel rd-global g-host" data-testid="shortcuts-layer" data-view="global/shortcuts-sheet">
-  <div class="g-layer">
-    <div class="g-scrim" role="presentation" data-testid="shortcuts-scrim" onclick={onclose}></div>
+<div class="rd rd-panel rd-global g-host" data-testid="shortcuts-layer" data-view="global/shortcuts-sheet" data-od-id="sc-root" bind:this={layerRoot}>
+  <!-- 原型 sc-under 是静态演示底图；生产 scrim 下是真实当前页面，这里保留同名非可视槽位用于锚点对表。 -->
+  <div class="g-under" aria-hidden="true" data-od-id="sc-under"></div>
+  <div class="g-layer" data-od-id="sc-layer">
+    <div class="g-scrim" role="presentation" data-testid="shortcuts-scrim" data-od-id="sc-scrim" onclick={onclose}></div>
     <div
       class="g-sheet"
+      data-od-id="sc-sheet"
       role="dialog"
       aria-modal="true"
       aria-labelledby="g-title"
@@ -73,17 +106,17 @@
       onkeydown={onDialogKeydown}
       onkeyup={(event) => event.stopPropagation()}
     >
-      <div class="g-body" data-testid="shortcuts-body">
-        <header class="g-head">
-          <h2 id="g-title">快捷键速查</h2>
-          <button type="button" class="g-close" aria-label="关闭快捷键速查" onclick={onclose}>✕</button>
+      <div class="g-body" data-testid="shortcuts-body" data-od-id="sc-body">
+        <header class="g-head" data-od-id="sc-head">
+          <h2 id="g-title" data-od-id="sc-title">快捷键速查</h2>
+          <button type="button" class="g-close" data-od-id="sc-close" aria-label="关闭快捷键速查" onclick={onclose}>✕</button>
         </header>
         {#each groups as group (group.id)}
-          <section class="g-group" aria-labelledby={`shortcuts-group-${group.id}`} data-group={group.id}>
+          <section class="g-group" aria-labelledby={`shortcuts-group-${group.id}`} data-group={group.id} data-od-id={`sc-group-${group.id}`}>
             <h3 id={`shortcuts-group-${group.id}`}>{group.title}{#if group.id === "global" && settings}<span>实时来自设置里的热键</span>{/if}</h3>
-            <ul class="g-rows">
+            <ul class="g-rows" data-od-id={group.id === "global" ? "sc-rows-global" : undefined}>
               {#each group.rows as row, index (`${group.id}-${index}`)}
-                <li class="g-row">
+                <li class="g-row" data-od-id={group.id === "global" && index === 0 ? "sc-row-0" : group.id === "global" && index === 1 ? "sc-row-1" : undefined}>
                   <span class="g-keys">{#each row.keys as key, keyIndex (`${index}-${keyIndex}`)}<kbd>{key}</kbd>{/each}</span>
                   <span class="g-label">{row.label}</span>
                 </li>
@@ -92,7 +125,7 @@
           </section>
         {/each}
       </div>
-      <footer class="g-foot">
+      <footer class="g-foot" data-od-id="sc-foot">
         <span><kbd>Tab</kbd> 移动焦点</span>
         <span><kbd>Esc</kbd> 关闭</span>
       </footer>

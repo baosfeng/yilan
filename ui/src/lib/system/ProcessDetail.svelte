@@ -6,7 +6,7 @@
   import { formatStartTime } from "./shared";
 
   /// 进程详情内容（原型 system/09-process-detail.html + 05-pressure 内嵌 .sys-pd）：
-  /// inline=true 供进程树卡片内嵌；否则直接放进独立详情页的 .sys-card。
+  /// inline=true 供进程树卡片内嵌（anchor 落在 .sys-pd）；detailAnchors=true 供独立页（pd-* 锚点）。
   let {
     detail = null,
     fallback = null,
@@ -20,6 +20,8 @@
     onCloseNavigate = undefined,
     fullHref = undefined,
     onFullNavigate = undefined,
+    anchor = undefined,
+    detailAnchors = false,
   }: {
     detail?: ProcessDetailData | null;
     fallback?: ProcessTreeNode | null;
@@ -34,6 +36,10 @@
     /// 独立进程详情页入口（?tab=system&detail=process-detail&pid=…）。
     fullHref?: string;
     onFullNavigate?: () => void;
+    /// 内嵌 .sys-pd 的原型锚点（prs-pd / pt-pd）。
+    anchor?: string;
+    /// 独立进程详情页的原型锚点 pd-*（原型 09）。
+    detailAnchors?: boolean;
   } = $props();
 
   const resolvedName = $derived(detail?.name ?? fallback?.name ?? "");
@@ -61,18 +67,18 @@
   }
 </script>
 
-{#snippet cell(k: string, v: string)}
-  <div class="sys-pd-cell"><span class="sys-pd-k">{k}</span><span class="sys-pd-v" title={v}>{v}</span></div>
+{#snippet cell(k: string, v: string, cellAnchor: string | undefined = undefined)}
+  <div class="sys-pd-cell" data-od-id={cellAnchor}><span class="sys-pd-k">{k}</span><span class="sys-pd-v" title={v}>{v}</span></div>
 {/snippet}
 
 {#snippet content()}
-  <div class="sys-pd-head">
+  <div class="sys-pd-head" data-od-id={detailAnchors ? "pd-headrow" : undefined}>
     <ProcessIcon name={resolvedName} large />
     <div class="sys-pd-id">
       {#if fullHref && resolvedName}
-        <a class="sys-pd-name" href={fullHref} title={`${meta.zh} · ${resolvedName}`} onclick={(event) => { if (onFullNavigate) { event.preventDefault(); onFullNavigate(); } }}>{meta.zh}</a>
+        <a class="sys-pd-name" data-od-id={detailAnchors ? "pd-name" : undefined} href={fullHref} title={`${meta.zh} · ${resolvedName}`} onclick={(event) => { if (onFullNavigate) { event.preventDefault(); onFullNavigate(); } }}>{meta.zh}</a>
       {:else}
-        <span class="sys-pd-name" title={resolvedName ? `${meta.zh} · ${resolvedName}` : "进程详情"}>{resolvedName ? meta.zh : "—"}</span>
+        <span class="sys-pd-name" data-od-id={detailAnchors ? "pd-name" : undefined} title={resolvedName ? `${meta.zh} · ${resolvedName}` : "进程详情"}>{resolvedName ? meta.zh : "—"}</span>
       {/if}
       <span class="sys-pd-sub">
         <span class="sys-pd-raw" title={resolvedName}>{resolvedName || "—"}</span>
@@ -80,7 +86,7 @@
       </span>
     </div>
     {#if closeHref}
-      <a class="sys-iconbtn" href={closeHref} aria-label="关闭进程详情并返回进程树" title="关闭并返回进程树" onclick={(event) => { if (onCloseNavigate) { event.preventDefault(); onCloseNavigate(); } }}>
+      <a class="sys-iconbtn" data-od-id={detailAnchors ? "pd-close" : undefined} href={closeHref} aria-label="关闭进程详情并返回进程树" title="关闭并返回进程树" onclick={(event) => { if (onCloseNavigate) { event.preventDefault(); onCloseNavigate(); } }}>
         <svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8" /></svg>
       </a>
     {:else if onClose}
@@ -89,35 +95,36 @@
       </button>
     {/if}
   </div>
-  {#if loading}
-    <p class="sys-proc-loading">读取中…</p>
-  {:else if error}
-    <p class="sys-proc-error"><span>{error}</span></p>
-  {:else if exited || !detail}
-    <p class="sys-proc-empty">进程已退出</p>
-  {:else}
-    <div class="sys-pd-body">
-      <div class="sys-pd-grid">
-        {@render cell("CPU", pct(cpu))}
-        {@render cell("内存", bytes(mem))}
-        {@render cell("线程", threads !== null ? String(threads) : "—")}
-        {@render cell("打开文件", openFiles !== null ? String(openFiles) : "—")}
-        {@render cell("GPU 占比", pct(gpuRatio))}
-        {@render cell("GPU 累计", gpuSeconds(gpuTime))}
-        {@render cell("磁盘读（累计）", bytes(diskRead))}
-        {@render cell("磁盘写（累计）", bytes(diskWrite))}
-      </div>
-      <div class="sys-pd-paths">
-        <span class="sys-pd-pl">启动</span><span class="sys-pd-pv">{startText}</span>
-        <span class="sys-pd-pl">路径</span><span class="sys-pd-pv mono wrap" title={detail.exe ?? ""}>{detail.exe ?? "—"}</span>
-        <span class="sys-pd-pl">命令行</span><span class="sys-pd-pv mono wrap" title={detail.cmd ?? ""}>{detail.cmd ?? "—"}</span>
-      </div>
-    </div>
+  {#if loading || detailAnchors}
+    <p class="sys-proc-loading" hidden={!loading} data-od-id={detailAnchors ? "pd-loading" : undefined}>读取中…</p>
   {/if}
+  {#if error}
+    <p class="sys-proc-error" role="alert"><span>{error}</span></p>
+  {/if}
+  {#if exited || !detail || detailAnchors}
+    <p class="sys-proc-empty" hidden={!(exited || (!detail && !loading && !error))} data-od-id={detailAnchors ? "pd-exited" : undefined}>进程已退出</p>
+  {/if}
+  <div class="sys-pd-body" hidden={loading || !!error || exited || !detail} data-od-id={detailAnchors ? "pd-body" : undefined}>
+    <div class="sys-pd-grid" data-od-id={detailAnchors ? "pd-grid" : undefined}>
+      {@render cell("CPU", pct(cpu), detailAnchors ? "pd-cell-0" : undefined)}
+      {@render cell("内存", bytes(mem))}
+      {@render cell("线程", threads !== null ? String(threads) : "—")}
+      {@render cell("打开文件", openFiles !== null ? String(openFiles) : "—")}
+      {@render cell("GPU 占比", pct(gpuRatio))}
+      {@render cell("GPU 累计", gpuSeconds(gpuTime))}
+      {@render cell("磁盘读（累计）", bytes(diskRead))}
+      {@render cell("磁盘写（累计）", bytes(diskWrite), detailAnchors ? "pd-cell-7" : undefined)}
+    </div>
+    <div class="sys-pd-paths" data-od-id={detailAnchors ? "pd-paths" : undefined}>
+      <span class="sys-pd-pl">启动</span><span class="sys-pd-pv">{startText}</span>
+      <span class="sys-pd-pl">路径</span><span class="sys-pd-pv mono wrap" title={detail?.exe ?? ""}>{detail?.exe ?? "—"}</span>
+      <span class="sys-pd-pl">命令行</span><span class="sys-pd-pv mono wrap" title={detail?.cmd ?? ""}>{detail?.cmd ?? "—"}</span>
+    </div>
+  </div>
 {/snippet}
 
 {#if inline}
-  <div class="sys-pd" data-testid="proc-detail">{@render content()}</div>
+  <div class="sys-pd" data-testid="proc-detail" data-od-id={anchor}>{@render content()}</div>
 {:else}
   {@render content()}
 {/if}

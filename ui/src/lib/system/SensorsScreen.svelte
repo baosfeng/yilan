@@ -113,8 +113,9 @@
   subtitle={sensorSnap ? `IOHID · ${totalCount} 路${fans.length ? ` · ${fans.length} 风扇` : ""}` : "—"}
   {onBack}
   dataView="system/sensors"
+  anchorPrefix="sen"
 >
-  <section class="sys-card" aria-label="重点传感器历史">
+  <section class="sys-card" aria-label="重点传感器历史" data-od-id="sen-card-rows">
     <div class="sys-chead">
       <span class="sys-ctitle"><i class="sys-dot violet"></i>重点传感器历史</span>
       <span class="sys-meta">{historySeries.length > 0 ? `${historySeries.length} 路 · 10s 采样 · 24h` : "—"}</span>
@@ -128,10 +129,10 @@
     {:else if historySeries.length === 0}
       <p class="sys-empty">暂无历史采样 —</p>
     {:else}
-      <div class="sys-hrows">
-        {#each historySeries as item (item.key)}
+      <div class="sys-hrows" data-od-id="sen-hrows">
+        {#each historySeries as item, i (item.key)}
           {@const path = sparkPath(item)}
-          <div class="sys-hrow">
+          <div class="sys-hrow" data-od-id={i === 0 ? "sen-hrow-0" : i === 1 ? "sen-hrow-1" : i === 4 ? "sen-hrow-4" : undefined}>
             <span class="sys-hname" title={item.label}>{item.label}</span>
             <strong class="sys-hvalue">{seriesText(item)}</strong>
             <svg class="sys-hspark" viewBox="0 0 64 24" preserveAspectRatio="none" aria-hidden="true">
@@ -155,21 +156,22 @@
   </section>
 
   {#if tempSeries.length > 0 || fanSeries.length > 0}
-    <div class="sys-histbar">
+    <div class="sys-histbar" data-od-id="sen-histbar">
       <span class="sys-histbar-label">历史</span>
       <div class="sys-seg" role="group" aria-label="传感器历史类型">
         <button type="button" aria-pressed={historyKind === "temp"} onclick={() => (historyKind = "temp")}>温度</button>
         <button type="button" aria-pressed={historyKind === "fan"} onclick={() => (historyKind = "fan")}>风扇</button>
       </div>
     </div>
-    {#if historyKind === "temp" && tempSeries.length > 0}
-      <HistoryCurve title="温度历史" accent="amber" unit="celsius" series={tempSeries} mode="sensors" {liveText} />
-    {:else if fanSeries.length > 0}
-      <HistoryCurve title="风扇历史" accent="cyan" unit="rpm" series={fanSeries} mode="sensors" {liveText} />
+    {#if tempSeries.length > 0}
+      <HistoryCurve title="温度历史" accent="amber" unit="celsius" series={tempSeries} mode="sensors" {liveText} anchor="sen-card-temp" plotAnchor="sen-temp-plot" hidden={historyKind !== "temp"} />
+    {/if}
+    {#if fanSeries.length > 0}
+      <HistoryCurve title="风扇历史" accent="cyan" unit="rpm" series={fanSeries} mode="sensors" {liveText} anchor="sen-card-fan" hidden={historyKind !== "fan"} />
     {/if}
   {/if}
 
-  <section class="sys-card" aria-label="逐路读数">
+  <section class="sys-card" aria-label="逐路读数" data-od-id="sen-card-groups">
     <div class="sys-chead">
       <span class="sys-ctitle"><i class="sys-dot blue"></i>逐路读数</span>
       <span class="sys-meta">{availableCount} / {totalCount} 有读数</span>
@@ -177,7 +179,7 @@
     {#if groups.length === 0}
       <p class="sys-empty">传感器探针不可用（私有 API 缺失或非 macOS）</p>
     {:else}
-      <div class="sys-groups">
+      <div class="sys-groups" data-od-id="sen-groups">
         {#each groups as group (group.category)}
           {@const open = expanded.has(group.category)}
           {@const rowsId = `sys-srows-${group.category}`}
@@ -187,6 +189,7 @@
             aria-expanded={open}
             aria-controls={rowsId}
             data-testid="sensor-group"
+            data-od-id={["cpu", "battery", "storage", "other"].includes(group.category) ? `sen-group-${group.category}` : undefined}
             onclick={() => toggle(group.category)}
           >
             <span class="sys-chev"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="m3.4 2 3.4 3-3.4 3" /></svg></span>
@@ -199,6 +202,7 @@
                 type="button"
                 class="sys-srow"
                 class:copied={copiedKey === sensor.key}
+                data-od-id={sensor.key === "PMU tdie0" ? "sen-row-0" : sensor.key === "gas gauge battery" ? "sen-row-battery" : sensor.key === "NAND CH0 temp" ? "sen-row-storage" : sensor.key === "PMU ibuck8" ? "sen-row-other" : undefined}
                 title={`${sensor.name} · 来源 ${group.label} · ${sensor.kind}`}
                 onclick={() => copyRow(sensor.name, sensorValueText(sensor), sensor.key)}
               >

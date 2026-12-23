@@ -10,6 +10,8 @@
     backDetail = null as string | null,
     onBack = undefined,
     dataView = "",
+    /// 原型锚点前缀（cpu / gpu / mem / disk / prs / sen / pt / he / pd）→ <prefix>-root/head/back/title。
+    anchorPrefix = "",
     children,
   }: {
     title: string;
@@ -19,6 +21,7 @@
     backDetail?: string | null;
     onBack?: () => void;
     dataView?: string;
+    anchorPrefix?: string;
     children: Snippet;
   } = $props();
 
@@ -40,10 +43,11 @@
 
 <svelte:window onkeydown={onKeydown} />
 
-<div class="rd rd-system" data-view={dataView || undefined} data-testid="detail-page">
-  <header class="sys-head">
+<div class="rd rd-system" data-view={dataView || undefined} data-testid="detail-page" data-od-id={anchorPrefix ? `${anchorPrefix}-root` : undefined}>
+  <header class="sys-head" data-od-id={anchorPrefix ? `${anchorPrefix}-head` : undefined}>
     <a
       class="sys-back"
+      data-od-id={anchorPrefix ? `${anchorPrefix}-back` : undefined}
       href={href("system", { detail: backDetail })}
       aria-label={backTitle}
       title={backTitle}
@@ -56,7 +60,7 @@
       <svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="m10 3.6-4.4 4.4L10 12.4" /></svg><span>{backLabel}</span>
     </a>
     <span class="sys-sep" aria-hidden="true">/</span>
-    <h1 class="sys-title">{title}</h1>
+    <h1 class="sys-title" data-od-id={anchorPrefix ? `${anchorPrefix}-title` : undefined}>{title}</h1>
     {#if subtitle}<span class="sys-sub">{subtitle}</span>{/if}
   </header>
   {@render children()}

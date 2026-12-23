@@ -113,7 +113,7 @@
 <div class="ph-n-hist-head">
   <span class="ph-block-title">速率历史</span>
   <span class="ph-n-legend"><i class="ph-n-ld down"></i>下行<i class="ph-n-ld up"></i>上行</span>
-  <div class="ph-seg" role="group" aria-label="速率历史时间范围">
+  <div class="ph-seg" role="group" aria-label="速率历史时间范围" data-od-id="nw-range">
     {#each HISTORY_RANGES as option (option)}
       <button
         type="button"
@@ -126,6 +126,7 @@
 {#if hasData}
   <svg
     class="ph-nchart"
+    data-od-id="nw-chart"
     viewBox={`0 0 ${W} ${H}`}
     preserveAspectRatio="none"
     role="img"

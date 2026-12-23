@@ -52,11 +52,11 @@
 {#if inDetail}
   <ProcessNetDetail {snap} enabled={processNetEnabled} />
 {:else}
-  <div class="rd rd-panel" data-view="panel/network">
-    <div class="ph-page ph-net">
+  <div class="rd rd-panel" data-view="panel/network" data-od-id="nw-root">
+    <div class="ph-page ph-net" data-od-id="nw-page">
       <NetworkHero {snap} />
       <ProcessNetCard {top} enabled={processNetEnabled} />
-      <section class="ph-card ph-n-wifi" aria-label="Wi‑Fi 链路" title={wifiTitle}>
+      <section class="ph-card ph-n-wifi" aria-label="Wi‑Fi 链路" title={wifiTitle} data-od-id="nw-wifi">
         <span class="ph-n-wico">
           <svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
             <path d="M2.2 5.8a8.6 8.6 0 0 1 11.6 0M4.5 8.3a5.2 5.2 0 0 1 7 0M6.6 10.6a2.1 2.1 0 0 1 2.8 0" />
@@ -64,7 +64,7 @@
           </svg>
         </span>
         <span class="ph-n-wname">Wi‑Fi</span>
-        <span class="ph-n-wstate" class:off={wifi === null}><i></i>{wifi ? "已连接" : "—"}</span>
+        <span class="ph-n-wstate" class:off={wifi === null} data-od-id="nw-wifi-state"><i></i>{wifi ? "已连接" : "—"}</span>
         <span class="ph-n-wmeta">
           <span>信道 {wifi ? wifi.channel : "—"}</span>
           <span>{wifi ? `${wifi.rssi < 0 ? "−" : ""}${Math.abs(wifi.rssi)} dBm` : "—"}</span>

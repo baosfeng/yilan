@@ -139,47 +139,47 @@
   }
 </script>
 
-<div class="rd rd-panel" data-view="panel/system">
-  <div class="ph-page ph-sys">
-    <div class="ph-sys-stack" data-testid="system-stack">
-      <div class="ph-head">
-        <h1 class="ph-h1">系统</h1>
+<div class="rd rd-panel" data-view="panel/system" data-od-id="sy-root">
+  <div class="ph-page ph-sys" data-od-id="sy-page">
+    <div class="ph-sys-stack" data-testid="system-stack" data-od-id="sy-stack">
+      <div class="ph-head" data-od-id="sy-head">
+        <h1 class="ph-h1" data-od-id="sy-title">系统</h1>
         <span class="ph-muted">采样 {sampleLabel} · {snap?.process_count ?? "—"} 进程</span>
         <span class="ph-spring"></span>
-        <div class="ph-sys-export">
-          <div class="ph-seg" role="group" aria-label="导出时间范围">
+        <div class="ph-sys-export" data-od-id="sy-export">
+          <div class="ph-seg" role="group" aria-label="导出时间范围" data-od-id="sy-export-range">
             {#each HISTORY_RANGES as option (option)}
               <button type="button" aria-pressed={option === exportRange} onclick={() => (exportRange = option)}>{option}</button>
             {/each}
           </div>
-          <button type="button" class="ph-btn" title="导出历史采样为 CSV（下一步选目录）" onclick={() => goExport("csv")}>CSV</button>
-          <button type="button" class="ph-btn" title="导出历史采样为 JSON（下一步选目录）" onclick={() => goExport("json")}>JSON</button>
+          <button type="button" class="ph-btn" data-od-id="sy-export-csv" title="导出历史采样为 CSV（下一步选目录）" onclick={() => goExport("csv")}>CSV</button>
+          <button type="button" class="ph-btn" data-od-id="sy-export-json" title="导出历史采样为 JSON（下一步选目录）" onclick={() => goExport("json")}>JSON</button>
         </div>
       </div>
 
-      <section class="ph-card ph-sys-quad" aria-label="关键读数">
+      <section class="ph-card ph-sys-quad" aria-label="关键读数" data-od-id="sy-vitals">
         {#if showCpu}
-          <div class="ph-sys-cell"><span class="k">CPU</span><strong class="v blue">{snap ? formatPercent(snap.cpu) : "—"}</strong></div>
+          <div class="ph-sys-cell" data-od-id="sy-vital-cpu"><span class="k">CPU</span><strong class="v blue">{snap ? formatPercent(snap.cpu) : "—"}</strong></div>
         {/if}
         {#if showGpu}
-          <div class="ph-sys-cell"><span class="k">GPU</span><strong class="v violet">{gpu ? formatPercent(gpu.usage) : "—"}</strong></div>
+          <div class="ph-sys-cell" data-od-id="sy-vital-gpu"><span class="k">GPU</span><strong class="v violet">{gpu ? formatPercent(gpu.usage) : "—"}</strong></div>
         {/if}
         {#if showMemory}
-          <div class="ph-sys-cell"><span class="k">内存</span><strong class="v green">{snap ? formatPercent(memRatio) : "—"}</strong></div>
+          <div class="ph-sys-cell" data-od-id="sy-vital-mem"><span class="k">内存</span><strong class="v green">{snap ? formatPercent(memRatio) : "—"}</strong></div>
         {/if}
-        <div class="ph-sys-cell"><span class="k">负载</span><strong class="v amber">{load ? formatLoad(load.one) : "—"}</strong></div>
+        <div class="ph-sys-cell" data-od-id="sy-vital-pressure"><span class="k">负载</span><strong class="v amber">{load ? formatLoad(load.one) : "—"}</strong></div>
       </section>
 
       <div class="ph-sys-duo">
         {#if showGpu}
-          <a class="ph-card ph-sys-card" href={href("system", { detail: "gpu" })} title="打开 GPU 详情" onclick={(event) => openDetail("gpu", event)}>
+          <a class="ph-card ph-sys-card" data-od-id="sy-card-gpu" href={href("system", { detail: "gpu" })} title="打开 GPU 详情" onclick={(event) => openDetail("gpu", event)}>
             <span class="ph-sys-chead"><span class="ph-sys-ctitle violet">GPU</span><span class="ph-muted">{gpu ? `显存 ${formatPercent(gpuMemRatio)}` : "—"}</span></span>
             <span class="ph-sys-tile"><strong class="ph-sys-mini violet">{gpu ? formatPercent(gpu.usage) : "—"}</strong><span class="ph-sys-meta">{gpuMemText}</span></span>
             <span class="ph-sys-bar"><i class="violet" style={`width:${Math.round(clamp01(gpuMemRatio) * 100)}%`}></i></span>
             <span class="ph-sys-meta">{gpuMeta}</span>
           </a>
         {/if}
-        <a class="ph-card ph-sys-card" href={href("system", { detail: "pressure" })} title="打开压力详情" onclick={(event) => openDetail("pressure", event)}>
+        <a class="ph-card ph-sys-card" data-od-id="sy-card-pressure" href={href("system", { detail: "pressure" })} title="打开压力详情" onclick={(event) => openDetail("pressure", event)}>
           <span class="ph-sys-chead"><span class="ph-sys-ctitle amber">压力</span><span class="ph-muted">{pressureRight}</span></span>
           <span class="ph-sys-tile"><strong class="ph-sys-mini amber">{load ? formatLoad(load.one) : "—"}</strong><span class="ph-sys-meta" title={topProc ? `Top ${topProc.name} ${topProc.cpu != null ? formatPercent(topProc.cpu) : "—"}` : "Top 进程 —"}>{topProcText}</span></span>
           <span class="ph-sys-meta">{pressureMetaLine}</span>
@@ -189,7 +189,7 @@
       {#if showDisk || showMemory}
         <div class="ph-sys-duo">
           {#if showDisk}
-            <a class="ph-card ph-sys-card" href={href("system", { detail: "disk" })} title="打开磁盘详情" onclick={(event) => openDetail("disk", event)}>
+            <a class="ph-card ph-sys-card" data-od-id="sy-card-disk" href={href("system", { detail: "disk" })} title="打开磁盘详情" onclick={(event) => openDetail("disk", event)}>
               <span class="ph-sys-chead"><span class="ph-sys-ctitle cyan">磁盘</span><span class="ph-muted">{disk && disk.iops !== null ? `${formatIops(disk.iops)} IOPS` : "—"}</span></span>
               <span class="ph-sys-pair"><span class="d">↓ {disk ? formatRate(disk.read_bps) : "—"}</span><span class="u">↑ {disk ? formatRate(disk.write_bps) : "—"}</span></span>
               <span class="ph-sys-bar"><i class="cyan" style={`width:${Math.round(clamp01(diskUsedRatio) * 100)}%`}></i></span>
@@ -197,7 +197,7 @@
             </a>
           {/if}
           {#if showMemory}
-            <a class="ph-card ph-sys-card" href={href("system", { detail: "memory" })} title="打开内存详情" onclick={(event) => openDetail("memory", event)}>
+            <a class="ph-card ph-sys-card" data-od-id="sy-card-memory" href={href("system", { detail: "memory" })} title="打开内存详情" onclick={(event) => openDetail("memory", event)}>
               <span class="ph-sys-chead"><span class="ph-sys-ctitle green">内存</span><span class="ph-sys-badge {pressure.tone}">{pressure.text}{pressurePercent !== null ? ` ${Math.round(pressurePercent)}%` : ""}</span></span>
               <span class="ph-sys-segbar" aria-hidden="true">
                 {#if segments}
@@ -220,7 +220,7 @@
       {/if}
 
       {#if showCpu}
-        <a class="ph-card ph-sys-card" href={href("system", { detail: "cpu" })} title="打开 CPU 详情" onclick={(event) => openDetail("cpu", event)}>
+        <a class="ph-card ph-sys-card" data-od-id="sy-card-cpu" href={href("system", { detail: "cpu" })} title="打开 CPU 详情" onclick={(event) => openDetail("cpu", event)}>
           <span class="ph-sys-chead"><span class="ph-sys-ctitle">CPU</span><span class="ph-muted">{cores.length ? `${cores.length} 核` : "—"}</span></span>
           <span class="ph-sys-cpu-body">
             <strong class="ph-sys-mini blue">{snap ? formatPercent(snap.cpu) : "—"}</strong>
@@ -239,7 +239,7 @@
       {/if}
 
       <div class="ph-sys-duo">
-        <div class="ph-card ph-sys-card static" aria-label="电池">
+        <div class="ph-card ph-sys-card static" aria-label="电池" data-od-id="sy-card-battery">
           <span class="ph-sys-chead"><span class="ph-sys-ctitle green">电池</span><span class="ph-sys-badge {batteryHealth?.health_percent != null ? 'green' : 'neutral'}">健康 {formatHealth(batteryHealth?.health_percent)}</span></span>
           <span class="ph-sys-tile"><strong class="ph-sys-mini green">{battery ? `${battery.percent}%` : "—"}</strong><span class="ph-sys-meta">{batteryEtaText(battery, batteryHealth)}</span></span>
           <span class="ph-sys-kvline"><span>设计 {batteryHealth?.design_capacity_mah != null ? `${batteryHealth.design_capacity_mah} mAh` : "—"}</span><span>满充 {batteryHealth?.max_capacity_mah != null ? `${batteryHealth.max_capacity_mah} mAh` : "—"}</span></span>
@@ -247,7 +247,7 @@
           <span class="ph-sys-kvline"><span>电流 {batteryHealth?.amperage_ma != null ? (batteryHealth.amperage_ma / 1000).toFixed(2) + " A" : "—"}</span><span>功率 {batteryPowerText(batteryHealth)}</span></span>
         </div>
         {#if showThermal}
-          <a class="ph-card ph-sys-card" href={href("system", { detail: "sensors" })} title="打开传感器详情（逐路读数与风扇）" onclick={(event) => openDetail("sensors", event)}>
+          <a class="ph-card ph-sys-card" data-od-id="sy-card-sensors" href={href("system", { detail: "sensors" })} title="打开传感器详情（逐路读数与风扇）" onclick={(event) => openDetail("sensors", event)}>
             <span class="ph-sys-chead"><span class="ph-sys-ctitle amber">传感器</span><span class="ph-muted">{sensorAvailable} / {sensorRows.length} 路</span></span>
             <span class="ph-sys-tile"><strong class="ph-sys-mini amber">{cpuMaxTemp !== null ? formatTemp(cpuMaxTemp) : "—"}</strong><span class="ph-sys-meta">{sensorRows.length > 0 ? "CPU 最高 · 点击看逐路" : "传感器探针不可用"}</span></span>
             <span class="ph-sys-kvline"><span>GPU {gpuMaxTemp !== null ? formatTemp(gpuMaxTemp) : "—"}</span><span>SSD {storageTemp !== null ? formatTemp(storageTemp) : "—"}</span></span>
@@ -258,7 +258,7 @@
 
       <BatteryHistoryCard />
 
-      <section class="ph-card ph-sys-status" aria-label="状态带" data-testid="status-band">
+      <section class="ph-card ph-sys-status" aria-label="状态带" data-testid="status-band" data-od-id="sy-status">
         {#if showThermal}
           <div class="ph-sys-st"><span class="k">温度</span><strong class="v">{thermal && thermal.cpu_temp_c !== null ? formatTemp(thermal.cpu_temp_c) : "—"}</strong></div>
         {/if}
