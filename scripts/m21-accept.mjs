@@ -83,8 +83,8 @@ const MEASURE = `(() => {
   const small = smallAll.slice(0, 12).map((e) => ({ t: (e.textContent || e.getAttribute('aria-label') || e.className || '').trim().slice(0, 24), w: Math.round(e.getBoundingClientRect().width), h: Math.round(e.getBoundingClientRect().height) }));
   const leaves = [...document.querySelectorAll('body *')].filter((e) => e.childElementCount === 0 && vis(e) && e.textContent.trim());
   const fonts = leaves.map((e) => parseFloat(getComputedStyle(e).fontSize)).filter((n) => n > 0);
-  const panel = document.querySelector('.panel'); const pr = panel ? panel.getBoundingClientRect() : null;
-  const content = document.querySelector('.content');
+  const panel = document.querySelector('.rd-win, .panel'); const pr = panel ? panel.getBoundingClientRect() : null;
+  const content = document.querySelector('.rd-content, .content');
   return JSON.stringify({ sw: de.scrollWidth, cw: de.clientWidth, sh: de.scrollHeight, ch: de.clientHeight, panel: pr ? { w: Math.round(pr.width), h: Math.round(pr.height) } : null, content: content ? { ch: content.clientHeight, sh: content.scrollHeight } : null, minFont: fonts.length ? Math.min(...fonts) : null, smallClick: small, smallTotal, clickCount: click.length });
 })()`;
 
