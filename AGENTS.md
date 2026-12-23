@@ -32,7 +32,7 @@ pnpm smoke          # macOS 真机冒烟（签名/菜单栏；--snip 校验覆�
 - 提交按可独立验收的粒度；一个里程碑一个提交，消息写清范围与验收命令。
 - release 只在打包 / CI 跑；本地默认 debug（编译 2–4s）。
 - 可自动化的流程一律落 `scripts/` 并在 `package.json` 暴露入口；文档只写怎么调用，不靠上下文记忆手工步骤。
-- 原型先行（设置窗除外）：新功能 / 改界面前先对照原型；总索引 `.open-design/redesign/index.html`，规则与视图清单见 [原型驱动开发](docs/45-原型驱动开发.md)。没有对应原型先补原型并验收，再按原型实现。
+- 原型先行且必须走 `open-design` skill（设置窗除外）：任何新功能 / 界面开发或改版前，先加载 `open-design` skill，按其中流程用 `odops` 产出或修订原型并验收；原型定稿后先 `odops spec` 抽规格再实现，交付前 `odops parity` 对表。没有定稿原型不开工。总索引 `.open-design/redesign/index.html`，规则与视图清单见 [原型驱动开发](docs/45-原型驱动开发.md)。
 
 ## 文档
 
