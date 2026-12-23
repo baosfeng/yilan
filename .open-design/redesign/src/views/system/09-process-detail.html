@@ -1,44 +1,44 @@
 <!-- view {"group":"system","id":"process-detail","title":"系统 · 进程详情","kind":"panel","tab":"system","canvas":"432x560","flush":false,"domain":"system"} -->
-<div class="rd rd-system" data-view="system/process-detail">
-  <header class="sys-head">
-    <a class="sys-back" href="system--process-tree.html" data-rd-keep-theme aria-label="返回进程树" title="返回进程树">
+<div class="rd rd-system" data-view="system/process-detail" data-od-id="pd-root">
+  <header class="sys-head" data-od-id="pd-head">
+    <a class="sys-back" href="system--process-tree.html" data-rd-keep-theme aria-label="返回进程树" title="返回进程树" data-od-id="pd-back">
       <svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="m10 3.6-4.4 4.4L10 12.4"/></svg><span>进程树</span>
     </a>
     <span class="sys-sep" aria-hidden="true">/</span>
-    <h1 class="sys-title">进程详情</h1>
+    <h1 class="sys-title" data-od-id="pd-title">进程详情</h1>
     <span class="sys-sub">pid 421</span>
   </header>
 
-  <p class="sys-note">入口：<b>压力详情 → 进程树 → 点击进程行</b>；在树卡片内显示，选中行高亮，点击 × 关闭。</p>
+  <p class="sys-note" data-od-id="pd-note">入口：<b>压力详情 → 进程树 → 点击进程行</b>；在树卡片内显示，选中行高亮，点击 × 关闭。</p>
 
-  <section class="sys-card" aria-label="进程详情" data-state="normal">
-    <div class="sys-pd-head">
+  <section class="sys-card" aria-label="进程详情" data-state="normal" data-od-id="pd-card">
+    <div class="sys-pd-head" data-od-id="pd-headrow">
       <span class="rd-appicon rd-appicon--lg" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="10.5" fill="#fff"/><path fill="#ea4335" d="M12 12 2.91 6.75A10.5 10.5 0 0 1 21.09 6.75z"/><path fill="#fbbc05" d="M12 12v10.5A10.5 10.5 0 0 1 2.91 6.75z"/><path fill="#34a853" d="M12 12l9.09-5.25A10.5 10.5 0 0 1 12 22.5z"/><circle cx="12" cy="12" r="5.4" fill="#fff"/><circle cx="12" cy="12" r="4.2" fill="#4285f4"/></svg></span>
       <div class="sys-pd-id">
-        <span class="sys-pd-name" title="谷歌浏览器 · Google Chrome">谷歌浏览器</span>
+        <span class="sys-pd-name" title="谷歌浏览器 · Google Chrome" data-od-id="pd-name">谷歌浏览器</span>
         <span class="sys-pd-sub"><span class="sys-pd-raw" title="Google Chrome">Google Chrome</span><span class="sys-meta">pid 421 · ppid 420</span></span>
       </div>
-      <a class="sys-iconbtn" href="system--process-tree.html" data-rd-keep-theme aria-label="关闭进程详情并返回进程树" title="关闭并返回进程树"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8"/></svg></a>
+      <a class="sys-iconbtn" href="system--process-tree.html" data-rd-keep-theme aria-label="关闭进程详情并返回进程树" title="关闭并返回进程树" data-od-id="pd-close"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8"/></svg></a>
     </div>
-    <div class="sys-pd-body" data-body>
-      <div class="sys-pd-grid">
-        <div class="sys-pd-cell"><span class="sys-pd-k">CPU</span><span class="sys-pd-v">12%</span></div>
+    <div class="sys-pd-body" data-body data-od-id="pd-body">
+      <div class="sys-pd-grid" data-od-id="pd-grid">
+        <div class="sys-pd-cell" data-od-id="pd-cell-0"><span class="sys-pd-k">CPU</span><span class="sys-pd-v">12%</span></div>
         <div class="sys-pd-cell"><span class="sys-pd-k">内存</span><span class="sys-pd-v">1.24 G</span></div>
         <div class="sys-pd-cell"><span class="sys-pd-k">线程</span><span class="sys-pd-v">32</span></div>
         <div class="sys-pd-cell"><span class="sys-pd-k">打开文件</span><span class="sys-pd-v">148</span></div>
         <div class="sys-pd-cell"><span class="sys-pd-k">GPU 占比</span><span class="sys-pd-v">32%</span></div>
         <div class="sys-pd-cell"><span class="sys-pd-k">GPU 累计</span><span class="sys-pd-v">14.2 s</span></div>
         <div class="sys-pd-cell"><span class="sys-pd-k">磁盘读（累计）</span><span class="sys-pd-v">240 M</span></div>
-        <div class="sys-pd-cell"><span class="sys-pd-k">磁盘写（累计）</span><span class="sys-pd-v">18.0 M</span></div>
+        <div class="sys-pd-cell" data-od-id="pd-cell-7"><span class="sys-pd-k">磁盘写（累计）</span><span class="sys-pd-v">18.0 M</span></div>
       </div>
-      <div class="sys-pd-paths">
+      <div class="sys-pd-paths" data-od-id="pd-paths">
         <span class="sys-pd-pl">启动</span><span class="sys-pd-pv">12-22 21:12</span>
         <span class="sys-pd-pl">路径</span><span class="sys-pd-pv mono wrap">/Applications/Google Chrome.app/Contents/MacOS/Google Chrome</span>
         <span class="sys-pd-pl">命令行</span><span class="sys-pd-pv mono wrap">/Applications/Google Chrome.app/Contents/MacOS/Google Chrome --no-startup-window</span>
       </div>
     </div>
-    <p class="sys-proc-loading" data-state-loading hidden>读取中…</p>
-    <p class="sys-proc-empty" data-state-exited hidden>进程已退出</p>
+    <p class="sys-proc-loading" data-state-loading hidden data-od-id="pd-loading">读取中…</p>
+    <p class="sys-proc-empty" data-state-exited hidden data-od-id="pd-exited">进程已退出</p>
   </section>
 
   <section class="sys-card" aria-label="详情状态演示">

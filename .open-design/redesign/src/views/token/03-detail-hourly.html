@@ -1,30 +1,30 @@
 <!-- view {"group":"token","id":"detail-hourly","title":"Token · 按小时三段","kind":"panel","tab":"token","canvas":"432x560","flush":false,"domain":"token"} -->
-<div class="rd rd-token" data-view="token/detail-hourly">
-  <div class="tk-view">
-    <header class="tk-bar">
-      <a class="tk-back" href="panel--token.html" data-rd-keep-theme data-nav="back" title="返回 Token（Esc）" aria-label="返回 Token"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M9.8 3.4 5.2 8l4.6 4.6"/></svg></a>
-      <span class="tk-crumb">Token</span><span class="tk-sep" aria-hidden="true">›</span>
-      <h1 class="tk-h1" id="tk-h1">按小时三段</h1>
-      <span class="tk-sub" data-ctx>今日 · 全部来源</span>
+<div class="rd rd-token" data-view="token/detail-hourly" data-od-id="tkh-root">
+  <div class="tk-view" data-od-id="tkh-view">
+    <header class="tk-bar" data-od-id="tkh-bar">
+      <a class="tk-back" href="panel--token.html" data-rd-keep-theme data-nav="back" title="返回 Token（Esc）" aria-label="返回 Token" data-od-id="tkh-back"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M9.8 3.4 5.2 8l4.6 4.6"/></svg></a>
+      <span class="tk-crumb" data-od-id="tkh-crumb">Token</span><span class="tk-sep" aria-hidden="true">›</span>
+      <h1 class="tk-h1" id="tk-h1" data-od-id="tkh-title">按小时三段</h1>
+      <span class="tk-sub" data-ctx data-od-id="tkh-sub">今日 · 全部来源</span>
     </header>
-    <div class="tk-jumps">
-      <a class="tk-linkbtn" href="token--detail-trend.html" data-nav="trend-days" data-rd-keep-theme>14 天趋势 <span aria-hidden="true">›</span></a>
-      <a class="tk-linkbtn" href="token--detail-cache.html" data-nav="cache" data-rd-keep-theme>缓存命中 <span aria-hidden="true">›</span></a>
-      <a class="tk-linkbtn" href="token--distro.html" data-nav="distro" data-rd-keep-theme>分布 <span aria-hidden="true">›</span></a>
+    <div class="tk-jumps" data-od-id="tkh-jumps">
+      <a class="tk-linkbtn" href="token--detail-trend.html" data-nav="trend-days" data-rd-keep-theme data-od-id="tkh-jump-trend">14 天趋势 <span aria-hidden="true">›</span></a>
+      <a class="tk-linkbtn" href="token--detail-cache.html" data-nav="cache" data-rd-keep-theme data-od-id="tkh-jump-cache">缓存命中 <span aria-hidden="true">›</span></a>
+      <a class="tk-linkbtn" href="token--distro.html" data-nav="distro" data-rd-keep-theme data-od-id="tkh-jump-distro">分布 <span aria-hidden="true">›</span></a>
     </div>
-    <div class="tk-body">
-      <section class="tk-card tk-chartcard" aria-label="三段拆分">
-        <div class="tk-chead"><span class="tk-ctitle" id="tk-ctitle">24 小时三段拆分</span><span class="tk-csub" id="tk-active">—</span></div>
-        <div class="tk-legend"><span class="tk-key"><i style="background:var(--purple-fill)"></i>缓存读</span><span class="tk-key"><i style="background:var(--blue)"></i>未缓存输入</span><span class="tk-key"><i style="background:var(--green)"></i>输出</span><span class="tk-fhint">空列 = 无会话</span></div>
-        <div class="tk-bars" id="tk-bars"></div>
+    <div class="tk-body" data-od-id="tkh-body">
+      <section class="tk-card tk-chartcard" aria-label="三段拆分" data-od-id="tkh-chartcard">
+        <div class="tk-chead" data-od-id="tkh-chead"><span class="tk-ctitle" id="tk-ctitle">24 小时三段拆分</span><span class="tk-csub" id="tk-active">—</span></div>
+        <div class="tk-legend" data-od-id="tkh-legend"><span class="tk-key"><i style="background:var(--purple-fill)"></i>缓存读</span><span class="tk-key"><i style="background:var(--blue)"></i>未缓存输入</span><span class="tk-key"><i style="background:var(--green)"></i>输出</span><span class="tk-fhint">空列 = 无会话</span></div>
+        <div class="tk-bars" id="tk-bars" data-od-id="tkh-bars"></div>
       </section>
-      <section class="tk-card tk-selbar" id="tk-sel" aria-live="polite" aria-label="已选分桶"></section>
-      <section class="tk-card tk-sum" aria-label="三段合计">
-        <div class="tk-cell"><span>缓存读</span><b id="tk-sum-cache">—</b></div>
-        <div class="tk-cell"><span>未缓存输入</span><b id="tk-sum-uncached">—</b></div>
-        <div class="tk-cell"><span>输出</span><b id="tk-sum-output">—</b></div>
+      <section class="tk-card tk-selbar" id="tk-sel" aria-live="polite" aria-label="已选分桶" data-od-id="tkh-sel"></section>
+      <section class="tk-card tk-sum" aria-label="三段合计" data-od-id="tkh-sum">
+        <div class="tk-cell" data-od-id="tkh-cell-0"><span>缓存读</span><b id="tk-sum-cache">—</b></div>
+        <div class="tk-cell" data-od-id="tkh-cell-1"><span>未缓存输入</span><b id="tk-sum-uncached">—</b></div>
+        <div class="tk-cell" data-od-id="tkh-cell-2"><span>输出</span><b id="tk-sum-output">—</b></div>
       </section>
-      <p class="tk-note" id="tk-note">三段互斥相加 = 当日总量；未到的小时与无会话的小时留空，不补 0、不插值。点击任意分桶可切换选中并进入单桶详情。</p>
+      <p class="tk-note" id="tk-note" data-od-id="tkh-note">三段互斥相加 = 当日总量；未到的小时与无会话的小时留空，不补 0、不插值。点击任意分桶可切换选中并进入单桶详情。</p>
     </div>
   </div>
   <script>

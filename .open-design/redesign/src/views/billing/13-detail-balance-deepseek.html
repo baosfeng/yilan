@@ -1,40 +1,40 @@
 <!-- view {"group":"billing","id":"detail-balance-deepseek","title":"额度 · DeepSeek 余额","kind":"panel","tab":"billing","canvas":"432x560","flush":false,"domain":"billing"} -->
-<div class="rd rd-billing" data-view="billing/detail-balance-deepseek">
-  <div class="bt-view bt-detail">
-    <header class="bt-bar">
-      <a class="bt-back" href="panel--billing.html" data-rd-keep-theme title="返回额度" aria-label="返回额度"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M9.8 3.4 5.2 8l4.6 4.6"/></svg><span>额度</span></a>
-      <h2 class="bt-h2">DeepSeek</h2>
-      <span class="bt-chip ok" data-chip>正常</span>
-      <button type="button" class="bt-iconbtn bt-push" id="bt-refresh" aria-label="刷新 DeepSeek 额度" title="刷新额度"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.6-3.7M13 2.6V6h-3.4"/></svg></button>
+<div class="rd rd-billing" data-view="billing/detail-balance-deepseek" data-od-id="ds-root">
+  <div class="bt-view bt-detail" data-od-id="ds-view">
+    <header class="bt-bar" data-od-id="ds-bar">
+      <a class="bt-back" href="panel--billing.html" data-rd-keep-theme title="返回额度" aria-label="返回额度" data-od-id="ds-back"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M9.8 3.4 5.2 8l4.6 4.6"/></svg><span>额度</span></a>
+      <h2 class="bt-h2" data-od-id="ds-title">DeepSeek</h2>
+      <span class="bt-chip ok" data-chip data-od-id="ds-chip">正常</span>
+      <button type="button" class="bt-iconbtn bt-push" id="bt-refresh" aria-label="刷新 DeepSeek 额度" title="刷新额度" data-od-id="ds-refresh"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.6-3.7M13 2.6V6h-3.4"/></svg></button>
     </header>
 
-    <section class="bt-card bt-hcard" aria-label="DeepSeek 概览">
-      <div class="bt-prov">
+    <section class="bt-card bt-hcard" aria-label="DeepSeek 概览" data-od-id="ds-hero-card">
+      <div class="bt-prov" data-od-id="ds-prov">
         <span class="bt-psym deepseek" aria-hidden="true">D</span>
         <span class="bt-pname">DeepSeek</span>
         <span class="bt-pstamp" data-stamp>22:38 更新</span>
       </div>
-      <div class="bt-heroval"><b class="bt-bignum ">¥86.42</b><span class="bt-biglabel">账户余额</span><span class="bt-bigcur">CNY</span></div>
-      <div class="bt-herosub">余额型 · 无周期窗口 · 无重置时间</div>
-      <div class="bt-actionsrow" role="group" aria-label="DeepSeek 操作">
-        <a class="bt-btn ghost sm" href="billing--credential-dialog.html#provider=deepseek&from=billing--detail-balance-deepseek" data-rd-keep-theme>更新凭据</a>
-        <a class="bt-btn ghost sm" href="billing--instances.html" data-rd-keep-theme>管理来源</a>
-        <a class="bt-btn ghost sm" href="panel--billing.html" data-rd-keep-theme>返回额度</a>
+      <div class="bt-heroval" data-od-id="ds-hero"><b class="bt-bignum " data-od-id="ds-bignum">¥86.42</b><span class="bt-biglabel">账户余额</span><span class="bt-bigcur">CNY</span></div>
+      <div class="bt-herosub" data-od-id="ds-herosub">余额型 · 无周期窗口 · 无重置时间</div>
+      <div class="bt-actionsrow" role="group" aria-label="DeepSeek 操作" data-od-id="ds-actions">
+        <a class="bt-btn ghost sm" href="billing--credential-dialog.html#provider=deepseek&from=billing--detail-balance-deepseek" data-rd-keep-theme data-od-id="ds-act-cred">更新凭据</a>
+        <a class="bt-btn ghost sm" href="billing--instances.html" data-rd-keep-theme data-od-id="ds-act-manage">管理来源</a>
+        <a class="bt-btn ghost sm" href="panel--billing.html" data-rd-keep-theme data-od-id="ds-act-back">返回额度</a>
       </div>
     </section>
-    <section class="bt-card bt-sec" aria-label="余额明细">
+    <section class="bt-card bt-sec" aria-label="余额明细" data-od-id="ds-kv-card">
       <div class="bt-sechead"><span class="bt-sectitle">余额明细</span><span class="bt-secnote">余额型 · 无周期窗口</span></div>
-        <div class="bt-kv"><span class="k">账户余额</span><span class="v num">¥86.42</span></div>
-        <div class="bt-kv"><span class="k">币种</span><span class="v mono">CNY</span></div>
-        <div class="bt-kv"><span class="k">周期窗口</span><span class="v muted">无（余额型不提供）</span></div>
-        <div class="bt-kv"><span class="k">用量明细</span><span class="v muted">该来源不提供用量明细</span></div>
-        <div class="bt-kv"><span class="k">最近更新</span><span class="v mono">22:38</span></div>
+        <div class="bt-kv" data-od-id="ds-kv-1"><span class="k">账户余额</span><span class="v num">¥86.42</span></div>
+        <div class="bt-kv" data-od-id="ds-kv-2"><span class="k">币种</span><span class="v mono">CNY</span></div>
+        <div class="bt-kv" data-od-id="ds-kv-3"><span class="k">周期窗口</span><span class="v muted">无（余额型不提供）</span></div>
+        <div class="bt-kv" data-od-id="ds-kv-4"><span class="k">用量明细</span><span class="v muted">该来源不提供用量明细</span></div>
+        <div class="bt-kv" data-od-id="ds-kv-5"><span class="k">最近更新</span><span class="v mono">22:38</span></div>
     </section>
-    <section class="bt-card bt-sec" aria-label="余额型说明">
+    <section class="bt-card bt-sec" aria-label="余额型说明" data-od-id="ds-info-card">
       <div class="bt-sechead"><span class="bt-sectitle">说明</span></div>
-      <p class="bt-note">该来源为余额型：只返回账户余额，不提供周期性配额窗口、重置时间或用量明细，因此没有百分比进度条与重置倒计时。余额以来源返回的 CNY 金额为准，点击右上角刷新可重新查询。</p>
+      <p class="bt-note" data-od-id="ds-note">该来源为余额型：只返回账户余额，不提供周期性配额窗口、重置时间或用量明细，因此没有百分比进度条与重置倒计时。余额以来源返回的 CNY 金额为准，点击右上角刷新可重新查询。</p>
     </section>
-    <div class="bt-toast" id="bt-toast" role="status" aria-live="polite"></div>
+    <div class="bt-toast" id="bt-toast" role="status" aria-live="polite" data-od-id="ds-toast"></div>
   </div>
   <script>(function () {
     var root = document.querySelector('.rd-billing[data-view="billing/detail-balance-deepseek"]');

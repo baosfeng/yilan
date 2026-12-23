@@ -3192,37 +3192,37 @@ html[data-theme="dark"] .rd-snip { --desk-base: #141821; --pin-paper: #26272d; }
       <div class="rd-seg" role="tablist" aria-label="面板页签（网络 / 额度 / Token / 系统）"><a class="rd-tab" role="tab" href="panel--network.html" data-rd-keep-theme aria-selected="false"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.6 8h2.9l1.7-4 3 8 1.7-4h3.5"/></svg><span>网络</span></a><a class="rd-tab" role="tab" href="panel--billing.html" data-rd-keep-theme aria-selected="true" aria-current="page"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.4 11.6a5.8 5.8 0 1 1 11.2 0"/><path d="M8 11.4l2.7-3.3"/><circle cx="8" cy="11.5" r=".6" fill="currentColor" stroke="none"/></svg><span>额度</span></a><a class="rd-tab" role="tab" href="panel--token.html" data-rd-keep-theme aria-selected="false"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3 8 8l5-5"/><path d="M8 8v5"/></svg><span>Token</span></a><a class="rd-tab" role="tab" href="panel--system.html" data-rd-keep-theme aria-selected="false"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.8" y="2.6" width="12.4" height="8.4" rx="1.8"/><path d="M5.2 13.4h5.6M8 11v2.4"/></svg><span>系统</span></a></div>
     </header>
     <main class="rd-content" id="rd-content" role="tabpanel">
-<div class="rd rd-billing" data-view="billing/usage-chart">
-  <div class="bt-view">
-    <header class="bt-bar">
-      <a class="bt-back" href="panel--billing-expanded.html" data-rd-keep-theme title="返回 Ollama 详情" aria-label="返回 Ollama 详情"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M9.8 3.4 5.2 8l4.6 4.6"/></svg><span>Ollama</span></a>
-      <h2 class="bt-h2">用量趋势</h2>
-      <span class="bt-count">Ollama · 含用量明细</span>
-      <button type="button" class="bt-iconbtn bt-push" id="bt-refresh" aria-label="刷新用量" title="刷新用量"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.6-3.7M13 2.6V6h-3.4"/></svg></button>
+<div class="rd rd-billing" data-view="billing/usage-chart" data-od-id="uc-root">
+  <div class="bt-view" data-od-id="uc-view">
+    <header class="bt-bar" data-od-id="uc-bar">
+      <a class="bt-back" href="panel--billing-expanded.html" data-rd-keep-theme title="返回 Ollama 详情" aria-label="返回 Ollama 详情" data-od-id="uc-back"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M9.8 3.4 5.2 8l4.6 4.6"/></svg><span>Ollama</span></a>
+      <h2 class="bt-h2" data-od-id="uc-title">用量趋势</h2>
+      <span class="bt-count" data-od-id="uc-count">Ollama · 含用量明细</span>
+      <button type="button" class="bt-iconbtn bt-push" id="bt-refresh" aria-label="刷新用量" title="刷新用量" data-od-id="uc-refresh"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.6-3.7M13 2.6V6h-3.4"/></svg></button>
     </header>
-    <section class="bt-card bt-chartcard" aria-label="请求趋势图">
-      <div class="bt-chead">
-        <span class="bt-ctitle">请求趋势</span>
-        <div class="bt-seg" role="tablist" aria-label="统计范围" id="bt-range">
-          <button type="button" role="tab" class="on" data-range="24h" aria-selected="true">24 小时</button>
-          <button type="button" role="tab" data-range="7d" aria-selected="false">7 天</button>
-          <button type="button" role="tab" data-range="30d" aria-selected="false">30 天</button>
+    <section class="bt-card bt-chartcard" aria-label="请求趋势图" data-od-id="uc-chartcard">
+      <div class="bt-chead" data-od-id="uc-chead">
+        <span class="bt-ctitle" data-od-id="uc-ctitle">请求趋势</span>
+        <div class="bt-seg" role="tablist" aria-label="统计范围" id="bt-range" data-od-id="uc-range">
+          <button type="button" role="tab" class="on" data-range="24h" aria-selected="true" data-od-id="uc-range-24h">24 小时</button>
+          <button type="button" role="tab" data-range="7d" aria-selected="false" data-od-id="uc-range-7d">7 天</button>
+          <button type="button" role="tab" data-range="30d" aria-selected="false" data-od-id="uc-range-30d">30 天</button>
         </div>
-        <span class="bt-cmeta" id="bt-summary">—</span>
+        <span class="bt-cmeta" id="bt-summary" data-od-id="uc-summary">—</span>
       </div>
-      <div class="bt-plot" id="bt-plot"></div>
-      <div class="bt-axis"><span id="bt-from">—</span><span id="bt-to">—</span></div>
-      <div class="bt-legend"><span class="key"><i class="dotk"></i>真实桶点</span><span class="key"><i class="dash"></i>null 断线</span><span class="key">悬浮或按住拖动读数</span></div>
+      <div class="bt-plot" id="bt-plot" data-od-id="uc-plot"></div>
+      <div class="bt-axis" data-od-id="uc-axis"><span id="bt-from">—</span><span id="bt-to">—</span></div>
+      <div class="bt-legend" data-od-id="uc-legend"><span class="key"><i class="dotk"></i>真实桶点</span><span class="key"><i class="dash"></i>null 断线</span><span class="key">悬浮或按住拖动读数</span></div>
     </section>
-    <section class="bt-card bt-detailcard" id="bt-detail" aria-live="polite" aria-label="选中桶读数"></section>
-    <section class="bt-card bt-rules" aria-label="读图口径">
+    <section class="bt-card bt-detailcard" id="bt-detail" aria-live="polite" aria-label="选中桶读数" data-od-id="uc-detail"></section>
+    <section class="bt-card bt-rules" aria-label="读图口径" data-od-id="uc-rules">
       <ul>
         <li><b>0 基线</b>：确实没有请求的桶落回基线，不当作缺失。</li>
         <li><b>null 断线</b>：无数据的桶不跨缺口连线、不补 0。</li>
         <li><b>读数只报真实桶值</b>：插值只负责画顺曲线，峰值与读数取真实桶。</li>
       </ul>
     </section>
-    <div class="bt-toast" id="bt-toast" role="status" aria-live="polite"></div>
+    <div class="bt-toast" id="bt-toast" role="status" aria-live="polite" data-od-id="uc-toast"></div>
   </div>
   <script>
   (function () {
