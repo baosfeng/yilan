@@ -6,7 +6,7 @@
   type Row = { ts_ms: number } & Record<string, number | null>;
 
   const W = 300;
-  const H = 54;
+  const H = 50;
   const PAD = 2;
   /// 顶部 / 底部留白：网络页 hero 不画 ymax 标签，峰值可以顶到上沿。
   const TOP = 2;
@@ -18,7 +18,7 @@
     "7d": "7 天",
   };
 
-  /// 内嵌在 hero 里的专属历史壳：系统页共用 HistoryCurve 不动，这里复用同一套 helper 与数据源。
+  /// 内嵌在 hero 里的速率历史：系统页共用 HistoryCurve 不动，这里复用同一套 helper 与数据源。
   const fillId = $props.id();
 
   let range = $state<HistoryRange>("24h");
@@ -110,92 +110,75 @@
   }
 </script>
 
-<div class="n2-hist-head">
-  <span class="n2-block-title">速率历史</span>
-  <span class="n2-legend"><i class="n2-ld down"></i>下行<i class="n2-ld up"></i>上行</span>
-  <div class="n2-range" role="group" aria-label="速率历史时间范围">
+<div class="ph-n-hist-head">
+  <span class="ph-block-title">速率历史</span>
+  <span class="ph-n-legend"><i class="ph-n-ld down"></i>下行<i class="ph-n-ld up"></i>上行</span>
+  <div class="ph-seg" role="group" aria-label="速率历史时间范围">
     {#each HISTORY_RANGES as option (option)}
       <button
         type="button"
-        class:on={option === range}
         aria-pressed={option === range}
         onclick={() => (range = option)}
       >{option}</button>
     {/each}
   </div>
 </div>
-<div class="n2-plot">
-  {#if !hasData}
-    <p class="n2-chart-empty">{failed ? "历史读取失败 —" : loading ? "载入历史…" : "暂无历史采样 —"}</p>
-  {:else}
-    <svg
-      class="nchart"
-      viewBox={`0 0 ${W} ${H}`}
-      preserveAspectRatio="none"
-      role="img"
-      aria-label="速率历史曲线"
-    >
-      <defs>
-        <linearGradient id={fillId} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stop-color="var(--series-down)" stop-opacity="0.22" />
-          <stop offset="1" stop-color="var(--series-down)" stop-opacity="0" />
-        </linearGradient>
-      </defs>
-      {#each [0.33, 0.67] as tick (tick)}
-        <line class="ngrid" x1="0" x2={W} y1={H * tick} y2={H * tick} />
-      {/each}
-      {#each chart.rxArea as d, i (i)}
-        {#if d}<path {d} fill={`url(#${fillId})`} />{/if}
-      {/each}
-      {#each chart.tx as d, i (i)}
-        {#if d}
-          <path
-            {d}
-            fill="none"
-            stroke="var(--series-up)"
-            stroke-width="1.5"
-            stroke-linecap="round"
-            vector-effect="non-scaling-stroke"
-          />
-        {/if}
-      {/each}
-      {#each chart.rx as d, i (i)}
-        {#if d}
-          <path
-            {d}
-            fill="none"
-            stroke="var(--series-down)"
-            stroke-width="1.8"
-            stroke-linecap="round"
-            vector-effect="non-scaling-stroke"
-          />
-        {/if}
-      {/each}
-      {#if chart.rxEnd}
-        <circle
-          cx={fmt(chart.rxEnd.x)}
-          cy={fmt(chart.rxEnd.y)}
-          r="2.6"
-          fill="var(--series-down)"
-          stroke="var(--card)"
-          stroke-width="1"
+{#if hasData}
+  <svg
+    class="ph-nchart"
+    viewBox={`0 0 ${W} ${H}`}
+    preserveAspectRatio="none"
+    role="img"
+    aria-label="速率历史曲线（下行 / 上行）"
+  >
+    <defs>
+      <linearGradient id={fillId} x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="var(--series-down)" stop-opacity="0.22" />
+        <stop offset="1" stop-color="var(--series-down)" stop-opacity="0" />
+      </linearGradient>
+    </defs>
+    {#each [1 / 3, 2 / 3] as tick (tick)}
+      <line class="ph-ngrid" x1="0" x2={W} y1={H * tick} y2={H * tick} />
+    {/each}
+    {#each chart.rxArea as d, i (i)}
+      {#if d}<path {d} fill={`url(#${fillId})`} />{/if}
+    {/each}
+    {#each chart.tx as d, i (i)}
+      {#if d}
+        <path
+          {d}
+          fill="none"
+          stroke="var(--series-up)"
+          stroke-width="1.5"
+          stroke-linecap="round"
+          vector-effect="non-scaling-stroke"
         />
       {/if}
-      {#if chart.txEnd}
-        <circle
-          cx={fmt(chart.txEnd.x)}
-          cy={fmt(chart.txEnd.y)}
-          r="2.2"
-          fill="var(--series-up)"
-          stroke="var(--card)"
-          stroke-width="1"
+    {/each}
+    {#each chart.rx as d, i (i)}
+      {#if d}
+        <path
+          {d}
+          fill="none"
+          stroke="var(--series-down)"
+          stroke-width="1.8"
+          stroke-linecap="round"
+          vector-effect="non-scaling-stroke"
         />
       {/if}
-    </svg>
-    <div class="n2-axis">
-      <span>{timeLabel(points[0]?.ts_ms)}</span>
-      <span>{loading ? "载入中…" : `近 ${RANGE_LABEL[range]}`}</span>
-      <span class="now">现在</span>
-    </div>
-  {/if}
+    {/each}
+    {#if chart.rxEnd}
+      <circle cx={fmt(chart.rxEnd.x)} cy={fmt(chart.rxEnd.y)} r="2.6" fill="var(--series-down)" stroke="var(--card)" stroke-width="1" />
+    {/if}
+    {#if chart.txEnd}
+      <circle cx={fmt(chart.txEnd.x)} cy={fmt(chart.txEnd.y)} r="2.2" fill="var(--series-up)" stroke="var(--card)" stroke-width="1" />
+    {/if}
+  </svg>
+{:else}
+  <p class="ph-n-empty">{failed ? "历史读取失败 —" : loading ? "载入历史…" : "暂无历史采样 —"}</p>
+{/if}
+<div class="ph-n-axis">
+  <span>{hasData ? timeLabel(points[0]?.ts_ms) : "—"}</span>
+  <span>{hasData ? (loading ? "载入中…" : `近 ${RANGE_LABEL[range]}`) : loading ? "载入中…" : `近 ${RANGE_LABEL[range]}`}</span>
+  <span class="now">现在</span>
 </div>

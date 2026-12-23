@@ -1,7 +1,9 @@
 <script lang="ts">
-  import Card from "../Card.svelte";
   import { formatBytesShort, formatLoad, formatPercent } from "../format";
   import type { MetricsSnapshot, ProcessLoad } from "../types";
+  import { href, navigate } from "../router.svelte";
+  import { procMeta } from "./processMeta";
+  import ProcessIcon from "./ProcessIcon.svelte";
   import DetailShell from "./DetailShell.svelte";
   import ProcessTree from "./ProcessTree.svelte";
   import { rankProcesses, type RankMetric } from "./shared";
@@ -12,9 +14,7 @@
 
   const load = $derived(snap?.load ?? null);
   const rows = $derived(rankProcesses(metric === "cpu" ? snap?.top_cpu : snap?.top_mem, metric, 10));
-  const peak = $derived(
-    rows.reduce((max, row) => Math.max(max, row[metric] ?? 0), 0),
-  );
+  const peak = $derived(rows.reduce((max, row) => Math.max(max, row[metric] ?? 0), 0));
 
   function valueText(process: ProcessLoad): string {
     if (metric === "cpu") return process.cpu != null ? formatPercent(process.cpu) : "—";
@@ -25,164 +25,57 @@
     const value = process[metric] ?? 0;
     return peak > 0 ? Math.min(1, value / peak) : 0;
   }
+
+  function openTree(event: MouseEvent) {
+    event.preventDefault();
+    navigate("system", { detail: "process-tree" });
+  }
 </script>
 
-<DetailShell title="压力详情" {onBack}>
-  <Card title="平均负载" accent="amber">
-    {#snippet right()}<span class="muted">{snap ? `${snap.cpu_per_core.length} 核` : "—"}</span>{/snippet}
-    <div class="loads">
-      <div class="load-cell">
-        <span class="load-label">1 分钟</span>
-        <strong class="load-value amber">{load ? formatLoad(load.one) : "—"}</strong>
-      </div>
-      <div class="load-cell">
-        <span class="load-label">5 分钟</span>
-        <strong class="load-value">{load ? formatLoad(load.five) : "—"}</strong>
-      </div>
-      <div class="load-cell">
-        <span class="load-label">15 分钟</span>
-        <strong class="load-value">{load ? formatLoad(load.fifteen) : "—"}</strong>
+<DetailShell title="压力详情" subtitle={snap ? `${snap.cpu_per_core.length} 核` : "—"} {onBack} dataView="system/pressure">
+  <section class="sys-card" aria-label="平均负载">
+    <div class="sys-chead">
+      <span class="sys-ctitle"><i class="sys-dot amber"></i>平均负载</span>
+      <span class="sys-meta">1 / 5 / 15 分钟</span>
+    </div>
+    <div class="sys-loads">
+      <div class="sys-load-cell"><span class="sys-load-label">1 分钟</span><strong class="sys-load-value">{load ? formatLoad(load.one) : "—"}</strong></div>
+      <div class="sys-load-cell"><span class="sys-load-label">5 分钟</span><strong class="sys-load-value">{load ? formatLoad(load.five) : "—"}</strong></div>
+      <div class="sys-load-cell"><span class="sys-load-label">15 分钟</span><strong class="sys-load-value">{load ? formatLoad(load.fifteen) : "—"}</strong></div>
+    </div>
+  </section>
+
+  <section class="sys-card" aria-label="进程 Top 10">
+    <div class="sys-chead">
+      <span class="sys-ctitle"><i class="sys-dot red"></i>进程 Top 10</span>
+      <div class="sys-seg" role="tablist" aria-label="榜单口径">
+        <button type="button" role="tab" aria-selected={metric === "cpu"} onclick={() => (metric = "cpu")}>CPU</button>
+        <button type="button" role="tab" aria-selected={metric === "mem"} onclick={() => (metric = "mem")}>内存</button>
       </div>
     </div>
-  </Card>
-
-  <Card title="进程 Top 10" accent="red">
-    {#snippet right()}
-      <span class="switch" role="tablist" aria-label="榜单口径">
-        <button type="button" class:active={metric === "cpu"} onclick={() => (metric = "cpu")} role="tab" aria-selected={metric === "cpu"}>CPU</button>
-        <button type="button" class:active={metric === "mem"} onclick={() => (metric = "mem")} role="tab" aria-selected={metric === "mem"}>内存</button>
-      </span>
-    {/snippet}
     {#if rows.length === 0}
-      <p class="empty">Top 进程 —</p>
+      <p class="sys-top-empty">Top 进程 —</p>
     {:else}
-      <div class="toplist">
+      <div class="sys-toplist" role="tabpanel" aria-label="进程排行">
         {#each rows as process, i (process.pid)}
-          <div class="toprow" title={process.name}>
-            <span class="rank">{i + 1}</span>
-            <span class="pname">{process.name}</span>
-            <span class="pbar"><span class="pfill" style={`width:${Math.round(shareOf(process) * 100)}%`}></span></span>
-            <span class="pval">{valueText(process)}</span>
+          {@const m = procMeta(process.name)}
+          <div class="sys-toprow" title={`${m.zh} · ${process.name} · ${valueText(process)}`}>
+            <span class="sys-rank">{i + 1}</span>
+            <ProcessIcon name={process.name} />
+            <span class="sys-pinfo"><span class="sys-pname">{m.zh}</span><span class="sys-praw" title={process.name}>{process.name}</span></span>
+            <span class="sys-pbar"><span class="sys-pfill" style={`width:${Math.round(shareOf(process) * 100)}%`}></span></span>
+            <span class="sys-pval">{valueText(process)}</span>
           </div>
         {/each}
       </div>
     {/if}
-  </Card>
+  </section>
 
-  <Card title="进程树" accent="blue">
-    {#snippet right()}<span class="muted">默认折叠 · 点进程看详情</span>{/snippet}
-    <ProcessTree />
-  </Card>
+  <section class="sys-card" aria-label="进程树">
+    <div class="sys-chead">
+      <a class="sys-ctitle" href={href("system", { detail: "process-tree" })} title="打开进程树页面" onclick={openTree}><i class="sys-dot blue"></i>进程树</a>
+      <span class="sys-meta">默认折叠 · 点进程看详情</span>
+    </div>
+    <ProcessTree scroll />
+  </section>
 </DetailShell>
-
-<style>
-  .muted { color: var(--ink-3); font-size: 11px; }
-  .amber { color: var(--warning); }
-
-  .loads {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 6px;
-  }
-
-  .load-cell {
-    background: var(--fill);
-    border-radius: var(--r-control);
-    padding: 4px 8px;
-    display: flex;
-    flex-direction: column;
-    gap: 1px;
-  }
-
-  .load-label { font-size: 11px; line-height: 1.3; color: var(--ink-3); }
-
-  .load-value {
-    font-family: var(--font-num);
-    font-size: 17px;
-    font-weight: 680;
-    letter-spacing: -0.02em;
-    line-height: 1.15;
-    font-variant-numeric: tabular-nums;
-  }
-
-  .switch {
-    display: inline-flex;
-    align-items: center;
-    height: 24px;
-    background: var(--fill);
-    border-radius: var(--r-control);
-    padding: 1px;
-  }
-
-  .switch button {
-    appearance: none;
-    border: 0;
-    background: transparent;
-    font: inherit;
-    font-size: 11px;
-    line-height: 1;
-    height: 22px;
-    color: var(--ink-2);
-    padding: 0 8px;
-    border-radius: 6px;
-    cursor: default;
-  }
-
-  .switch button.active {
-    background: var(--control);
-    color: var(--ink);
-    font-weight: 600;
-    box-shadow:
-      var(--control-highlight),
-      0 0.5px 1.5px color-mix(in srgb, var(--ink) 16%, transparent);
-  }
-
-  .toplist { display: grid; gap: 2px; }
-
-  .toprow {
-    display: grid;
-    grid-template-columns: 16px minmax(0, 1fr) 70px auto;
-    align-items: center;
-    gap: 6px;
-    font-size: 11.5px;
-    line-height: 1.35;
-  }
-
-  .rank {
-    color: var(--ink-3);
-    font-size: 11px;
-    text-align: right;
-    font-variant-numeric: tabular-nums;
-  }
-
-  .pname {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .pbar {
-    height: 4px;
-    border-radius: 3px;
-    background: var(--track);
-    overflow: hidden;
-  }
-
-  .pfill {
-    display: block;
-    height: 100%;
-    border-radius: 3px;
-    background: var(--danger-fill);
-    opacity: 0.8;
-  }
-
-  .pval {
-    font-size: 11px;
-    color: var(--ink-2);
-    font-variant-numeric: tabular-nums;
-    text-align: right;
-    min-width: 44px;
-  }
-
-  .empty { margin: 6px 0; font-size: 12px; color: var(--ink-3); }
-</style>

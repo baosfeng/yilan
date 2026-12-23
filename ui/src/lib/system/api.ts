@@ -38,22 +38,39 @@ function mockTree(): ProcessTreeNode[] {
   ];
 }
 
-function mockDetail(pid: number): ProcessDetail {
+/// 浏览器预览：按 mockTree 里对应的节点补齐详情（点哪一行详情就是哪个进程），
+/// 421 保持与原型一致的 Chrome 路径 / 线程 / 打开文件数；查不到的 pid 返回 null（进程已退出态）。
+function mockDetail(pid: number): ProcessDetail | null {
+  const find = (nodes: ProcessTreeNode[]): ProcessTreeNode | null => {
+    for (const node of nodes) {
+      if (node.pid === pid) return node;
+      const hit = find(node.children);
+      if (hit) return hit;
+    }
+    return null;
+  };
+  const node = find(mockTree());
+  if (!node) return null;
+  const chrome = node.pid === 421;
   return {
-    pid,
-    ppid: 1,
-    name: "Google Chrome",
-    cpu: 0.12,
-    mem: 1_240_000_000,
-    threads: 32,
-    open_files: 148,
+    pid: node.pid,
+    ppid: node.ppid,
+    name: node.name,
+    cpu: node.cpu,
+    mem: node.mem,
+    threads: chrome ? 32 : node.pid === 1 ? 4 : 8,
+    open_files: chrome ? 148 : node.pid === 1 ? 18 : 32,
     start_ms: Date.now() - 3_600_000,
-    exe: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-    cmd: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome --no-startup-window",
-    disk_read_bytes: 48_000_000,
-    disk_write_bytes: 2_000_000,
-    gpu_time_ns: 3_600_000_000,
-    gpu_ratio: 0.08,
+    exe: chrome
+      ? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+      : `/mock/bin/${node.name}`,
+    cmd: chrome
+      ? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome --no-startup-window"
+      : node.name,
+    disk_read_bytes: node.disk_read_bytes ?? null,
+    disk_write_bytes: node.disk_write_bytes ?? null,
+    gpu_time_ns: node.gpu_time_ns ?? null,
+    gpu_ratio: node.gpu_ratio ?? null,
   };
 }
 
