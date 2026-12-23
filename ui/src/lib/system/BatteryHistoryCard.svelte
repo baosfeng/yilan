@@ -61,7 +61,7 @@
   }
 </script>
 
-<section class="ph-card ph-sys-hist" aria-label="电池历史">
+<section class="ph-card ph-sys-hist" aria-label="电池历史" data-od-id="sy-hist">
   <div class="ph-sys-chead">
     <span class="ph-sys-ctitle green">电池历史</span>
     <span class="ph-muted">电量 % · 近 1 小时</span>

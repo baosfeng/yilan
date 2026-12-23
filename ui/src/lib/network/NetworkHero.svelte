@@ -23,29 +23,29 @@
   const txParts = $derived(splitRate(net ? formatRate(net.tx_rate) : "—"));
 </script>
 
-<section class="ph-card ph-n-hero" aria-label="实时速率、速率历史与今日流量">
-  <div class="ph-n-hero-head">
+<section class="ph-card ph-n-hero" aria-label="实时速率、速率历史与今日流量" data-od-id="nw-hero">
+  <div class="ph-n-hero-head" data-od-id="nw-hero-head">
     <span class="ph-block-title">实时速率</span>
     <span class="ph-muted">采样 1s · {snap?.process_count ?? "—"} 进程</span>
-    <span class="ph-muted ph-n-total">合计 <b>{net ? formatRate(net.rx_rate + net.tx_rate) : "—"}</b></span>
+    <span class="ph-muted ph-n-total" data-od-id="nw-hero-total">合计 <b>{net ? formatRate(net.rx_rate + net.tx_rate) : "—"}</b></span>
   </div>
   <div class="ph-n-live-row">
-    <div class="ph-n-live">
+    <div class="ph-n-live" data-od-id="nw-live-down">
       <span class="ph-n-live-k down"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v9M4.5 8.5 8 12l3.5-3.5" /></svg>下行</span>
       <div class="ph-n-live-v down">{rxParts.value}{#if rxParts.unit}<span class="ph-n-unit">{rxParts.unit}</span>{/if}</div>
     </div>
-    <div class="ph-n-live">
+    <div class="ph-n-live" data-od-id="nw-live-up">
       <span class="ph-n-live-k up"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 13V4M4.5 7.5 8 4l3.5 3.5" /></svg>上行</span>
       <div class="ph-n-live-v up">{txParts.value}{#if txParts.unit}<span class="ph-n-unit">{txParts.unit}</span>{/if}</div>
     </div>
   </div>
   <NetworkHistory />
-  <div class="ph-n-today">
+  <div class="ph-n-today" data-od-id="nw-today">
     <div class="ph-n-today-line">
       <span class="ph-n-today-t">今日流量</span>
       <span class="ph-n-leg down"><i></i>下行 <b>{net ? formatBytesShort(net.today_rx) : "—"}</b><em>{downPct === null ? "—" : `${downPct}%`}</em></span>
       <span class="ph-n-leg up"><i></i>上行 <b>{net ? formatBytesShort(net.today_tx) : "—"}</b><em>{upPct === null ? "—" : `${upPct}%`}</em></span>
-      <span class="ph-n-today-total">合计 {net ? formatBytesShort(todayTotal) : "—"}</span>
+      <span class="ph-n-today-total" data-od-id="nw-today-total">合计 {net ? formatBytesShort(todayTotal) : "—"}</span>
     </div>
     <div class="ph-n-segbar" aria-hidden="true">
       {#if downPct !== null && upPct !== null}

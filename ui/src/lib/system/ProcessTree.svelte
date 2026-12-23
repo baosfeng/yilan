@@ -18,11 +18,23 @@
     /// 独立进程树页默认选中一个进程并展开其祖先（原型 07 的默认态：展开 1/420、选中 Chrome）；
     /// 压力详情内嵌（scroll）不自动选中，默认折叠。
     autoSelect = false,
+    /// 原型锚点（压力内嵌 prs-* / 独立进程树页 pt-*）；逐项同名落到产品态元素，缺省不输出。
+    anchors = undefined,
   }: {
     scroll?: boolean;
     showCount?: boolean;
     onTotal?: (count: number | null) => void;
     autoSelect?: boolean;
+    anchors?: {
+      toolbar?: string;
+      search?: string;
+      refresh?: string;
+      error?: string;
+      loading?: string;
+      tree?: string;
+      empty?: string;
+      detail?: string;
+    };
   } = $props();
 
   let tree = $state<ProcessTreeNode[]>([]);
@@ -161,8 +173,8 @@
   onMount(loadTree);
 </script>
 
-<div class="sys-proc-toolbar">
-  <label class="sys-search" class:has-value={hasValue}>
+<div class="sys-proc-toolbar" data-od-id={anchors?.toolbar}>
+  <label class="sys-search" class:has-value={hasValue} data-od-id={anchors?.search}>
     <svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.2" /><path d="m10.2 10.2 3 3" /></svg>
     <input
       type="search"
@@ -178,18 +190,18 @@
     </button>
   </label>
   {#if showCount}<span class="sys-meta">{loaded ? `${totalNodes} 节点` : "—"}</span>{/if}
-  <button type="button" class="sys-btn" onclick={loadTree} disabled={loading}>{loading ? "读取中…" : "刷新"}</button>
+  <button type="button" class="sys-btn" onclick={loadTree} disabled={loading} data-od-id={anchors?.refresh}>{loading ? "读取中…" : "刷新"}</button>
 </div>
 
-{#if error}
-  <p class="sys-proc-error" role="alert"><span>{error}</span></p>
+{#if error || anchors?.error}
+  <p class="sys-proc-error" role="alert" hidden={!error} data-od-id={anchors?.error}><span>{error ?? "进程树读取失败：无法连接指标服务"}</span></p>
 {/if}
-{#if loading}
-  <p class="sys-proc-loading">读取中…</p>
+{#if loading || anchors?.loading}
+  <p class="sys-proc-loading" hidden={!loading} data-od-id={anchors?.loading}>读取中…</p>
 {/if}
 
-{#if visible.length > 0}
-  <div class="sys-proc{scroll ? ' sys-proc--scroll' : ''}" role="tree" aria-label="进程树" style={loading ? "visibility:hidden" : undefined} data-testid="proc-tree">
+{#if visible.length > 0 || anchors?.tree}
+  <div class="sys-proc{scroll ? ' sys-proc--scroll' : ''}" role="tree" aria-label="进程树" hidden={visible.length === 0} style={loading ? "visibility:hidden" : undefined} data-testid="proc-tree" data-od-id={anchors?.tree}>
     {#each visible as row (row.node.pid)}
       {@const n = row.node}
       {@const m = procMeta(n.name)}
@@ -236,8 +248,9 @@
       </div>
     {/each}
   </div>
-{:else if !loading && !error}
-  <p class="sys-proc-empty">没有匹配的进程</p>
+{/if}
+{#if visible.length === 0 || anchors?.empty}
+  <p class="sys-proc-empty" hidden={!(visible.length === 0 && !loading && !error)} data-od-id={anchors?.empty}>没有匹配的进程</p>
 {/if}
 
 {#if selectedNode}
@@ -250,7 +263,10 @@
     exited={detailExited}
     error={detailError}
     onClose={closeDetail}
+    anchor={anchors?.detail}
     fullHref={href("system", { detail: "process-detail", params: { pid: String(selected.pid) } })}
     onFullNavigate={() => openFull(selected)}
   />
+{:else if anchors?.detail}
+  <div class="sys-pd" hidden data-od-id={anchors.detail}></div>
 {/if}

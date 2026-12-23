@@ -84,9 +84,9 @@
   }
 </script>
 
-<DetailShell title="进程详情" subtitle={target !== null ? `pid ${target}` : "—"} backLabel="进程树" backDetail="process-tree" dataView="system/process-detail">
-  <p class="sys-note">入口：<b>压力详情 → 进程树 → 点击进程行</b>；在树卡片内显示，选中行高亮，点击 × 关闭。</p>
-  <section class="sys-card" aria-label="进程详情">
+<DetailShell title="进程详情" subtitle={target !== null ? `pid ${target}` : "—"} backLabel="进程树" backDetail="process-tree" dataView="system/process-detail" anchorPrefix="pd">
+  <p class="sys-note" data-od-id="pd-note">入口：<b>压力详情 → 进程树 → 点击进程行</b>；在树卡片内显示，选中行高亮，点击 × 关闭。</p>
+  <section class="sys-card" aria-label="进程详情" data-od-id="pd-card">
     {#if target === null && !resolving}
       <p class="sys-proc-empty">未选择进程 —</p>
     {:else}
@@ -98,6 +98,7 @@
         {error}
         closeHref={href("system", { detail: "process-tree" })}
         onCloseNavigate={back}
+        detailAnchors
       />
     {/if}
   </section>

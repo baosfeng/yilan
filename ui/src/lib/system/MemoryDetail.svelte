@@ -38,22 +38,22 @@
   );
 </script>
 
-<DetailShell title="内存详情" subtitle={snap && snap.mem_total > 0 ? `物理内存 ${formatBytesShort(snap.mem_total)}` : "—"} {onBack} dataView="system/memory">
-  <section class="sys-card" aria-label="内存四段构成">
+<DetailShell title="内存详情" subtitle={snap && snap.mem_total > 0 ? `物理内存 ${formatBytesShort(snap.mem_total)}` : "—"} {onBack} dataView="system/memory" anchorPrefix="mem">
+  <section class="sys-card" aria-label="内存四段构成" data-od-id="mem-card-usage">
     <div class="sys-chead">
       <span class="sys-ctitle"><i class="sys-dot green"></i>四段构成</span>
       <span class="sys-badge {pressure.tone}">{pressure.text}{pressurePercent !== null ? ` ${Math.round(pressurePercent)}%` : ""}</span>
     </div>
-    <div class="sys-segs" role="img" aria-label={segLabel}>
+    <div class="sys-segs" role="img" aria-label={segLabel} data-od-id="mem-segs">
       {#if segments}
         {#each segments as segment (segment.key)}
           <span class="sys-seg-part" style={`width:${(segment.share * 100).toFixed(2)}%;background:${segment.color}`}></span>
         {/each}
       {/if}
     </div>
-    <div class="sys-mem-grid">
-      {#each segments ?? [] as segment (segment.key)}
-        <div class="sys-mem-item">
+    <div class="sys-mem-grid" data-od-id="mem-grid">
+      {#each segments ?? [] as segment, i (segment.key)}
+        <div class="sys-mem-item" data-od-id={i === 0 ? "mem-item-0" : i === 3 ? "mem-item-3" : undefined}>
           <i class="sys-dot" style={`background:${segment.color}`}></i>
           <span class="sys-mem-k">{segment.label}</span>
           <span class="sys-mem-v">{formatBytesShort(segment.bytes)}</span>
@@ -63,14 +63,14 @@
         <p class="sys-empty">四段未采集 —</p>
       {/each}
     </div>
-    <div class="sys-mem-total">
+    <div class="sys-mem-total" data-od-id="mem-total">
       <span class="sys-muted">四段合计 {breakdownTotal > 0 ? formatBytesShort(breakdownTotal) : "—"}</span>
       <span class="sys-muted">物理内存 {snap ? formatBytesShort(snap.mem_total) : "—"}</span>
     </div>
-    <div class="sys-swap-line"><span class="sys-mem-k">交换空间（已用 / 总量）</span><span class="sys-swap-val">{swapText}</span></div>
+    <div class="sys-swap-line" data-od-id="mem-swap"><span class="sys-mem-k">交换空间（已用 / 总量）</span><span class="sys-swap-val">{swapText}</span></div>
   </section>
 
-  <HistoryCurve title="内存历史" accent="green" series={historySeries} exportable />
-  <HistoryCurve title="内存压力历史" accent="amber" unit="percent100" series={pressureSeries} />
-  <HistoryCurve title="交换空间历史" accent="cyan" unit="bytes" series={swapSeries} />
+  <HistoryCurve title="内存历史" accent="green" series={historySeries} exportable anchor="mem-chart-card" rangeAnchor="mem-chart-range" plotAnchor="mem-chart-plot" />
+  <HistoryCurve title="内存压力历史" accent="amber" unit="percent100" series={pressureSeries} anchor="mem-pressure-card" />
+  <HistoryCurve title="交换空间历史" accent="cyan" unit="bytes" series={swapSeries} anchor="mem-swap-card" />
 </DetailShell>

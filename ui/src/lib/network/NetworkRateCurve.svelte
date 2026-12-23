@@ -55,13 +55,13 @@
 </script>
 
 {#if loading}
-  <div class="ph-n-curve"><p class="ph-n-empty">载入 {minutes} 分钟历史…</p></div>
+  <div class="ph-n-curve" data-od-id="np-curve"><p class="ph-n-empty">载入 {minutes} 分钟历史…</p></div>
 {:else if failed}
-  <div class="ph-n-curve"><p class="ph-n-empty">{minutes} 分钟历史读取失败 —</p></div>
+  <div class="ph-n-curve" data-od-id="np-curve"><p class="ph-n-empty">{minutes} 分钟历史读取失败 —</p></div>
 {:else if points.length < 2}
-  <div class="ph-n-curve"><p class="ph-n-empty">暂无 {minutes} 分钟历史采样 —</p></div>
+  <div class="ph-n-curve" data-od-id="np-curve"><p class="ph-n-empty">暂无 {minutes} 分钟历史采样 —</p></div>
 {:else}
-  <div class="ph-n-curve">
+  <div class="ph-n-curve" data-od-id="np-curve">
     <span class="ymax">{formatRate(chart.yMax)}</span>
     <svg
       viewBox={`0 0 ${W} ${H}`}

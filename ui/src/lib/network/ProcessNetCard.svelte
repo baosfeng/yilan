@@ -55,17 +55,17 @@
   }
 </script>
 
-<section class="ph-card ph-n-proc" aria-label="进程流量">
+<section class="ph-card ph-n-proc" aria-label="进程流量" data-od-id="nw-proc">
   <div class="ph-n-card-head">
     <span class="ph-block-title">进程流量</span>
     <span class="ph-muted">{enabled ? "按实时速率 · Top 10 · 点击展开近 5 分钟曲线" : "采集已关闭"}</span>
   </div>
   <div class="ph-n-proc-ctl">
-    <div class="ph-n-modes" role="group" aria-label="进程流量聚合方式">
+    <div class="ph-n-modes" role="group" aria-label="进程流量聚合方式" data-od-id="nw-proc-modes">
       <button type="button" aria-pressed={mode === "app"} onclick={() => (mode = "app")}>按应用</button>
       <button type="button" aria-pressed={mode === "process"} onclick={() => (mode = "process")}>按进程</button>
     </div>
-    <label class="ph-n-search">
+    <label class="ph-n-search" data-od-id="nw-proc-search">
       <svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.2" /><path d="m10.2 10.2 3 3" /></svg>
       <input
         type="search"
@@ -78,7 +78,7 @@
     </label>
   </div>
   {#if rows.length > 0}
-    <div class="ph-n-toplist">
+    <div class="ph-n-toplist" data-od-id="nw-proc-list">
       {#each rows as row, i (row.key)}
         {@const meta = procMeta(row.name)}
         <button type="button" class="ph-n-prow" title={rowTitle(row)} onclick={() => open(row)}>

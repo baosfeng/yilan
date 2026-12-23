@@ -28,6 +28,11 @@
     mode = "metrics",
     /// 实时值文案（如传感器当前读数）：给定时覆盖图例里的「最近历史值」。
     liveText = undefined,
+    /// 原型锚点：卡片本体 / 范围分段 / 绘图区（仅原型锚点存在时传入）。
+    anchor = undefined,
+    rangeAnchor = undefined,
+    plotAnchor = undefined,
+    hidden = false,
   }: {
     title: string;
     series: HistorySeriesSpec[];
@@ -38,6 +43,10 @@
     exportable?: boolean;
     mode?: "metrics" | "sensors";
     liveText?: Record<string, string>;
+    anchor?: string;
+    rangeAnchor?: string;
+    plotAnchor?: string;
+    hidden?: boolean;
   } = $props();
 
   const W = 300;
@@ -162,10 +171,10 @@
   }
 </script>
 
-<section class="sys-card sys-chart-card" aria-label={title}>
+<section class="sys-card sys-chart-card" aria-label={title} data-od-id={anchor} hidden={hidden}>
   <div class="sys-chead">
     <span class="sys-ctitle"><i class="sys-dot {accent}"></i>{title}</span>
-    <div class="sys-seg" role="group" aria-label={title + " 时间范围"}>
+    <div class="sys-seg" role="group" aria-label={title + " 时间范围"} data-od-id={rangeAnchor}>
       {#each ranges as option (option)}
         <button
           type="button"
@@ -191,7 +200,7 @@
       </span>
     {/if}
   </div>
-  <div class="sys-plot">
+  <div class="sys-plot" data-od-id={plotAnchor}>
     {#if !hasData}
       <p class="sys-empty">{failed ? "历史读取失败 —" : loading ? "载入历史…" : "暂无历史采样 —"}</p>
     {:else}

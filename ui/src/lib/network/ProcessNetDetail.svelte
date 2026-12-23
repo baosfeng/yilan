@@ -148,13 +148,13 @@
 
 <svelte:window onkeydown={onKeydown} />
 
-<div class="rd rd-panel" data-view="panel/network-process">
+<div class="rd rd-panel" data-view="panel/network-process" data-od-id="np-root">
   <div class="ph-page ph-net">
-    <div class="ph-n-backbar">
-      <a class="ph-btn ghost" href={href("network", { detail: null })} aria-label="返回进程流量列表" onclick={(event) => { event.preventDefault(); back(); }}>
+    <div class="ph-n-backbar" data-od-id="np-backbar">
+      <a class="ph-btn ghost" data-od-id="np-back" href={href("network", { detail: null })} aria-label="返回进程流量列表" onclick={(event) => { event.preventDefault(); back(); }}>
         <svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5" /></svg>进程流量
       </a>
-      <span class="ph-n-crumb">
+      <span class="ph-n-crumb" data-od-id="np-crumb">
         <span class="ph-n-crumb-k">{mode === "app" ? "按应用 /" : "按进程 /"}</span>
         {#if selected}
           <ProcessIcon name={selected.name} crumb />
@@ -164,13 +164,13 @@
         {/if}
       </span>
       <span class="ph-spring"></span>
-      <a class="ph-n-detail-close" href={href("network", { detail: null })} aria-label="关闭进程详情" title="关闭并返回网络页" onclick={(event) => { event.preventDefault(); back(); }}>×</a>
+      <a class="ph-n-detail-close" data-od-id="np-close" href={href("network", { detail: null })} aria-label="关闭进程详情" title="关闭并返回网络页" onclick={(event) => { event.preventDefault(); back(); }}>×</a>
     </div>
 
     {#if selected}
       {@const meta = procMeta(selected.name)}
-      <section class="ph-card ph-n-detail" aria-label="进程流量详情">
-        <div class="ph-n-detail-head">
+      <section class="ph-card ph-n-detail" aria-label="进程流量详情" data-od-id="np-detail">
+        <div class="ph-n-detail-head" data-od-id="np-detail-head">
           <ProcessIcon name={selected.name} large />
           <div class="ph-n-detail-title">
             <strong>{meta.zh}</strong>
@@ -180,11 +180,11 @@
             </span>
           </div>
         </div>
-        <div class="ph-n-dmetrics">
-          <div class="ph-n-metric"><span>当前下行</span><strong class="rx">{formatRate(selected.rx_bps)}</strong></div>
-          <div class="ph-n-metric"><span>当前上行</span><strong class="tx">{formatRate(selected.tx_bps)}</strong></div>
-          <div class="ph-n-metric"><span>近 5 分钟 ↓</span><strong>{detailSummary.rx_bytes !== null ? formatBytesShort(detailSummary.rx_bytes) : "—"}</strong></div>
-          <div class="ph-n-metric"><span>近 5 分钟 ↑</span><strong>{detailSummary.tx_bytes !== null ? formatBytesShort(detailSummary.tx_bytes) : "—"}</strong></div>
+        <div class="ph-n-dmetrics" data-od-id="np-metrics">
+          <div class="ph-n-metric" data-od-id="np-metric-down"><span>当前下行</span><strong class="rx">{formatRate(selected.rx_bps)}</strong></div>
+          <div class="ph-n-metric" data-od-id="np-metric-up"><span>当前上行</span><strong class="tx">{formatRate(selected.tx_bps)}</strong></div>
+          <div class="ph-n-metric" data-od-id="np-metric-5m-down"><span>近 5 分钟 ↓</span><strong>{detailSummary.rx_bytes !== null ? formatBytesShort(detailSummary.rx_bytes) : "—"}</strong></div>
+          <div class="ph-n-metric" data-od-id="np-metric-5m-up"><span>近 5 分钟 ↑</span><strong>{detailSummary.tx_bytes !== null ? formatBytesShort(detailSummary.tx_bytes) : "—"}</strong></div>
         </div>
         <NetworkRateCurve
           points={detail?.series ?? []}
@@ -193,7 +193,7 @@
           minutes={DETAIL_MINUTES}
           label={`${meta.zh}（${selected.name}）近 5 分钟下行 / 上行速率`}
         />
-        <p class="ph-n-note-line">
+        <p class="ph-n-note-line" data-od-id="np-note">
           <svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.6" /><path d="M8 7.2v3.4M8 5.2v.3" /></svg>
           {#if selected.mode === "app"}
             <span><b>同名合并</b>：按应用聚合时，{count ?? "—"} 个同名进程{selected.pids.length > 0 ? `（PID ${selected.pids.join(" / ")}）` : ""}的实时速率相加为一条；切到「按进程」可按 PID 查看各自的曲线。</span>
@@ -203,18 +203,18 @@
         </p>
       </section>
     {:else}
-      <section class="ph-card ph-n-detail" aria-label="进程流量详情">
+      <section class="ph-card ph-n-detail" aria-label="进程流量详情" data-od-id="np-detail">
         <p class="ph-n-empty">{loadingText}</p>
       </section>
     {/if}
 
-    <section class="ph-card ph-n-proc" aria-label="进程流量列表">
-      <div class="ph-n-card-head">
+    <section class="ph-card ph-n-proc" aria-label="进程流量列表" data-od-id="np-proc">
+      <div class="ph-n-card-head" data-od-id="np-proc-head">
         <span class="ph-block-title">进程流量</span>
         <span class="ph-muted">按实时速率 · Top 10 · 点击切换详情</span>
       </div>
       {#if rows.length > 0}
-        <div class="ph-n-toplist">
+        <div class="ph-n-toplist" data-od-id="np-proc-list">
           {#each rows as row, i (row.key)}
             {@const rowMeta = procMeta(row.name)}
             <button
