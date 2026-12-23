@@ -121,3 +121,53 @@ export function formatDuration(ms: number | null | undefined): string {
   if (hours > 0) return `${hours}h${String(rest).padStart(2, "0")}m`;
   return `${minutes}m`;
 }
+
+/// 中文大数（主屏）：≥1e8 → `2.65 亿`，≥1e4 → `331 万`，其余整数；缺失 → 「—」。
+export function formatTokensCN(value: number | null | undefined): string {
+  if (value == null || !Number.isFinite(value)) return "—";
+  const abs = Math.abs(value);
+  const sign = value < 0 ? "-" : "";
+  if (abs >= 1e8) return `${sign}${(abs / 1e8).toFixed(2).replace(/\.?0+$/, "")} 亿`;
+  if (abs >= 1e4) return `${sign}${Math.round(abs / 1e4).toLocaleString("en-US")} 万`;
+  return `${sign}${Math.round(abs)}`;
+}
+
+/// 主屏金额（两位小数，原型 `$4.31`）；缺失 → 「—」；币种非 USD 用对应符号。
+export function formatMoney(value: number | null | undefined, currency = "USD"): string {
+  if (value == null || !Number.isFinite(value)) return "—";
+  const code = (currency || "USD").toUpperCase();
+  if (code === "USD") return `$${value.toFixed(2)}`;
+  if (code === "CNY") return `¥${value.toFixed(2)}`;
+  return `${value.toFixed(2)} ${code}`;
+}
+
+/// 主屏 burn（原型 `15.3 万/min`）；缺失 → 「—」。
+export function formatBurnPerMin(value: number | null | undefined): string {
+  if (value == null || !Number.isFinite(value)) return "—";
+  return `${(value / 1e4).toFixed(1)} 万/min`;
+}
+
+/// 5h 窗口剩余（原型 `2 小时 22 分`）；缺失 / 非正 → 「—」。
+export function formatRemainingCN(ms: number | null | undefined): string {
+  if (ms == null || !Number.isFinite(ms) || ms <= 0) return "—";
+  const totalMinutes = Math.floor(ms / 60_000);
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+  if (hours > 0) return minutes > 0 ? `${hours} 小时 ${minutes} 分` : `${hours} 小时`;
+  return `${minutes} 分`;
+}
+
+export interface MainDelta {
+  text: string;
+  tone: "up" | "down" | "none";
+}
+
+/// 主屏「较上一周期」口径：上一周期为 0 / 非有限 → 「—」；±0.05% 内持平；否则箭头 + 一位小数。
+export function mainDelta(current: number, previous: number): MainDelta {
+  if (!Number.isFinite(current) || !Number.isFinite(previous) || previous <= 0) {
+    return { text: "—", tone: "none" };
+  }
+  const pct = ((current - previous) / previous) * 100;
+  if (Math.abs(pct) < 0.05) return { text: "持平", tone: "none" };
+  return { text: `${pct > 0 ? "↑" : "↓"} ${Math.abs(pct).toFixed(1)}%`, tone: pct > 0 ? "up" : "down" };
+}

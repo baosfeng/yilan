@@ -1,154 +1,169 @@
 <script lang="ts">
-  import type { TokenBucketDetail } from "../types";
-  import { usageTotal } from "../types";
-  import { formatCount, formatClock, formatShare, formatTokensShort } from "../format";
+  import type { TokenBucketDetail, TokenRange } from "../types";
+  import { RANGE_LABEL, sourceDisplay, usageTotal } from "../types";
+  import { formatClock, formatCount, formatShare, formatTokens, formatTokensShort } from "../format";
+  import { backLabel, backNav, type BucketFrom, type TokenNavState } from "../routes";
+  import { followToken, navigateToken, tokenHref } from "../links";
+  import DetailFrame from "./DetailFrame.svelte";
 
-  let { detail }: { detail: TokenBucketDetail } = $props();
+  let {
+    detail,
+    loading,
+    error,
+    range,
+    source,
+    index,
+    count,
+    from,
+    onRetry,
+  }: {
+    detail: TokenBucketDetail | null;
+    loading: boolean;
+    error: string | null;
+    range: TokenRange;
+    source: string;
+    index: number;
+    count: number;
+    from: BucketFrom;
+    onRetry: () => void;
+  } = $props();
 
-  const usage = $derived(detail.usage);
+  const isHour = $derived(range === "today");
+  const back: TokenNavState = $derived(backNav({ view: "bucket", range, source, bucket: index, from }, index));
+  const backTitle = $derived(backLabel("bucket", from));
+  const ctx = $derived(`${RANGE_LABEL[range]} · ${sourceDisplay(source)}`);
+  const hourlyState: TokenNavState = $derived({ view: "hourly", range, source, bucket: index });
+  const trendState: TokenNavState = $derived(isHour ? { view: "trend", range: "days7", source } : { view: "trend", range, source, day: index });
+  const cacheState: TokenNavState = $derived({ view: "cache", range, source });
+
+  const usage = $derived(detail?.usage ?? null);
+  const hasUsage = $derived(detail != null && usage != null);
   const total = $derived(usageTotal(usage));
-  const previousTotal = $derived(usageTotal(detail.previous));
-  const delta = $derived(
-    usage && detail.previous && previousTotal > 0 ? (total - previousTotal) / previousTotal : null,
+  const previousTotal = $derived(usageTotal(detail?.previous));
+  const delta = $derived(detail?.usage && detail?.previous && previousTotal > 0 ? (total - previousTotal) / previousTotal : null);
+  const deltaText = $derived.by(() => {
+    if (delta == null) return "—";
+    if (delta === 0) return "持平 ";
+    return `${delta > 0 ? "↑ " : "↓ "}${Math.abs(delta * 100).toFixed(1)}%`;
+  });
+  const origin = $derived.by(() => {
+    if (!detail) return "—";
+    return isHour ? `${formatClock(detail.start_ms)} · UTC+8` : `${detail.bucket_label} · 全天`;
+  });
+  const emptyNote = $derived(
+    isHour
+      ? "这一桶没有会话落地，图上按空列处理；不补 0、不插值。"
+      : "这一天没有会话落地，图上按空列处理；不补 0、不插值。",
   );
-  const rows = $derived(
-    usage
-      ? [
-          { label: "缓存读", value: usage.cache_read, color: "var(--violet)", share: total > 0 ? usage.cache_read / total : null },
-          { label: "未缓存输入", value: usage.uncached_in, color: "var(--blue)", share: total > 0 ? usage.uncached_in / total : null },
-          { label: "输出", value: usage.output, color: "var(--green)", share: total > 0 ? usage.output / total : null },
-          { label: "缓存写", value: usage.cache_write, color: "var(--ink-3)", share: total > 0 ? usage.cache_write / total : null },
-        ]
-      : [],
-  );
-  const maxShare = $derived(detail.top_models.reduce((max, row) => Math.max(max, row.share), 0.0001));
+  const rows = $derived.by(() => {
+    if (!detail || !usage) return [];
+    const rowsBase = [
+      { key: "cache", label: "缓存读", color: "var(--purple-fill)", value: usage.cache_read },
+      { key: "uncached", label: "未缓存输入", color: "var(--blue)", value: usage.uncached_in },
+      { key: "output", label: "输出", color: "var(--green)", value: usage.output },
+      { key: "write", label: "缓存写", color: "var(--ink-3)", value: usage.cache_write },
+    ];
+    return rowsBase.map((row) => ({
+      ...row,
+      share: total > 0 ? row.value / total : null,
+      raw: formatTokens(row.value),
+      text: formatTokensShort(row.value),
+    }));
+  });
+  const models = $derived(detail?.top_models ?? []);
+  const maxShare = $derived(models.reduce((max, model) => Math.max(max, model.share), 0.0001));
+
+  function step(dir: number): void {
+    if (count <= 0) return;
+    const next = (index + dir + count) % count;
+    navigateToken({ view: "bucket", range, source, bucket: next, from });
+  }
 </script>
 
-<div class="hero card">
-  <div class="hero-main">
-    <span class="label">{detail.bucket_label} · 单桶明细</span>
-    <span class="total" class:missing={usage == null}>
-      {usage == null ? "—" : formatTokensShort(total)}
-      {#if usage != null}<em>tok</em>{/if}
+<DetailFrame view="token/detail-bucket" title="单桶详情" {ctx} {back} {backTitle}>
+  {#snippet nav()}
+    <span class="tk-nav tk-nav-fixed" data-od-id="tkb-nav">
+      <button type="button" class="tk-navbtn" id="tk-prev" data-od-id="tkb-prev" aria-label="上一桶" title="上一桶（←）" disabled={count <= 1} onclick={() => step(-1)}><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M9.8 3.4 5.2 8l4.6 4.6"/></svg></button>
+      <button type="button" class="tk-navbtn" id="tk-next" data-od-id="tkb-next" aria-label="下一桶" title="下一桶（→）" disabled={count <= 1} onclick={() => step(1)}><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M6.2 3.4 10.8 8l-4.6 4.6"/></svg></button>
     </span>
-  </div>
-  <div class="hero-side">
-    <span class="req">{formatCount(detail.requests)} 请求</span>
-    <span class="prev">{detail.previous_label} {usage == null ? "—" : formatTokensShort(previousTotal)}</span>
-    <span class="delta" class:up={delta != null && delta > 0} class:down={delta != null && delta < 0}>
-      {delta == null ? "—" : `${delta > 0 ? "↑" : delta < 0 ? "↓" : "持平"} ${Math.abs(delta * 100).toFixed(1)}%`}
-    </span>
-  </div>
-</div>
+  {/snippet}
+  {#snippet jumps()}
+    <a class="tk-linkbtn" href={tokenHref(hourlyState)} onclick={(event) => followToken(event, hourlyState)} data-nav="hourly" data-rd-keep-theme data-od-id="tkb-jump-hourly">三段明细 <span aria-hidden="true">›</span></a>
+    <a class="tk-linkbtn" href={tokenHref(trendState)} onclick={(event) => followToken(event, trendState)} data-nav="trend-days" data-rd-keep-theme data-od-id="tkb-jump-trend">14 天趋势 <span aria-hidden="true">›</span></a>
+    <a class="tk-linkbtn" href={tokenHref(cacheState)} onclick={(event) => followToken(event, cacheState)} data-nav="cache" data-rd-keep-theme data-od-id="tkb-jump-cache">缓存命中 <span aria-hidden="true">›</span></a>
+  {/snippet}
 
-{#if usage == null}
-  <div class="empty card">
-    <span class="empty-title">该桶无数据（—）</span>
-    <span class="empty-sub">这一桶没有会话落地，图上按空列处理；不补 0、不插值。</span>
+  <div class="tk-body" id="tk-body" data-od-id="tkb-body">
+    {#if detail}
+      <section class="tk-card tk-bhero" aria-label="单桶汇总">
+        <div class="tk-bmain">
+          <span class="tk-blabel">{detail.bucket_label} · 单桶明细</span>
+          <span class="tk-btotal" class:missing={!hasUsage}>
+            {#if hasUsage}{formatTokensShort(total)}<em>tok</em>{:else}—{/if}
+          </span>
+        </div>
+        <div class="tk-bside">
+          <span class="tk-breq">{formatCount(detail.requests)} 请求</span>
+          <span class="tk-bprev">{detail.previous_label} {hasUsage ? formatTokensShort(previousTotal) : "—"}</span>
+          <span class="tk-bdelta" class:up={delta != null && delta > 0} class:down={delta != null && delta < 0}>{deltaText}</span>
+        </div>
+      </section>
+      {#if usage}
+        <section class="tk-card tk-split" aria-label="四桶拆解">
+          {#each rows as row (row.key)}
+            <div class="tk-srow">
+              <i class="tk-dot" style={`background:${row.color}`}></i>
+              <span class="tk-sname">{row.label}</span>
+              <span class="tk-sbar">{#if row.share != null}<i style={`width:${(row.share * 100).toFixed(1)}%;background:${row.color}`}></i>{/if}</span>
+              <span class="tk-sshare">{row.share == null ? "—" : formatShare(row.share)}</span>
+              <span class="tk-svalue" title={row.raw}>{row.text}</span>
+            </div>
+          {/each}
+          <div class="tk-srow tk-meta">
+            <span class="tk-sname">起始</span>
+            <span class="tk-mvalue">{origin}</span>
+            <span class="tk-svalue">{formatCount(detail.requests)} req</span>
+          </div>
+        </section>
+        <section class="tk-card tk-models" aria-label="Top 模型">
+          <div class="tk-mhead"><span class="tk-mtitle">Top 模型</span><span class="tk-msub">按本桶四桶合计</span></div>
+          {#if models.length === 0}
+            <div class="tk-empty"><span class="tk-empty-sub">无 Top 模型数据 · —</span></div>
+          {:else}
+            {#each models as model, i (`${model.label}-${i}`)}
+              <div class="tk-model">
+                <div class="tk-mrow">
+                  <span class="tk-mname" title={model.label}>{model.label}</span>
+                  <span class="tk-mshare">{formatShare(model.share)}</span>
+                  <span class="tk-mval">{formatTokensShort(usageTotal(model.usage))}</span>
+                </div>
+                <span class="tk-mbar"><i style={`width:${Math.max(3, (model.share / maxShare) * 100).toFixed(1)}%`}></i></span>
+              </div>
+            {/each}
+          {/if}
+        </section>
+        <p class="tk-note">单桶 = 该小时 / 该天窗口内的事件合计；provider 只在悬停文案里给出。</p>
+      {:else}
+        <section class="tk-card tk-empty" role="status">
+          <span class="tk-empty-title">该桶无数据（—）</span>
+          <span class="tk-empty-sub">{emptyNote}</span>
+        </section>
+        <p class="tk-note">单桶 = 该小时 / 该天窗口内的事件合计；provider 只在悬停文案里给出。</p>
+      {/if}
+    {:else}
+      <section class="tk-card tk-empty" role="status">
+        {#if error}
+          <span class="tk-empty-title">明细读取失败</span>
+          <span class="tk-empty-sub">{error}</span>
+          <button type="button" class="tk-linkbtn" onclick={onRetry}>重试</button>
+        {:else}
+          <span class="tk-empty-title">{loading ? "加载单桶明细…" : "明细不可用 · —"}</span>
+        {/if}
+      </section>
+    {/if}
   </div>
-{:else}
-  <div class="split card">
-    {#each rows as row (row.label)}
-      <div class="srow">
-        <i class="dot" style:background={row.color}></i>
-        <span class="sname">{row.label}</span>
-        <span class="sbar">
-          {#if row.share != null}<i style:width={`${(row.share * 100).toFixed(1)}%`} style:background={row.color}></i>{/if}
-        </span>
-        <span class="sshare">{row.share == null ? "—" : formatShare(row.share)}</span>
-        <span class="svalue">{formatTokensShort(row.value)}</span>
-      </div>
-    {/each}
-    <div class="srow meta">
-      <span class="sname">起始</span>
-      <span class="mvalue">{formatClock(detail.start_ms)} · UTC+8</span>
-      <span class="svalue">{formatCount(detail.requests)} req</span>
-    </div>
-  </div>
-
-  <div class="models card">
-    <div class="mhead">
-      <span class="mtitle">Top 模型</span>
-      <span class="msub">按本桶四桶合计</span>
-    </div>
-    {#each detail.top_models as model (model.label)}
-      <div class="mrow">
-        <span class="mname" title={model.label}>{model.label}</span>
-        <span class="mbar"><i style:width={`${Math.max(3, (model.share / maxShare) * 100).toFixed(1)}%`}></i></span>
-        <span class="mshare">{formatShare(model.share)}</span>
-        <span class="mvalue">{formatTokensShort(usageTotal(model.usage))}</span>
-      </div>
-    {/each}
-  </div>
-
-  <p class="note">单桶 = 该小时 / 该天窗口内的事件合计；provider 只在悬停文案里给出。</p>
-{/if}
+</DetailFrame>
 
 <style>
-  .card {
-    background: var(--card);
-    border: 0.5px solid var(--hairline);
-    border-radius: var(--r-card);
-    flex: 0 0 auto;
-  }
-
-  .hero {
-    min-height: 64px;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 7px 10px;
-  }
-
-  .hero-main { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-  .label { font-size: 11.5px; color: var(--ink-2); white-space: nowrap; }
-
-  .total {
-    font-family: var(--font-num);
-    font-size: 21px;
-    font-weight: 700;
-    line-height: 1.05;
-    font-variant-numeric: tabular-nums;
-    letter-spacing: -0.3px;
-    white-space: nowrap;
-  }
-
-  .total.missing { color: var(--ink-3); }
-  .total em { font-style: normal; font-size: 11.5px; font-weight: 500; color: var(--ink-3); margin-left: 4px; }
-
-  .hero-side { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
-  .req { font-size: 11.5px; color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .prev { font-size: 11px; color: var(--ink-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .delta { font-size: 11.5px; color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .delta.up { color: var(--warning); }
-  .delta.down { color: var(--success); }
-
-  .split { padding: 4px 10px; }
-
-  .srow { display: flex; align-items: center; gap: 6px; height: 22px; }
-  .dot { width: 6px; height: 6px; border-radius: 2px; flex: 0 0 auto; }
-  .sname { font-size: 12px; color: var(--ink-2); flex: 0 0 76px; white-space: nowrap; }
-  .sbar { flex: 1 1 auto; height: 4px; border-radius: 2px; background: var(--track); overflow: hidden; }
-  .sbar i { display: block; height: 100%; border-radius: 2px; }
-  .sshare { flex: 0 0 46px; text-align: right; font-size: 11px; color: var(--ink-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .svalue { flex: 0 0 64px; text-align: right; font-family: var(--font-num); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .meta { border-top: 0.5px solid var(--hairline); margin-top: 3px; padding-top: 3px; height: 26px; }
-  .mvalue { font-size: 11px; color: var(--ink-3); white-space: nowrap; }
-
-  .models { padding: 5px 10px 6px; }
-  .mhead { display: flex; align-items: baseline; gap: 6px; height: 20px; }
-  .mtitle { font-size: 12px; font-weight: 600; white-space: nowrap; }
-  .msub { font-size: 11px; color: var(--ink-3); white-space: nowrap; }
-  .mrow { display: flex; align-items: center; gap: 6px; height: 21px; }
-  .mname { flex: 0 0 150px; font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .mbar { flex: 1 1 auto; height: 4px; border-radius: 2px; background: var(--track); overflow: hidden; }
-  .mbar i { display: block; height: 100%; border-radius: 2px; background: var(--blue); }
-  .mshare { flex: 0 0 46px; text-align: right; font-size: 11px; color: var(--ink-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .models .mvalue { flex: 0 0 58px; text-align: right; font-family: var(--font-num); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--ink); }
-
-  .empty { padding: 18px 12px; display: flex; flex-direction: column; gap: 5px; align-items: center; text-align: center; }
-  .empty-title { font-size: 12.5px; font-weight: 600; color: var(--ink); }
-  .empty-sub { font-size: 11.5px; line-height: 1.5; color: var(--ink-3); }
-
-  .note { margin: 2px 0 0; font-size: 11px; line-height: 1.45; color: var(--ink-3); padding: 0 2px; }
+  .tk-empty .tk-linkbtn { margin-top: 4px; }
 </style>

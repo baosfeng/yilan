@@ -3,7 +3,17 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { deltaText, formatCost, formatCostRate, formatDuration } from "./format.ts";
+import {
+  deltaText,
+  formatBurnPerMin,
+  formatCost,
+  formatCostRate,
+  formatDuration,
+  formatMoney,
+  formatRemainingCN,
+  formatTokensCN,
+  mainDelta,
+} from "./format.ts";
 
 test("deltaText：两边都 0 显示「—」，不假装有变化", () => {
   assert.deepEqual(deltaText(0, 0), { text: "—", tone: "none" });
@@ -49,3 +59,34 @@ test("formatCostRate / formatDuration：缺失一律「—」", () => {
   assert.equal(formatDuration(0), "—");
   assert.equal(formatDuration(null), "—");
 });
+
+test("formatTokensCN：中文亿 / 万（主屏）", () => {
+  assert.equal(formatTokensCN(265_000_000), "2.65 亿");
+  assert.equal(formatTokensCN(331_0000), "331 万");
+  assert.equal(formatTokensCN(12_345), "1 万");
+  assert.equal(formatTokensCN(9_999), "9999");
+  assert.equal(formatTokensCN(0), "0");
+  assert.equal(formatTokensCN(null), "—");
+  assert.equal(formatTokensCN(Number.NaN), "—");
+});
+
+test("formatMoney / formatBurnPerMin / formatRemainingCN：主屏口径", () => {
+  assert.equal(formatMoney(4.312), "$4.31");
+  assert.equal(formatMoney(0.39, "CNY"), "¥0.39");
+  assert.equal(formatMoney(null), "—");
+  assert.equal(formatBurnPerMin(153_000), "15.3 万/min");
+  assert.equal(formatBurnPerMin(null), "—");
+  assert.equal(formatRemainingCN(2 * 3600_000 + 22 * 60_000), "2 小时 22 分");
+  assert.equal(formatRemainingCN(45 * 60_000), "45 分");
+  assert.equal(formatRemainingCN(0), "—");
+  assert.equal(formatRemainingCN(null), "—");
+});
+
+test("mainDelta：主屏「较上一周期」，上期为 0 / 缺失给「—」", () => {
+  assert.deepEqual(mainDelta(0, 0), { text: "—", tone: "none" });
+  assert.deepEqual(mainDelta(120, 0), { text: "—", tone: "none" });
+  assert.deepEqual(mainDelta(100, 200), { text: "↓ 50.0%", tone: "down" });
+  assert.deepEqual(mainDelta(300, 200), { text: "↑ 50.0%", tone: "up" });
+  assert.deepEqual(mainDelta(1000, 1000), { text: "持平", tone: "none" });
+});
+

@@ -274,6 +274,11 @@ export function sourceLabel(id: string): string {
   return SOURCE_LABEL[id] ?? id;
 }
 
+/// 页头 / 副标题的来源展示名：all → 「全部来源」，其余走 SOURCE_LABEL 兜底。
+export function sourceDisplay(id: string): string {
+  return id === "all" ? "全部来源" : sourceLabel(id);
+}
+
 /// 定价快照来源状态（`token_pricing_status` / `token_pricing_refresh` 同形，camelCase）。
 export interface TokenPricingStatus {
   /// 快照来源：embedded（内嵌）/ cache（联网缓存）；pinned / override 仅为 UI 标签保留值。

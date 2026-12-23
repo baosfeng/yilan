@@ -1,670 +1,277 @@
 <script lang="ts">
-  import type { TokenBucket, TokenSnapshot } from "./types";
-  import { RANGE_LABEL, costValue, usageTotal } from "./types";
+  import type { TokenRange, TokenSnapshot } from "./types";
+  import { sourceLabel } from "./types";
+  import { formatClock, formatCount } from "./format";
   import {
-    deltaText,
-    formatCost,
-    formatCostRate,
-    formatCount,
-    formatDuration,
-    formatRate,
-    formatRatePerMin,
-    formatShare,
-    formatTokensShort,
-  } from "./format";
-  import { FAMILY } from "./charts/palette";
-  import Ring from "./charts/Ring.svelte";
+    SPARK_COLOR,
+    blockView,
+    cacheStripView,
+    familyViews,
+    heroView,
+    sourceChips,
+    sourceShare,
+    type StatusModel,
+  } from "./viewModel";
+  import type { TokenNavState } from "./routes";
+  import { followToken, tokenHref } from "./links";
   import Sparkline from "./charts/Sparkline.svelte";
-  import TokenBars from "./charts/TokenBars.svelte";
-  import Segmented from "./Segmented.svelte";
+  import MainChart from "./MainChart.svelte";
 
   let {
     snapshot,
-    onOpenCache,
-    onOpenHourly,
-    onOpenTrend,
-    onOpenBucket,
+    range,
+    source,
+    loading,
+    failure,
+    refreshing,
+    refreshed,
+    status,
+    warning,
+    onRefresh,
+    onRetry,
+    onRange,
+    onSource,
   }: {
-    snapshot: TokenSnapshot;
-    onOpenCache: () => void;
-    onOpenHourly: () => void;
-    onOpenTrend: () => void;
-    onOpenBucket: (index: number) => void;
+    snapshot: TokenSnapshot | null;
+    range: TokenRange;
+    source: string;
+    loading: boolean;
+    failure: string | null;
+    refreshing: boolean;
+    refreshed: boolean;
+    status: StatusModel;
+    warning: string | null;
+    onRefresh: () => void;
+    onRetry: () => void;
+    onRange: (range: TokenRange) => void;
+    onSource: (source: string) => void;
   } = $props();
 
-  /// 主图三个开关：主序列（今日/昨日）、形态（堆叠/对比）、指标（token/请求数）。
-  let primary = $state<"current" | "previous">("current");
-  let mode = $state<"stacked" | "compare">("stacked");
-  let metric = $state<"tokens" | "requests">("tokens");
-  /// 主图高度跟随 chart-body 实际可用高度：svg = TOP(6) + height + AXIS(17)，避免窄面板里坐标轴压到图例。
-  let chartBodyH = $state(0);
-  const chartBarH = $derived(Math.max(24, Math.round(chartBodyH) - 23));
+  /// 原型锚点（anchors 任务）：只给原型模板里加了 data-od-id 的来源 chip / 指标卡。
+  const CHIP_ANCHORS: Record<string, string> = {
+    all: "tk-chip-all",
+    dsh: "tk-chip-dsh",
+    "claude-code": "tk-chip-claude",
+    codex: "tk-chip-codex",
+  };
+  const FAMILY_ANCHORS: Record<string, string> = {
+    uncached: "tk-fam-uncached",
+    output: "tk-fam-output",
+    cache: "tk-fam-cache",
+    requests: "tk-fam-requests",
+  };
 
-  const total = $derived(usageTotal(snapshot.totals.usage));
-  const previousTotal = $derived(usageTotal(snapshot.previous.usage));
-  /// 空窗口（无任何事件）：所有数字退化为「—」，只有空列与说明，不补 0。
-  const hasData = $derived(total > 0 || snapshot.totals.requests > 0);
-  const totalDelta = $derived(deltaText(total, previousTotal));
-  const rangeLabel = $derived(RANGE_LABEL[snapshot.range as keyof typeof RANGE_LABEL] ?? "今日");
-  /// 今日按「小时」比昨日同时段；7/30 天按「天」比前一个等长周期，按钮文案随口径走。
-  const isTodayRange = $derived((snapshot.range as string) === "today");
-  const primaryLabel = $derived(isTodayRange ? "今日" : "本期");
-  const previousLabel = $derived(isTodayRange ? "昨日" : "上期");
+  const RANGES: { id: TokenRange; label: string }[] = [
+    { id: "today", label: "今日" },
+    { id: "days7", label: "近 7 天" },
+    { id: "days30", label: "近 30 天" },
+  ];
 
-  const families = $derived([
-    {
-      key: "uncached_in",
-      label: "未缓存输入",
-      color: "var(--blue)",
-      value: snapshot.totals.usage.uncached_in,
-      spark: snapshot.sparklines.uncached_in,
-      share: total > 0 ? snapshot.totals.usage.uncached_in / total : null,
-    },
-    {
-      key: "output",
-      label: "输出",
-      color: "var(--green)",
-      value: snapshot.totals.usage.output,
-      spark: snapshot.sparklines.output,
-      share: total > 0 ? snapshot.totals.usage.output / total : null,
-    },
-    {
-      key: "cache_read",
-      label: "缓存读",
-      color: "var(--violet)",
-      value: snapshot.totals.usage.cache_read,
-      spark: snapshot.sparklines.cache_read,
-      share: total > 0 ? snapshot.totals.usage.cache_read / total : null,
-    },
-    {
-      key: "requests",
-      label: "请求数",
-      color: "var(--amber)",
-      value: snapshot.totals.requests,
-      spark: snapshot.sparklines.requests,
-      share: null,
-    },
-  ]);
-
-  /// 「昨日」主序列：把每桶的 previous 抬成 usage，其余口径不变（null 仍是空列）。
-  const chartBuckets = $derived<TokenBucket[]>(
-    primary === "previous"
-      ? snapshot.series.map((bucket) => ({ ...bucket, usage: bucket.previous, previous: null }))
-      : snapshot.series,
+  const currency = $derived(snapshot?.cost_currency || "USD");
+  const hero = $derived(heroView(snapshot, range, currency));
+  const families = $derived(familyViews(snapshot));
+  const cache = $derived(cacheStripView(snapshot, currency));
+  const block = $derived(blockView(snapshot?.blocks, currency));
+  const chips = $derived(sourceChips(snapshot, source, true));
+  const badgeLabel = $derived(
+    source === "all" ? "全部来源" : (snapshot?.sources?.find((row) => row.source === source)?.label ?? sourceLabel(source)),
   );
-
-  const cacheRate = $derived(snapshot.cache_hit_rate);
-  const savedRatio = $derived.by(() => {
-    const usage = snapshot.totals.usage;
-    if (usage.cache_read <= 0 || usage.uncached_in <= 0) return null;
-    return usage.cache_read / usage.uncached_in;
-  });
-
-  /// 成本口径：金额取自后端定价表；币种默认 USD（本轮不做切换）。
-  const currency = $derived(snapshot.cost_currency || "USD");
-  const cost = $derived(costValue(snapshot.cost));
-  const cacheSaved = $derived(snapshot.cost ? snapshot.cost.cache_saved : null);
-  const unpriced = $derived(snapshot.unpriced_models);
-
-  /// 5 小时滚动窗口：已用 / burn rate / 块结束预测 + 块内逐小时。
-  const block = $derived(snapshot.blocks);
-  const blockHasData = $derived(block.totals.requests > 0);
-  const blockMax = $derived(
-    Math.max(1, ...block.hours.map((hour) => (hour.usage ? usageTotal(hour.usage) : 0))),
+  const sessions = $derived(snapshot ? `${formatCount(snapshot.summary.sessions)} 会话` : "— 会话");
+  const share = $derived(sourceShare(snapshot, source));
+  const badgeTitle = $derived(
+    source === "all"
+      ? "数据源：DSH · Claude Code · Codex · OpenCode · Gemini CLI · GitHub Copilot CLI · OpenClaw（本机会话事件流）"
+      : `当前来源：${badgeLabel}（占 ${share == null ? "—" : `${Math.round(share * 100)}%`}）· 点击下方来源可切换`,
   );
+  const leftText = $derived(warning ?? (refreshed ? status.refreshedShort : status.short));
+  const leftTitle = $derived(warning ?? status.full);
+  const rightText = $derived(`生成于 ${snapshot ? formatClock(snapshot.generated_ms) : "—"} · Asia/Shanghai`);
+  const hourlyState: TokenNavState = $derived({ view: "hourly", range, source });
+  const trendState: TokenNavState = $derived({ view: "trend", range, source });
+  const cacheState: TokenNavState = $derived({ view: "cache", range, source });
+  const distroState: TokenNavState = $derived({ view: "distro", range, source });
 </script>
 
-<div class="screen" data-screen="overview" data-testid="token-overview">
-  <div class="hero card">
-    <div class="hero-main">
-      <span class="hero-label">总 Token · {rangeLabel}</span>
-      <span class="hero-value">{hasData ? formatTokensShort(total) : "—"}{#if hasData}<em>tok</em>{/if}</span>
-    </div>
-    <div class="hero-side">
-      <span class="delta" class:up={totalDelta.tone === "up"} class:down={totalDelta.tone === "down"}>
-        较上一周期 {totalDelta.text}
-      </span>
-      <span class="hero-sub">
-        成本 {formatCost(cost, currency)} · {hasData ? formatCount(snapshot.totals.requests) : "—"} 请求 · {formatRate(cacheRate)} 命中
-      </span>
-    </div>
-  </div>
-
-  <div class="families">
-    {#each families as family (family.key)}
-      <div class="fam card">
-        <div class="fam-text">
-          <span class="fam-label">{family.label}</span>
-          <span class="fam-line">
-            {#if family.key === "requests"}
-              <span class="fam-value">{hasData ? formatCount(family.value) : "—"}</span>
-              <span class="fam-share">{hasData ? "窗口内请求" : "无数据 · —"}</span>
-            {:else}
-              <span class="fam-value">{hasData ? formatTokensShort(family.value) : "—"}</span>
-              <span class="fam-share">{hasData ? `占总量 ${formatShare(family.share)}` : "无数据 · —"}</span>
-            {/if}
-          </span>
+<div class="rd rd-panel" data-view="panel/token" data-testid="token-page" data-od-id="tk-root">
+  <div class="ph-tk-page" data-od-id="tk-page">
+    <header class="ph-head" data-od-id="tk-head">
+      <h1 class="ph-h1" data-od-id="tk-title">Token</h1>
+      <span class="ph-tk-source" data-src-badge data-od-id="tk-source" title={badgeTitle}>{badgeLabel}</span>
+      <span class="ph-tk-sessions" data-sessions data-od-id="tk-sessions">{sessions}</span>
+      <span class="ph-tk-head-act">
+        <div class="ph-seg" role="group" aria-label="统计范围" data-range-seg data-od-id="tk-range">
+          {#each RANGES as item (item.id)}
+            <button type="button" aria-pressed={range === item.id} data-range={item.id} onclick={() => onRange(item.id)}>{item.label}</button>
+          {/each}
         </div>
-        <Sparkline values={family.spark} tone={family.color} width={70} height={26} />
+        <button
+          type="button"
+          class="ph-btn icon"
+          class:spinning={refreshing}
+          aria-label="刷新 Token 索引"
+          title="刷新索引（增量）"
+          data-refresh
+          data-od-id="tk-refresh"
+          data-testid="token-refresh"
+          aria-busy={refreshing}
+          onclick={onRefresh}
+        ><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.6-3.7M13 2.6V6h-3.4"/></svg></button>
+      </span>
+    </header>
+
+    <div class="ph-tk-switch" data-od-id="tk-switch">
+      <div class="ph-tk-switch-row">
+        <div class="ph-seg" role="tablist" aria-label="切换 Token 屏：总览 / 分布" data-screen-seg data-od-id="tk-screen-seg">
+          <button type="button" role="tab" aria-selected="true" aria-current="page" data-screen="overview" data-od-id="tk-screen-overview">总览</button>
+          <a
+            href={tokenHref(distroState)}
+            data-od-id="tk-screen-distro"
+            role="tab"
+            aria-selected="false"
+            data-screen="distro"
+            data-nav="distro"
+            data-rd-keep-theme
+            title="打开完整分布屏"
+            onclick={(event) => followToken(event, distroState)}
+          >分布</a>
+        </div>
+        <span class="ph-muted" data-screen-hint>总览 · 用量 / 缓存 / 5h 窗口</span>
       </div>
-    {/each}
-  </div>
-
-  <button type="button" class="cache-strip card" onclick={onOpenCache} data-testid="cache-strip">
-    <Ring value={cacheRate} size={30} stroke={3.2} />
-    <span class="cache-rate">{formatRate(cacheRate)}</span>
-    <span class="cache-label">缓存命中率</span>
-    <span class="cache-parts">
-      缓存读 <b>{hasData ? formatTokensShort(snapshot.totals.usage.cache_read) : "—"}</b>
-      · 未缓存 <b>{hasData ? formatTokensShort(snapshot.totals.usage.uncached_in) : "—"}</b>
-      · 节省 <b>{formatCost(cacheSaved, currency)}</b>
-      {#if savedRatio != null}<span class="ratio">{savedRatio.toFixed(1)}×</span>{/if}
-    </span>
-    <svg class="chev" viewBox="0 0 16 16" aria-hidden="true">
-      <path d="m6.5 4 4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
-    </svg>
-  </button>
-
-  <div class="block card" data-testid="token-block">
-    <div class="bk-head">
-      <span class="bk-title">5h 窗口</span>
-      <span class="bk-range">{block.label}</span>
-      <span class="bk-remain">剩 {formatDuration(block.remaining_ms)}</span>
-      <div class="bk-stats">
-        <span class="bk-stat">
-          <i>已用</i>
-          <b>{blockHasData ? formatTokensShort(usageTotal(block.totals.usage)) : "—"}</b>
-          <em>{block.totals.cost == null ? "—" : formatCost(block.totals.cost, currency)}</em>
-        </span>
-        <span class="bk-stat">
-          <i>burn</i>
-          <b>{formatRatePerMin(block.burn_tokens_per_min)}/min</b>
-          <em>{formatCostRate(block.burn_cost_per_hour, currency)}</em>
-        </span>
-        <span class="bk-stat">
-          <i>预测</i>
-          <b>{block.projected_tokens == null ? "—" : formatTokensShort(block.projected_tokens)}</b>
-          <em>{block.projected_cost == null ? "—" : formatCost(block.projected_cost, currency)}</em>
-        </span>
-      </div>
-    </div>
-    <div class="bk-hours" aria-hidden="true">
-      {#each block.hours as hour (hour.start_ms)}
-        {@const value = hour.usage ? usageTotal(hour.usage) : 0}
-        <span class="bk-cell" title={`${hour.label} · ${hour.usage ? `${formatTokensShort(value)} tok` : "无数据"}`}>
-          <i
-            class:empty={!hour.usage}
-            style:height={`${hour.usage ? Math.max(3, Math.round((value / blockMax) * 14)) : 2}px`}
-          ></i>
-          <em>{hour.label.slice(0, 2)}</em>
-        </span>
-      {/each}
-    </div>
-  </div>
-
-  <div class="chart-card card">
-    <div class="chart-head">
-      <span class="chart-title">用量走势</span>
-      <Segmented
-        options={[{ id: "current", label: primaryLabel }, { id: "previous", label: previousLabel }]}
-        value={primary}
-        compact
-        disabled={mode === "compare"}
-        ariaLabel="主序列"
-        onchange={(id) => (primary = id as "current" | "previous")}
-      />
-      <button type="button" class="tiny" onclick={() => (mode = mode === "stacked" ? "compare" : "stacked")}>
-        {mode === "stacked" ? "堆叠" : "对比"}
-      </button>
-      <button type="button" class="tiny" class:active={metric === "requests"} onclick={() => (metric = metric === "tokens" ? "requests" : "tokens")}>
-        {metric === "tokens" ? "Token" : "请求数"}
-      </button>
-      <button type="button" class="link" onclick={onOpenHourly}>按小时三段 ›</button>
-      <button type="button" class="link trend" onclick={onOpenTrend}>14 天 ›</button>
-    </div>
-    <div class="chart-body" bind:clientHeight={chartBodyH}>
-      <!-- 主图高度按 chart-body 实际高度自适应（M18 窄面板下不再压到图例）。 -->
-      <TokenBars buckets={chartBuckets} {mode} {metric} height={chartBarH} onbar={onOpenBucket} />
-    </div>
-    <div class="chart-foot">
-      {#if mode === "compare"}
-        <span class="key"><i class="dot cur"></i>本期</span>
-        <span class="key"><i class="dot prev"></i>上期</span>
-      {:else}
-        {#each FAMILY as family (family.key)}
-          <span class="key"><i class="dot" style:background={family.color}></i>{family.label}</span>
+      <div
+        class="ph-tk-srcbar"
+        role="group"
+        aria-label="按来源筛选：全部 / DSH / Claude Code / Codex / OpenCode / Gemini CLI / GitHub Copilot CLI / OpenClaw"
+        data-srcbar
+        data-od-id="tk-srcbar"
+      >
+        {#each chips as chip (chip.id)}
+          <button
+            type="button"
+            class="ph-tk-srcchip"
+            class:active={source === chip.id}
+            aria-pressed={source === chip.id}
+            data-src={chip.id}
+            data-od-id={CHIP_ANCHORS[chip.id]}
+            data-testid={`token-source-${chip.id}`}
+            title={chip.title}
+            onclick={() => onSource(chip.id)}
+          >{chip.label}</button>
         {/each}
-      {/if}
-      <span class="foot-hint">每柱可点开明细</span>
-      {#if unpriced.length > 0}
-        <span class="warn" title={unpriced.join(" / ")}>未定价 {unpriced.length} 个模型</span>
-      {/if}
+      </div>
+    </div>
+
+    {#if snapshot}
+      <div class="ph-tk-overview" data-testid="token-overview">
+        <a
+          class="ph-card ph-tk-hero ph-tk-click"
+          data-od-id="tk-hero"
+          href={tokenHref(trendState)}
+          onclick={(event) => followToken(event, trendState)}
+          data-nav="trend"
+          data-rd-keep-theme
+          title="总 Token · 查看趋势明细"
+        >
+          <div class="ph-tk-hero-main">
+            <span class="ph-tk-hero-label" data-hero-label>{hero.label}</span>
+            <span class="ph-tk-hero-value" data-od-id="tk-hero-value"><span data-hero>{hero.value}</span>{#if hero.showUnit}<em>tok</em>{/if}</span>
+          </div>
+          <div class="ph-tk-hero-side">
+            <span class="ph-tk-delta" class:up={hero.deltaTone === "up"} class:down={hero.deltaTone === "down"} data-delta data-od-id="tk-hero-delta">{hero.deltaText}</span>
+            <span class="ph-tk-sub" data-sub>{hero.sub}</span>
+          </div>
+          <svg class="ph-tk-chev" viewBox="0 0 16 16" aria-hidden="true"><path d="m6.5 4 4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </a>
+        <div class="ph-tk-families">
+          {#each families as family (family.key)}
+            {@const target = family.key === "requests" ? trendState : cacheState}
+            <a
+              class="ph-card ph-tk-fam ph-tk-click"
+              data-od-id={FAMILY_ANCHORS[family.key]}
+              href={tokenHref(target)}
+              onclick={(event) => followToken(event, target)}
+              data-nav={family.key === "requests" ? "trend" : "cache"}
+              data-rd-keep-theme
+              title={`${family.label} · ${family.key === "requests" ? "查看趋势明细" : "查看缓存命中详情"}`}
+            >
+              <div class="ph-tk-fam-text">
+                <span class="ph-tk-fam-label">{family.label}<svg class="ph-tk-chev sm" viewBox="0 0 16 16" aria-hidden="true"><path d="m6.5 4 4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+                <span class="ph-tk-fam-line"><span class="ph-tk-fam-value" data-fam={family.key}>{family.value}</span><span class="ph-tk-fam-share" data-share={family.key}>{family.share}</span></span>
+              </div>
+              <Sparkline values={family.spark} color={SPARK_COLOR[family.key]} kind={family.key} />
+            </a>
+          {/each}
+        </div>
+        <a
+          class="ph-card ph-tk-cache ph-tk-click"
+          data-od-id="tk-cache"
+          data-cache-strip
+          data-testid="cache-strip"
+          href={tokenHref(cacheState)}
+          onclick={(event) => followToken(event, cacheState)}
+          data-nav="cache"
+          data-rd-keep-theme
+          title="查看缓存命中详情"
+        >
+          <svg class="ring" viewBox="0 0 30 30" aria-hidden="true"><circle cx="15" cy="15" r="12.4" fill="none" stroke="var(--track)" stroke-width="3.2"/><circle cx="15" cy="15" r="12.4" fill="none" stroke="var(--accent)" stroke-width="3.2" stroke-linecap="round" stroke-dasharray={cache.ringDash} stroke-dashoffset={cache.ringOffset} transform="rotate(-90 15 15)" data-ring/></svg>
+          <span class="ph-tk-cache-rate" data-hit data-od-id="tk-cache-rate">{cache.rate}</span>
+          <span class="ph-tk-cache-label">命中率</span>
+          <span class="ph-tk-cache-parts" data-cache-parts title={cache.title}>缓存 <b data-cache-read>{cache.read}</b> · 未缓存 <b data-cache-uncached>{cache.uncached}</b> · 省 <b data-cache-saved>{cache.saved}</b></span>
+          <svg class="ph-tk-chev" viewBox="0 0 16 16" aria-hidden="true"><path d="m6.5 4 4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </a>
+        <a
+          class="ph-card ph-tk-block ph-tk-click"
+          data-od-id="tk-window5h"
+          data-testid="token-block"
+          href={tokenHref(hourlyState)}
+          onclick={(event) => followToken(event, hourlyState)}
+          data-nav="hourly"
+          data-rd-keep-theme
+          title="5h 窗口 · 查看三段明细"
+        >
+          <div class="ph-tk-bk-head" data-od-id="tk-window5h-head">
+            <span class="ph-tk-bk-title">5h 窗口</span>
+            <span class="ph-tk-bk-range">{block.label}</span>
+            <span class="ph-tk-bk-remain">剩 {block.remain}</span>
+            <span class="ph-tk-go">看明细<svg class="ph-tk-chev sm" viewBox="0 0 16 16" aria-hidden="true"><path d="m6.5 4 4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+            <div class="ph-tk-bk-stats" data-od-id="tk-window5h-stats">
+              <span class="ph-tk-bk-stat"><i>已用</i><b data-bk-used>{block.used}</b><em data-bk-used-cost>{block.usedCost}</em></span>
+              <span class="ph-tk-bk-stat"><i>burn</i><b data-bk-burn>{block.burn}</b><em data-bk-burn-cost>{block.burnCost}</em></span>
+              <span class="ph-tk-bk-stat"><i>预测</i><b data-bk-pred>{block.predicted}</b><em data-bk-pred-cost>{block.predictedCost}</em></span>
+            </div>
+          </div>
+          <div class="ph-tk-bk-hours" aria-hidden="true">
+            {#each block.hours as hour (hour.label)}
+              <span class="ph-tk-bk-cell" title={hour.title}><i class:empty={hour.empty} style={`height:${hour.height}`}></i><em>{hour.short}</em></span>
+            {/each}
+          </div>
+        </a>
+        <MainChart {snapshot} {range} {source} />
+      </div>
+    {:else}
+      <div class="ph-tk-overview">
+        <div class="ph-card ph-tk-state" role="status">
+          {#if failure}
+            <span class="ph-tk-state-title">Token 数据不可用</span>
+            <span class="ph-tk-state-sub">{failure}</span>
+            <button type="button" class="ph-btn" onclick={onRetry}>重试</button>
+          {:else}
+            <span class="ph-tk-state-title">{loading ? "加载 Token 用量…" : "暂无 Token 数据 · —"}</span>
+          {/if}
+        </div>
+      </div>
+    {/if}
+
+    <div class="ph-tk-status" data-testid="token-status" title={leftTitle} data-od-id="tk-status">
+      <span class="left" data-status-left aria-live="polite">{leftText}</span>
+      <span class="right" data-status-right>{rightText}</span>
     </div>
   </div>
 </div>
 
 <style>
-  .screen {
-    height: 100%;
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-  }
-
-  .card {
-    background: var(--card);
-    border: 0.5px solid var(--hairline);
-    border-radius: var(--r-card);
-  }
-
-  .hero {
-    flex: 0 0 auto;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    padding: 3px 10px;
-  }
-
-  .hero-main {
-    display: flex;
-    flex-direction: column;
-    gap: 1px;
-    min-width: 0;
-  }
-
-  .hero-label {
-    font-size: 11px;
-    line-height: 1.2;
-    color: var(--ink-2);
-    white-space: nowrap;
-  }
-
-  .hero-value {
-    font-family: var(--font-num);
-    font-size: 21px;
-    font-weight: 680;
-    line-height: 1.03;
-    font-variant-numeric: tabular-nums;
-    letter-spacing: -0.02em;
-    white-space: nowrap;
-  }
-
-  .hero-value em {
-    font-style: normal;
-    font-family: var(--font-ui);
-    font-size: 11.5px;
-    font-weight: 500;
-    color: var(--ink-3);
-    margin-left: 4px;
-  }
-
-  .hero-side {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-end;
-    gap: 1px;
-    min-width: 0;
-  }
-
-  .delta {
-    font-size: 11px;
-    line-height: 1.3;
-    font-weight: 500;
-    color: var(--ink-2);
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-  }
-
-  .delta.up { color: var(--warning); }
-  .delta.down { color: var(--success); }
-
-  .hero-sub {
-    font-size: 11px;
-    line-height: 1.25;
-    color: var(--ink-3);
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-  }
-
-  .families {
-    flex: 0 0 auto;
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    grid-template-rows: 1fr 1fr;
-    gap: 3px;
-  }
-
-  .fam {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 4px;
-    padding: 3px 10px;
-    min-width: 0;
-  }
-
-  .fam-text {
-    display: flex;
-    flex-direction: column;
-    gap: 0;
-    min-width: 0;
-  }
-
-  .fam-label {
-    font-size: 11px;
-    line-height: 1.15;
-    color: var(--ink-3);
-    white-space: nowrap;
-  }
-
-  .fam-line {
-    display: flex;
-    align-items: baseline;
-    gap: 6px;
-    min-width: 0;
-  }
-
-  .fam-value {
-    font-family: var(--font-num);
-    font-size: 16px;
-    font-weight: 650;
-    line-height: 1.05;
-    letter-spacing: -0.01em;
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-  }
-
-  .fam-share {
-    font-size: 11px;
-    line-height: 1.2;
-    color: var(--ink-3);
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-  }
-
-  .cache-strip {
-    flex: 0 0 auto;
-    min-height: 32px;
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    padding: 3px 10px;
-    width: 100%;
-    font: inherit;
-    color: inherit;
-    text-align: left;
-    cursor: pointer;
-  }
-
-  .cache-strip:hover {
-    border-color: color-mix(in srgb, var(--purple) 35%, var(--hairline));
-    background: color-mix(in srgb, var(--purple) 5%, var(--card));
-  }
-
-  .cache-strip:focus-visible {
-    outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent);
-    outline-offset: 1px;
-  }
-
-  .cache-rate {
-    font-family: var(--font-num);
-    font-size: 17px;
-    font-weight: 680;
-    line-height: 1;
-    font-variant-numeric: tabular-nums;
-    letter-spacing: -0.01em;
-    min-width: 50px;
-  }
-
-  .cache-label {
-    font-size: 11px;
-    color: var(--ink-2);
-    margin-left: 0;
-    white-space: nowrap;
-  }
-
-  .cache-parts {
-    flex: 1 1 auto;
-    min-width: 0;
-    margin-left: auto;
-    font-size: 11px;
-    color: var(--ink-2);
-    font-variant-numeric: tabular-nums;
-    white-space: normal;
-    text-align: right;
-    line-height: 1.25;
-  }
-
-  .cache-parts b {
-    font-weight: 600;
-    color: var(--ink);
-  }
-
-  .cache-parts .ratio {
-    color: var(--ink-3);
-    margin-left: 2px;
-  }
-
-  .chev {
-    width: 14px;
-    height: 14px;
-    color: var(--ink-3);
-    flex: 0 0 auto;
-  }
-
-  .block {
-    flex: 0 0 auto;
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    padding: 4px 10px 3px;
-  }
-
-  .bk-head {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 2px 6px;
-    min-width: 0;
-  }
-
-  .bk-title {
-    font-size: 12px;
-    line-height: 1.15;
-    font-weight: 600;
-    white-space: nowrap;
-  }
-
-  .bk-range {
-    font-size: 11px;
-    color: var(--ink-2);
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-  }
-
-  .bk-remain {
-    font-size: 11px;
-    color: var(--ink-3);
-    white-space: nowrap;
-  }
-
-  .bk-stats {
-    flex: 1 1 100%;
-    justify-content: space-between;
-    display: flex;
-    align-items: baseline;
-    gap: 8px;
-    min-width: 0;
-  }
-
-  .bk-stat {
-    display: inline-flex;
-    align-items: baseline;
-    gap: 3px;
-    white-space: nowrap;
-    font-variant-numeric: tabular-nums;
-  }
-
-  .bk-stat i {
-    font-style: normal;
-    font-size: 11px;
-    color: var(--ink-3);
-  }
-
-  .bk-stat b {
-    font-family: var(--font-num);
-    font-size: 12px;
-    font-weight: 620;
-    color: var(--ink);
-    line-height: 1.15;
-  }
-
-  .bk-stat em {
-    font-style: normal;
-    font-size: 11px;
-    color: var(--ink-2);
-  }
-
-  .bk-hours {
-    display: grid;
-    grid-template-columns: repeat(5, 1fr);
-    gap: 4px;
-    align-items: end;
-  }
-
-  .bk-cell {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: flex-end;
-    gap: 1px;
-    min-width: 0;
-  }
-
-  .bk-cell i {
-    width: 58%;
-    border-radius: 2px;
-    background: color-mix(in srgb, var(--accent) 55%, transparent);
-  }
-
-  .bk-cell i.empty {
-    background: color-mix(in srgb, var(--ink-3) 16%, transparent);
-  }
-
-  .bk-cell em {
-    font-style: normal;
-    font-size: 11px;
-    line-height: 1.1;
-    color: var(--ink-3);
-    font-variant-numeric: tabular-nums;
-  }
-
-  .chart-card {
-    flex: 1 1 auto;
-    min-height: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 1px;
-    padding: 3px 9px 2px;
-  }
-
-  .chart-head {
-    flex: 0 0 auto;
-    display: flex;
-    align-items: center;
-    gap: 3px;
-    min-height: 22px;
-  }
-
-  .chart-title {
-    font-size: 12px;
-    font-weight: 600;
-    margin-right: 2px;
-    white-space: nowrap;
-  }
-
-  .tiny {
-    appearance: none;
-    border: 0.5px solid var(--hairline);
-    background: var(--control);
-    color: var(--ink-2);
-    font: inherit;
-    font-size: 11px;
-    line-height: 1;
-    height: 22px;
-    padding: 0 6px;
-    border-radius: 6px;
-    cursor: pointer;
-    white-space: nowrap;
-  }
-
-  .tiny:hover {
-    color: var(--ink);
-    border-color: var(--hairline-strong);
-  }
-
-  .tiny.active {
-    color: var(--accent-ink);
-    border-color: color-mix(in srgb, var(--accent) 42%, var(--hairline));
-    background: var(--accent-tint);
-  }
-
-  .link {
-    appearance: none;
-    border: 0;
-    background: transparent;
-    color: var(--accent-ink);
-    font: inherit;
-    font-size: 11px;
-    padding: 0 2px;
-    height: 22px;
-    border-radius: 6px;
-    cursor: pointer;
-    white-space: nowrap;
-  }
-
-  .link.trend { margin-left: auto; }
-
-  .chart-body {
-    flex: 1 1 auto;
-    min-height: 0;
-    overflow: hidden;
-  }
-
-  .chart-foot {
-    flex: 0 0 auto;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    font-size: 11px;
-    line-height: 1.2;
-    color: var(--ink-3);
-    white-space: nowrap;
-  }
-
-  .key {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-  }
-
-  .dot {
-    width: 6px;
-    height: 6px;
-    border-radius: 2px;
-    display: inline-block;
-    background: var(--ink-3);
-  }
-
-  .dot.cur { background: var(--accent); }
-  .dot.prev { background: var(--ink-3); opacity: 0.55; }
-
-  /* 不叫 .hint：snip/overlay.css 是全局样式，.hint 是顶部浮条（absolute 深色药丸），会串到面板里。 */
-  .foot-hint { margin-left: auto; }
-
-  .warn {
-    color: var(--warning);
-    white-space: nowrap;
-  }
+  .ph-tk-head-act .ph-btn.spinning .ic { animation: ph-tk-spin 0.7s linear infinite; }
+  @keyframes ph-tk-spin { to { transform: rotate(360deg); } }
+  .ph-tk-state { padding: 18px 12px; display: flex; flex-direction: column; gap: 6px; align-items: center; text-align: center; }
+  .ph-tk-state-title { font-size: 12.5px; font-weight: 650; color: var(--ink); }
+  .ph-tk-state-sub { font-size: 11.5px; line-height: 1.5; color: var(--ink-3); overflow-wrap: anywhere; }
 </style>
