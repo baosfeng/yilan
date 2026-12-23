@@ -13,7 +13,6 @@
     fetchBackdrop,
     fetchControlAt,
     fetchHistoryBackdrop,
-    fetchOutputOptions,
     fetchPinEditBackdrop,
     fetchSnipPermission,
     ocrRegion,
@@ -26,6 +25,7 @@
     scrollFinish,
     uploadSelection,
   } from "./api";
+  import { beginSnip } from "./api";
   import { flattenSelection, isDegenerate, normRect, preloadSticker, setStickerRedraw } from "./annotations";
   import {
     annotationBounds,
@@ -45,6 +45,7 @@
   import { record, redo as redoHistory, takeSnapshot, undo as undoHistory, type Snapshot } from "./history";
   import { resolveKey } from "./keys";
   import { clampRect, dragRect, hitHandle, nextNumber, resizeRect, translateRect } from "./geometry";
+  import { formatSize } from "./geometry";
   import { formatHex } from "./magnifier";
   import { sampleBackdropColor } from "./sampling";
   import {
@@ -104,6 +105,7 @@
     type QuickActionKind,
   } from "./quickActions";
   import "./overlay.css";
+  import "../../../../.open-design/redesign/src/domains/snip.css";
 
   interface Props {
     sessionId: string;
@@ -217,7 +219,6 @@
   let multiPending = false;
   let windowIndex = $state<number | null>(null);
   let pickToast = $state<string | null>(null);
-  let pickToastLeaving = $state(false);
   let copyPath = $state("");
   let clickCandidate: Rect | null = null;
   /** OCR 结果面板状态（非 null 时面板打开，画布选区锁定）。 */
@@ -226,8 +227,6 @@
   let uploading = $state(false);
   /** 输出增强预设（M11.5）：空串 = 跟随设置默认。 */
   let outputPreset = $state("");
-  let outputPresets = $state<{ slug: string; label: string }[]>([]);
-  let defaultOutputPreset = $state("none");
   /** M16.4：提交后动作设置（是否停留显示快速动作条 / 配置的 App）。 */
   let afterCapture = $state({ showQuickActions: false, openWith: "" });
   interface QuickActionsState {
@@ -286,17 +285,44 @@
       label: categoryLabel(candidate.category),
     }));
   });
-  const modeHint = $derived(
-    pinEdit
-      ? "贴图再标注 · 完成后写回贴图 · Esc 取消"
-      : historyEdit
-        ? "历史重新标注 · 保存为新条目 · Esc 取消"
-        : entryMode === "scroll"
-        ? "滚动截图 · 框选后自动开始 · Esc 取消"
-        : entryMode === "ocr"
-          ? "识别文字 · 框选后自动识别 · ⌘O 识别整屏"
-            : "⌘A 全选 · ⌘F 全屏 · Esc 取消",
-  );
+
+  /** 原型 .snip-hint：主提示 + 右侧状态（选择 / 标注 / OCR / 滚动 / 多选）。 */
+  const hintMain = $derived.by(() => {
+    if (loadError) return `背景图加载失败：${loadError}`;
+    if (!backdrop && !isCountdown) return "正在准备截图…";
+    if (scroll) return "滚动长截图 · 选区内向下滚动";
+    if (multiRegions.length > 0) return "多选拼合 · Shift+点击多区域";
+    if (ocr.open) return `OCR 结果 · 选区 ${selection ? formatSize(selection, scale) : "—"}`;
+    if (textEdit) return "文字输入态 · 输入后 Enter 提交 · Esc 取消";
+    if (selection && tool) return "标注态 · 点选工具后在选区里绘制";
+    if (selection) return "选区已锁定 · 选工具开始标注 · Enter 完成";
+    return "拖拽框选 · 单击选窗口 · Tab 切层 · Shift+点击多选";
+  });
+  const hintDim = $derived.by(() => {
+    if (scroll) {
+      return scroll.phase === "running"
+        ? `${scrollModeLabel(scroll.mode)} · 进行中`
+        : `${scrollModeLabel(scroll.mode)} · ${scrollStatusLabel(scroll.status)}`;
+    }
+    if (multiRegions.length > 0) return `已选 ${multiRegions.length} 个区域`;
+    if (ocr.open) return ocr.result ? `本地 Vision · ${ocr.result.text.length} 字` : "本地 Vision";
+    if (textEdit) return `文字 · ${fontSize}px`;
+    if (selection && tool) return `标注 · ${toolLabel(tool)}`;
+    return `${layerStatus} · ${entryMode === "scroll" ? "滚动截图" : entryMode === "ocr" ? "OCR 识别" : "区域截图"}`;
+  });
+  /** 选区外暗幕由画布绘制；快速动作 / 多选（SVG 孔洞）/ 取色提示态不画。 */
+  const dimScene = $derived(!quickActions && multiRegions.length === 0);
+  /** 多选态孔洞暗幕 path（evenodd：外框 + 各区域）。 */
+  const multiPath = $derived.by(() => {
+    const outer = `M0 0H${viewport.w}V${viewport.h}H0Z`;
+    const holes = multiRegions
+      .map((rect) => `M${rect.x} ${rect.y}H${rect.x + rect.w}V${rect.y + rect.h}H${rect.x}Z`)
+      .join(" ");
+    return holes ? `${outer} ${holes}` : outer;
+  });
+  const multiMode = $derived(multiRegions.length > 0 && !selection && !scroll && !ocr.open && !quickActions);
+  const showHover = $derived(!!hoverRect && !selection && !scroll && !ocr.open && !quickActions && multiRegions.length === 0);
+  const hoverTagBelow = $derived(!!hoverRect && hoverRect.y < 40);
 
   const toolbarStyle = $derived.by(() => {
     const selected = selection;
@@ -387,7 +413,6 @@
       void loadBackdrop();
       void loadPermission();
       if (autotest) void runAutotest();
-      void loadOutputOptions();
     }
     const focus = () => canvasEl?.focus();
     focus();
@@ -488,16 +513,6 @@
     }
   }
 
-  async function loadOutputOptions() {
-    try {
-      const options = await fetchOutputOptions();
-      outputPresets = options.presets;
-      defaultOutputPreset = options.defaultPreset;
-    } catch (error) {
-      console.warn("读取输出预设失败（沿用设置默认）", error);
-    }
-  }
-
   async function loadPermission() {
     try {
       const status = await fetchSnipPermission();
@@ -554,6 +569,7 @@
       draft: drag?.annotation ?? null,
       backdrop,
       scale,
+      dim: dimScene,
       hover: hoverRect,
       hoverLabel,
       hoverKind,
@@ -1269,19 +1285,16 @@
 
   /** 覆盖层底部 toast（取色 / OCR / 上传 / 贴图结果共用；长文案可换行）。 */
   function notify(message: string, ms = 6000) {
-    pickToastLeaving = false;
     pickToast = message;
     if (toastTimer) window.clearTimeout(toastTimer);
     toastTimer = window.setTimeout(() => {
       toastTimer = undefined;
-      pickToastLeaving = true;
+      pickToast = null;
     }, ms);
   }
 
-  /// 到期先播 100ms 淡出（.pick-toast.leaving），animationend 再卸载；新 toast 取消退场并重计时。
   function finishPickToast() {
     pickToast = null;
-    pickToastLeaving = false;
   }
 
   /** 取色写剪贴板：优先后端 write_text（覆盖层 webview 实测拿不到 key 状态），
@@ -1769,9 +1782,9 @@
 
   /** 抓取期间的进度卡片：落在选区里就会被截进去，所以与选区相交时直接不显示。 */
   const scrollCardStyle = $derived.by(() => {
-    const cardWidth = 330;
+    const cardWidth = 440;
     // 完成态卡片有状态条 + 3 行文案 + 操作行，按 176 估高避免底边被裁。
-    const cardHeight = 176;
+    const cardHeight = 214;
     const left = Math.min(Math.max(16, viewport.w / 2 - cardWidth / 2), Math.max(16, viewport.w - cardWidth - 16));
     const top = Math.max(16, viewport.h - cardHeight - 26);
     const selected = selection;
@@ -1906,20 +1919,33 @@
 />
 
 {#if isCountdown}
-  <div class="snip-overlay overlay countdown">
-    <div class="countdown-card">
-      {#key countdownDigit}
-        <div class="countdown-number">{countdownDigit}</div>
-      {/key}
-      <div class="countdown-copy">延时截图 · 现在可以打开菜单 / 悬浮层</div>
-      <div class="countdown-hint">倒计时结束后自动抓屏</div>
+  <div class="rd rd-snip snip-free overlay-root">
+    <div class="countdown">
+      <div class="countdown-card">
+        {#key countdownDigit}
+          <div class="cd-num">{countdownDigit}</div>
+        {/key}
+        <div class="cd-copy">延时截图 · 现在可以打开菜单 / 悬浮层</div>
+        <div class="cd-hint">倒计时结束后自动抓屏</div>
+      </div>
+      <div class="delay-seg" role="group" aria-label="延时秒数">
+        {#each [3, 5, 10] as seconds (seconds)}
+          <button
+            type="button"
+            class:on={Math.round(countdownTotal / 1000) === seconds}
+            aria-pressed={Math.round(countdownTotal / 1000) === seconds}
+            onclick={() => void beginSnip(seconds * 1000, "region")}
+          >{seconds} 秒</button>
+        {/each}
+        <button type="button" title="开始 / 重置倒计时" onclick={() => void beginSnip(countdownTotal, "region")}>开始倒计时</button>
+      </div>
     </div>
   </div>
 {:else}
-  <div class="snip-overlay overlay">
+  <div class="rd rd-snip snip-free overlay-root">
     {#if backdropUrl && scroll?.phase !== "running"}
       <img
-        class="backdrop"
+        class="snip-backdrop"
         src={backdropUrl}
         alt=""
         draggable="false"
@@ -1931,7 +1957,7 @@
       />
     {/if}
     <canvas
-      class="stage"
+      class="stage ov-stage"
       bind:this={canvasEl}
       tabindex="-1"
       onpointerdown={onPointerDown}
@@ -1943,65 +1969,77 @@
       }}
     ></canvas>
 
-    {#if !selection && !scroll && !ocr.open}
-      <div class="hint">
-        {#if loadError}
-          <span class="error">背景图加载失败：{loadError}</span>
-        {:else if !backdrop}
-          <span>正在准备截图…</span>
-        {:else}
-          <span>拖拽框选 · 单击选{targetLayer === "control" ? "控件" : "窗口"} · Tab 切层 · Shift+点击多选</span>
-          <span class="dim">{layerStatus} · {modeHint}</span>
-        {/if}
+    {#if showHover && hoverRect}
+      <div
+        class="ov-hot"
+        class:is-ctl={hoverKind === "control"}
+        style:left={`${hoverRect.x}px`}
+        style:top={`${hoverRect.y}px`}
+        style:width={`${hoverRect.w}px`}
+        style:height={`${hoverRect.h}px`}
+      >
+        <span class="hot-tag" class:below={hoverTagBelow}>
+          {hoverLabel}<em>{hoverKind === "control" ? "控件" : "窗口"} · {formatSize(hoverRect, scale)}</em>
+        </span>
+      </div>
+    {/if}
+
+    {#if multiMode}
+      <svg class="multi-svg" viewBox={`0 0 ${viewport.w} ${viewport.h}`} preserveAspectRatio="none" aria-hidden="true">
+        <path d={multiPath} />
+      </svg>
+      {#each multiRegions as rect, index (index)}
+        <button
+          type="button"
+          class="multi-region is-on"
+          aria-pressed="true"
+          aria-label={`区域 ${index + 1}`}
+          style:left={`${rect.x}px`}
+          style:top={`${rect.y}px`}
+          style:width={`${rect.w}px`}
+          style:height={`${rect.h}px`}
+          onclick={() => {
+            multiRegions = multiRegions.filter((_, i) => i !== index);
+            scheduleDraw();
+          }}
+        ><span class="multi-badge">{index + 1}</span></button>
+      {/each}
+    {/if}
+
+    {#if selection && scroll?.phase !== "running"}
+      <div
+        class="snip-sel no-dim"
+        style:left={`${selection.x}px`}
+        style:top={`${selection.y}px`}
+        style:width={`${selection.w}px`}
+        style:height={`${selection.h}px`}
+      >
+        <i class="hd nw"></i>
+        <i class="hd n"></i>
+        <i class="hd ne"></i>
+        <i class="hd e"></i>
+        <i class="hd se"></i>
+        <i class="hd s"></i>
+        <i class="hd sw"></i>
+        <i class="hd w"></i>
+        <span class="size-tag">{formatSize(selection, scale)}{scroll ? " · 滚动区域" : ""}</span>
       </div>
     {/if}
 
     {#if pinEdit}
       <div class="pin-edit-chip">贴图再标注 · 完成写回贴图</div>
     {:else if historyEdit}
-      <div class="pin-edit-chip">历史重新标注 · 保存为新条目</div>
-    {/if}
-
-    {#if selection && !scroll && !ocr.open && !pinEdit && !historyEdit && !quickActions && outputPresets.length > 0}
-      <label class="preset-pill">
-        <span>输出</span>
-        <select
-          aria-label="输出增强预设"
-          value={outputPreset || defaultOutputPreset}
-          onchange={(event) => (outputPreset = (event.currentTarget as HTMLSelectElement).value)}
-        >
-          {#each outputPresets as item (item.slug)}
-            <option value={item.slug}>{item.label}</option>
-          {/each}
-        </select>
-      </label>
-    {/if}
-
-    {#if multiRegions.length >= 2 && !scroll && !ocr.open && !quickActions}
-      <div class="multi-bar" role="status">
-        <span class="multi-count">已选 {multiRegions.length} 个</span>
-        <span class="multi-hint">Shift 再点添加 / 已选再点移除 · Enter 拼合 · Esc 清空</span>
-        <button
-          type="button"
-          class="multi-btn primary"
-          disabled={busy}
-          onclick={() => void captureMulti()}
-        >拼合截图</button>
-        <button
-          type="button"
-          class="multi-btn ghost"
-          disabled={busy}
-          onclick={() => {
-            multiRegions = [];
-            clearHover();
-            scheduleDraw();
-          }}
-        >清空</button>
+      <div class="pin-edit-chip is-history">历史重新标注 · 保存为新条目</div>
+    {:else if scroll?.phase !== "running"}
+      <div class="snip-hint">
+        <span>{hintMain}</span>
+        <span class="sep"></span>
+        <span class="dim">{hintDim}</span>
       </div>
     {/if}
 
     {#if !scroll && !ocr.open && !quickActions && (selection || (snipPrefs.toolbar.pinned && !pinEdit && !historyEdit))}
-      <div class="toolbar-anchor" style={toolbarStyle}>
+      <div class="tb-anchor" style={toolbarStyle}>
         <Toolbar
           {tool}
           tools={resolveToolbarTools(snipPrefs.toolbar, TOOLS)}
@@ -2017,7 +2055,7 @@
           {smooth}
           {watermarkText}
           {anchor}
-          {pinEdit}
+          pinEdit={pinEdit || historyEdit}
           {uploading}
           onTool={(kind) => {
             tool = kind;
@@ -2052,27 +2090,36 @@
       </div>
     {/if}
 
+    {#if multiRegions.length >= 2 && !scroll && !ocr.open && !quickActions}
+      <div class="multi-bar" role="status">
+        <span class="mc">已选 {multiRegions.length} 个</span>
+        <span class="mh">Shift 再点添加 / 已选再点移除 · Enter 拼合 · Esc 清空</span>
+        <button type="button" class="primary" disabled={busy} onclick={() => void captureMulti()}>拼合截图</button>
+        <button type="button" class="ghost" disabled={busy} onclick={() => { multiRegions = []; clearHover(); scheduleDraw(); }}>清空</button>
+      </div>
+    {/if}
+
     {#if quickActions}
       <div class="quick-card" role="dialog" aria-label="截图快速动作">
-        <div class="quick-head">
-          <div class="quick-title">截图已保存</div>
-          <div class="quick-path" title={quickActions.path}>{quickActions.path}</div>
+        <div class="qh">
+          <span class="qt">截图已保存</span>
+          <span class="qp" title={quickActions.path}>{quickActions.path}</span>
         </div>
-        <div class="quick-actions">
+        <div class="qa">
           {#each quickActionButtons(quickActions.openWith) as button (button.kind)}
             <button
               type="button"
-              class="quick-btn"
+              class="qbtn"
               class:primary={button.kind === "open"}
               disabled={quickActionBusy !== null}
               onclick={() => void runQuickAction(button.kind)}
             >{quickActionBusy === button.kind ? "处理中…" : button.label}</button>
           {/each}
-          <button type="button" class="quick-btn ghost" onclick={() => void closeQuickActions()}>关闭</button>
+          <button type="button" class="qbtn ghost" onclick={() => void closeQuickActions()}>关闭</button>
         </div>
-        {#if quickActions.error}<div class="quick-error" role="alert">{quickActions.error}</div>{/if}
-        {#if quickActions.notice}<div class="quick-notice">{quickActions.notice}</div>{/if}
-        <div class="quick-hint">Esc 关闭 · 不会重复保存或复制</div>
+        {#if quickActions.error}<div class="qnotice" role="alert">失败：{quickActions.error}</div>{/if}
+        <div class="qnotice" role="status" aria-live="polite">{quickActions.notice ?? ""}</div>
+        <div class="qhint">Esc 关闭 · 不会重复保存或复制</div>
       </div>
     {/if}
 
@@ -2086,9 +2133,12 @@
 
     {#if textEdit}
       <input
-        class="text-input"
+        class="ov-inline-text"
         bind:this={textInputEl}
         value={textEdit.value}
+        aria-label="文字标注输入"
+        spellcheck="false"
+        autocomplete="off"
         oninput={(event) => {
           if (textEdit) textEdit.value = (event.currentTarget as HTMLInputElement).value;
         }}
@@ -2096,6 +2146,7 @@
         style:top={`${textEdit.y}px`}
         style:color={color}
         style:font-size={`${fontSize}px`}
+        style:width={`${Math.max(160, textEdit.value.length * fontSize + 24)}px`}
         onkeydown={(event) => {
           event.stopPropagation();
           if (event.key === "Enter") {
@@ -2110,21 +2161,20 @@
       />
     {/if}
 
-    {#if selection && tool && tool !== "pick" && !scroll && !ocr.open && !quickActions}
-      <div class="tool-chip">{toolLabel(tool)}</div>
-    {/if}
-
     {#if showMagnifier && backdrop && cursor && !scroll}
       <Magnifier {backdrop} {cursor} {scale} {viewport} shift={shiftHeld} revision={backdropRevision} />
     {/if}
 
-    {#if pickToast && !scroll}
-      <div class="pick-toast" class:with-multi={multiRegions.length >= 2 && !scroll && !ocr.open && !quickActions} class:leaving={pickToastLeaving} onanimationend={() => { if (pickToastLeaving) finishPickToast(); }}>{pickToast}</div>
+    {#if pickToast}
+      <div class="pick-toast" role="status" aria-live="polite">
+        <span class="sw" style:background={color}></span>{pickToast}
+        <button type="button" class="x" aria-label="关闭提示" onclick={finishPickToast}>×</button>
+      </div>
     {/if}
 
     {#if ocr.open}
       <OcrPanel
-        ocr={ocr}
+        {ocr}
         applied={ocrApplied}
         onCopyAll={() => void copyOcrAll()}
         onCopyBlock={(text) => void copyOcrBlock(text)}
@@ -2140,41 +2190,55 @@
     {/if}
 
     {#if scroll}
-      <div class="scroll-card" style={scrollCardStyle} role="status">
+      <div class="scroll-card" style={`${scrollCardStyle};bottom:auto;transform:none;`} role="status">
         {#if scroll.phase === "running"}
           <div class="scroll-status running">
             <span class="scroll-dot"></span>
             <span class="scroll-title">滚动截图进行中…</span>
             <span class="scroll-meta">{scrollModeLabel(scroll.mode)}</span>
-            <span class="scroll-meta">已拼 — px</span>
+            <span class="scroll-meta">已拼 {scroll.stitchedHeight === null ? "—" : `${scroll.stitchedHeight} px`}</span>
+            <span class="scroll-mode-seg" role="group" aria-label="滚动模式">
+              {#each [["auto", "自动"], ["manual", "手动"], ["up", "向上"]] as [mode, label] (mode)}
+                <button
+                  type="button"
+                  class:on={scroll.mode === mode}
+                  aria-pressed={scroll.mode === mode}
+                  onclick={() => notify(`滚动模式：${label}（由启动方式决定）`, 3000)}
+                >{label}</button>
+              {/each}
+            </span>
           </div>
           {#if scroll.mode === "manual"}
             <div class="scroll-line">请滚动页面，定时抓帧并拼接</div>
             <div class="scroll-line dim">Enter 完成 · Esc 停止（保留已拼段）</div>
           {:else}
             <div class="scroll-line">正在逐段抓取并拼接 · Esc 停止并保留已抓段</div>
+            <div class="scroll-line dim">Esc 停止并保留已抓段</div>
           {/if}
+          <div class="scroll-actions">
+            <button type="button" class="primary" onclick={() => void stopScroll()}>停止并保留已抓段</button>
+          </div>
         {:else}
-          <div class="scroll-status {scroll.status}">
+          <div class={`scroll-status ${scroll.status === "success" ? "success" : "running"}`}>
             <span class="scroll-dot"></span>
             <span class="scroll-title">{scrollStatusLabel(scroll.status)}</span>
             <span class="scroll-meta">{scrollModeLabel(scroll.mode)}</span>
-            <span class="scroll-meta">已拼 {scroll.stitchedHeight === null ? "—" : scroll.stitchedHeight + " px"}</span>
+            <span class="scroll-meta">已拼 {scroll.stitchedHeight === null ? "—" : `${scroll.stitchedHeight} px`}</span>
           </div>
-          <div class="scroll-line strong">已拼接 {scroll.segments} 段 · {scroll.pixelW} × {scroll.pixelH} 像素</div>
+          <div class="scroll-line strong">已拼接 {scroll.segments} 段 · {scroll.pixelW}×{scroll.pixelH} 像素</div>
           <div class="scroll-line dim">高度 {Math.round(scroll.heightPt)} pt · 已落盘并复制</div>
           <div class="scroll-line">{scroll.message}</div>
-          {#if scroll.path}<div class="scroll-path">{scroll.path}</div>{/if}
+          {#if scroll.path}<div class="scroll-path" title={scroll.path}>{scroll.path}</div>{/if}
           <div class="scroll-actions">
-            <button type="button" class="scroll-btn" onclick={dismissScroll}>关闭提示</button>
-            <button type="button" class="scroll-btn primary" onclick={() => void cancel()}>结束</button>
+            <button type="button" onclick={dismissScroll}>关闭提示</button>
+            <button type="button" class="primary" onclick={() => void cancel()}>结束</button>
           </div>
         {/if}
       </div>
     {/if}
 
     {#if autotest}
-      <div class="autotest-badge">autotest · {lastUndo} · 标注 {annotations.length} 条</div>
+      <div style="position:absolute;left:8px;bottom:8px;z-index:90;padding:4px 8px;border-radius:6px;background:rgba(0,0,0,.6);color:#fff;font-size:11px">autotest · {lastUndo} · 标注 {annotations.length} 条</div>
     {/if}
   </div>
 {/if}
