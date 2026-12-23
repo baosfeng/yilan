@@ -1,5 +1,4 @@
 <script lang="ts">
-  import Card from "../Card.svelte";
   import { formatBytesShort, formatPercent } from "../format";
   import type { MetricsSnapshot } from "../types";
   import DetailShell from "./DetailShell.svelte";
@@ -32,144 +31,46 @@
       ? memory.pressure_percent
       : null,
   );
+  const segLabel = $derived(
+    segments
+      ? `内存四段构成：${segments.map((segment) => `${segment.label} ${formatPercent(segment.share)}`).join("、")}，其余为可用内存`
+      : "内存四段构成：未采集",
+  );
 </script>
 
-<DetailShell title="内存详情" {onBack}>
-  <Card title="四段构成" accent="green">
-    {#snippet right()}<span class="badge {pressure.tone}">{pressure.text}{pressurePercent !== null ? ` ${Math.round(pressurePercent)}%` : ""}</span>{/snippet}
-    <div class="segs">
+<DetailShell title="内存详情" subtitle={snap && snap.mem_total > 0 ? `物理内存 ${formatBytesShort(snap.mem_total)}` : "—"} {onBack} dataView="system/memory">
+  <section class="sys-card" aria-label="内存四段构成">
+    <div class="sys-chead">
+      <span class="sys-ctitle"><i class="sys-dot green"></i>四段构成</span>
+      <span class="sys-badge {pressure.tone}">{pressure.text}{pressurePercent !== null ? ` ${Math.round(pressurePercent)}%` : ""}</span>
+    </div>
+    <div class="sys-segs" role="img" aria-label={segLabel}>
       {#if segments}
         {#each segments as segment (segment.key)}
-          <span
-            class="seg"
-            style={`width:${(segment.share * 100).toFixed(2)}%;background:${segment.color}`}
-            title={`${segment.label} ${formatBytesShort(segment.bytes)}`}
-          ></span>
+          <span class="sys-seg-part" style={`width:${(segment.share * 100).toFixed(2)}%;background:${segment.color}`}></span>
         {/each}
-      {:else}
-        <span class="seg-empty">—</span>
       {/if}
     </div>
-    <div class="rows">
+    <div class="sys-mem-grid">
       {#each segments ?? [] as segment (segment.key)}
-        <div class="row">
-          <span class="row-label"><i class="dot" style={`background:${segment.color}`}></i>{segment.label}</span>
-          <span class="row-value">{formatBytesShort(segment.bytes)}</span>
-          <span class="row-share">{formatPercent(segment.share)}</span>
+        <div class="sys-mem-item">
+          <i class="sys-dot" style={`background:${segment.color}`}></i>
+          <span class="sys-mem-k">{segment.label}</span>
+          <span class="sys-mem-v">{formatBytesShort(segment.bytes)}</span>
+          <span class="sys-mem-s">{formatPercent(segment.share)}</span>
         </div>
       {:else}
-        <p class="empty">四段未采集 —</p>
+        <p class="sys-empty">四段未采集 —</p>
       {/each}
     </div>
-    <div class="total">
-      <span class="muted">四段合计 {breakdownTotal > 0 ? formatBytesShort(breakdownTotal) : "—"}</span>
-      <span class="muted">物理内存 {snap ? formatBytesShort(snap.mem_total) : "—"}</span>
+    <div class="sys-mem-total">
+      <span class="sys-muted">四段合计 {breakdownTotal > 0 ? formatBytesShort(breakdownTotal) : "—"}</span>
+      <span class="sys-muted">物理内存 {snap ? formatBytesShort(snap.mem_total) : "—"}</span>
     </div>
-    <div class="swap-line">
-      <span class="row-label">交换空间（已用 / 总量）</span>
-      <span class="row-value">{swapText}</span>
-    </div>
-  </Card>
+    <div class="sys-swap-line"><span class="sys-mem-k">交换空间（已用 / 总量）</span><span class="sys-swap-val">{swapText}</span></div>
+  </section>
 
   <HistoryCurve title="内存历史" accent="green" series={historySeries} exportable />
   <HistoryCurve title="内存压力历史" accent="amber" unit="percent100" series={pressureSeries} />
   <HistoryCurve title="交换空间历史" accent="cyan" unit="bytes" series={swapSeries} />
 </DetailShell>
-
-<style>
-  .muted { color: var(--ink-3); font-size: 11px; }
-
-  .segs {
-    display: flex;
-    height: 8px;
-    border-radius: 4px;
-    background: var(--track);
-    overflow: hidden;
-    margin: 2px 0 6px;
-  }
-
-  .seg { display: block; height: 100%; }
-
-  .seg-empty {
-    display: flex;
-    flex: 1 1 auto;
-    align-items: center;
-    justify-content: center;
-    color: var(--ink-3);
-    font-size: 11px;
-  }
-
-  .rows {
-    display: grid;
-    gap: 2px;
-  }
-
-  .row {
-    display: grid;
-    grid-template-columns: 1fr auto 44px;
-    align-items: baseline;
-    gap: 6px;
-    font-size: 11.5px;
-    line-height: 1.35;
-  }
-
-  .row-label {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    color: var(--ink-2);
-  }
-
-  .row-value { font-variant-numeric: tabular-nums; font-weight: 600; }
-
-  .row-share {
-    text-align: right;
-    font-size: 11px;
-    color: var(--ink-3);
-    font-variant-numeric: tabular-nums;
-  }
-
-  .dot {
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    display: inline-block;
-    background: var(--ink-3);
-  }
-
-  .total {
-    display: flex;
-    justify-content: space-between;
-    margin-top: 6px;
-    padding-top: 5px;
-    border-top: 1px solid var(--hairline);
-  }
-
-  .swap-line {
-    display: flex;
-    justify-content: space-between;
-    align-items: baseline;
-    gap: 6px;
-    margin-top: 3px;
-    padding-top: 3px;
-    border-top: 1px solid var(--hairline);
-    font-size: 11.5px;
-    line-height: 1.35;
-  }
-
-  .badge {
-    font-size: 11px;
-    line-height: 1.4;
-    padding: 0 6px;
-    border-radius: var(--r-pill);
-    font-weight: 600;
-    white-space: nowrap;
-  }
-
-  .badge.green { background: var(--success-tint); color: var(--success); }
-  .badge.amber { background: var(--warning-tint); color: var(--warning); }
-  .badge.red { background: var(--danger-tint); color: var(--danger); }
-  .badge.neutral { background: var(--fill); color: var(--ink-2); }
-
-  .empty { margin: 6px 0; font-size: 12px; color: var(--ink-3); }
-</style>

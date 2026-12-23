@@ -254,6 +254,11 @@
 .rd-system .sys-pd-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .rd-system .sys-pd-id { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .rd-system .sys-pd-name { font-size: 13px; font-weight: 700; line-height: 17px; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+/* 生产入口：进程树卡片标题 → 独立进程树页；内嵌详情名称 → 完整进程详情页（视觉同原型 span，去下划线）。 */
+.rd-system a.sys-ctitle { text-decoration: none; cursor: pointer; align-items: center; min-height: 28px; margin: -5px 0; }
+.rd-system a.sys-ctitle:hover { color: var(--accent-ink); }
+.rd-system a.sys-pd-name { text-decoration: none; cursor: pointer; display: inline-flex; align-items: center; min-height: 28px; margin: -5px 0; }
+.rd-system a.sys-pd-name:hover { color: var(--accent-ink); }
 .rd-system .sys-pd-sub { display: flex; align-items: baseline; gap: 6px; min-width: 0; font-size: 11px; line-height: 14px; color: var(--ink-3); }
 .rd-system .sys-pd-raw { min-width: 0; font-size: 11px; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rd-system .sys-pd-sub .sys-meta { flex: none; }

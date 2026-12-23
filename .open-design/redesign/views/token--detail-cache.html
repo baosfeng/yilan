@@ -2852,6 +2852,11 @@ html[data-theme="dark"] .rd-snip { --desk-base: #141821; --pin-paper: #26272d; }
 .rd-system .sys-pd-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .rd-system .sys-pd-id { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .rd-system .sys-pd-name { font-size: 13px; font-weight: 700; line-height: 17px; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+/* 生产入口：进程树卡片标题 → 独立进程树页；内嵌详情名称 → 完整进程详情页（视觉同原型 span，去下划线）。 */
+.rd-system a.sys-ctitle { text-decoration: none; cursor: pointer; align-items: center; min-height: 28px; margin: -5px 0; }
+.rd-system a.sys-ctitle:hover { color: var(--accent-ink); }
+.rd-system a.sys-pd-name { text-decoration: none; cursor: pointer; display: inline-flex; align-items: center; min-height: 28px; margin: -5px 0; }
+.rd-system a.sys-pd-name:hover { color: var(--accent-ink); }
 .rd-system .sys-pd-sub { display: flex; align-items: baseline; gap: 6px; min-width: 0; font-size: 11px; line-height: 14px; color: var(--ink-3); }
 .rd-system .sys-pd-raw { min-width: 0; font-size: 11px; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rd-system .sys-pd-sub .sys-meta { flex: none; }
@@ -3192,27 +3197,27 @@ html[data-theme="dark"] .rd-snip { --desk-base: #141821; --pin-paper: #26272d; }
       <div class="rd-seg" role="tablist" aria-label="面板页签（网络 / 额度 / Token / 系统）"><a class="rd-tab" role="tab" href="panel--network.html" data-rd-keep-theme aria-selected="false"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.6 8h2.9l1.7-4 3 8 1.7-4h3.5"/></svg><span>网络</span></a><a class="rd-tab" role="tab" href="panel--billing.html" data-rd-keep-theme aria-selected="false"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.4 11.6a5.8 5.8 0 1 1 11.2 0"/><path d="M8 11.4l2.7-3.3"/><circle cx="8" cy="11.5" r=".6" fill="currentColor" stroke="none"/></svg><span>额度</span></a><a class="rd-tab" role="tab" href="panel--token.html" data-rd-keep-theme aria-selected="true" aria-current="page"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3 8 8l5-5"/><path d="M8 8v5"/></svg><span>Token</span></a><a class="rd-tab" role="tab" href="panel--system.html" data-rd-keep-theme aria-selected="false"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.8" y="2.6" width="12.4" height="8.4" rx="1.8"/><path d="M5.2 13.4h5.6M8 11v2.4"/></svg><span>系统</span></a></div>
     </header>
     <main class="rd-content" id="rd-content" role="tabpanel">
-<div class="rd rd-token" data-view="token/detail-cache">
-  <div class="tk-view">
-    <header class="tk-bar">
-      <a class="tk-back" href="panel--token.html" data-rd-keep-theme data-nav="back" title="返回 Token（Esc）" aria-label="返回 Token"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M9.8 3.4 5.2 8l4.6 4.6"/></svg></a>
-      <span class="tk-crumb">Token</span><span class="tk-sep" aria-hidden="true">›</span>
-      <h1 class="tk-h1">缓存命中</h1>
-      <span class="tk-sub" data-ctx>今日 · 全部来源</span>
+<div class="rd rd-token" data-view="token/detail-cache" data-od-id="tkc-root">
+  <div class="tk-view" data-od-id="tkc-view">
+    <header class="tk-bar" data-od-id="tkc-bar">
+      <a class="tk-back" href="panel--token.html" data-rd-keep-theme data-nav="back" title="返回 Token（Esc）" aria-label="返回 Token" data-od-id="tkc-back"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M9.8 3.4 5.2 8l4.6 4.6"/></svg></a>
+      <span class="tk-crumb" data-od-id="tkc-crumb">Token</span><span class="tk-sep" aria-hidden="true">›</span>
+      <h1 class="tk-h1" data-od-id="tkc-title">缓存命中</h1>
+      <span class="tk-sub" data-ctx data-od-id="tkc-sub">今日 · 全部来源</span>
     </header>
-    <div class="tk-jumps">
-      <a class="tk-linkbtn" href="token--detail-hourly.html" data-nav="hourly" data-rd-keep-theme>按小时三段 <span aria-hidden="true">›</span></a>
-      <a class="tk-linkbtn" href="token--detail-trend.html" data-nav="trend-days" data-rd-keep-theme>14 天趋势 <span aria-hidden="true">›</span></a>
-      <a class="tk-linkbtn" href="token--distro.html" data-nav="distro" data-rd-keep-theme>分布 <span aria-hidden="true">›</span></a>
+    <div class="tk-jumps" data-od-id="tkc-jumps">
+      <a class="tk-linkbtn" href="token--detail-hourly.html" data-nav="hourly" data-rd-keep-theme data-od-id="tkc-jump-hourly">按小时三段 <span aria-hidden="true">›</span></a>
+      <a class="tk-linkbtn" href="token--detail-trend.html" data-nav="trend-days" data-rd-keep-theme data-od-id="tkc-jump-trend">14 天趋势 <span aria-hidden="true">›</span></a>
+      <a class="tk-linkbtn" href="token--distro.html" data-nav="distro" data-rd-keep-theme data-od-id="tkc-jump-distro">分布 <span aria-hidden="true">›</span></a>
     </div>
-    <div class="tk-body">
-      <section class="tk-card tk-hero" id="tk-hero" aria-label="缓存命中率"></section>
-      <section class="tk-card tk-split" id="tk-split" aria-label="用量拆解"></section>
-      <section class="tk-card tk-trend" aria-label="命中率走势">
+    <div class="tk-body" data-od-id="tkc-body">
+      <section class="tk-card tk-hero" id="tk-hero" aria-label="缓存命中率" data-od-id="tkc-hero"></section>
+      <section class="tk-card tk-split" id="tk-split" aria-label="用量拆解" data-od-id="tkc-split"></section>
+      <section class="tk-card tk-trend" aria-label="命中率走势" data-od-id="tkc-trend">
         <div class="tk-thead"><span class="tk-ttitle">命中率走势</span><span class="tk-tnote" id="tk-axisnote"></span><span class="tk-tsub" id="tk-tsub">24 桶 · 缺口断开</span></div>
-        <div class="tk-linechart" id="tk-line" title="悬停读数，点击查看单桶详情"></div>
+        <div class="tk-linechart" id="tk-line" title="悬停读数，点击查看单桶详情" data-od-id="tkc-line"></div>
       </section>
-      <section class="tk-card tk-sample" id="tk-sample" aria-label="对照与样本"></section>
+      <section class="tk-card tk-sample" id="tk-sample" aria-label="对照与样本" data-od-id="tkc-sample"></section>
     </div>
   </div>
   <script>

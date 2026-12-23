@@ -2852,6 +2852,11 @@ html[data-theme="dark"] .rd-snip { --desk-base: #141821; --pin-paper: #26272d; }
 .rd-system .sys-pd-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .rd-system .sys-pd-id { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .rd-system .sys-pd-name { font-size: 13px; font-weight: 700; line-height: 17px; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+/* 生产入口：进程树卡片标题 → 独立进程树页；内嵌详情名称 → 完整进程详情页（视觉同原型 span，去下划线）。 */
+.rd-system a.sys-ctitle { text-decoration: none; cursor: pointer; align-items: center; min-height: 28px; margin: -5px 0; }
+.rd-system a.sys-ctitle:hover { color: var(--accent-ink); }
+.rd-system a.sys-pd-name { text-decoration: none; cursor: pointer; display: inline-flex; align-items: center; min-height: 28px; margin: -5px 0; }
+.rd-system a.sys-pd-name:hover { color: var(--accent-ink); }
 .rd-system .sys-pd-sub { display: flex; align-items: baseline; gap: 6px; min-width: 0; font-size: 11px; line-height: 14px; color: var(--ink-3); }
 .rd-system .sys-pd-raw { min-width: 0; font-size: 11px; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rd-system .sys-pd-sub .sys-meta { flex: none; }
@@ -3188,8 +3193,8 @@ html[data-theme="dark"] .rd-snip { --desk-base: #141821; --pin-paper: #26272d; }
 <body>
 <div class="rd-stage" data-kind="free" data-view="snip/snip-spec" data-canvas="1280x800">
   <div class="rd-free" style="--rd-w:1280px;--rd-h:800px">
-<div class="rd rd-snip snip-free" data-view="snip/snip-spec">
-<div class="spec-wrap" data-demo-only="true" data-od-id="demo-only:spec" data-rd-chrome="demo-only">
+<div class="rd rd-snip snip-free" data-view="snip/snip-spec" data-od-id="sspec-root">
+<div class="spec-wrap" data-demo-only="true" data-rd-chrome="demo-only">
   <div class="spec-head"><h2>截图 · 交互规格速查</h2><span class="spec-badge">data-demo-only · 不进产品</span><span class="spec-badge warn">唯一规格页</span><span class="sp"></span><p>口径：ui/src/lib/snip/Overlay.svelte · Toolbar.svelte · OcrPanel.svelte · SnipPage.svelte · tools.ts · keys.ts · ocr.ts</p></div>
   <div class="spec-grid">
     <section class="spec-card"><div class="spec-h"><span class="dot"></span>热键默认值<span class="num">6 + 2</span></div><div class="spec-kv"><div class="spec-line"><span class="k"><kbd>⌃⇧S</kbd></span><span class="v">区域截图（拖拽框选 / 单击窗口）</span></div><div class="spec-line"><span class="k"><kbd>⌃⇧W</kbd></span><span class="v">窗口截图（窗口 / 控件吸附）</span></div><div class="spec-line"><span class="k"><kbd>⌃⇧F</kbd></span><span class="v">全屏截图（整屏立即完成）</span></div><div class="spec-line"><span class="k"><kbd>⌃⇧L</kbd></span><span class="v">滚动长截图（自动 / 手动 / 向上）</span></div><div class="spec-line"><span class="k"><kbd>⌃⇧O</kbd></span><span class="v">OCR 识别（本地 Vision）</span></div><div class="spec-line"><span class="k"><kbd>⌃⇧P</kbd></span><span class="v">贴图：截图 / 剪贴板内容钉在屏幕上</span></div><div class="spec-line"><span class="k"><kbd>⌃⇧V</kbd></span><span class="v">找回穿透贴图 · 恢复最近关闭的 1 张</span></div></div><div class="spec-note"><b>热键可改</b>：在设置 →「截图与贴图」按 6 个动作逐项配置；贴图窗 ⌃⇧V 找回穿透固定。</div></section>

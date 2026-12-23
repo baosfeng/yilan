@@ -2852,6 +2852,11 @@ html[data-theme="dark"] .rd-snip { --desk-base: #141821; --pin-paper: #26272d; }
 .rd-system .sys-pd-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .rd-system .sys-pd-id { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .rd-system .sys-pd-name { font-size: 13px; font-weight: 700; line-height: 17px; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+/* 生产入口：进程树卡片标题 → 独立进程树页；内嵌详情名称 → 完整进程详情页（视觉同原型 span，去下划线）。 */
+.rd-system a.sys-ctitle { text-decoration: none; cursor: pointer; align-items: center; min-height: 28px; margin: -5px 0; }
+.rd-system a.sys-ctitle:hover { color: var(--accent-ink); }
+.rd-system a.sys-pd-name { text-decoration: none; cursor: pointer; display: inline-flex; align-items: center; min-height: 28px; margin: -5px 0; }
+.rd-system a.sys-pd-name:hover { color: var(--accent-ink); }
 .rd-system .sys-pd-sub { display: flex; align-items: baseline; gap: 6px; min-width: 0; font-size: 11px; line-height: 14px; color: var(--ink-3); }
 .rd-system .sys-pd-raw { min-width: 0; font-size: 11px; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rd-system .sys-pd-sub .sys-meta { flex: none; }
@@ -3192,45 +3197,45 @@ html[data-theme="dark"] .rd-snip { --desk-base: #141821; --pin-paper: #26272d; }
       <div class="rd-seg" role="tablist" aria-label="面板页签（网络 / 额度 / Token / 系统）"><a class="rd-tab" role="tab" href="panel--network.html" data-rd-keep-theme aria-selected="false"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.6 8h2.9l1.7-4 3 8 1.7-4h3.5"/></svg><span>网络</span></a><a class="rd-tab" role="tab" href="panel--billing.html" data-rd-keep-theme aria-selected="true" aria-current="page"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.4 11.6a5.8 5.8 0 1 1 11.2 0"/><path d="M8 11.4l2.7-3.3"/><circle cx="8" cy="11.5" r=".6" fill="currentColor" stroke="none"/></svg><span>额度</span></a><a class="rd-tab" role="tab" href="panel--token.html" data-rd-keep-theme aria-selected="false"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3 8 8l5-5"/><path d="M8 8v5"/></svg><span>Token</span></a><a class="rd-tab" role="tab" href="panel--system.html" data-rd-keep-theme aria-selected="false"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.8" y="2.6" width="12.4" height="8.4" rx="1.8"/><path d="M5.2 13.4h5.6M8 11v2.4"/></svg><span>系统</span></a></div>
     </header>
     <main class="rd-content" id="rd-content" role="tabpanel">
-<div class="rd rd-billing" data-view="billing/detail-quota-codex">
-  <div class="bt-view bt-detail">
-    <header class="bt-bar">
-      <a class="bt-back" href="panel--billing.html" data-rd-keep-theme title="返回额度" aria-label="返回额度"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M9.8 3.4 5.2 8l4.6 4.6"/></svg><span>额度</span></a>
-      <h2 class="bt-h2">Codex</h2>
-      <span class="bt-chip ok" data-chip>正常</span>
-      <button type="button" class="bt-iconbtn bt-push" id="bt-refresh" aria-label="刷新 Codex 额度" title="刷新额度"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.6-3.7M13 2.6V6h-3.4"/></svg></button>
+<div class="rd rd-billing" data-view="billing/detail-quota-codex" data-od-id="cx-root">
+  <div class="bt-view bt-detail" data-od-id="cx-view">
+    <header class="bt-bar" data-od-id="cx-bar">
+      <a class="bt-back" href="panel--billing.html" data-rd-keep-theme title="返回额度" aria-label="返回额度" data-od-id="cx-back"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M9.8 3.4 5.2 8l4.6 4.6"/></svg><span>额度</span></a>
+      <h2 class="bt-h2" data-od-id="cx-title">Codex</h2>
+      <span class="bt-chip ok" data-chip data-od-id="cx-chip">正常</span>
+      <button type="button" class="bt-iconbtn bt-push" id="bt-refresh" aria-label="刷新 Codex 额度" title="刷新额度" data-od-id="cx-refresh"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.6-3.7M13 2.6V6h-3.4"/></svg></button>
     </header>
 
-    <section class="bt-card bt-hcard" aria-label="Codex 概览">
-      <div class="bt-prov">
+    <section class="bt-card bt-hcard" aria-label="Codex 概览" data-od-id="cx-hero-card">
+      <div class="bt-prov" data-od-id="cx-prov">
         <span class="bt-psym codex" aria-hidden="true">X</span>
         <span class="bt-pname">Codex</span>
         <span class="bt-pstamp" data-stamp>22:38 更新</span>
       </div>
-      <div class="bt-heroval"><b class="bt-bignum ">64%</b><span class="bt-biglabel">最低剩余 · 每周</span><span class="bt-bigcur">USD</span></div>
-      <div class="bt-herosub">2 个周期窗口 · 5 小时 / 每周 · 该来源只提供额度百分比</div>
-      <div class="bt-actionsrow" role="group" aria-label="Codex 操作">
-        <a class="bt-btn ghost sm" href="billing--credential-dialog.html#provider=codex&from=billing--detail-quota-codex" data-rd-keep-theme>更新凭据</a>
-        <a class="bt-btn ghost sm" href="billing--instances.html" data-rd-keep-theme>管理来源</a>
-        <a class="bt-btn ghost sm" href="panel--billing.html" data-rd-keep-theme>返回额度</a>
+      <div class="bt-heroval" data-od-id="cx-hero"><b class="bt-bignum " data-od-id="cx-bignum">64%</b><span class="bt-biglabel">最低剩余 · 每周</span><span class="bt-bigcur">USD</span></div>
+      <div class="bt-herosub" data-od-id="cx-herosub">2 个周期窗口 · 5 小时 / 每周 · 该来源只提供额度百分比</div>
+      <div class="bt-actionsrow" role="group" aria-label="Codex 操作" data-od-id="cx-actions">
+        <a class="bt-btn ghost sm" href="billing--credential-dialog.html#provider=codex&from=billing--detail-quota-codex" data-rd-keep-theme data-od-id="cx-act-cred">更新凭据</a>
+        <a class="bt-btn ghost sm" href="billing--instances.html" data-rd-keep-theme data-od-id="cx-act-manage">管理来源</a>
+        <a class="bt-btn ghost sm" href="panel--billing.html" data-rd-keep-theme data-od-id="cx-act-back">返回额度</a>
       </div>
     </section>
-    <section class="bt-card bt-sec" aria-label="全部窗口">
-      <div class="bt-sechead"><span class="bt-sectitle">全部窗口</span><span class="bt-secnote">2 个 · 数值为剩余比例</span></div>
-        <div class="bt-wrow">
+    <section class="bt-card bt-sec" aria-label="全部窗口" data-od-id="cx-windows-card">
+      <div class="bt-sechead" data-od-id="cx-windows-head"><span class="bt-sectitle">全部窗口</span><span class="bt-secnote">2 个 · 数值为剩余比例</span></div>
+        <div class="bt-wrow" data-od-id="cx-wrow-1">
           <div class="bt-wtop"><span class="bt-wname">5 小时</span><span class="bt-wval">87%</span></div>
           <div class="bt-wtrack"><i style="width:87%"></i><span class="mark" style="left:37.3%"></span></div>
           <div class="bt-wsub"><span class="bt-wused"></span><span class="bt-wreset"><span class="bt-wpace">↓ 落后</span> · 1 小时 52 分后重置</span></div>
         </div>
-        <div class="bt-wrow">
+        <div class="bt-wrow" data-od-id="cx-wrow-2">
           <div class="bt-wtop"><span class="bt-wname">每周</span><span class="bt-wval">64%</span></div>
           <div class="bt-wtrack"><i style="width:64%"></i><span class="mark" style="left:47%"></span></div>
           <div class="bt-wsub"><span class="bt-wused"></span><span class="bt-wreset"><span class="bt-wpace">↓ 落后</span> · 2 天 4 小时后重置</span></div>
         </div>
-      <div class="bt-legend">竖线 = 均匀消耗线（按窗口已过时间）· ↑ 超前 = 消耗快于均匀节奏 · ↓ 落后</div>
-      <p class="bt-note bt-usagenote">用量明细：该来源只提供额度百分比，没有用量明细。</p>
+      <div class="bt-legend" data-od-id="cx-legend">竖线 = 均匀消耗线（按窗口已过时间）· ↑ 超前 = 消耗快于均匀节奏 · ↓ 落后</div>
+      <p class="bt-note bt-usagenote" data-od-id="cx-usagenote">用量明细：该来源只提供额度百分比，没有用量明细。</p>
     </section>
-    <div class="bt-toast" id="bt-toast" role="status" aria-live="polite"></div>
+    <div class="bt-toast" id="bt-toast" role="status" aria-live="polite" data-od-id="cx-toast"></div>
   </div>
   <script>(function () {
     var root = document.querySelector('.rd-billing[data-view="billing/detail-quota-codex"]');
