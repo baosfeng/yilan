@@ -168,6 +168,8 @@ pub fn run() {
             snip::pin_commands::snip_pin_action,
             snip::pin_commands::snip_pin_hide_all,
             snip::pin_commands::snip_pin_restore,
+            snip::sheets::snip_sheet_open,
+            snip::sheets::snip_sheet_close,
             snip::pin_commands::snip_pin_key,
             snip::hotkey::snip_hotkeys_status,
             snip::hotkey::snip_hotkeys_sync,

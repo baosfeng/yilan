@@ -1,5 +1,12 @@
 <script lang="ts">
   import { onMount, tick } from "svelte";
+  import { isMockMode } from "../mock";
+  import { demoScene, installSnipDevMock, mockDesktopImage } from "./devmock";
+  import { DEMO_ANCHORS, type AnchorMap } from "./anchors";
+  import HistoryGallery from "./HistoryGallery.svelte";
+  import PinManager from "./PinManager.svelte";
+  import PinShowcase from "./PinShowcase.svelte";
+  import SnipSpec from "./SnipSpec.svelte";
   import {
     cancelSnip,
     cancelPinEdit,
@@ -13,7 +20,6 @@
     fetchBackdrop,
     fetchControlAt,
     fetchHistoryBackdrop,
-    fetchOutputOptions,
     fetchPinEditBackdrop,
     fetchSnipPermission,
     ocrRegion,
@@ -26,6 +32,7 @@
     scrollFinish,
     uploadSelection,
   } from "./api";
+  import { beginSnip } from "./api";
   import { flattenSelection, isDegenerate, normRect, preloadSticker, setStickerRedraw } from "./annotations";
   import {
     annotationBounds,
@@ -45,6 +52,7 @@
   import { record, redo as redoHistory, takeSnapshot, undo as undoHistory, type Snapshot } from "./history";
   import { resolveKey } from "./keys";
   import { clampRect, dragRect, hitHandle, nextNumber, resizeRect, translateRect } from "./geometry";
+  import { formatSize } from "./geometry";
   import { formatHex } from "./magnifier";
   import { sampleBackdropColor } from "./sampling";
   import {
@@ -104,6 +112,7 @@
     type QuickActionKind,
   } from "./quickActions";
   import "./overlay.css";
+  import "../../../../.open-design/redesign/src/domains/snip.css";
 
   interface Props {
     sessionId: string;
@@ -119,6 +128,13 @@
 
   const params = new URLSearchParams(location.search);
   const autotest = params.get("autotest");
+  /** Vite dev（非 Tauri）直达：?overlay=demo&display=0&scale=1&demo=<view>。 */
+  const demoView = isMockMode ? params.get("demo") : null;
+  /** 独立屏幕浮层窗口入口：?overlay=history-gallery | pin-manager（Rust snip_sheet_open 创建）。 */
+  const sheetKind = $derived(sessionId === "history-gallery" ? "history" : sessionId === "pin-manager" ? "pin" : null);
+  /** dev mock 直达视图的原型锚点映射（生产 demoView=null → A=null，不输出 data-od-id）。 */
+  const A = $derived<AnchorMap | null>(demoView ? (DEMO_ANCHORS[demoView] ?? null) : null);
+  installSnipDevMock();
   // M11.6：URL `mode=scroll|ocr` 来自 scroll / ocr 全局热键；框选后自动开始对应流程。
   const entryMode = params.get("mode") ?? "region";
   // M11.6：URL `pinEdit=<id>` 表示这是贴图内再标注窗（复用同一套覆盖层标注 / 压平）。
@@ -217,7 +233,8 @@
   let multiPending = false;
   let windowIndex = $state<number | null>(null);
   let pickToast = $state<string | null>(null);
-  let pickToastLeaving = $state(false);
+  /** 取色提示专用色值（原型 11 quick 的 .pick-toast：已复制 <code>#…</code> 到剪贴板）。 */
+  let pickColorHex = $state<string | null>(null);
   let copyPath = $state("");
   let clickCandidate: Rect | null = null;
   /** OCR 结果面板状态（非 null 时面板打开，画布选区锁定）。 */
@@ -226,8 +243,6 @@
   let uploading = $state(false);
   /** 输出增强预设（M11.5）：空串 = 跟随设置默认。 */
   let outputPreset = $state("");
-  let outputPresets = $state<{ slug: string; label: string }[]>([]);
-  let defaultOutputPreset = $state("none");
   /** M16.4：提交后动作设置（是否停留显示快速动作条 / 配置的 App）。 */
   let afterCapture = $state({ showQuickActions: false, openWith: "" });
   interface QuickActionsState {
@@ -260,7 +275,7 @@
   const canRedo = $derived(redoStack.length > 0);
   const selectedAnnotation = $derived(annotations.find((item) => item.id === selectedId) ?? null);
   const showMagnifier = $derived(
-    !isCountdown && !!backdrop && !!cursor && !busy && !textEdit && !ocr.open && !quickActions && (tool === "pick" || !selection),
+    !isCountdown && !!backdrop && !!cursor && !busy && !textEdit && !ocr.open && !quickActions && !hoverWindow && (tool === "pick" || !selection),
   );
   const hoverLabel = $derived(
     hoverControlShown
@@ -286,21 +301,53 @@
       label: categoryLabel(candidate.category),
     }));
   });
-  const modeHint = $derived(
-    pinEdit
-      ? "贴图再标注 · 完成后写回贴图 · Esc 取消"
-      : historyEdit
-        ? "历史重新标注 · 保存为新条目 · Esc 取消"
-        : entryMode === "scroll"
-        ? "滚动截图 · 框选后自动开始 · Esc 取消"
-        : entryMode === "ocr"
-          ? "识别文字 · 框选后自动识别 · ⌘O 识别整屏"
-            : "⌘A 全选 · ⌘F 全屏 · Esc 取消",
-  );
+
+  /** 原型 .snip-hint：主提示 + 右侧状态（选择 / 标注 / OCR / 滚动 / 多选）。 */
+  const hintMain = $derived.by(() => {
+    if (loadError) return `背景图加载失败：${loadError}`;
+    if (!backdrop && !isCountdown) return "正在准备截图…";
+    if (scroll) return "滚动长截图 · 选区内向下滚动";
+    if (multiRegions.length > 0) return "多选拼合 · Shift+点击多区域";
+    if (ocr.open) return `OCR 结果 · 选区 ${selection ? formatSize(selection, scale) : "—"}`;
+    if (textEdit) return "文字输入态 · 输入后 Enter 提交 · Esc 取消";
+    if (selection && tool) return "标注态 · 点选工具后在选区里绘制";
+    if (selection) return "选区已锁定 · 选工具开始标注 · Enter 完成";
+    return "拖拽框选 · 单击选窗口 · Tab 切层 · Shift+点击多选";
+  });
+  const hintDim = $derived.by(() => {
+    if (scroll) {
+      return scroll.phase === "running"
+        ? `${scrollModeLabel(scroll.mode)} · 进行中`
+        : `${scrollModeLabel(scroll.mode)} · ${scrollStatusLabel(scroll.status)}`;
+    }
+    if (multiRegions.length > 0) return `已选 ${multiRegions.length} 个区域`;
+    if (ocr.open) return ocr.result ? `本地 Vision · ${ocr.result.text.length} 字` : "本地 Vision";
+    if (textEdit) return `文字 · ${fontSize}px`;
+    if (selection && tool) return `标注 · ${toolLabel(tool)}`;
+    return `${layerStatus} · ${entryMode === "scroll" ? "滚动截图" : entryMode === "ocr" ? "OCR 识别" : "区域截图"}`;
+  });
+  /** 选区外暗幕由画布绘制；快速动作 / 多选（SVG 孔洞）/ 取色提示态不画。 */
+  const dimScene = $derived(!quickActions && multiRegions.length === 0);
+  /** 多选态孔洞暗幕 path（evenodd：外框 + 各区域）。 */
+  const multiPath = $derived.by(() => {
+    const outer = `M0 0H${viewport.w}V${viewport.h}H0Z`;
+    const holes = multiRegions
+      .map((rect) => `M${rect.x} ${rect.y}H${rect.x + rect.w}V${rect.y + rect.h}H${rect.x}Z`)
+      .join(" ");
+    return holes ? `${outer} ${holes}` : outer;
+  });
+  const multiMode = $derived(multiRegions.length > 0 && !selection && !scroll && !ocr.open && !quickActions);
+  const showHover = $derived(!!hoverRect && !selection && !scroll && !ocr.open && !quickActions && multiRegions.length === 0);
+  const hoverTagBelow = $derived(!!hoverRect && hoverRect.y < 40);
 
   const toolbarStyle = $derived.by(() => {
     const selected = selection;
     const placement = snipPrefs.toolbar.position;
+    if (placement === "bottom") {
+      if (!selected && !snipPrefs.toolbar.pinned) return "display:none";
+      // 原型 .tb-anchor：底部居中（left 50% / bottom 14px / translateX(-50%)）。
+      return "";
+    }
     // 14 个工具 + 选项行后工具条更宽更高：按行数估高，避免贴边被裁或钻到 Dock 下。
     const optionRows =
       tool === "watermark"
@@ -312,7 +359,6 @@
     if (!selected) {
       if (!snipPrefs.toolbar.pinned) return "display:none";
       // snip.toolbar.pinned：无选区也常驻；按 position 放屏内边缘。
-      if (placement === "bottom") return `left:${viewport.w / 2}px;bottom:16px;transform:translate(-50%, 0);`;
       if (placement === "left") return `left:12px;top:${Math.max(8, viewport.h / 2 - height / 2)}px;`;
       if (placement === "right") return `right:12px;top:${Math.max(8, viewport.h / 2 - height / 2)}px;`;
       return `left:${viewport.w / 2}px;top:32px;transform:translate(-50%, 0);`;
@@ -330,8 +376,7 @@
     if (!canAbove && !canBelow) {
       return `left:${viewport.w / 2}px;top:32px;transform:translate(-50%, 0);`;
     }
-    const preferAbove = placement !== "bottom";
-    const above = preferAbove ? canAbove : !canBelow;
+    const above = canAbove;
     const top = above ? selected.y - 10 : below;
     return `left:${left}px;top:${top}px;transform:translate(-50%, ${above ? "-100%" : "0"});`;
   });
@@ -374,20 +419,21 @@
   }
 
   onMount(() => {
+    if (sheetKind) return;
     hintTier = readHintTier();
     updateViewport();
-    void loadSnipPrefs();
     if (isCountdown) {
-      startCountdown();
+      void loadSnipPrefs();
+      // demo=delay 冻结在起始数字，便于截图对照原型 10-overlay-delay。
+      if (!demoView) startCountdown();
     } else if (pinEditId !== null) {
-      void loadPinEditBackdrop(pinEditId);
+      void Promise.all([loadSnipPrefs(), loadPinEditBackdrop(pinEditId)]).then(() => applyDemoIfAny());
     } else if (historyEdit) {
-      void loadHistoryEditBackdrop();
+      void Promise.all([loadSnipPrefs(), loadHistoryEditBackdrop()]).then(() => applyDemoIfAny());
     } else {
-      void loadBackdrop();
+      void Promise.all([loadSnipPrefs(), loadBackdrop()]).then(() => applyDemoIfAny());
       void loadPermission();
       if (autotest) void runAutotest();
-      void loadOutputOptions();
     }
     const focus = () => canvasEl?.focus();
     focus();
@@ -441,6 +487,35 @@
     scheduleDraw();
   });
 
+  /** dev mock 直达：底图加载后按 demo=<view> 预置场景状态（生产 demoView=null 不执行）。 */
+  function applyDemoIfAny() {
+    if (!demoView) return;
+    const scene = demoScene(demoView);
+    if (!scene) return;
+    if (scene.selection !== undefined) selection = scene.selection;
+    if (scene.annotations) annotations = scene.annotations.map((item) => ({ ...item }));
+    if (scene.tool !== undefined) tool = scene.tool;
+    if (scene.textEdit !== undefined) textEdit = scene.textEdit;
+    if (scene.ocr) ocr = scene.ocr;
+    if (scene.scroll) scroll = scene.scroll;
+    if (scene.multiRegions) multiRegions = scene.multiRegions;
+    if (scene.quickActions) quickActions = scene.quickActions;
+    if (scene.cursor) cursor = scene.cursor;
+    if (scene.pickColorHex) {
+      pickColorHex = scene.pickColorHex;
+      pickToast = "color";
+    }
+    if (scene.hoverWindow) {
+      hoverWindow = scene.hoverWindow;
+      hoverRect = scene.hoverRect ?? null;
+      hoverKind = "window";
+      hoverControlShown = null;
+    }
+    if (scene.fontSize) fontSize = scene.fontSize;
+    if (scene.color) color = scene.color;
+    scheduleDraw();
+  }
+
   async function loadBackdrop() {
     try {
       const payload = await fetchBackdrop(sessionId, displayId);
@@ -485,16 +560,6 @@
     } catch (error) {
       loadError = String(error);
       console.error("历史底图加载失败", error);
-    }
-  }
-
-  async function loadOutputOptions() {
-    try {
-      const options = await fetchOutputOptions();
-      outputPresets = options.presets;
-      defaultOutputPreset = options.defaultPreset;
-    } catch (error) {
-      console.warn("读取输出预设失败（沿用设置默认）", error);
     }
   }
 
@@ -554,6 +619,7 @@
       draft: drag?.annotation ?? null,
       backdrop,
       scale,
+      dim: dimScene,
       hover: hoverRect,
       hoverLabel,
       hoverKind,
@@ -1264,24 +1330,24 @@
     const hex = formatHex(sampled.r, sampled.g, sampled.b);
     color = hex;
     await copyText(hex);
-    notify(`已取色 ${hex} · 已复制（${copyPath}）`, 12000);
+    pickColorHex = hex;
+    notify("color", 12000);
   }
 
   /** 覆盖层底部 toast（取色 / OCR / 上传 / 贴图结果共用；长文案可换行）。 */
   function notify(message: string, ms = 6000) {
-    pickToastLeaving = false;
     pickToast = message;
     if (toastTimer) window.clearTimeout(toastTimer);
     toastTimer = window.setTimeout(() => {
       toastTimer = undefined;
-      pickToastLeaving = true;
+      pickToast = null;
+      pickColorHex = null;
     }, ms);
   }
 
-  /// 到期先播 100ms 淡出（.pick-toast.leaving），animationend 再卸载；新 toast 取消退场并重计时。
   function finishPickToast() {
     pickToast = null;
-    pickToastLeaving = false;
+    pickColorHex = null;
   }
 
   /** 取色写剪贴板：优先后端 write_text（覆盖层 webview 实测拿不到 key 状态），
@@ -1559,6 +1625,7 @@
   }
 
   function onKeyDown(event: KeyboardEvent) {
+    if (sheetKind) return;
     if (textEdit || isCountdown) return;
     // 快速动作条打开期间：Esc 关闭退出，其余键不穿透到画布 / 工具栏。
     if (quickActions) {
@@ -1769,9 +1836,9 @@
 
   /** 抓取期间的进度卡片：落在选区里就会被截进去，所以与选区相交时直接不显示。 */
   const scrollCardStyle = $derived.by(() => {
-    const cardWidth = 330;
+    const cardWidth = 440;
     // 完成态卡片有状态条 + 3 行文案 + 操作行，按 176 估高避免底边被裁。
-    const cardHeight = 176;
+    const cardHeight = 214;
     const left = Math.min(Math.max(16, viewport.w / 2 - cardWidth / 2), Math.max(16, viewport.w - cardWidth - 16));
     const top = Math.max(16, viewport.h - cardHeight - 26);
     const selected = selection;
@@ -1905,33 +1972,93 @@
   onresize={updateViewport}
 />
 
-{#if isCountdown}
-  <div class="snip-overlay overlay countdown">
-    <div class="countdown-card">
-      {#key countdownDigit}
-        <div class="countdown-number">{countdownDigit}</div>
-      {/key}
-      <div class="countdown-copy">延时截图 · 现在可以打开菜单 / 悬浮层</div>
-      <div class="countdown-hint">倒计时结束后自动抓屏</div>
+{#if sheetKind === "history"}
+  <HistoryGallery demo={isMockMode && (demoView === "history-gallery" || demoView === "history")} />
+{:else if sheetKind === "pin"}
+  <PinManager demo={isMockMode && (demoView === "pin-manager" || demoView === "pins")} />
+{:else if isMockMode && demoView === "pin-window"}
+  <PinShowcase view="window" />
+{:else if isMockMode && demoView === "pin-menu"}
+  <PinShowcase view="menu" />
+{:else if isMockMode && demoView === "spec"}
+  <SnipSpec />
+{:else if isCountdown}
+  <div class="rd rd-snip snip-free overlay-root" data-od-id={A?.root}>
+    {#if isMockMode && demoView}
+      <div class="snip-desk" data-od-id={A?.desk} aria-hidden="true">
+        <img class="snip-backdrop" src={mockDesktopImage()} alt="" />
+      </div>
+    {/if}
+    <div class="countdown" data-od-id={A?.countdown}>
+      {#if A?.menupop}
+        <div class="menupop" style="left:44px;top:22px" aria-hidden="true" data-od-id={A.menupop}>
+          <span>新建窗口<em>⌘N</em></span>
+          <span class="on">截取区域<em>⌃⇧S</em></span>
+          <span>截取窗口<em>⌃⇧W</em></span>
+          <span>截取全屏<em>⌃⇧F</em></span>
+          <span>滚动长截图<em>⌃⇧L</em></span>
+          <span>OCR 识别<em>⌃⇧O</em></span>
+          <span>贴图<em>⌃⇧P</em></span>
+        </div>
+      {/if}
+      <div class="countdown-card" data-od-id={A?.cdCard}>
+        {#key countdownDigit}
+          <div class="cd-num" data-od-id={A?.cdNum}>{countdownDigit}</div>
+        {/key}
+        <div class="cd-copy" data-od-id={A?.cdCopy}>延时截图 · 现在可以打开菜单 / 悬浮层</div>
+        <div class="cd-hint" data-od-id={A?.cdHint}>倒计时结束后自动抓屏</div>
+      </div>
+      <div class="delay-seg" role="group" aria-label="延时秒数" data-od-id={A?.delaySeg}>
+        {#each [3, 5, 10] as seconds (seconds)}
+          <button
+            type="button"
+            class:on={Math.round(countdownTotal / 1000) === seconds}
+            aria-pressed={Math.round(countdownTotal / 1000) === seconds}
+            data-od-id={seconds === 3 ? A?.delay3 : seconds === 5 ? A?.delay5 : A?.delay10}
+            onclick={() => void beginSnip(seconds * 1000, "region")}
+          >{seconds} 秒</button>
+        {/each}
+        <button type="button" title="开始 / 重置倒计时" data-od-id={A?.delayStart} onclick={() => void beginSnip(countdownTotal, "region")}>开始倒计时</button>
+      </div>
     </div>
+    <div class="snip-toast top" class:show={pickToast !== "" && pickToast !== "color"} role="status" aria-live="polite" data-od-id={A?.toast}>{pickToast !== "color" ? pickToast ?? "" : ""}</div>
   </div>
 {:else}
-  <div class="snip-overlay overlay">
+  <div class="rd rd-snip snip-free overlay-root" data-od-id={A?.root}>
     {#if backdropUrl && scroll?.phase !== "running"}
-      <img
-        class="backdrop"
-        src={backdropUrl}
-        alt=""
-        draggable="false"
-        bind:this={backdrop}
-        onload={() => {
-          backdropRevision += 1;
-          scheduleDraw();
-        }}
-      />
+      <div class="snip-desk" data-od-id={A?.desk} aria-hidden="true">
+        <img
+          class="snip-backdrop"
+          src={backdropUrl}
+          alt=""
+          draggable="false"
+          bind:this={backdrop}
+          onload={() => {
+            backdropRevision += 1;
+            scheduleDraw();
+          }}
+        />
+      </div>
+    {:else if isMockMode && demoView}
+      <div class="snip-desk" data-od-id={A?.desk} aria-hidden="true"></div>
+    {/if}
+    {#if A?.veil}
+      <div class="snip-veil" style="opacity:0" data-od-id={A.veil} aria-hidden="true"></div>
+    {/if}
+    {#if A?.paper && A?.docSheet}
+      <div class="snip-paper" style="left:140px;top:180px;width:620px;height:402px;visibility:hidden" data-od-id={A.paper} aria-hidden="true">
+        <div class="snip-doc-sheet" data-od-id={A.docSheet}><div class="ds-title">差旅费用报销单</div></div>
+      </div>
+    {/if}
+    {#if A?.pinEditContent}
+      <div class="pin-edit-content" style="visibility:hidden" data-od-id={A.pinEditContent} aria-hidden="true"></div>
+    {/if}
+    {#if A?.scrollPreview}
+      <div class="scroll-preview" style="left:350px;top:96px;width:520px;height:440px;visibility:hidden" data-od-id={A.scrollPreview} aria-hidden="true"></div>
     {/if}
     <canvas
-      class="stage"
+      class="stage ov-stage"
+      data-od-id={A?.stage}
       bind:this={canvasEl}
       tabindex="-1"
       onpointerdown={onPointerDown}
@@ -1943,65 +2070,91 @@
       }}
     ></canvas>
 
-    {#if !selection && !scroll && !ocr.open}
-      <div class="hint">
-        {#if loadError}
-          <span class="error">背景图加载失败：{loadError}</span>
-        {:else if !backdrop}
-          <span>正在准备截图…</span>
-        {:else}
-          <span>拖拽框选 · 单击选{targetLayer === "control" ? "控件" : "窗口"} · Tab 切层 · Shift+点击多选</span>
-          <span class="dim">{layerStatus} · {modeHint}</span>
-        {/if}
+    {#if showHover && hoverRect}
+      <div
+        class="ov-hot"
+        data-od-id={A?.hot}
+        class:is-ctl={hoverKind === "control"}
+        style:left={`${hoverRect.x}px`}
+        style:top={`${hoverRect.y}px`}
+        style:width={`${hoverRect.w}px`}
+        style:height={`${hoverRect.h}px`}
+      >
+        <span class="hot-tag" class:below={hoverTagBelow} data-od-id={A?.hotTag}>
+          {hoverLabel}<em>{hoverKind === "control" ? "控件" : "窗口"} · {formatSize(hoverRect, scale)}</em>
+        </span>
       </div>
+    {:else if A?.hot}
+      <div class="ov-hot" hidden data-od-id={A.hot} aria-hidden="true"><span class="hot-tag" data-od-id={A.hotTag}></span></div>
     {/if}
 
-    {#if pinEdit}
-      <div class="pin-edit-chip">贴图再标注 · 完成写回贴图</div>
-    {:else if historyEdit}
-      <div class="pin-edit-chip">历史重新标注 · 保存为新条目</div>
-    {/if}
-
-    {#if selection && !scroll && !ocr.open && !pinEdit && !historyEdit && !quickActions && outputPresets.length > 0}
-      <label class="preset-pill">
-        <span>输出</span>
-        <select
-          aria-label="输出增强预设"
-          value={outputPreset || defaultOutputPreset}
-          onchange={(event) => (outputPreset = (event.currentTarget as HTMLSelectElement).value)}
-        >
-          {#each outputPresets as item (item.slug)}
-            <option value={item.slug}>{item.label}</option>
-          {/each}
-        </select>
-      </label>
-    {/if}
-
-    {#if multiRegions.length >= 2 && !scroll && !ocr.open && !quickActions}
-      <div class="multi-bar" role="status">
-        <span class="multi-count">已选 {multiRegions.length} 个</span>
-        <span class="multi-hint">Shift 再点添加 / 已选再点移除 · Enter 拼合 · Esc 清空</span>
+    {#if multiMode}
+      <svg class="multi-svg" data-od-id={A?.multiSvg} viewBox={`0 0 ${viewport.w} ${viewport.h}`} preserveAspectRatio="none" aria-hidden="true">
+        <path d={multiPath} />
+      </svg>
+      {#each multiRegions as rect, index (index)}
         <button
           type="button"
-          class="multi-btn primary"
-          disabled={busy}
-          onclick={() => void captureMulti()}
-        >拼合截图</button>
-        <button
-          type="button"
-          class="multi-btn ghost"
-          disabled={busy}
+          class="multi-region is-on"
+          data-od-id={index === 0 ? A?.region1 : index === 1 ? A?.region2 : index === 2 ? A?.region3 : undefined}
+          aria-pressed="true"
+          aria-label={`区域 ${index + 1}`}
+          style:left={`${rect.x}px`}
+          style:top={`${rect.y}px`}
+          style:width={`${rect.w}px`}
+          style:height={`${rect.h}px`}
           onclick={() => {
-            multiRegions = [];
-            clearHover();
+            multiRegions = multiRegions.filter((_, i) => i !== index);
             scheduleDraw();
           }}
-        >清空</button>
+        ><span class="multi-badge">{index + 1}</span></button>
+      {/each}
+      {#if A?.regionAdd}
+        <button
+          type="button"
+          class="multi-region"
+          data-od-id={A.regionAdd}
+          aria-label="添加区域"
+          style="left:600px;top:270px;width:456px;height:96px"
+          onclick={() => notify("Shift+点击窗口或控件添加区域", 3000)}
+        ><span class="multi-badge">+ 添加</span></button>
+      {/if}
+    {/if}
+
+    <div
+      class="snip-sel no-dim"
+      data-od-id={A?.sel}
+      hidden={!selection || scroll?.phase === "running"}
+      style={selection ? `left:${selection.x}px;top:${selection.y}px;width:${selection.w}px;height:${selection.h}px` : ""}
+    >
+      <i class="hd nw"></i>
+      <i class="hd n"></i>
+      <i class="hd ne"></i>
+      <i class="hd e"></i>
+      <i class="hd se"></i>
+      <i class="hd s"></i>
+      <i class="hd sw"></i>
+      <i class="hd w"></i>
+      <span class="size-tag" data-od-id={A?.sizeTag} style="right:8px;top:8px;bottom:auto">{selection ? formatSize(selection, scale) : "0 × 0"}{selection && scroll ? " · 滚动区域" : ""}</span>
+      {#if A?.annLayer}
+        <div class="ann-layer" style="visibility:hidden" data-od-id={A.annLayer} aria-hidden="true"></div>
+      {/if}
+    </div>
+
+    {#if pinEdit}
+      <div class="pin-edit-chip" data-od-id={A?.pinEditChip}>贴图再标注 · 完成写回贴图</div>
+    {:else if historyEdit}
+      <div class="pin-edit-chip is-history">历史重新标注 · 保存为新条目</div>
+    {:else if scroll?.phase !== "running"}
+      <div class="snip-hint" data-od-id={A?.hint}>
+        <span data-od-id={A?.hintMain}>{hintMain}</span>
+        <span class="sep"></span>
+        <span class="dim" data-od-id={A?.hintDim}>{hintDim}</span>
       </div>
     {/if}
 
     {#if !scroll && !ocr.open && !quickActions && (selection || (snipPrefs.toolbar.pinned && !pinEdit && !historyEdit))}
-      <div class="toolbar-anchor" style={toolbarStyle}>
+      <div class="tb-anchor" style={toolbarStyle} data-od-id={A?.tbAnchor}>
         <Toolbar
           {tool}
           tools={resolveToolbarTools(snipPrefs.toolbar, TOOLS)}
@@ -2017,8 +2170,9 @@
           {smooth}
           {watermarkText}
           {anchor}
-          {pinEdit}
+          pinEdit={pinEdit || historyEdit}
           {uploading}
+          anchors={A ?? undefined}
           onTool={(kind) => {
             tool = kind;
             if (kind !== "select") selectedId = null;
@@ -2052,28 +2206,41 @@
       </div>
     {/if}
 
+    {#if multiRegions.length >= 2 && !scroll && !ocr.open && !quickActions}
+      <div class="multi-bar" role="status" data-od-id={A?.multiBar}>
+        <span class="mc" data-od-id={A?.multiCount}>已选 {multiRegions.length} 个</span>
+        <span class="mh">Shift 再点添加 / 已选再点移除 · Enter 拼合 · Esc 清空</span>
+        <button type="button" class="primary" data-od-id={A?.multiMerge} disabled={busy} onclick={() => void captureMulti()}>拼合截图</button>
+        <button type="button" class="ghost" data-od-id={A?.multiClear} disabled={busy} onclick={() => { multiRegions = []; clearHover(); scheduleDraw(); }}>清空</button>
+      </div>
+    {/if}
+
     {#if quickActions}
-      <div class="quick-card" role="dialog" aria-label="截图快速动作">
-        <div class="quick-head">
-          <div class="quick-title">截图已保存</div>
-          <div class="quick-path" title={quickActions.path}>{quickActions.path}</div>
+      <div class="quick-card" role="dialog" aria-label="截图快速动作" data-od-id={A?.quickCard}>
+        <div class="qh" data-od-id={A?.quickHead}>
+          <span class="qt">截图已保存</span>
+          <span class="qp" title={quickActions.path}>{quickActions.path}</span>
         </div>
-        <div class="quick-actions">
+        <div class="qa" data-od-id={A?.quickActions}>
           {#each quickActionButtons(quickActions.openWith) as button (button.kind)}
             <button
               type="button"
-              class="quick-btn"
+              class="qbtn"
               class:primary={button.kind === "open"}
               disabled={quickActionBusy !== null}
               onclick={() => void runQuickAction(button.kind)}
             >{quickActionBusy === button.kind ? "处理中…" : button.label}</button>
           {/each}
-          <button type="button" class="quick-btn ghost" onclick={() => void closeQuickActions()}>关闭</button>
+          <button type="button" class="qbtn ghost" onclick={() => void closeQuickActions()}>关闭</button>
         </div>
-        {#if quickActions.error}<div class="quick-error" role="alert">{quickActions.error}</div>{/if}
-        {#if quickActions.notice}<div class="quick-notice">{quickActions.notice}</div>{/if}
-        <div class="quick-hint">Esc 关闭 · 不会重复保存或复制</div>
+        {#if quickActions.error}<div class="qnotice" role="alert">失败：{quickActions.error}</div>{/if}
+        <div class="qnotice" role="status" aria-live="polite" data-od-id={A?.quickNotice}>{quickActions.notice ?? ""}</div>
+        <div class="qhint" data-od-id={A?.quickHint}>Esc 关闭 · 不会重复保存或复制</div>
       </div>
+    {/if}
+
+    {#if A?.reopen}
+      <button type="button" class="snip-chip" hidden data-od-id={A.reopen} style="position:absolute;z-index:50;left:50%;bottom:22px;transform:translateX(-50%);border:0">重新演示</button>
     {/if}
 
     <input
@@ -2086,9 +2253,13 @@
 
     {#if textEdit}
       <input
-        class="text-input"
+        class="ov-inline-text"
+        data-od-id={A?.inlineText}
         bind:this={textInputEl}
         value={textEdit.value}
+        aria-label="文字标注输入"
+        spellcheck="false"
+        autocomplete="off"
         oninput={(event) => {
           if (textEdit) textEdit.value = (event.currentTarget as HTMLInputElement).value;
         }}
@@ -2096,6 +2267,7 @@
         style:top={`${textEdit.y}px`}
         style:color={color}
         style:font-size={`${fontSize}px`}
+        style:width={`${Math.max(160, textEdit.value.length * fontSize + 24)}px`}
         onkeydown={(event) => {
           event.stopPropagation();
           if (event.key === "Enter") {
@@ -2110,22 +2282,41 @@
       />
     {/if}
 
-    {#if selection && tool && tool !== "pick" && !scroll && !ocr.open && !quickActions}
-      <div class="tool-chip">{toolLabel(tool)}</div>
+    {#if isMockMode && cursor && !scroll}
+      <svg class="snip-pointer" data-od-id={A?.pointer} viewBox="0 0 24 24" style:left={`${cursor.x}px`} style:top={`${cursor.y}px`} aria-hidden="true">
+        <path d="M5 3l14 8-6.2 1.6L10 19z" fill="#101014" stroke="#ffffff" stroke-width="1.5" stroke-linejoin="round" />
+      </svg>
     {/if}
-
     {#if showMagnifier && backdrop && cursor && !scroll}
-      <Magnifier {backdrop} {cursor} {scale} {viewport} shift={shiftHeld} revision={backdropRevision} />
+      <Magnifier {backdrop} {cursor} {scale} {viewport} shift={shiftHeld} revision={backdropRevision} anchors={A ?? undefined} />
     {/if}
 
-    {#if pickToast && !scroll}
-      <div class="pick-toast" class:with-multi={multiRegions.length >= 2 && !scroll && !ocr.open && !quickActions} class:leaving={pickToastLeaving} onanimationend={() => { if (pickToastLeaving) finishPickToast(); }}>{pickToast}</div>
+    {#if pickToast === "color" && pickColorHex}
+      <div class="pick-toast" role="status" aria-live="polite" data-od-id={A?.pickToast}>
+        <span class="sw" style:background={pickColorHex}></span>已复制 <code data-od-id={A?.pickCode}>{pickColorHex}</code> 到剪贴板，可直接粘贴
+        <button type="button" class="x" aria-label="关闭提示" data-od-id={A?.pickX} onclick={finishPickToast}>×</button>
+      </div>
     {/if}
+    <div class="snip-toast top" class:show={pickToast !== "" && pickToast !== "color"} role="status" aria-live="polite" data-od-id={A?.toast}>{pickToast !== "color" ? pickToast ?? "" : ""}</div>
 
-    {#if ocr.open}
+    {#if ocr.open && ocr.phase === "running" && !ocr.result}
+      <div class="flow-card" role="status" data-od-id={A?.flowCard}>
+        <div class="flow-head" data-od-id={A?.flowHead}>
+          <span class="dot"></span><span>识别文字</span><span class="local">本地 Vision</span>
+        </div>
+        <div data-od-id={A?.stateRunning}>
+          <div class="flow-running"><span class="ocr-spinner"></span><span>正在识别选区…</span></div>
+          <div class="flow-text">本地 Vision 在设备端识别，图片不会上传。</div>
+        </div>
+        <div hidden data-od-id={A?.stateDone}></div>
+        <div hidden data-od-id={A?.stateContinuous}></div>
+        <div hidden data-od-id={A?.stateFail}></div>
+      </div>
+    {:else if ocr.open}
       <OcrPanel
-        ocr={ocr}
+        {ocr}
         applied={ocrApplied}
+        anchors={A ?? undefined}
         onCopyAll={() => void copyOcrAll()}
         onCopyBlock={(text) => void copyOcrBlock(text)}
         onCopyText={(text) => void copyOcrBlock(text)}
@@ -2140,41 +2331,56 @@
     {/if}
 
     {#if scroll}
-      <div class="scroll-card" style={scrollCardStyle} role="status">
-        {#if scroll.phase === "running"}
+      <div class="scroll-card" data-od-id={A?.scrollCard} style={`${scrollCardStyle};bottom:auto;transform:none;`} role="status">
+        <div hidden={scroll.phase === "running"} data-od-id={A?.scrollStateRunning}>
           <div class="scroll-status running">
             <span class="scroll-dot"></span>
             <span class="scroll-title">滚动截图进行中…</span>
             <span class="scroll-meta">{scrollModeLabel(scroll.mode)}</span>
-            <span class="scroll-meta">已拼 — px</span>
+            <span class="scroll-meta">已拼 {scroll.stitchedHeight === null ? "—" : `${scroll.stitchedHeight} px`}</span>
+            <span class="scroll-mode-seg" role="group" aria-label="滚动模式">
+              {#each [["auto", "自动"], ["manual", "手动"], ["up", "向上"]] as [mode, label] (mode)}
+                <button
+                  type="button"
+                  class:on={scroll.mode === mode}
+                  aria-pressed={scroll.mode === mode}
+                  onclick={() => notify(`滚动模式：${label}（由启动方式决定）`, 3000)}
+                >{label}</button>
+              {/each}
+            </span>
           </div>
           {#if scroll.mode === "manual"}
             <div class="scroll-line">请滚动页面，定时抓帧并拼接</div>
             <div class="scroll-line dim">Enter 完成 · Esc 停止（保留已拼段）</div>
           {:else}
             <div class="scroll-line">正在逐段抓取并拼接 · Esc 停止并保留已抓段</div>
+            <div class="scroll-line dim">Esc 停止并保留已抓段</div>
           {/if}
-        {:else}
-          <div class="scroll-status {scroll.status}">
+          <div class="scroll-actions">
+            <button type="button" class="primary" onclick={() => void stopScroll()}>停止并保留已抓段</button>
+          </div>
+        </div>
+        <div hidden={scroll.phase !== "running"} data-od-id={A?.scrollStateDone}>
+          <div class={`scroll-status ${scroll.status === "success" ? "success" : "running"}`}>
             <span class="scroll-dot"></span>
             <span class="scroll-title">{scrollStatusLabel(scroll.status)}</span>
             <span class="scroll-meta">{scrollModeLabel(scroll.mode)}</span>
-            <span class="scroll-meta">已拼 {scroll.stitchedHeight === null ? "—" : scroll.stitchedHeight + " px"}</span>
+            <span class="scroll-meta">已拼 {scroll.stitchedHeight === null ? "—" : `${scroll.stitchedHeight} px`}</span>
           </div>
-          <div class="scroll-line strong">已拼接 {scroll.segments} 段 · {scroll.pixelW} × {scroll.pixelH} 像素</div>
+          <div class="scroll-line strong">已拼接 {scroll.segments} 段 · {scroll.pixelW}×{scroll.pixelH} 像素</div>
           <div class="scroll-line dim">高度 {Math.round(scroll.heightPt)} pt · 已落盘并复制</div>
           <div class="scroll-line">{scroll.message}</div>
-          {#if scroll.path}<div class="scroll-path">{scroll.path}</div>{/if}
+          {#if scroll.path}<div class="scroll-path" title={scroll.path}>{scroll.path}</div>{/if}
           <div class="scroll-actions">
-            <button type="button" class="scroll-btn" onclick={dismissScroll}>关闭提示</button>
-            <button type="button" class="scroll-btn primary" onclick={() => void cancel()}>结束</button>
+            <button type="button" onclick={dismissScroll}>关闭提示</button>
+            <button type="button" class="primary" onclick={() => void cancel()}>结束</button>
           </div>
-        {/if}
+        </div>
       </div>
     {/if}
 
     {#if autotest}
-      <div class="autotest-badge">autotest · {lastUndo} · 标注 {annotations.length} 条</div>
+      <div style="position:absolute;left:8px;bottom:8px;z-index:90;padding:4px 8px;border-radius:6px;background:rgba(0,0,0,.6);color:#fff;font-size:11px">autotest · {lastUndo} · 标注 {annotations.length} 条</div>
     {/if}
   </div>
 {/if}

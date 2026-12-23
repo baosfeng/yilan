@@ -148,9 +148,11 @@ fn start_snip(app: &AppHandle) {
     crate::snip::hotkey::start(&state);
 }
 
-/// 「截图历史…」：打开面板并直达截图页（页签写进 URL query，首帧即目标页）。
+/// 「截图历史…」：打开屏幕级「截图历史」浮层窗口（M21 原型 15-history-gallery）。
 fn open_snip_history_panel(app: &AppHandle) {
-    crate::panel::show(app, None, Some("snip"));
+    if let Err(error) = crate::snip::sheets::open(app, "history") {
+        eprintln!("yilan: 打开截图历史浮层失败：{error}");
+    }
 }
 
 /// 「剪贴板…」：唤起独立的剪贴板底部弹出条窗口（不再是主面板页签）。

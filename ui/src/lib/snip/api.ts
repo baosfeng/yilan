@@ -438,3 +438,17 @@ export function commitPinEdit(id: number, pngBase64: string): Promise<unknown> {
 export function cancelPinEdit(id: number): Promise<unknown> {
   return invoke("snip_pin_edit", { id, action: "cancel", pngBase64: null });
 }
+
+// ---- M21 屏幕浮层窗口（截图历史 / 贴图管理） ----
+
+export type SnipSheetKind = "history" | "pin-manager";
+
+/** 打开（或聚焦）截图历史 / 贴图管理浮层窗口。 */
+export function openSnipSheet(kind: SnipSheetKind): Promise<void> {
+  return invoke<void>("snip_sheet_open", { kind });
+}
+
+/** 关闭浮层窗口。 */
+export function closeSnipSheet(kind: SnipSheetKind): Promise<void> {
+  return invoke<void>("snip_sheet_close", { kind });
+}
