@@ -38,8 +38,8 @@ agent-browser --session rd-<domain> open "file://$PWD/.open-design/redesign/view
 | `id` | 建议 | 文件名去掉 `NN-` 前缀 | 输出文件名 `views/<group>--<id>.html`；匹配 `[a-z0-9][a-z0-9_-]*` |
 | `title` | 是 | — | 索引卡片标题与 `<title>` |
 | `kind` | 否 | `panel` | `panel` = 套面板外壳；`free` = 不套面板 chrome，按 canvas 独立呈现 |
-| `tab` | 否 | 目录名（panel 为 `none`） | `network\|billing\|token\|system\|clipboard\|snip\|none`，决定高亮页签；二级页仍按所属主屏页签高亮；剪贴板弹出条用 `none`（不高亮任何页签） |
-| `canvas` | 否 | panel `432x560` / free `1280x800` | `WxH`；panel 默认 `432x560`，剪贴板底部弹出条与截图覆盖层用 `1280x800`，free 组件框按需（如 `320x400`） |
+| `tab` | 否 | 目录名（panel 为 `none`） | `network\|billing\|token\|system\|clipboard\|snip\|none`，决定高亮页签；二级页仍按所属主屏页签高亮；剪贴板弹出条与截图浮层用 `none`（不高亮任何页签） |
+| `canvas` | 否 | panel `432x560` / free `1280x800` | `WxH`；panel 默认 `432x560`，剪贴板底部弹出条与截图浮层统一用 `1280x800`，free 组件框按需（如 `320x400`） |
 | `flush` | 否 | `false` | `true` 时面板内容区去内边距并 `overflow:hidden`，片段自管滚动（面板内自管滚动的视图用；free 视图不适用） |
 | `domain` | 否 | 目录名 | 约定对应 `src/domains/<domain>.css`（文件不存在不阻塞构建） |
 

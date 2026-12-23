@@ -40,15 +40,15 @@ scope: 除设置窗（?window=settings）之外的全部页面 / 详情 / 二级
 | group | 视图 | 画布 / 形态 | 说明 |
 |---|---|---|---|
 | panel（作者 home） | `network` | 432×560 panel，tab=network | 实时速率 hero + 速率历史（1h/6h/24h/7d）+ 今日流量分段 + 进程流量 Top10 两列（按应用/按进程、搜索、点击展开曲线）+ Wi‑Fi；另 `network-process`（进程详情展开态） |
-| panel | `billing` | 432×560 panel，tab=billing | 页头、聚合折叠带、provider 卡列表（一屏 4–5 张）；`billing-expanded`（全部窗口、余额明细、UsageChart）、`billing-merged`（同 provider 多账号合并卡）、空/未配置态 |
+| panel | `billing` | 432×560 panel，tab=billing | 页头、聚合折叠带、provider 卡列表（一屏 4–5 张）；**每张卡可点进详情**：Claude/Codex/Cursor → `billing--detail-quota-{claude,codex,cursor}`，DeepSeek/Moonshot → `billing--detail-balance-{deepseek,moonshot}`，OpenRouter → `billing--detail-key-openrouter`，Ollama → `panel--billing-expanded`，Open Design → `billing--detail-error-open-design`；Claude「3 个账号」→ `panel--billing-merged`；空态 → `panel--billing-empty` |
 | panel | `token` | 432×560 panel，tab=token | 页头（来源 chip/时段/刷新）、总览·分布切换、总 Token hero、2×2 指标卡、命中率条、5h 窗口、走势图、状态行 |
 | panel | `system` | 432×560 panel，tab=system | 页头（采样信息/时间范围/导出）、CPU/GPU/内存/压力 vitals、GPU、压力、磁盘、内存、CPU 每核、电池、传感器、进程榜等卡片（以 `ui/src/lib/system/SystemOverview.svelte` 为准） |
-| panel | `snip` | 432×560 panel，tab=snip | 页头、输出增强（分段预设 + 说明 + 命名模板）、最近截图（多选合并、条目主操作 + ⋯菜单）、贴图管理入口/列表 |
+| panel | （无 snip） | — | 旧 `panel--snip` 已废弃：截图是屏幕级浮层，全部在 snip 组；截图历史/输出增强/贴图管理改为屏幕浮层 |
 | system（作者 sys） | `cpu` `gpu` `memory` `disk` `pressure` `sensors` `process-tree` `history-export` | panel，tab=system | 六个系统详情页（DetailShell 返回条 / 面包屑、指标、历史曲线、Top 进程榜）；进程树（搜索、树形展开、详情面板）；历史导出（范围/格式选择或菜单态） |
-| billing（作者 billing-token） | `instances` `credential-dialog` `usage-chart` | panel，tab=billing | 额度实例管理二级页（多实例增删改、每家凭据配置/替换/清除、提醒开关）；凭据弹层（密码输入、已配置可替换、错误态）；用量趋势悬浮读数态（可并入 expanded，单独可查） |
+| billing（作者 billing-token） | `instances` `credential-dialog` `usage-chart` `detail-quota-claude` `detail-quota-codex` `detail-quota-cursor` `detail-balance-deepseek` `detail-balance-moonshot` `detail-key-openrouter` `detail-error-open-design` | panel，tab=billing | 实例管理（增删改、凭据、提醒开关、每行进详情）；凭据弹层（按来源上下文、空/格式错/成功三态、取消/×/遮罩/Esc 返回）；用量趋势（Ollama 用量 24h/7d/30d 读数、返回 Ollama 详情）；7 个详情页（多窗口配额/已限流、余额型、Key 额度、查询失败与凭据更新），详情可互跳 credential-dialog / instances / usage-chart |
 | token（作者 billing-token） | `detail-cache` `detail-bucket` `detail-hourly` `detail-trend` `distro` | panel，tab=token | 缓存命中 / 分桶 / 小时 / 趋势详情（DetailFrame 返回条）；分布屏（总览/分布切换、维度切换、来源、占比） |
 | clipboard（作者 clip；剪贴板底部弹出条） | `popup-default` `popup-search` `popup-favorites` `popup-filters` `popup-preview` `popup-actions` `popup-stack` `popup-snippets` `popup-organize` `popup-trash` `popup-confirm` `popup-import` `popup-lock` `popup-empty` `popup-spec` | kind=free，canvas=1280x800，tab=none，domain=clip | 屏幕底部弹出条：默认 / 输入即搜 / 收藏 / 筛选 / 预览 / 动作 / 多选顺序粘贴 / 片段 / 整理 / 最近删除 / 确认 / 导入导出 / 锁定 / 空态 / 规格；三段（顶行 48 + 卡片行 132 + 页脚 32），滚轮=移动选中而非容器滚动，详见 CONTRACT §5 clipboard 与 `research/clipboard-popup.md` |
-| snip（作者 snip） | `overlay-select` `overlay-annotate` `overlay-pin` `ocr-panel` `toolbar` `magnifier` `pin-manager` `history-edit` | free 或 panel 内模态（按需） | 框选（暗幕+选区+尺寸提示+放大镜+工具条）；标注（矩形/箭头/画笔/文字/马赛克/序号/气泡 + 颜色/线宽/字号）；贴图/历史编辑/连续识别/OCR 流程；OCR 结果面板；截图工具条；放大镜（120pt、8×、rgb/hex）；贴图管理；历史截图编辑/合并拼接 |
+| snip（作者 snip；截图浮层） | `overlay-select` `overlay-window` `overlay-annotate` `overlay-options` `overlay-text` `overlay-ocr-flow` `ocr-panel` `overlay-scroll` `overlay-multi` `overlay-delay` `overlay-quick` `overlay-pin-edit` `pin-window` `pin-menu` `history-gallery` `pin-manager` `snip-spec` | 全部 kind=free，canvas=1280x800，tab=none，domain=snip | 屏幕级截图：冻结桌面 + 框选/窗口控件吸附/多选拼合/延时倒计时/标注工具条与选项/文字气泡序号/OCR 流程与结果面板/长截图/快速动作/贴图再标注/贴图窗口与右键菜单/截图历史浮层（输出增强+命名模板+多选合并+更多菜单）/贴图管理/规格速查；详见 CONTRACT §5 snip 与 `research/snip-overlay.md` |
 | global（作者 home 或 core） | `shortcuts-sheet` | panel 内模态 | 快捷键速查浮层（分组、Esc/关闭、焦点还回）；底带 `?` 按钮链到此视图 |
 | sample（core 自测） | `demo` | panel 432×560，tab=network | 壳示例（非交付视图，仅验证外壳：二级返回条、卡片、进度条、分段） |
 

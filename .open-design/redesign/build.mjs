@@ -35,12 +35,12 @@ const tabSvg = (id) => '<svg class="ic" viewBox="0 0 16 16" aria-hidden="true">'
 
 const GROUP_ORDER = ['panel', 'system', 'billing', 'token', 'clipboard', 'snip', 'global', 'sample'];
 const GROUP_META = {
-  panel: { zh: '主面板', desc: '主屏页：网络 / 额度 / Token / 系统 / 截图' },
+  panel: { zh: '主面板', desc: '主屏页：网络 / 额度 / Token / 系统' },
   system: { zh: '系统详情', desc: 'CPU / GPU / 内存 / 磁盘 / 压力 / 传感器 / 进程树 / 历史导出' },
-  billing: { zh: '额度二级', desc: '实例管理 / 凭据弹层 / 用量趋势' },
+  billing: { zh: '额度二级与详情', desc: '卡片详情（配额/余额/Key/错误/用量）/ 实例管理 / 凭据弹层 / 用量趋势' },
   token: { zh: 'Token 详情', desc: '缓存 / 分桶 / 小时 / 趋势 / 分布' },
   clipboard: { zh: '剪贴板弹出条', desc: '屏幕底部弹出条：默认/搜索/收藏/筛选/预览/动作/多选/片段/整理/回收站/锁定/空态/规格' },
-  snip: { zh: '截图覆盖层', desc: '框选 / 标注 / 贴图 / OCR / 工具条 / 放大镜 / 贴图管理' },
+  snip: { zh: '截图浮层', desc: '屏幕级截图：框选/窗口吸附/标注/工具条选项/OCR/长截图/多选拼合/延时/快速动作/贴图/历史/贴图管理/规格' },
   global: { zh: '全局浮层', desc: '快捷键速查等面板内模态' },
   sample: { zh: '壳示例', desc: '底座自测片段（仅用于验证外壳）' },
 };

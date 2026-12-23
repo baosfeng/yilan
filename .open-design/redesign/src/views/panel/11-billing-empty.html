@@ -9,7 +9,7 @@
         <button type="button" aria-pressed="true" data-mode="unconfigured">未配置</button>
         <button type="button" aria-pressed="false" data-mode="disabled">已停用</button>
       </div>
-      <a class="ph-btn" href="billing--instances.html" data-keep-theme title="管理额度来源（实例 / 凭据 / 提醒）">管理</a>
+      <a class="ph-btn" href="billing--instances.html" data-rd-keep-theme title="管理额度来源（实例 / 凭据 / 提醒）">管理</a>
     </header>
     <div class="ph-b-band" style="cursor:default">
       <span class="line"><span data-empty-band>0 个实例 · 0 已配置 · 0 窗口 · 暂无数据</span></span>
@@ -19,7 +19,7 @@
         <span class="ph-b-emptyico" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M8 1.8 13 3.6v4c0 3.1-2 5.6-5 6.6-3-1-5-3.5-5-6.6v-4z"/><path d="m5.8 8 1.6 1.6 2.8-3"/></svg></span>
         <p class="ph-b-emptytitle" data-empty-title>还没有配置任何额度来源</p>
         <p class="ph-b-emptyhint" data-empty-hint>16 个来源等待配置凭据（API Key 或 Cookie），只保存在本机密文存储。</p>
-        <a class="ph-btn primary ph-b-emptybtn" href="billing--instances.html" data-keep-theme data-empty-btn>去管理额度来源</a>
+        <a class="ph-btn primary ph-b-emptybtn" href="billing--instances.html" data-rd-keep-theme data-empty-btn>去管理额度来源</a>
       </div>
     </section>
     <p class="ph-b-emptyfoot">凭据只存本机：额度凭据以 <code>enc:v1</code>（AES-256-GCM）加密保存在 SQLite；拿不到的数据显示「—」，不隐藏整块也不塞假 0。</p>

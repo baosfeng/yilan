@@ -1,0 +1,58 @@
+<!-- view {"group":"billing","id":"detail-key-openrouter","title":"额度 · OpenRouter Key 额度","kind":"panel","tab":"billing","canvas":"432x560","flush":false,"domain":"billing"} -->
+<div class="rd rd-billing" data-view="billing/detail-key-openrouter">
+  <div class="bt-view bt-detail">
+    <header class="bt-bar">
+      <a class="bt-back" href="panel--billing.html" data-rd-keep-theme title="返回额度" aria-label="返回额度"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M9.8 3.4 5.2 8l4.6 4.6"/></svg><span>额度</span></a>
+      <h2 class="bt-h2">OpenRouter</h2>
+      <span class="bt-chip warn" data-chip>偏低</span>
+      <button type="button" class="bt-iconbtn bt-push" id="bt-refresh" aria-label="刷新 OpenRouter 额度" title="刷新额度"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.6-3.7M13 2.6V6h-3.4"/></svg></button>
+    </header>
+
+    <section class="bt-card bt-hcard" aria-label="OpenRouter 概览">
+      <div class="bt-prov">
+        <span class="bt-psym openrouter" aria-hidden="true">R</span>
+        <span class="bt-pname">OpenRouter</span>
+        <span class="bt-pstamp" data-stamp>22:38 更新</span>
+      </div>
+      <div class="bt-heroval"><b class="bt-bignum warn">34.2%</b><span class="bt-biglabel">Key 额度剩余</span><span class="bt-bigcur">USD</span></div>
+      <div class="bt-herosub">已用 $6.58 / $10 · 无重置周期</div>
+      <div class="bt-actionsrow" role="group" aria-label="OpenRouter 操作">
+        <a class="bt-btn ghost sm" href="billing--credential-dialog.html#provider=openrouter&from=billing--detail-key-openrouter" data-rd-keep-theme>更新凭据</a>
+        <a class="bt-btn ghost sm" href="billing--instances.html" data-rd-keep-theme>管理来源</a>
+        <a class="bt-btn ghost sm" href="panel--billing.html" data-rd-keep-theme>返回额度</a>
+      </div>
+    </section>
+    <section class="bt-card bt-sec" aria-label="额度明细">
+      <div class="bt-sechead"><span class="bt-sectitle">额度明细</span><span class="bt-secnote">Key 额度 · 无重置周期</span></div>
+        <div class="bt-kv"><span class="k">Key 额度剩余</span><span class="v num">34.2%</span></div>
+        <div class="bt-kv"><span class="k">已用金额</span><span class="v num">$6.58</span></div>
+        <div class="bt-kv"><span class="k">额度限额</span><span class="v num">$10.00</span></div>
+        <div class="bt-kv"><span class="k">币种</span><span class="v mono">USD</span></div>
+        <div class="bt-kv"><span class="k">重置周期</span><span class="v muted">无（不随周期重置）</span></div>
+        <div class="bt-kv"><span class="k">用量明细</span><span class="v muted">该来源不提供用量明细</span></div>
+        <div class="bt-kv"><span class="k">最近更新</span><span class="v mono">22:38</span></div>
+    </section>
+    <section class="bt-card bt-sec" aria-label="Key 额度说明">
+      <div class="bt-sechead"><span class="bt-sectitle">说明</span></div>
+      <p class="bt-note">OpenRouter 返回的是 Key 额度：已用 $6.58 / 限额 $10.00，剩余 34.2%；没有重置周期，也不提供请求用量明细。</p>
+    </section>
+    <div class="bt-toast" id="bt-toast" role="status" aria-live="polite"></div>
+  </div>
+  <script>(function () {
+    var root = document.querySelector('.rd-billing[data-view="billing/detail-key-openrouter"]');
+    if (!root) return;
+    var box = root.querySelector('#bt-toast'), timer = 0;
+    function toast(m) { box.textContent = m; box.classList.add('show'); clearTimeout(timer); timer = setTimeout(function () { box.classList.remove('show'); }, 1900); }
+    var btn = root.querySelector('#bt-refresh'), busy = false;
+    btn.addEventListener('click', function () {
+      if (busy) return;
+      busy = true; btn.disabled = true; btn.classList.add('is-spinning');
+      toast('正在刷新 OpenRouter 额度…');
+      setTimeout(function () {
+        busy = false; btn.disabled = false; btn.classList.remove('is-spinning');
+        var st = root.querySelector('[data-stamp]'); if (st) st.textContent = '刚刚更新';
+        toast('已刷新 OpenRouter · Key 额度 34.2%');
+      }, 700);
+    });
+  })();</script>
+</div>

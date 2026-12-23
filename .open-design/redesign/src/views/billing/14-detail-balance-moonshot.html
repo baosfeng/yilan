@@ -1,0 +1,56 @@
+<!-- view {"group":"billing","id":"detail-balance-moonshot","title":"额度 · Moonshot / Kimi 余额","kind":"panel","tab":"billing","canvas":"432x560","flush":false,"domain":"billing"} -->
+<div class="rd rd-billing" data-view="billing/detail-balance-moonshot">
+  <div class="bt-view bt-detail">
+    <header class="bt-bar">
+      <a class="bt-back" href="panel--billing.html" data-rd-keep-theme title="返回额度" aria-label="返回额度"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M9.8 3.4 5.2 8l4.6 4.6"/></svg><span>额度</span></a>
+      <h2 class="bt-h2">Moonshot / Kimi</h2>
+      <span class="bt-chip ok" data-chip>正常</span>
+      <button type="button" class="bt-iconbtn bt-push" id="bt-refresh" aria-label="刷新 Moonshot / Kimi 额度" title="刷新额度"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.6-3.7M13 2.6V6h-3.4"/></svg></button>
+    </header>
+
+    <section class="bt-card bt-hcard" aria-label="Moonshot / Kimi 概览">
+      <div class="bt-prov">
+        <span class="bt-psym moonshot" aria-hidden="true">M</span>
+        <span class="bt-pname">Moonshot / Kimi</span>
+        <span class="bt-pstamp" data-stamp>22:38 更新</span>
+      </div>
+      <div class="bt-heroval"><b class="bt-bignum ">¥12.30</b><span class="bt-biglabel">账户余额</span><span class="bt-bigcur">CNY</span></div>
+      <div class="bt-herosub">余额型 · 无周期窗口 · 无重置时间</div>
+      <div class="bt-actionsrow" role="group" aria-label="Moonshot / Kimi 操作">
+        <a class="bt-btn ghost sm" href="billing--credential-dialog.html#provider=moonshot&from=billing--detail-balance-moonshot" data-rd-keep-theme>更新凭据</a>
+        <a class="bt-btn ghost sm" href="billing--instances.html" data-rd-keep-theme>管理来源</a>
+        <a class="bt-btn ghost sm" href="panel--billing.html" data-rd-keep-theme>返回额度</a>
+      </div>
+    </section>
+    <section class="bt-card bt-sec" aria-label="余额明细">
+      <div class="bt-sechead"><span class="bt-sectitle">余额明细</span><span class="bt-secnote">余额型 · 无周期窗口</span></div>
+        <div class="bt-kv"><span class="k">账户余额</span><span class="v num">¥12.30</span></div>
+        <div class="bt-kv"><span class="k">币种</span><span class="v mono">CNY</span></div>
+        <div class="bt-kv"><span class="k">周期窗口</span><span class="v muted">无（余额型不提供）</span></div>
+        <div class="bt-kv"><span class="k">用量明细</span><span class="v muted">该来源不提供用量明细</span></div>
+        <div class="bt-kv"><span class="k">最近更新</span><span class="v mono">22:38</span></div>
+    </section>
+    <section class="bt-card bt-sec" aria-label="余额型说明">
+      <div class="bt-sechead"><span class="bt-sectitle">说明</span></div>
+      <p class="bt-note">该来源为余额型：只返回账户余额，不提供周期性配额窗口、重置时间或用量明细，因此没有百分比进度条与重置倒计时。国内站与 api.moonshot.ai 国际站是同一 provider 的两个实例，可在「管理来源」中分别配置凭据。</p>
+    </section>
+    <div class="bt-toast" id="bt-toast" role="status" aria-live="polite"></div>
+  </div>
+  <script>(function () {
+    var root = document.querySelector('.rd-billing[data-view="billing/detail-balance-moonshot"]');
+    if (!root) return;
+    var box = root.querySelector('#bt-toast'), timer = 0;
+    function toast(m) { box.textContent = m; box.classList.add('show'); clearTimeout(timer); timer = setTimeout(function () { box.classList.remove('show'); }, 1900); }
+    var btn = root.querySelector('#bt-refresh'), busy = false;
+    btn.addEventListener('click', function () {
+      if (busy) return;
+      busy = true; btn.disabled = true; btn.classList.add('is-spinning');
+      toast('正在刷新 Moonshot / Kimi 额度…');
+      setTimeout(function () {
+        busy = false; btn.disabled = false; btn.classList.remove('is-spinning');
+        var st = root.querySelector('[data-stamp]'); if (st) st.textContent = '刚刚更新';
+        toast('已刷新 Moonshot / Kimi · 账户余额 ¥12.30');
+      }, 700);
+    });
+  })();</script>
+</div>

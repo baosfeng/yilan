@@ -442,17 +442,17 @@ html[data-theme="dark"] .rd-idx-theme .rd-ic-moon { display: inline; }
     </div>
   </header>
   <div class="rd-idx-stats">
-    <span class="rd-idx-pill">共 <b>53</b> 个视图</span>
+    <span class="rd-idx-pill">共 <b>66</b> 个视图</span>
     <span class="rd-idx-pill"><b>8</b> 个分组</span>
-    <span class="rd-idx-pill">主面板 <b>9</b></span><span class="rd-idx-pill">系统详情 <b>9</b></span><span class="rd-idx-pill">额度二级 <b>3</b></span><span class="rd-idx-pill">Token 详情 <b>5</b></span><span class="rd-idx-pill">剪贴板弹出条 <b>15</b></span><span class="rd-idx-pill">截图覆盖层 <b>10</b></span><span class="rd-idx-pill">全局浮层 <b>1</b></span><span class="rd-idx-pill">壳示例 <b>1</b></span>
+    <span class="rd-idx-pill">主面板 <b>8</b></span><span class="rd-idx-pill">系统详情 <b>9</b></span><span class="rd-idx-pill">额度二级与详情 <b>10</b></span><span class="rd-idx-pill">Token 详情 <b>5</b></span><span class="rd-idx-pill">剪贴板弹出条 <b>15</b></span><span class="rd-idx-pill">截图浮层 <b>17</b></span><span class="rd-idx-pill">全局浮层 <b>1</b></span><span class="rd-idx-pill">壳示例 <b>1</b></span>
     <span class="rd-idx-shown" data-rd-shown aria-live="polite"></span>
   </div>
   <section class="rd-idx-group" data-group="panel">
     <div class="rd-idx-group-head">
       <span class="rd-idx-group-zh">主面板</span>
       <code class="rd-idx-group-id">panel</code>
-      <span class="rd-idx-group-count">9 个视图</span>
-      <span class="rd-idx-group-desc">主屏页：网络 / 额度 / Token / 系统 / 截图</span>
+      <span class="rd-idx-group-count">8 个视图</span>
+      <span class="rd-idx-group-desc">主屏页：网络 / 额度 / Token / 系统</span>
     </div>
     <div class="rd-idx-grid">
       <a class="rd-idx-card" href="views/panel--network.html" data-rd-keep-theme data-group="panel" data-search="主面板 · 网络 panel network panel 432x560 network panel ">
@@ -470,8 +470,8 @@ html[data-theme="dark"] .rd-idx-theme .rd-ic-moon { display: inline; }
         <span class="rd-idx-card-meta"><span>panel/billing</span><span>面板 432x560</span><span>tab billing</span></span>
         <span class="rd-idx-card-file">views/panel--billing.html</span>
       </a>
-      <a class="rd-idx-card" href="views/panel--billing-expanded.html" data-rd-keep-theme data-group="panel" data-search="主面板 · 额度 · 单卡展开 panel billing-expanded panel 432x560 billing panel ">
-        <span class="rd-idx-card-title">主面板 · 额度 · 单卡展开</span>
+      <a class="rd-idx-card" href="views/panel--billing-expanded.html" data-rd-keep-theme data-group="panel" data-search="主面板 · 额度 · ollama 详情 panel billing-expanded panel 432x560 billing panel ">
+        <span class="rd-idx-card-title">主面板 · 额度 · Ollama 详情</span>
         <span class="rd-idx-card-meta"><span>panel/billing-expanded</span><span>面板 432x560</span><span>tab billing</span></span>
         <span class="rd-idx-card-file">views/panel--billing-expanded.html</span>
       </a>
@@ -489,11 +489,6 @@ html[data-theme="dark"] .rd-idx-theme .rd-ic-moon { display: inline; }
         <span class="rd-idx-card-title">主面板 · 系统</span>
         <span class="rd-idx-card-meta"><span>panel/system</span><span>面板 432x560</span><span>tab system</span></span>
         <span class="rd-idx-card-file">views/panel--system.html</span>
-      </a>
-      <a class="rd-idx-card" href="views/panel--snip.html" data-rd-keep-theme data-group="panel" data-search="主面板 · 截图 panel snip panel 432x560 snip panel ">
-        <span class="rd-idx-card-title">主面板 · 截图</span>
-        <span class="rd-idx-card-meta"><span>panel/snip</span><span>面板 432x560</span><span>tab snip</span></span>
-        <span class="rd-idx-card-file">views/panel--snip.html</span>
       </a>
       <a class="rd-idx-card" href="views/panel--billing-empty.html" data-rd-keep-theme data-group="panel" data-search="主面板 · 额度 · 空态 / 未配置 panel billing-empty panel 432x560 billing panel ">
         <span class="rd-idx-card-title">主面板 · 额度 · 空态 / 未配置</span>
@@ -559,10 +554,10 @@ html[data-theme="dark"] .rd-idx-theme .rd-ic-moon { display: inline; }
   </section>
   <section class="rd-idx-group" data-group="billing">
     <div class="rd-idx-group-head">
-      <span class="rd-idx-group-zh">额度二级</span>
+      <span class="rd-idx-group-zh">额度二级与详情</span>
       <code class="rd-idx-group-id">billing</code>
-      <span class="rd-idx-group-count">3 个视图</span>
-      <span class="rd-idx-group-desc">实例管理 / 凭据弹层 / 用量趋势</span>
+      <span class="rd-idx-group-count">10 个视图</span>
+      <span class="rd-idx-group-desc">卡片详情（配额/余额/Key/错误/用量）/ 实例管理 / 凭据弹层 / 用量趋势</span>
     </div>
     <div class="rd-idx-grid">
       <a class="rd-idx-card" href="views/billing--instances.html" data-rd-keep-theme data-group="billing" data-search="额度 · 实例管理 billing instances panel 432x560 billing billing ">
@@ -579,6 +574,41 @@ html[data-theme="dark"] .rd-idx-theme .rd-ic-moon { display: inline; }
         <span class="rd-idx-card-title">额度 · 用量趋势读数</span>
         <span class="rd-idx-card-meta"><span>billing/usage-chart</span><span>面板 432x560</span><span>tab billing</span></span>
         <span class="rd-idx-card-file">views/billing--usage-chart.html</span>
+      </a>
+      <a class="rd-idx-card" href="views/billing--detail-quota-claude.html" data-rd-keep-theme data-group="billing" data-search="额度 · claude 多窗口配额 billing detail-quota-claude panel 432x560 billing billing ">
+        <span class="rd-idx-card-title">额度 · Claude 多窗口配额</span>
+        <span class="rd-idx-card-meta"><span>billing/detail-quota-claude</span><span>面板 432x560</span><span>tab billing</span></span>
+        <span class="rd-idx-card-file">views/billing--detail-quota-claude.html</span>
+      </a>
+      <a class="rd-idx-card" href="views/billing--detail-quota-codex.html" data-rd-keep-theme data-group="billing" data-search="额度 · codex 多窗口配额 billing detail-quota-codex panel 432x560 billing billing ">
+        <span class="rd-idx-card-title">额度 · Codex 多窗口配额</span>
+        <span class="rd-idx-card-meta"><span>billing/detail-quota-codex</span><span>面板 432x560</span><span>tab billing</span></span>
+        <span class="rd-idx-card-file">views/billing--detail-quota-codex.html</span>
+      </a>
+      <a class="rd-idx-card" href="views/billing--detail-quota-cursor.html" data-rd-keep-theme data-group="billing" data-search="额度 · cursor 本月配额（已限流） billing detail-quota-cursor panel 432x560 billing billing ">
+        <span class="rd-idx-card-title">额度 · Cursor 本月配额（已限流）</span>
+        <span class="rd-idx-card-meta"><span>billing/detail-quota-cursor</span><span>面板 432x560</span><span>tab billing</span></span>
+        <span class="rd-idx-card-file">views/billing--detail-quota-cursor.html</span>
+      </a>
+      <a class="rd-idx-card" href="views/billing--detail-balance-deepseek.html" data-rd-keep-theme data-group="billing" data-search="额度 · deepseek 余额 billing detail-balance-deepseek panel 432x560 billing billing ">
+        <span class="rd-idx-card-title">额度 · DeepSeek 余额</span>
+        <span class="rd-idx-card-meta"><span>billing/detail-balance-deepseek</span><span>面板 432x560</span><span>tab billing</span></span>
+        <span class="rd-idx-card-file">views/billing--detail-balance-deepseek.html</span>
+      </a>
+      <a class="rd-idx-card" href="views/billing--detail-balance-moonshot.html" data-rd-keep-theme data-group="billing" data-search="额度 · moonshot / kimi 余额 billing detail-balance-moonshot panel 432x560 billing billing ">
+        <span class="rd-idx-card-title">额度 · Moonshot / Kimi 余额</span>
+        <span class="rd-idx-card-meta"><span>billing/detail-balance-moonshot</span><span>面板 432x560</span><span>tab billing</span></span>
+        <span class="rd-idx-card-file">views/billing--detail-balance-moonshot.html</span>
+      </a>
+      <a class="rd-idx-card" href="views/billing--detail-key-openrouter.html" data-rd-keep-theme data-group="billing" data-search="额度 · openrouter key 额度 billing detail-key-openrouter panel 432x560 billing billing ">
+        <span class="rd-idx-card-title">额度 · OpenRouter Key 额度</span>
+        <span class="rd-idx-card-meta"><span>billing/detail-key-openrouter</span><span>面板 432x560</span><span>tab billing</span></span>
+        <span class="rd-idx-card-file">views/billing--detail-key-openrouter.html</span>
+      </a>
+      <a class="rd-idx-card" href="views/billing--detail-error-open-design.html" data-rd-keep-theme data-group="billing" data-search="额度 · open design 查询失败 billing detail-error-open-design panel 432x560 billing billing ">
+        <span class="rd-idx-card-title">额度 · Open Design 查询失败</span>
+        <span class="rd-idx-card-meta"><span>billing/detail-error-open-design</span><span>面板 432x560</span><span>tab billing</span></span>
+        <span class="rd-idx-card-file">views/billing--detail-error-open-design.html</span>
       </a>
     </div>
   </section>
@@ -704,61 +734,96 @@ html[data-theme="dark"] .rd-idx-theme .rd-ic-moon { display: inline; }
   </section>
   <section class="rd-idx-group" data-group="snip">
     <div class="rd-idx-group-head">
-      <span class="rd-idx-group-zh">截图覆盖层</span>
+      <span class="rd-idx-group-zh">截图浮层</span>
       <code class="rd-idx-group-id">snip</code>
-      <span class="rd-idx-group-count">10 个视图</span>
-      <span class="rd-idx-group-desc">框选 / 标注 / 贴图 / OCR / 工具条 / 放大镜 / 贴图管理</span>
+      <span class="rd-idx-group-count">17 个视图</span>
+      <span class="rd-idx-group-desc">屏幕级截图：框选/窗口吸附/标注/工具条选项/OCR/长截图/多选拼合/延时/快速动作/贴图/历史/贴图管理/规格</span>
     </div>
     <div class="rd-idx-grid">
-      <a class="rd-idx-card" href="views/snip--overlay-select.html" data-rd-keep-theme data-group="snip" data-search="截图覆盖层 · 框选态 snip overlay-select free 1280x800 none snip ">
-        <span class="rd-idx-card-title">截图覆盖层 · 框选态</span>
+      <a class="rd-idx-card" href="views/snip--overlay-select.html" data-rd-keep-theme data-group="snip" data-search="截图覆盖层 · 框选默认态 snip overlay-select free 1280x800 none snip ">
+        <span class="rd-idx-card-title">截图覆盖层 · 框选默认态</span>
         <span class="rd-idx-card-meta"><span>snip/overlay-select</span><span>独立画布 1280x800</span></span>
         <span class="rd-idx-card-file">views/snip--overlay-select.html</span>
+      </a>
+      <a class="rd-idx-card" href="views/snip--overlay-window.html" data-rd-keep-theme data-group="snip" data-search="截图覆盖层 · 窗口/控件吸附 snip overlay-window free 1280x800 none snip ">
+        <span class="rd-idx-card-title">截图覆盖层 · 窗口/控件吸附</span>
+        <span class="rd-idx-card-meta"><span>snip/overlay-window</span><span>独立画布 1280x800</span></span>
+        <span class="rd-idx-card-file">views/snip--overlay-window.html</span>
       </a>
       <a class="rd-idx-card" href="views/snip--overlay-annotate.html" data-rd-keep-theme data-group="snip" data-search="截图覆盖层 · 标注态 snip overlay-annotate free 1280x800 none snip ">
         <span class="rd-idx-card-title">截图覆盖层 · 标注态</span>
         <span class="rd-idx-card-meta"><span>snip/overlay-annotate</span><span>独立画布 1280x800</span></span>
         <span class="rd-idx-card-file">views/snip--overlay-annotate.html</span>
       </a>
-      <a class="rd-idx-card" href="views/snip--overlay-pin.html" data-rd-keep-theme data-group="snip" data-search="截图覆盖层 · 贴图窗口与贴图再标注 snip overlay-pin free 1280x800 none snip ">
-        <span class="rd-idx-card-title">截图覆盖层 · 贴图窗口与贴图再标注</span>
-        <span class="rd-idx-card-meta"><span>snip/overlay-pin</span><span>独立画布 1280x800</span></span>
-        <span class="rd-idx-card-file">views/snip--overlay-pin.html</span>
+      <a class="rd-idx-card" href="views/snip--overlay-options.html" data-rd-keep-theme data-group="snip" data-search="截图覆盖层 · 工具选项 snip overlay-options free 1280x800 none snip ">
+        <span class="rd-idx-card-title">截图覆盖层 · 工具选项</span>
+        <span class="rd-idx-card-meta"><span>snip/overlay-options</span><span>独立画布 1280x800</span></span>
+        <span class="rd-idx-card-file">views/snip--overlay-options.html</span>
       </a>
-      <a class="rd-idx-card" href="views/snip--overlay-ocr-flow.html" data-rd-keep-theme data-group="snip" data-search="截图覆盖层 · ocr 识别流程 snip overlay-ocr-flow free 1280x800 none snip ">
-        <span class="rd-idx-card-title">截图覆盖层 · OCR 识别流程</span>
+      <a class="rd-idx-card" href="views/snip--overlay-text.html" data-rd-keep-theme data-group="snip" data-search="截图覆盖层 · 文字/气泡/序号输入态 snip overlay-text free 1280x800 none snip ">
+        <span class="rd-idx-card-title">截图覆盖层 · 文字/气泡/序号输入态</span>
+        <span class="rd-idx-card-meta"><span>snip/overlay-text</span><span>独立画布 1280x800</span></span>
+        <span class="rd-idx-card-file">views/snip--overlay-text.html</span>
+      </a>
+      <a class="rd-idx-card" href="views/snip--overlay-ocr-flow.html" data-rd-keep-theme data-group="snip" data-search="截图覆盖层 · ocr 流程 snip overlay-ocr-flow free 1280x800 none snip ">
+        <span class="rd-idx-card-title">截图覆盖层 · OCR 流程</span>
         <span class="rd-idx-card-meta"><span>snip/overlay-ocr-flow</span><span>独立画布 1280x800</span></span>
         <span class="rd-idx-card-file">views/snip--overlay-ocr-flow.html</span>
       </a>
-      <a class="rd-idx-card" href="views/snip--ocr-panel.html" data-rd-keep-theme data-group="snip" data-search="ocr 结果面板 snip ocr-panel free 1280x860 none snip ">
-        <span class="rd-idx-card-title">OCR 结果面板</span>
-        <span class="rd-idx-card-meta"><span>snip/ocr-panel</span><span>独立画布 1280x860</span></span>
+      <a class="rd-idx-card" href="views/snip--ocr-panel.html" data-rd-keep-theme data-group="snip" data-search="ocr 结果面板 · 本地 vision snip ocr-panel free 1280x800 none snip ">
+        <span class="rd-idx-card-title">OCR 结果面板 · 本地 Vision</span>
+        <span class="rd-idx-card-meta"><span>snip/ocr-panel</span><span>独立画布 1280x800</span></span>
         <span class="rd-idx-card-file">views/snip--ocr-panel.html</span>
       </a>
-      <a class="rd-idx-card" href="views/snip--toolbar.html" data-rd-keep-theme data-group="snip" data-search="截图工具条 snip toolbar free 1280x800 none snip ">
-        <span class="rd-idx-card-title">截图工具条</span>
-        <span class="rd-idx-card-meta"><span>snip/toolbar</span><span>独立画布 1280x800</span></span>
-        <span class="rd-idx-card-file">views/snip--toolbar.html</span>
+      <a class="rd-idx-card" href="views/snip--overlay-scroll.html" data-rd-keep-theme data-group="snip" data-search="截图覆盖层 · 滚动长截图 snip overlay-scroll free 1280x800 none snip ">
+        <span class="rd-idx-card-title">截图覆盖层 · 滚动长截图</span>
+        <span class="rd-idx-card-meta"><span>snip/overlay-scroll</span><span>独立画布 1280x800</span></span>
+        <span class="rd-idx-card-file">views/snip--overlay-scroll.html</span>
       </a>
-      <a class="rd-idx-card" href="views/snip--magnifier.html" data-rd-keep-theme data-group="snip" data-search="截图放大镜（120pt · 8× · rgb/hex） snip magnifier free 1080x680 none snip ">
-        <span class="rd-idx-card-title">截图放大镜（120pt · 8× · RGB/Hex）</span>
-        <span class="rd-idx-card-meta"><span>snip/magnifier</span><span>独立画布 1080x680</span></span>
-        <span class="rd-idx-card-file">views/snip--magnifier.html</span>
+      <a class="rd-idx-card" href="views/snip--overlay-multi.html" data-rd-keep-theme data-group="snip" data-search="截图覆盖层 · 多选拼合 snip overlay-multi free 1280x800 none snip ">
+        <span class="rd-idx-card-title">截图覆盖层 · 多选拼合</span>
+        <span class="rd-idx-card-meta"><span>snip/overlay-multi</span><span>独立画布 1280x800</span></span>
+        <span class="rd-idx-card-file">views/snip--overlay-multi.html</span>
       </a>
-      <a class="rd-idx-card" href="views/snip--pin-manager.html" data-rd-keep-theme data-group="snip" data-search="截图 · 贴图管理 snip pin-manager panel 432x560 none snip ">
-        <span class="rd-idx-card-title">截图 · 贴图管理</span>
-        <span class="rd-idx-card-meta"><span>snip/pin-manager</span><span>面板 432x560</span></span>
+      <a class="rd-idx-card" href="views/snip--overlay-delay.html" data-rd-keep-theme data-group="snip" data-search="截图覆盖层 · 延时截图倒计时 snip overlay-delay free 1280x800 none snip ">
+        <span class="rd-idx-card-title">截图覆盖层 · 延时截图倒计时</span>
+        <span class="rd-idx-card-meta"><span>snip/overlay-delay</span><span>独立画布 1280x800</span></span>
+        <span class="rd-idx-card-file">views/snip--overlay-delay.html</span>
+      </a>
+      <a class="rd-idx-card" href="views/snip--overlay-quick.html" data-rd-keep-theme data-group="snip" data-search="截图覆盖层 · 提交后快速动作卡 snip overlay-quick free 1280x800 none snip ">
+        <span class="rd-idx-card-title">截图覆盖层 · 提交后快速动作卡</span>
+        <span class="rd-idx-card-meta"><span>snip/overlay-quick</span><span>独立画布 1280x800</span></span>
+        <span class="rd-idx-card-file">views/snip--overlay-quick.html</span>
+      </a>
+      <a class="rd-idx-card" href="views/snip--overlay-pin-edit.html" data-rd-keep-theme data-group="snip" data-search="截图覆盖层 · 贴图/历史再标注 snip overlay-pin-edit free 1280x800 none snip ">
+        <span class="rd-idx-card-title">截图覆盖层 · 贴图/历史再标注</span>
+        <span class="rd-idx-card-meta"><span>snip/overlay-pin-edit</span><span>独立画布 1280x800</span></span>
+        <span class="rd-idx-card-file">views/snip--overlay-pin-edit.html</span>
+      </a>
+      <a class="rd-idx-card" href="views/snip--pin-window.html" data-rd-keep-theme data-group="snip" data-search="贴图窗口 · 图片/颜色/文本/文件 snip pin-window free 1280x800 none snip ">
+        <span class="rd-idx-card-title">贴图窗口 · 图片/颜色/文本/文件</span>
+        <span class="rd-idx-card-meta"><span>snip/pin-window</span><span>独立画布 1280x800</span></span>
+        <span class="rd-idx-card-file">views/snip--pin-window.html</span>
+      </a>
+      <a class="rd-idx-card" href="views/snip--pin-menu.html" data-rd-keep-theme data-group="snip" data-search="贴图右键菜单与快捷键 snip pin-menu free 1280x800 none snip ">
+        <span class="rd-idx-card-title">贴图右键菜单与快捷键</span>
+        <span class="rd-idx-card-meta"><span>snip/pin-menu</span><span>独立画布 1280x800</span></span>
+        <span class="rd-idx-card-file">views/snip--pin-menu.html</span>
+      </a>
+      <a class="rd-idx-card" href="views/snip--history-gallery.html" data-rd-keep-theme data-group="snip" data-search="截图历史 · 托盘打开的历史浮层 snip history-gallery free 1280x800 none snip ">
+        <span class="rd-idx-card-title">截图历史 · 托盘打开的历史浮层</span>
+        <span class="rd-idx-card-meta"><span>snip/history-gallery</span><span>独立画布 1280x800</span></span>
+        <span class="rd-idx-card-file">views/snip--history-gallery.html</span>
+      </a>
+      <a class="rd-idx-card" href="views/snip--pin-manager.html" data-rd-keep-theme data-group="snip" data-search="贴图管理浮层 snip pin-manager free 1280x800 none snip ">
+        <span class="rd-idx-card-title">贴图管理浮层</span>
+        <span class="rd-idx-card-meta"><span>snip/pin-manager</span><span>独立画布 1280x800</span></span>
         <span class="rd-idx-card-file">views/snip--pin-manager.html</span>
       </a>
-      <a class="rd-idx-card" href="views/snip--history-edit.html" data-rd-keep-theme data-group="snip" data-search="截图 · 历史编辑、合并与更多操作 snip history-edit panel 432x560 none snip ">
-        <span class="rd-idx-card-title">截图 · 历史编辑、合并与更多操作</span>
-        <span class="rd-idx-card-meta"><span>snip/history-edit</span><span>面板 432x560</span></span>
-        <span class="rd-idx-card-file">views/snip--history-edit.html</span>
-      </a>
-      <a class="rd-idx-card" href="views/snip--overlay-modes.html" data-rd-keep-theme data-group="snip" data-search="截图覆盖层 · 倒计时 / 多选拼合 / 长截图 / 快速动作 snip overlay-modes free 1280x800 none snip ">
-        <span class="rd-idx-card-title">截图覆盖层 · 倒计时 / 多选拼合 / 长截图 / 快速动作</span>
-        <span class="rd-idx-card-meta"><span>snip/overlay-modes</span><span>独立画布 1280x800</span></span>
-        <span class="rd-idx-card-file">views/snip--overlay-modes.html</span>
+      <a class="rd-idx-card" href="views/snip--snip-spec.html" data-rd-keep-theme data-group="snip" data-search="截图 · 交互规格速查（演示专用） snip snip-spec free 1280x800 none snip ">
+        <span class="rd-idx-card-title">截图 · 交互规格速查（演示专用）</span>
+        <span class="rd-idx-card-meta"><span>snip/snip-spec</span><span>独立画布 1280x800</span></span>
+        <span class="rd-idx-card-file">views/snip--snip-spec.html</span>
       </a>
     </div>
   </section>

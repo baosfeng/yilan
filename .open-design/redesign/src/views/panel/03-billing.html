@@ -3,9 +3,9 @@
   <div class="ph-page ph-billing">
     <header class="ph-head">
       <h1 class="ph-h1">额度</h1>
-      <span class="ph-muted">最近刷新 22:38</span>
+      <span class="ph-muted" data-updated>最近刷新 22:38</span>
       <span class="ph-spring"></span>
-      <a class="ph-btn" href="billing--instances.html" data-keep-theme title="管理额度来源（实例 / 凭据 / 提醒）"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.8v1.6M8 12.6v1.6M1.8 8h1.6M12.6 8h1.6M3.6 3.6l1.1 1.1M11.3 11.3l1.1 1.1M12.4 3.6l-1.1 1.1M4.7 11.3l-1.1 1.1"/></svg>管理</a>
+      <a class="ph-btn" href="billing--instances.html" data-rd-keep-theme title="管理额度来源（实例 / 凭据 / 提醒）"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.8v1.6M8 12.6v1.6M1.8 8h1.6M12.6 8h1.6M3.6 3.6l1.1 1.1M11.3 11.3l1.1 1.1M12.4 3.6l-1.1 1.1M4.7 11.3l-1.1 1.1"/></svg>管理</a>
       <button type="button" class="ph-btn icon" aria-label="刷新额度" title="刷新额度（force）" data-refresh><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.6-3.7M13 2.6V6h-3.4"/></svg></button>
     </header>
 
@@ -31,12 +31,15 @@
 
     <div class="ph-b-list" data-list>
       <article class="ph-b-card" data-tone="warn" data-id="claude">
-        <button type="button" class="ph-b-head" aria-expanded="false" data-expand="claude" title="展开全部窗口（5 个窗口，收起态显示前 3 个）">
-          <span class="ph-b-sym claude" aria-hidden="true">C</span>
-          <span class="ph-b-name">Claude</span>
-          <span class="ph-b-dot"></span><span class="ph-b-stamp">22:38</span>
-          <span class="ph-b-chev"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></span>
-        </button>
+        <div class="ph-b-headrow">
+          <a class="ph-b-head ph-b-open" href="billing--detail-quota-claude.html" data-rd-keep-theme title="查看 Claude 详情（5 个窗口）">
+            <span class="ph-b-sym claude" aria-hidden="true">C</span>
+            <span class="ph-b-name">Claude</span>
+            <span class="ph-b-dot"></span><span class="ph-b-stamp">22:38</span>
+            <span class="ph-b-chev"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></span>
+          </a>
+          <a class="ph-b-countlink" href="panel--billing-merged.html" data-rd-keep-theme title="查看 Claude 合并卡（3 个账号）">3 个账号</a>
+        </div>
         <div class="ph-b-cells" style="--cols:3">
           <div class="ph-b-cell" data-level="normal">
             <div class="ph-b-cline"><span class="ph-b-label">5 小时</span><b class="ph-b-num">62.4%</b></div>
@@ -54,20 +57,16 @@
             <div class="ph-b-reset" title="↓ 落后：消耗慢于均匀节奏"><span class="pace">↓</span><span class="sep">·</span>3 天 7 小时后重置</div>
           </div>
         </div>
-        <div class="ph-b-extra" data-extra="claude" hidden>
-          <div class="ph-b-extra-row"><span class="k">每周 Opus</span><span class="v danger">3.7%</span><span class="u">↑ 超前</span><span class="r">3 天 7 小时后重置</span></div>
-          <div class="ph-b-extra-row"><span class="k">额外用量</span><span class="v">55%</span><span class="u">已用 $45 / $100</span><span class="r">18 天后重置</span></div>
-          <div class="ph-b-extra-row"><span class="k">竖线</span><span class="u">均匀消耗线（按窗口已过时间）· ↑ 超前 = 消耗快于均匀节奏 · ↓ 落后</span></div>
-        </div>
+        <div class="ph-b-summary">共 5 个窗口（含每周 Opus、额外用量）· 点击查看全部</div>
       </article>
 
       <article class="ph-b-card" data-tone="normal" data-id="codex">
-        <button type="button" class="ph-b-head" aria-expanded="false" data-expand="codex" title="展开全部窗口">
+        <a class="ph-b-head ph-b-open" href="billing--detail-quota-codex.html" data-rd-keep-theme title="查看 Codex 详情（2 个窗口）">
           <span class="ph-b-sym codex" aria-hidden="true">X</span>
           <span class="ph-b-name">Codex</span>
           <span class="ph-b-dot"></span><span class="ph-b-stamp">22:38</span>
           <span class="ph-b-chev"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></span>
-        </button>
+        </a>
         <div class="ph-b-cells" style="--cols:2">
           <div class="ph-b-cell" data-level="normal">
             <div class="ph-b-cline"><span class="ph-b-label">5 小时</span><b class="ph-b-num">87%</b></div>
@@ -83,12 +82,13 @@
       </article>
 
       <article class="ph-b-card" data-tone="exhausted" data-id="cursor">
-        <button type="button" class="ph-b-head" disabled title="仅一个窗口且没有用量明细，没有可展开内容">
+        <a class="ph-b-head ph-b-open" href="billing--detail-quota-cursor.html" data-rd-keep-theme title="查看 Cursor 详情（已限流）">
           <span class="ph-b-sym cursor" aria-hidden="true">C</span>
           <span class="ph-b-name">Cursor</span>
+          <span class="ph-b-tag">已限流</span>
           <span class="ph-b-dot"></span><span class="ph-b-stamp">22:38</span>
-          <span class="ph-b-chev ghost"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></span>
-        </button>
+          <span class="ph-b-chev"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></span>
+        </a>
         <div class="ph-b-cells" style="--cols:1">
           <div class="ph-b-cell" data-level="danger">
             <div class="ph-b-cline"><span class="ph-b-label">本月</span><b class="ph-b-num">0%</b></div>
@@ -99,29 +99,29 @@
       </article>
 
       <article class="ph-b-card" data-tone="normal" data-id="deepseek">
-        <button type="button" class="ph-b-head" disabled title="余额型 · 无周期窗口">
+        <a class="ph-b-head ph-b-open" href="billing--detail-balance-deepseek.html" data-rd-keep-theme title="查看 DeepSeek 余额详情">
           <span class="ph-b-sym deepseek" aria-hidden="true">D</span>
           <span class="ph-b-name">DeepSeek</span>
           <span class="ph-b-dot"></span><span class="ph-b-stamp">22:38</span>
-          <span class="ph-b-chev ghost"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></span>
-        </button>
+          <span class="ph-b-chev"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></span>
+        </a>
         <div class="ph-b-hero"><b class="ph-b-hnum">¥86.42</b><span class="ph-b-hlabel">账户余额</span><span class="ph-b-hcur">CNY</span></div>
         <div class="ph-b-hsub">余额型 · 无周期窗口</div>
       </article>
 
       <article class="ph-b-card" data-tone="normal" data-id="moonshot">
-        <button type="button" class="ph-b-head" disabled title="余额型 · 无周期窗口">
+        <a class="ph-b-head ph-b-open" href="billing--detail-balance-moonshot.html" data-rd-keep-theme title="查看 Moonshot / Kimi 余额详情">
           <span class="ph-b-sym moonshot" aria-hidden="true">M</span>
           <span class="ph-b-name">Moonshot / Kimi</span>
           <span class="ph-b-dot"></span><span class="ph-b-stamp">22:38</span>
-          <span class="ph-b-chev ghost"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></span>
-        </button>
+          <span class="ph-b-chev"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></span>
+        </a>
         <div class="ph-b-hero"><b class="ph-b-hnum">¥12.30</b><span class="ph-b-hlabel">账户余额</span><span class="ph-b-hcur">CNY</span></div>
         <div class="ph-b-hsub">余额型 · 无周期窗口</div>
       </article>
 
       <article class="ph-b-card" data-tone="warn" data-id="openrouter">
-        <a class="ph-b-head" href="panel--billing-expanded.html" data-keep-theme title="展开卡详情与用量趋势">
+        <a class="ph-b-head ph-b-open" href="billing--detail-key-openrouter.html" data-rd-keep-theme title="查看 OpenRouter Key 额度详情">
           <span class="ph-b-sym openrouter" aria-hidden="true">R</span>
           <span class="ph-b-name">OpenRouter</span>
           <span class="ph-b-dot"></span><span class="ph-b-stamp">22:38</span>
@@ -137,9 +137,10 @@
       </article>
 
       <article class="ph-b-card" data-tone="warn" data-id="ollama">
-        <a class="ph-b-head" href="panel--billing-expanded.html" data-keep-theme title="展开全部窗口、余额明细与用量趋势">
+        <a class="ph-b-head ph-b-open" href="panel--billing-expanded.html" data-rd-keep-theme title="查看 Ollama 详情（全部窗口、余额明细与用量趋势）">
           <span class="ph-b-sym ollama" aria-hidden="true">O</span>
           <span class="ph-b-name">Ollama</span>
+          <span class="ph-b-chip ph-chip accent">含用量明细</span>
           <span class="ph-b-dot"></span><span class="ph-b-stamp">22:38</span>
           <span class="ph-b-chev"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></span>
         </a>
@@ -164,17 +165,17 @@
       </article>
 
       <article class="ph-b-card" data-tone="unavailable" data-id="open-design">
-        <button type="button" class="ph-b-head" disabled title="凭据无效：更新凭据后恢复查询">
+        <a class="ph-b-head ph-b-open" href="billing--detail-error-open-design.html" data-rd-keep-theme title="查看 Open Design 查询失败详情">
           <span class="ph-b-sym" aria-hidden="true">D</span>
           <span class="ph-b-name">Open Design</span>
           <span class="ph-b-tag">查询失败</span>
           <span class="ph-b-dot"></span><span class="ph-b-stamp">—</span>
-          <span class="ph-b-chev ghost"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></span>
-        </button>
+          <span class="ph-b-chev"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></span>
+        </a>
         <div class="ph-b-err">
           <svg class="ic" viewBox="0 0 16 16" aria-hidden="true" style="width:13px;height:13px;flex:none"><path d="M8 2.2 14 13H2z"/><path d="M8 6.4v3M8 11.2v.2"/></svg>
           <span class="txt">凭据无效或已过期，请重新填写</span>
-          <button type="button" class="retry" data-toast="已打开凭据更新（原型演示：对应 billing/credential-dialog）">更新凭据</button>
+          <a class="retry" href="billing--credential-dialog.html#provider=open-design&from=panel--billing" data-rd-keep-theme>更新凭据</a>
         </div>
       </article>
     </div>
@@ -185,24 +186,21 @@
     if (!root) return;
     var band = root.querySelector("[data-band]");
     band.addEventListener("click", function () { band.setAttribute("aria-expanded", band.getAttribute("aria-expanded") === "true" ? "false" : "true"); });
-    root.querySelectorAll("[data-expand]").forEach(function (btn) {
-      btn.addEventListener("click", function () {
-        var id = btn.getAttribute("data-expand");
-        var extra = root.querySelector('[data-extra="' + id + '"]');
-        if (!extra) return;
-        var open = btn.getAttribute("aria-expanded") === "true";
-        btn.setAttribute("aria-expanded", open ? "false" : "true");
-        extra.hidden = open;
-        btn.closest(".ph-b-card").classList.toggle("expanded", !open);
-      });
-    });
     var box = root.querySelector("[data-toast-box]"), timer = 0;
     function toast(text) {
       box.textContent = text; box.hidden = false; clearTimeout(timer);
       timer = setTimeout(function () { box.hidden = true; }, 1800);
     }
-    root.querySelectorAll("[data-toast]").forEach(function (el) { el.addEventListener("click", function (e) { e.preventDefault(); toast(el.getAttribute("data-toast")); }); });
-    var rf = root.querySelector("[data-refresh]");
-    rf.addEventListener("click", function () { rf.querySelector("svg").style.animation = "ph-spin .7s linear infinite"; toast("已刷新 18 个实例 · 27 窗口"); setTimeout(function () { rf.querySelector("svg").style.animation = ""; }, 900); });
+    var rf = root.querySelector("[data-refresh]"), updated = root.querySelector("[data-updated]"), busy = false;
+    rf.addEventListener("click", function () {
+      if (busy) return;
+      busy = true; rf.disabled = true; rf.setAttribute("aria-busy", "true"); rf.classList.add("is-spinning");
+      toast("正在刷新额度…");
+      setTimeout(function () {
+        busy = false; rf.disabled = false; rf.removeAttribute("aria-busy"); rf.classList.remove("is-spinning");
+        if (updated) updated.textContent = "最近刷新 刚刚";
+        toast("已刷新 18 个实例 · 27 窗口");
+      }, 700);
+    });
   })();</script>
 </div>

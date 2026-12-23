@@ -100,7 +100,7 @@
 .rd-billing .bt-demo button { appearance: none; height: 28px; padding: 0 10px; border: 0; border-radius: 7px; background: transparent; color: var(--ink-2); font: inherit; font-size: 11px; font-weight: 500; cursor: pointer; white-space: nowrap; }
 .rd-billing .bt-demo button:hover { color: var(--ink); }
 .rd-billing .bt-demo button.on { background: var(--seg-active); color: var(--ink); font-weight: 650; box-shadow: var(--control-highlight), 0 0.5px 2px color-mix(in srgb, var(--ink) 14%, transparent); }
-.rd-billing .bt-dialog { width: 100%; max-width: 384px; background: var(--raised); border: 0.5px solid var(--hairline-strong); border-radius: 14px; box-shadow: var(--shadow-pop), var(--control-highlight); padding: 12px 14px 12px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.rd-billing .bt-dialog { width: 100%; max-width: 384px; backdrop-filter: blur(22px) saturate(1.15); -webkit-backdrop-filter: blur(22px) saturate(1.15); background: var(--raised); border: 0.5px solid var(--hairline-strong); border-radius: 14px; box-shadow: var(--shadow-pop), var(--control-highlight); padding: 12px 14px 12px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .rd-billing .bt-dhead { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 28px; }
 .rd-billing .bt-dtitle { margin: 0; font-size: 13.5px; font-weight: 650; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .rd-billing .bt-dchip { flex: none; font-size: 11px; line-height: 1; padding: 4px 7px; border-radius: 5px; background: var(--success-tint); color: var(--success); font-weight: 600; white-space: nowrap; }
@@ -195,3 +195,99 @@
 .rd-billing .bt-rules li { position: relative; padding-left: 10px; font-size: 11px; line-height: 1.4; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rd-billing .bt-rules li::before { content: ""; position: absolute; left: 1px; top: 6px; width: 4px; height: 4px; border-radius: 50%; background: var(--ink-3); opacity: .55; }
 .rd-billing .bt-rules li b { font-weight: 600; color: var(--ink-2); }
+
+/* ---- 额度详情页（billing--detail-*） ---- */
+.rd-billing .bt-detail { gap: 6px; }
+.rd-billing span.bt-chip { flex: none; display: inline-flex; align-items: center; height: 20px; padding: 0 6px; border-radius: 5px; font-size: 11px; font-weight: 600; line-height: 1; white-space: nowrap; background: var(--fill); color: var(--ink-2); }
+.rd-billing .bt-chip.ok { background: var(--success-tint); color: var(--success); }
+.rd-billing .bt-chip.warn { background: var(--warning-tint); color: var(--warning); }
+.rd-billing .bt-chip.danger { background: var(--danger-tint); color: var(--danger); }
+.rd-billing .bt-chip.accent { background: var(--accent-tint); color: var(--accent-ink); }
+.rd-billing .bt-push { margin-left: auto; }
+.rd-billing .bt-hcard { padding: 7px 10px; display: flex; flex-direction: column; gap: 5px; }
+.rd-billing .bt-prov { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.rd-billing .bt-psym { width: 26px; height: 26px; border-radius: 7px; display: inline-flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 700; line-height: 1; background: var(--fill); color: var(--ink-2); flex: none; }
+.rd-billing .bt-psym.claude { background: color-mix(in srgb, var(--purple) 16%, transparent); color: var(--purple); }
+.rd-billing .bt-psym.codex { background: var(--fill-2); color: var(--ink); }
+.rd-billing .bt-psym.cursor { background: var(--accent-tint); color: var(--accent-ink); }
+.rd-billing .bt-psym.deepseek { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent-ink); }
+.rd-billing .bt-psym.moonshot { background: var(--warning-tint); color: var(--warning); }
+.rd-billing .bt-psym.ollama { background: var(--success-tint); color: var(--success); }
+.rd-billing .bt-psym.openrouter { background: var(--fill-2); color: var(--ink-2); }
+.rd-billing .bt-pname { font-size: 14.5px; font-weight: 700; letter-spacing: -.01em; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.rd-billing .bt-pstamp { margin-left: auto; font-family: var(--font-mono); font-size: 11px; color: var(--ink-3); white-space: nowrap; font-variant-numeric: tabular-nums; flex: none; }
+.rd-billing .bt-heroval { display: flex; align-items: baseline; gap: 5px; min-width: 0; flex-wrap: wrap; }
+.rd-billing .bt-bignum { font-family: var(--font-num); font-size: 24px; font-weight: 700; letter-spacing: -.02em; line-height: 1.1; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rd-billing .bt-bignum.warn { color: var(--warning); }
+.rd-billing .bt-bignum.danger { color: var(--danger); }
+.rd-billing .bt-biglabel { font-size: 11.5px; color: var(--ink-3); white-space: nowrap; }
+.rd-billing .bt-bigcur { margin-left: auto; font-size: 11.5px; color: var(--ink-3); font-family: var(--font-mono); white-space: nowrap; }
+.rd-billing .bt-herosub { font-size: 11.5px; color: var(--ink-3); line-height: 1.4; }
+.rd-billing .bt-actionsrow { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
+.rd-billing a.bt-btn { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; box-sizing: border-box; }
+.rd-billing .bt-btn.sm { height: 28px; padding: 0 9px; font-size: 11.5px; font-weight: 550; }
+.rd-billing .bt-btn.primary.sm { font-weight: 600; }
+.rd-billing .bt-btn:disabled { opacity: .5; cursor: default; }
+.rd-billing .bt-sec { padding: 7px 10px; display: flex; flex-direction: column; gap: 3px; }
+.rd-billing .bt-sechead { display: flex; align-items: baseline; gap: 6px; min-width: 0; min-height: 18px; }
+.rd-billing .bt-sectitle { font-size: 12px; font-weight: 650; color: var(--ink); white-space: nowrap; }
+.rd-billing .bt-secnote { margin-left: auto; font-size: 11px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.rd-billing .bt-wrow { display: flex; flex-direction: column; gap: 2px; padding: 3px 0; min-width: 0; }
+.rd-billing .bt-wrow + .bt-wrow { border-top: 1px solid color-mix(in srgb, var(--hairline) 70%, transparent); }
+.rd-billing .bt-wrow:first-of-type { padding-top: 1px; }
+.rd-billing .bt-wtop { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+.rd-billing .bt-wname { font-size: 12px; font-weight: 600; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.rd-billing .bt-wval { margin-left: auto; flex: none; font-family: var(--font-num); font-size: 14px; font-weight: 650; letter-spacing: -.01em; font-variant-numeric: tabular-nums; color: var(--ink); line-height: 1.15; }
+.rd-billing .bt-wrow[data-level="warn"] .bt-wval { color: var(--warning); }
+.rd-billing .bt-wrow[data-level="danger"] .bt-wval { color: var(--danger); }
+.rd-billing .bt-wrow[data-level="unavailable"] .bt-wval { color: var(--ink-3); }
+.rd-billing .bt-wbadge { flex: none; font-size: 11px; font-weight: 650; line-height: 1; padding: 3px 5px; border-radius: 5px; background: var(--danger-tint); color: var(--danger); white-space: nowrap; }
+.rd-billing .bt-wtrack { position: relative; height: 5px; border-radius: 3px; background: var(--track); overflow: hidden; }
+.rd-billing .bt-wtrack i { display: block; height: 100%; border-radius: 3px; background: var(--accent); }
+.rd-billing .bt-wrow[data-level="warn"] .bt-wtrack i { background: var(--warning-fill); }
+.rd-billing .bt-wrow[data-level="danger"] .bt-wtrack i { background: var(--danger-fill); }
+.rd-billing .bt-wtrack .mark { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; border-radius: 1px; background: color-mix(in srgb, var(--ink) 62%, transparent); }
+.rd-billing .bt-wsub { display: flex; align-items: baseline; gap: 6px; font-size: 11px; line-height: 1.35; color: var(--ink-3); font-variant-numeric: tabular-nums; min-width: 0; }
+.rd-billing .bt-wused { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.rd-billing .bt-wreset { margin-left: auto; white-space: nowrap; flex: none; }
+.rd-billing .bt-wpace { font-weight: 600; color: var(--ink-3); }
+.rd-billing .bt-wpace.ahead { color: var(--warning); }
+.rd-billing .bt-legend { font-size: 11px; line-height: 1.45; color: var(--ink-3); }
+.rd-billing .bt-kv { display: flex; align-items: baseline; gap: 8px; min-height: 22px; padding: 1px 0; font-size: 11.5px; line-height: 1.4; color: var(--ink-2); min-width: 0; }
+.rd-billing .bt-kv + .bt-kv { border-top: 0.5px solid color-mix(in srgb, var(--hairline) 70%, transparent); }
+.rd-billing .bt-kv .k { flex: none; width: 76px; color: var(--ink-3); font-size: 11px; }
+.rd-billing .bt-kv .v { flex: 1 1 auto; min-width: 0; text-align: right; color: var(--ink); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.rd-billing .bt-kv .v.mono { font-family: var(--font-mono); font-size: 11px; }
+.rd-billing .bt-kv .v.num { font-family: var(--font-num); font-weight: 650; }
+.rd-billing .bt-kv .v.muted { color: var(--ink-3); }
+.rd-billing .bt-note { margin: 0; font-size: 11.5px; line-height: 1.55; color: var(--ink-3); }
+.rd-billing .bt-errbox { display: flex; align-items: flex-start; gap: 6px; padding: 6px 8px; border-radius: 8px; background: var(--danger-tint); color: var(--danger); font-size: 11.5px; line-height: 1.45; }
+.rd-billing .bt-errbox .ic { width: 13px; height: 13px; flex: none; margin-top: 1px; }
+.rd-billing .bt-errbox .txt { flex: 1 1 auto; min-width: 0; }
+.rd-billing .bt-errbox b { font-weight: 650; }
+.rd-billing .bt-okmsg { margin: 0; display: none; align-items: center; gap: 5px; font-size: 11.5px; line-height: 1.45; color: var(--success); }
+.rd-billing .bt-okmsg.show { display: flex; }
+.rd-billing .bt-okmsg .ic { width: 13px; height: 13px; flex: none; }
+.rd-billing .bt-retrymsg { margin: 0; display: none; align-items: flex-start; gap: 5px; padding: 5px 8px; border-radius: 8px; background: var(--fill); color: var(--ink-2); font-size: 11.5px; line-height: 1.45; }
+.rd-billing .bt-retrymsg.show { display: flex; }
+.rd-billing .bt-retrymsg.ok { background: var(--success-tint); color: var(--success); }
+.rd-billing .bt-retrymsg.warn { background: var(--warning-tint); color: var(--warning); }
+.rd-billing .bt-note-link { color: var(--accent-ink); text-decoration: none; font-weight: 600; display: inline-flex; align-items: center; min-height: 28px; padding: 0 5px; margin: 0 -5px; border-radius: 6px; white-space: nowrap; }
+.rd-billing .bt-note-link:hover { background: var(--accent-tint); }
+.rd-billing .is-spinning .ic, .rd-billing .ic.is-spinning { animation: bt-spin .7s linear infinite; }
+@keyframes bt-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .rd-billing .is-spinning .ic, .rd-billing .ic.is-spinning { animation: none; } }
+.rd-billing .bt-btn { display: inline-flex; align-items: center; justify-content: center; gap: 4px; }
+.rd-billing .bt-btn .ic { width: 13px; height: 13px; }
+.rd-billing .bt-psym.open-design { background: var(--fill-2); color: var(--ink-2); }
+.rd-billing [hidden] { display: none !important; }
+.rd-billing .bt-hintmsg { display: none; margin: 0; font-size: 11.5px; line-height: 1.4; color: var(--warning); }
+.rd-billing .bt-hintmsg.show { display: block; }
+.rd-billing .bt-btn:focus-visible, .rd-billing .bt-back:focus-visible, .rd-billing .bt-close:focus-visible, .rd-billing .bt-iconbtn:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 62%, transparent); outline-offset: 1px; }
+.rd-billing .bt-metabtn { appearance: none; flex: 1 1 auto; min-width: 0; height: 32px; display: flex; align-items: center; gap: 3px; padding: 0 2px; margin: 0; border: 0; border-radius: 7px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.rd-billing .bt-metabtn:hover { background: color-mix(in srgb, var(--ink) 5%, transparent); }
+.rd-billing .bt-metabtn:hover .bt-name { color: var(--accent-ink); }
+.rd-billing .bt-metabtn .bt-meta { flex: 1 1 auto; min-width: 0; }
+.rd-billing .bt-metabtn .bt-opchev { flex: none; width: 12px; height: 12px; color: var(--ink-3); opacity: .8; }
+.rd-billing .bt-metabtn:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 62%, transparent); outline-offset: -1px; }
+.rd-billing .bt-usagenote { padding-top: 2px; border-top: 0.5px dashed var(--hairline); }

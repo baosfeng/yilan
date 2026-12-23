@@ -19,7 +19,7 @@
     </section>
 
     <section class="bt-card bt-listcard" aria-label="额度实例">
-      <div class="bt-listhead bt-ghead"><span class="bt-gtitle">实例</span><span class="bt-gsub">未配置只在「已启用」后才会出现在额度页</span></div>
+      <div class="bt-listhead bt-ghead"><span class="bt-gtitle">实例</span><span class="bt-gsub">未配置只在「已启用」后才会出现在额度页 · 点名称查看详情</span></div>
       <div class="bt-list" id="bt-list"></div>
       <div id="bt-addslot"></div>
     </section>
@@ -50,6 +50,9 @@
     function slugOf(id) { var at = id.indexOf("::"); return at < 0 ? "" : " · " + id.slice(at + 2); }
     function providerName(kind) { for (var i = 0; i < PROVIDERS.length; i++) if (PROVIDERS[i].kind === kind) return PROVIDERS[i].name; return kind; }
     function toast(msg) { toastEl.textContent = msg; toastEl.classList.add("show"); clearTimeout(toastTimer); toastTimer = setTimeout(function () { toastEl.classList.remove("show"); }, 1900); }
+    var DETAIL = { "claude": "billing--detail-quota-claude.html", "codex": "billing--detail-quota-codex.html", "cursor": "billing--detail-quota-cursor.html", "deepseek": "billing--detail-balance-deepseek.html", "moonshot": "billing--detail-balance-moonshot.html", "openrouter": "billing--detail-key-openrouter.html", "ollama": "panel--billing-expanded.html", "open-design": "billing--detail-error-open-design.html" };
+    function detailFor(it) { if (it.kind === "open-design") return it.err ? DETAIL["open-design"] : "panel--billing.html"; return DETAIL[it.kind] || "panel--billing.html"; }
+    function go(page, hash) { var dark = document.documentElement.getAttribute("data-theme") === "dark"; location.href = page + (dark ? "?theme=dark" : "") + (hash ? "#" + hash : ""); }
 
     function rowHtml(it) {
       var multi = it.id.indexOf("::") >= 0;
@@ -63,7 +66,7 @@
         '<button type="button" class="danger" title="' + (multi ? "删除实例" : "默认实例不可删除") + '" aria-label="删除 ' + esc(it.title) + '" data-act="remove"' + (multi ? "" : " disabled") + '>' + icon("trash") + '</button>';
       var body = '<div class="bt-row' + (it.enabled ? "" : " dim") + '" data-id="' + esc(it.id) + '">' + sw +
         '<span class="bt-sym">' + icon(SYMBOL[it.kind] || "dot") + '</span>' +
-        '<div class="bt-meta"><span class="bt-name">' + esc(it.title) + '</span><span class="bt-sub">' + esc(it.kind + slugOf(it.id) + (it.err ? " · 查询失败" : "")) + '</span></div>' +
+        '<button type="button" class="bt-metabtn" data-act="detail" title="查看 ' + esc(it.title) + ' 详情" aria-label="查看 ' + esc(it.title) + ' 详情"><span class="bt-meta"><span class="bt-name">' + esc(it.title) + '</span><span class="bt-sub">' + esc(it.kind + slugOf(it.id) + (it.err ? " · 查询失败" : "")) + '</span></span><svg class="ic bt-opchev" viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3.4 4.6 4.6L6 12.6"/></svg></button>' +
         '<span class="bt-status' + (it.configured ? " on" : "") + '">' + (it.configured ? "已配置" : "未配置") + '</span>' +
         '<div class="bt-ops">' + ops + '</div></div>';
       if (confirmId === it.id) {
@@ -155,7 +158,8 @@
         return;
       }
       if (act === "rename-cancel") { renamingId = null; render(); return; }
-      if (act === "cred") { location.href = "billing--credential-dialog.html" + location.search; return; }
+      if (act === "detail") { go(detailFor(it)); return; }
+      if (act === "cred") { go("billing--credential-dialog.html", "provider=" + encodeURIComponent(it.kind) + "&from=billing--instances&instance=" + encodeURIComponent(it.id)); return; }
       if (act === "clear") { it.configured = false; it.err = false; confirmId = null; render(); toast("已清除「" + it.title + "」凭据"); return; }
       if (act === "remove") { if (it.id.indexOf("::") >= 0) { confirmId = it.id; renamingId = null; render(); } return; }
       if (act === "remove-no") { confirmId = null; render(); return; }

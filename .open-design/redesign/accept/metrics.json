@@ -57,6 +57,139 @@
     "errors": 0
   },
   {
+    "view": "billing/detail-quota-claude",
+    "sw": 432,
+    "cw": 432,
+    "sh": 560,
+    "ch": 560,
+    "win": {
+      "w": 432,
+      "h": 560
+    },
+    "content": {
+      "ch": 496,
+      "sh": 496
+    },
+    "minFont": 11,
+    "smallClick": [],
+    "over": [],
+    "errors": 0
+  },
+  {
+    "view": "billing/detail-quota-codex",
+    "sw": 432,
+    "cw": 432,
+    "sh": 560,
+    "ch": 560,
+    "win": {
+      "w": 432,
+      "h": 560
+    },
+    "content": {
+      "ch": 496,
+      "sh": 496
+    },
+    "minFont": 11,
+    "smallClick": [],
+    "over": [],
+    "errors": 0
+  },
+  {
+    "view": "billing/detail-quota-cursor",
+    "sw": 432,
+    "cw": 432,
+    "sh": 560,
+    "ch": 560,
+    "win": {
+      "w": 432,
+      "h": 560
+    },
+    "content": {
+      "ch": 496,
+      "sh": 496
+    },
+    "minFont": 11,
+    "smallClick": [],
+    "over": [],
+    "errors": 0
+  },
+  {
+    "view": "billing/detail-balance-deepseek",
+    "sw": 432,
+    "cw": 432,
+    "sh": 560,
+    "ch": 560,
+    "win": {
+      "w": 432,
+      "h": 560
+    },
+    "content": {
+      "ch": 496,
+      "sh": 496
+    },
+    "minFont": 11,
+    "smallClick": [],
+    "over": [],
+    "errors": 0
+  },
+  {
+    "view": "billing/detail-balance-moonshot",
+    "sw": 432,
+    "cw": 432,
+    "sh": 560,
+    "ch": 560,
+    "win": {
+      "w": 432,
+      "h": 560
+    },
+    "content": {
+      "ch": 496,
+      "sh": 496
+    },
+    "minFont": 11,
+    "smallClick": [],
+    "over": [],
+    "errors": 0
+  },
+  {
+    "view": "billing/detail-key-openrouter",
+    "sw": 432,
+    "cw": 432,
+    "sh": 560,
+    "ch": 560,
+    "win": {
+      "w": 432,
+      "h": 560
+    },
+    "content": {
+      "ch": 496,
+      "sh": 496
+    },
+    "minFont": 11,
+    "smallClick": [],
+    "over": [],
+    "errors": 0
+  },
+  {
+    "view": "billing/detail-error-open-design",
+    "sw": 432,
+    "cw": 432,
+    "sh": 560,
+    "ch": 560,
+    "win": {
+      "w": 432,
+      "h": 560
+    },
+    "content": {
+      "ch": 496,
+      "sh": 496
+    },
+    "minFont": 11,
+    "smallClick": [],
+    "over": [],
+    "errors": 0
+  },
+  {
     "view": "clipboard/popup-default",
     "sw": 1440,
     "cw": 1440,
@@ -516,7 +649,7 @@
     },
     "content": {
       "ch": 496,
-      "sh": 733
+      "sh": 749
     },
     "minFont": 11,
     "smallClick": [],
@@ -535,7 +668,7 @@
     },
     "content": {
       "ch": 496,
-      "sh": 496
+      "sh": 497
     },
     "minFont": 11,
     "smallClick": [],
@@ -600,25 +733,6 @@
     "errors": 0
   },
   {
-    "view": "panel/snip",
-    "sw": 432,
-    "cw": 432,
-    "sh": 560,
-    "ch": 560,
-    "win": {
-      "w": 432,
-      "h": 560
-    },
-    "content": {
-      "ch": 496,
-      "sh": 705
-    },
-    "minFont": 11,
-    "smallClick": [],
-    "over": [],
-    "errors": 0
-  },
-  {
     "view": "panel/billing-empty",
     "sw": 432,
     "cw": 432,
@@ -670,11 +784,33 @@
     "minFont": 11,
     "smallClick": [],
     "over": [
-      "",
-      "",
-      "",
-      "",
-      "",
+      "ov-hot",
+      "hot-tag",
+      "snip-sel",
+      "hd nw",
+      "hd n",
+      "hd ne",
+      "hd e",
+      "hd se"
+    ],
+    "errors": 0
+  },
+  {
+    "view": "snip/overlay-window",
+    "sw": 1440,
+    "cw": 1440,
+    "sh": 900,
+    "ch": 900,
+    "win": {
+      "w": 1280,
+      "h": 800
+    },
+    "content": null,
+    "minFont": 11,
+    "smallClick": [],
+    "over": [
+      "snip-sel",
+      "size-tag",
       ""
     ],
     "errors": 0
@@ -693,19 +829,19 @@
     "minFont": 11,
     "smallClick": [],
     "over": [
-      "defs",
-      "marker",
-      "path",
-      "",
-      "",
-      "",
-      "",
-      ""
+      "ann-box",
+      "nw",
+      "ne",
+      "se",
+      "sw",
+      "ann-box",
+      "nw",
+      "ne"
     ],
     "errors": 0
   },
   {
-    "view": "snip/overlay-pin",
+    "view": "snip/overlay-options",
     "sw": 1440,
     "cw": 1440,
     "sh": 900,
@@ -718,14 +854,39 @@
     "minFont": 11,
     "smallClick": [],
     "over": [
-      "defs",
-      "linearGradient",
-      "stop",
-      "stop",
-      "pin-edit-scene",
-      "scene-dim",
-      "snip-sel",
-      "hd nw"
+      "ann-box",
+      "nw",
+      "ne",
+      "se",
+      "sw",
+      "ann-box",
+      "nw",
+      "ne"
+    ],
+    "errors": 0
+  },
+  {
+    "view": "snip/overlay-text",
+    "sw": 1440,
+    "cw": 1440,
+    "sh": 900,
+    "ch": 900,
+    "win": {
+      "w": 1280,
+      "h": 800
+    },
+    "content": null,
+    "minFont": 11,
+    "smallClick": [],
+    "over": [
+      "ann-box",
+      "nw",
+      "ne",
+      "se",
+      "sw",
+      "ann-box",
+      "nw",
+      "ne"
     ],
     "errors": 0
   },
@@ -743,7 +904,14 @@
     "minFont": 11,
     "smallClick": [],
     "over": [
-      ""
+      "mosaic-cover",
+      "",
+      "mosaic-cover",
+      "",
+      "mosaic-cover",
+      "",
+      "",
+      "flow-stats"
     ],
     "errors": 0
   },
@@ -751,25 +919,54 @@
     "view": "snip/ocr-panel",
     "sw": 1440,
     "cw": 1440,
-    "sh": 960,
-    "ch": 960,
+    "sh": 900,
+    "ch": 900,
     "win": {
       "w": 1280,
-      "h": 860
+      "h": 800
     },
     "content": null,
     "minFont": 11,
     "smallClick": [],
     "over": [
       "mosaic-cover",
+      "",
       "mosaic-cover",
+      "",
       "mosaic-cover",
+      "",
+      "snip-chip",
+      "ocr-running"
+    ],
+    "errors": 0
+  },
+  {
+    "view": "snip/overlay-scroll",
+    "sw": 1440,
+    "cw": 1440,
+    "sh": 900,
+    "ch": 900,
+    "win": {
+      "w": 1280,
+      "h": 800
+    },
+    "content": null,
+    "minFont": 11,
+    "smallClick": [],
+    "over": [
+      "scroll-preview",
+      "scroll-seg-item",
+      "",
+      "",
+      "",
+      "s",
+      "scroll-seg-item",
       ""
     ],
     "errors": 0
   },
   {
-    "view": "snip/toolbar",
+    "view": "snip/overlay-multi",
     "sw": 1440,
     "cw": 1440,
     "sh": 900,
@@ -787,14 +984,14 @@
     "errors": 0
   },
   {
-    "view": "snip/magnifier",
+    "view": "snip/overlay-delay",
     "sw": 1440,
     "cw": 1440,
     "sh": 900,
     "ch": 900,
     "win": {
-      "w": 1080,
-      "h": 680
+      "w": 1280,
+      "h": 800
     },
     "content": null,
     "minFont": 11,
@@ -805,45 +1002,147 @@
     "errors": 0
   },
   {
+    "view": "snip/overlay-quick",
+    "sw": 1440,
+    "cw": 1440,
+    "sh": 900,
+    "ch": 900,
+    "win": {
+      "w": 1280,
+      "h": 800
+    },
+    "content": null,
+    "minFont": 11,
+    "smallClick": [],
+    "over": [
+      "qnotice",
+      "snip-chip",
+      ""
+    ],
+    "errors": 0
+  },
+  {
+    "view": "snip/overlay-pin-edit",
+    "sw": 1440,
+    "cw": 1440,
+    "sh": 900,
+    "ch": 900,
+    "win": {
+      "w": 1280,
+      "h": 800
+    },
+    "content": null,
+    "minFont": 11,
+    "smallClick": [],
+    "over": [
+      "ann-box",
+      "nw",
+      "ne",
+      "se",
+      "sw",
+      "ann-box",
+      "nw",
+      "ne"
+    ],
+    "errors": 0
+  },
+  {
+    "view": "snip/pin-window",
+    "sw": 1440,
+    "cw": 1440,
+    "sh": 900,
+    "ch": 900,
+    "win": {
+      "w": 1280,
+      "h": 800
+    },
+    "content": null,
+    "minFont": 11,
+    "smallClick": [],
+    "over": [
+      "pin-ctx",
+      "pm-head",
+      "pm-item",
+      "k",
+      "kbd",
+      "pm-item",
+      "k",
+      "kbd"
+    ],
+    "errors": 0
+  },
+  {
+    "view": "snip/pin-menu",
+    "sw": 1440,
+    "cw": 1440,
+    "sh": 900,
+    "ch": 900,
+    "win": {
+      "w": 1280,
+      "h": 800
+    },
+    "content": null,
+    "minFont": 11,
+    "smallClick": [],
+    "over": [
+      "snip-chip",
+      "snip-chip",
+      ""
+    ],
+    "errors": 0
+  },
+  {
+    "view": "snip/history-gallery",
+    "sw": 1440,
+    "cw": 1440,
+    "sh": 900,
+    "ch": 900,
+    "win": {
+      "w": 1280,
+      "h": 800
+    },
+    "content": null,
+    "minFont": 11,
+    "smallClick": [],
+    "over": [
+      "count-pill",
+      "hg-combine",
+      "hg-combine-row",
+      "hg-select",
+      "",
+      "",
+      "",
+      "hg-field"
+    ],
+    "errors": 0
+  },
+  {
     "view": "snip/pin-manager",
-    "sw": 432,
-    "cw": 432,
-    "sh": 560,
-    "ch": 560,
+    "sw": 1440,
+    "cw": 1440,
+    "sh": 900,
+    "ch": 900,
     "win": {
-      "w": 432,
-      "h": 560
+      "w": 1280,
+      "h": 800
     },
-    "content": {
-      "ch": 496,
-      "sh": 506
-    },
+    "content": null,
     "minFont": 11,
     "smallClick": [],
-    "over": [],
+    "over": [
+      "pm-empty",
+      "ei",
+      "svg",
+      "rect",
+      "path",
+      "et",
+      "ec",
+      "btn soft"
+    ],
     "errors": 0
   },
   {
-    "view": "snip/history-edit",
-    "sw": 432,
-    "cw": 432,
-    "sh": 560,
-    "ch": 560,
-    "win": {
-      "w": 432,
-      "h": 560
-    },
-    "content": {
-      "ch": 496,
-      "sh": 496
-    },
-    "minFont": 11,
-    "smallClick": [],
-    "over": [],
-    "errors": 0
-  },
-  {
-    "view": "snip/overlay-modes",
+    "view": "snip/snip-spec",
     "sw": 1440,
     "cw": 1440,
     "sh": 900,
