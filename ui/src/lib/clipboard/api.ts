@@ -154,6 +154,12 @@ export async function clipboardPopupHide(): Promise<void> {
   await invoke("clipboard_popup_hide");
 }
 
+/// 打开主面板（空态 / 动作菜单出口）：收起弹出条并唤起主面板窗口。
+export async function openMainPanel(): Promise<void> {
+  if (isMockMode) return;
+  await invoke("clipboard_popup_open_panel");
+}
+
 /// 打开系统设置 › 隐私与安全性 › 辅助功能（无权限降级提示的「去开启」）。
 export async function openAccessibilitySettings(): Promise<boolean> {
   if (isMockMode) return true;

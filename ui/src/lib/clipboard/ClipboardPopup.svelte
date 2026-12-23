@@ -1,0 +1,1699 @@
+<script lang="ts">
+  /// M21 剪贴板底部弹出条：独立浮层窗口（?window=clipboard-popup）的完整交互。
+  /// 模板沿用原型类名与 DOM 结构；样式直接 import 原型域 CSS（只落一份）。
+  import "../../../../.open-design/redesign/src/domains/clip.css";
+  import "../../../../.open-design/redesign/src/domains/clip-sheets.css";
+  import { onMount, tick } from "svelte";
+  import { listen } from "@tauri-apps/api/event";
+  import * as api from "./api";
+  import type {
+    ClipCollection,
+    ClipExportResult,
+    ClipImportPreview,
+    ClipImportResult,
+    ClipItem,
+    ClipLockStatus,
+    ClipQuery,
+    ClipSnippet,
+    ClipSnippetInput,
+    ClipSource,
+    ClipStatus,
+    ClipTag,
+    SearchMode,
+  } from "./types";
+  import { isMockMode } from "../mock";
+  import { pickDirectory, settingsGet } from "../settings/api";
+  import { applyColorScheme, watchSystemScheme } from "../settings/theme";
+  import { matchesSource, sourceFilterValue, sourceLabel } from "./source";
+  import { clipPinTargets } from "./pin";
+  import PopupCard from "./PopupCard.svelte";
+  import PreviewPop from "./PreviewPop.svelte";
+  import EditRenamePop from "./EditRenamePop.svelte";
+  import FiltersPop from "./FiltersPop.svelte";
+  import ActionsPop from "./ActionsPop.svelte";
+  import ShortcutsPop from "./ShortcutsPop.svelte";
+  import StackPop from "./StackPop.svelte";
+  import SnippetsPop from "./SnippetsPop.svelte";
+  import OrganizePop from "./OrganizePop.svelte";
+  import TrashPop from "./TrashPop.svelte";
+  import ImportPop from "./ImportPop.svelte";
+  import LockZone from "./LockZone.svelte";
+  import {
+    MODE_LABEL,
+    WheelStepper,
+    applySort,
+    cardKind,
+    formatRelativeTime,
+    matchesName,
+    matchesType,
+    nextSearchMode,
+    sourceName,
+    typeLabel,
+    type PopupSort,
+    type TypeFilter,
+  } from "./popup";
+
+  const mockParams = new URLSearchParams(typeof location === "undefined" ? "" : location.search);
+  const mockView = isMockMode ? (mockParams.get("clipview") ?? "") : "";
+  const mockEmpty = isMockMode ? (mockParams.get("clipempty") ?? "") : "";
+
+  // ---- 数据 ----
+  let items = $state<ClipItem[]>([]);
+  let names = $state<Record<string, string>>({});
+  let status = $state<ClipStatus | null>(null);
+  let tags = $state<ClipTag[]>([]);
+  let collections = $state<ClipCollection[]>([]);
+  let sources = $state<ClipSource[]>([]);
+  let snippets = $state<ClipSnippet[]>([]);
+  let trash = $state<ClipItem[]>([]);
+  let trashLoading = $state(false);
+  let loading = $state(true);
+  let failed = $state(false);
+  let searchError = $state<string | null>(null);
+  let lockStatus = $state<ClipLockStatus | null>(null);
+  let locked = $state(false);
+
+  // ---- 搜索 / 筛选 / 选中 ----
+  let query = $state(mockView === "popup-search" ? (mockParams.get("clipq") ?? "ui") : "");
+  let searchMode = $state<SearchMode>("mixed");
+  let typeFilter = $state<TypeFilter>("all");
+  let favOnly = $state(mockView === "popup-favorites");
+  let collectionFilter = $state<number | null>(null);
+  let sourceFilter = $state<string | null>(null);
+  let tagFilter = $state<string | null>(null);
+  let sortMode = $state<PopupSort>("recent");
+  let selectedId = $state<string | null>(null);
+  let multi = $state<string[]>([]);
+  let stackHidden = $state(true);
+  let lastDeleted: string[] = [];
+
+  // ---- 浮层状态 ----
+  let previewOpen = $state(mockView === "popup-preview");
+  let revealed = $state<ClipItem | null>(null);
+  let revealTimer: ReturnType<typeof setTimeout> | undefined;
+  let editOpen = $state(false);
+  let editValue = $state("");
+  let editError = $state("");
+  let editBusy = $state(false);
+  let renameOpen = $state(false);
+  let renameValue = $state("");
+  let renameError = $state("");
+  let renameBusy = $state(false);
+  let filtersOpen = $state(mockView === "popup-filters");
+  let actionsOpen = $state(false);
+  let shortcutsOpen = $state(false);
+  let snippetsOpen = $state(false);
+  let snippetStartEditor = $state<{ id: string | null; name: string; body: string } | null>(null);
+  let organizeOpen = $state(false);
+  let trashOpen = $state(false);
+  let confirmOpen = $state(false);
+  let confirmIds = $state<string[]>([]);
+  let confirmBusy = $state(false);
+  let confirmProgress = $state(0);
+  let importOpen = $state(false);
+  let importPreview = $state<ClipImportPreview | null>(null);
+  let importBusy = $state(false);
+  let importProgress = $state(0);
+  let resultNotice = $state<ClipImportResult | ClipExportResult | null>(null);
+  let dialogBusy = $state(false);
+  let stackBusy = $state(false);
+
+  // ---- 锁定 ----
+  let lockFormOpen = $state(false);
+  let passcode = $state("");
+  let lockMessage = $state("");
+  let lockError = $state(false);
+  let unlocking = $state(false);
+  let lockCooldown = $state(0);
+  let cooldownTimer: ReturnType<typeof setInterval> | undefined;
+
+  // ---- 提示 / 窗口 ----
+  let toast = $state("");
+  let toastTimer: ReturnType<typeof setTimeout> | undefined;
+  let dismissed = $state(false);
+  let currentTheme = "light";
+  let barEl = $state<HTMLDivElement | undefined>();
+  let cardsEl = $state<HTMLDivElement | undefined>();
+  let trackEl = $state<HTMLDivElement | undefined>();
+  let qEl = $state<HTMLInputElement | undefined>();
+  let searchTimer: ReturnType<typeof setTimeout> | undefined;
+  let refreshTimer: ReturnType<typeof setTimeout> | undefined;
+  let wheelTimer: ReturnType<typeof setTimeout> | undefined;
+  let lockPoll: ReturnType<typeof setInterval> | undefined;
+  let loadSeq = 0;
+  let unlisteners: (() => void)[] = [];
+  let wheel = new WheelStepper();
+
+  // ---- 派生 ----
+  const itemsWithNames = $derived(
+    items.map((item) => (names[item.id] ? { ...item, name: names[item.id] } : item)),
+  );
+  const visible = $derived(applySort(itemsWithNames, sortMode, true));
+  const selected = $derived(visible.find((item) => item.id === selectedId) ?? visible[0] ?? null);
+  const selectedIndex = $derived(selected ? visible.findIndex((item) => item.id === selected.id) : -1);
+  const itemsById = $derived<Record<string, ClipItem>>(
+    Object.fromEntries(itemsWithNames.map((item) => [item.id, item])),
+  );
+  const queue = $derived(multi.filter((id) => itemsById[id]));
+  const canPaste = $derived(status?.accessibility !== false);
+  const hasActiveFilters = $derived(
+    typeFilter !== "all" || favOnly || collectionFilter !== null || sourceFilter !== null || tagFilter !== null || sortMode !== "recent",
+  );
+  const overlayOpen = $derived(
+    previewOpen || editOpen || renameOpen || filtersOpen || actionsOpen || shortcutsOpen || snippetsOpen ||
+      organizeOpen || trashOpen || confirmOpen || importOpen || resultNotice !== null || (queue.length > 0 && !stackHidden),
+  );
+  const showStack = $derived(
+    queue.length > 0 && !stackHidden && !previewOpen && !editOpen && !renameOpen && !filtersOpen && !actionsOpen &&
+      !shortcutsOpen && !snippetsOpen && !organizeOpen && !trashOpen && !confirmOpen && !importOpen && resultNotice === null,
+  );
+  const showNoHistory = $derived(
+    !locked && !loading && !failed && (status?.item_count ?? 0) === 0 && !query.trim() && !hasActiveFilters && !status?.paused,
+  );
+  const showPausedEmpty = $derived(!locked && !loading && !failed && (status?.item_count ?? 0) === 0 && status?.paused === true);
+  const showFailed = $derived(!locked && !loading && failed);
+  const showFavEmpty = $derived(
+    !locked && !loading && !failed && visible.length === 0 && favOnly && !query.trim() && !showNoHistory && !showPausedEmpty,
+  );
+  const showNoResult = $derived(
+    !locked && !loading && !failed && visible.length === 0 && !showNoHistory && !showPausedEmpty && !showFavEmpty,
+  );
+  const searchSuggestions = $derived.by(() => {
+    if (!query.trim()) return [] as { key: string; label: string; count: number | null; apply: () => void }[];
+    const out: { key: string; label: string; count: number | null; apply: () => void }[] = [];
+    if (typeFilter === "all") out.push({ key: "type", label: "只看文本", count: null, apply: () => chooseType("text") });
+    const topSource = sources.find((entry) => sourceFilterValue(entry) !== sourceFilter);
+    if (topSource && out.length < 3) {
+      const value = sourceFilterValue(topSource);
+      out.push({ key: "source", label: `来源：${sourceLabel(topSource)}`, count: topSource.count, apply: () => { sourceFilter = value; void loadList(); } });
+    }
+    const topTag = tags.find((entry) => entry.name !== tagFilter);
+    if (topTag && out.length < 3) {
+      out.push({ key: "tag", label: `标签：${topTag.name}`, count: topTag.count, apply: () => { tagFilter = topTag.name; void loadList(); } });
+    }
+    return out;
+  });
+  const editSub = $derived(selected ? `${sourceName(selected)} · ${formatRelativeTime(selected.created_at)} · 保存即替换正文` : "");
+  const renameSub = $derived(selected ? `为「${sourceName(selected)} · ${(selected.preview || "").slice(0, 18)}…」设置显示名称（最多 40 字）` : "");
+  const confirmItems = $derived(confirmIds.map((id) => itemsById[id]).filter((item): item is ClipItem => !!item));
+
+  function flash(message: string) {
+    toast = message;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => (toast = ""), 2400);
+  }
+
+  function isEditable(target: EventTarget | null): boolean {
+    if (!(target instanceof HTMLElement)) return false;
+    if (target.isContentEditable) return true;
+    return ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName);
+  }
+
+  // ---- 数据加载 ----
+  async function loadList(): Promise<void> {
+    const seq = ++loadSeq;
+    const q = query.trim();
+    const kind = typeFilter === "image" ? "image" : typeFilter === "file" ? "file" : typeFilter === "all" ? "all" : "text";
+    const filter: ClipQuery = {
+      kind,
+      source: sourceFilter,
+      pinned: favOnly ? true : null,
+      tag: tagFilter,
+      collection: collectionFilter,
+      limit: q ? 100 : 200,
+      offset: 0,
+    };
+    try {
+      let rows: ClipItem[] = [];
+      let error: string | null = null;
+      if (q) {
+        const result = await api.clipboardSearch(q, filter, searchMode);
+        rows = result.items;
+        error = result.error;
+        if (!error) {
+          const known = new Set(rows.map((item) => item.id));
+          const extraIds = Object.entries(names)
+            .filter(([id, name]) => !known.has(id) && matchesName(name, q))
+            .map(([id]) => id)
+            .slice(0, 30);
+          if (extraIds.length > 0) {
+            const fetched = await Promise.all(extraIds.map((id) => api.clipboardGet(id)));
+            const extra: ClipItem[] = [];
+            for (const item of fetched) {
+              if (!item) continue;
+              if (kind !== "all" && item.kind !== kind) continue;
+              if (favOnly && !item.is_pinned) continue;
+              if (sourceFilter && !matchesSource(item, sourceFilter)) continue;
+              if (tagFilter && !item.tags.some((tag) => tag.toLowerCase() === tagFilter!.toLowerCase())) continue;
+              if (collectionFilter !== null && !item.collection_ids.includes(collectionFilter)) continue;
+              if (!matchesType(item, typeFilter)) continue;
+              extra.push(item);
+            }
+            rows = [...rows, ...extra];
+          }
+        }
+      } else {
+        rows = await api.clipboardList(filter);
+      }
+      if (seq !== loadSeq) return;
+      searchError = error;
+      failed = false;
+      items = rows.filter((item) => matchesType(item, typeFilter));
+      if (!items.some((item) => item.id === selectedId)) selectedId = items[0]?.id ?? null;
+      loading = false;
+    } catch {
+      if (seq !== loadSeq) return;
+      failed = true;
+      loading = false;
+      items = [];
+      selectedId = null;
+    }
+  }
+
+  async function loadMeta(): Promise<void> {
+    try {
+      const [nextStatus, nextNames, nextTags, nextCols, nextSources, nextSnippets, nextLock] = await Promise.all([
+        api.clipboardStatus(),
+        api.clipboardNames(),
+        api.clipboardTags(),
+        api.clipboardCollections(),
+        api.clipboardSources(12),
+        api.clipboardSnippets(),
+        api.clipboardLockStatus(),
+      ]);
+      status = nextStatus;
+      names = nextNames;
+      tags = nextTags;
+      collections = nextCols;
+      sources = nextSources;
+      snippets = nextSnippets;
+      lockStatus = nextLock;
+      locked = nextLock.locked;
+      if (locked) {
+        items = [];
+        selectedId = null;
+        return;
+      }
+      // 持久化粘贴栈不自动变成多选态：多选只在用户 ⌘/⇧ 点击（或 ⇧←→）时建立。
+      if (sourceFilter && !nextSources.some((entry) => sourceFilterValue(entry) === sourceFilter)) sourceFilter = null;
+      if (tagFilter && !nextTags.some((entry) => entry.name.toLowerCase() === tagFilter!.toLowerCase())) tagFilter = null;
+      if (collectionFilter !== null && !nextCols.some((entry) => entry.id === collectionFilter)) collectionFilter = null;
+    } catch {
+      /* 保持上一次元信息，列表仍可用 */
+    }
+  }
+
+  async function refreshTheme(): Promise<void> {
+    const forced = isMockMode ? mockParams.get("theme") : null;
+    if (forced === "dark" || forced === "light") {
+      currentTheme = forced;
+      applyColorScheme(currentTheme);
+      return;
+    }
+    try {
+      const next = await settingsGet();
+      currentTheme = next.appearance.theme;
+      applyColorScheme(currentTheme);
+    } catch {
+      /* 主题读取失败保持默认浅色 */
+    }
+  }
+
+  async function rehydrate(): Promise<void> {
+    try {
+      lockStatus = await api.clipboardLockStatus();
+      locked = lockStatus.locked;
+    } catch {
+      /* 保留上次锁定态 */
+    }
+    if (locked) {
+      items = [];
+      selectedId = null;
+      loading = false;
+      return;
+    }
+    loading = true;
+    await Promise.all([loadMeta(), loadList()]);
+    if (!selectedId && visible.length > 0) selectedId = visible[0].id;
+    await tick();
+    cardsEl?.focus();
+  }
+
+  function focusSearch() {
+    qEl?.focus();
+    qEl?.select();
+  }
+
+  function closeTransientOverlays() {
+    previewOpen = false;
+    editOpen = false;
+    renameOpen = false;
+    filtersOpen = false;
+    actionsOpen = false;
+    shortcutsOpen = false;
+    snippetsOpen = false;
+    organizeOpen = false;
+    trashOpen = false;
+    confirmOpen = false;
+    importOpen = false;
+    importPreview = null;
+    resultNotice = null;
+    stackHidden = true;
+  }
+
+  function clearReveal() {
+    revealed = null;
+    clearTimeout(revealTimer);
+    revealTimer = undefined;
+  }
+
+  function resetOnShow() {
+    dismissed = false;
+    closeTransientOverlays();
+    clearReveal();
+    query = "";
+    loading = true;
+  }
+
+  async function bootstrap(): Promise<void> {
+    await refreshTheme();
+    try {
+      lockStatus = await api.clipboardLockStatus();
+      locked = lockStatus.locked;
+    } catch {
+      /* 忽略 */
+    }
+    if (locked) {
+      loading = false;
+      return;
+    }
+    if (mockEmpty === "paused") {
+      try {
+        status = await api.clipboardSetPaused(true);
+      } catch {
+        /* 忽略 */
+      }
+    }
+    await Promise.all([loadMeta(), loadList()]);
+    await applyMockView();
+    await tick();
+    cardsEl?.focus();
+  }
+
+  async function applyMockView(): Promise<void> {
+    if (!mockView) return;
+    if (mockView === "popup-actions") {
+      const first = visible[0];
+      if (first) selectedId = first.id;
+      if (mockParams.get("clipdemo") === "keys") shortcutsOpen = true;
+      else actionsOpen = true;
+    } else if (mockView === "popup-organize") {
+      const first = visible[0];
+      if (first) selectedId = first.id;
+      organizeOpen = true;
+    } else if (mockView === "popup-snippets") {
+      snippetsOpen = true;
+    } else if (mockView === "popup-trash") {
+      await openTrash();
+    } else if (mockView === "popup-confirm") {
+      const first = visible[0];
+      if (first) { selectedId = first.id; confirmIds = [first.id]; confirmOpen = true; }
+    } else if (mockView === "popup-import") {
+      if (isMockMode) {
+        try { await api.clipboardExport(); } catch { /* 忽略 */ }
+      }
+      try { importPreview = await api.clipboardImportPreview(); } catch { importPreview = null; }
+      importOpen = true;
+    } else if (mockView === "popup-preview") {
+      const first = visible[0];
+      if (first) selectedId = first.id;
+      previewOpen = true;
+    } else if (mockView === "popup-stack") {
+      try {
+        const snap = await api.clipboardStackList();
+        multi = snap.ordered_ids;
+      } catch {
+        /* 保持空队列 */
+      }
+      stackHidden = false;
+    }
+  }
+
+  // ---- 搜索 / 筛选 ----
+  function queueSearch() {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => void loadList(), 120);
+  }
+
+  function onQueryInput() {
+    if (previewOpen) closePreview();
+    queueSearch();
+  }
+
+  function clearSearch() {
+    query = "";
+    if (previewOpen) closePreview();
+    void loadList();
+    qEl?.focus();
+  }
+
+  function cycleMode() {
+    searchMode = nextSearchMode(searchMode);
+    if (query.trim()) void loadList();
+    flash(`搜索模式：${MODE_LABEL[searchMode]}`);
+  }
+
+  function chooseType(next: TypeFilter) {
+    typeFilter = next;
+    favOnly = false;
+    void loadList();
+  }
+
+  function toggleFavOnly() {
+    favOnly = !favOnly;
+    typeFilter = "all";
+    void loadList();
+  }
+
+  function chooseCollection(id: number | null) {
+    collectionFilter = id;
+    favOnly = false;
+    void loadList();
+  }
+
+  function cycleCollection(dir: number) {
+    const ids: (number | null)[] = [null, ...collections.map((entry) => entry.id)];
+    const current = ids.indexOf(collectionFilter);
+    const next = ids[(Math.max(0, current) + dir + ids.length) % ids.length];
+    collectionFilter = next;
+    favOnly = false;
+    void loadList();
+    const hit = next === null ? null : collections.find((entry) => entry.id === next);
+    flash(`集合：${hit?.name ?? "全部"}`);
+  }
+
+  function resetAllFilters() {
+    typeFilter = "all";
+    favOnly = false;
+    collectionFilter = null;
+    sourceFilter = null;
+    tagFilter = null;
+    sortMode = "recent";
+    query = "";
+    void loadList();
+  }
+
+  // ---- 选择 / 队列 ----
+  function moveSelection(delta: number, extend = false) {
+    if (visible.length === 0) return;
+    const current = selectedIndex < 0 ? 0 : selectedIndex;
+    const next = Math.max(0, Math.min(visible.length - 1, current + delta));
+    if (next === current) return;
+    selectedId = visible[next].id;
+    if (extend) addToQueue(visible[next].id);
+  }
+
+  function jump(where: "first" | "last") {
+    if (visible.length === 0) return;
+    selectedId = visible[where === "last" ? visible.length - 1 : 0].id;
+  }
+
+  function selectItem(item: ClipItem, event: MouseEvent) {
+    if (event.metaKey || event.ctrlKey || event.shiftKey) {
+      toggleQueue(item.id);
+    } else {
+      selectedId = item.id;
+    }
+    cardsEl?.focus();
+  }
+
+  function syncStack() {
+    const snapshot = [...multi];
+    void (async () => {
+      try {
+        await api.clipboardStackClear();
+        for (const id of snapshot) await api.clipboardStackPush(id);
+      } catch {
+        /* 栈持久化失败不阻断本地队列 */
+      }
+    })();
+  }
+
+  function addToQueue(id: string) {
+    if (multi.includes(id)) return;
+    multi = [...multi, id];
+    stackHidden = false;
+    syncStack();
+    flash(`已加入队列 · 第 ${multi.length} 位`);
+  }
+
+  function removeFromQueue(id: string) {
+    if (!multi.includes(id)) return;
+    multi = multi.filter((value) => value !== id);
+    if (multi.length === 0) stackHidden = true;
+    syncStack();
+    flash("已移出队列");
+  }
+
+  function toggleQueue(id: string) {
+    if (multi.includes(id)) removeFromQueue(id);
+    else addToQueue(id);
+  }
+
+  function clearQueue() {
+    multi = [];
+    stackHidden = true;
+    syncStack();
+    flash("已清空粘贴栈队列");
+  }
+
+  function switchFocus() {
+    if (qEl && document.activeElement === qEl) cardsEl?.focus();
+    else focusSearch();
+  }
+
+  function typeIntoSearch(ch: string) {
+    if (!qEl) return;
+    qEl.focus();
+    query = query + ch;
+    qEl.value = query;
+    queueSearch();
+  }
+
+  // ---- 粘贴 / 复制 / 收藏 / 删除 ----
+  function closeBarWith(message?: string) {
+    closeTransientOverlays();
+    clearReveal();
+    if (message) flash(message);
+    if (isMockMode) {
+      dismissed = true;
+      return;
+    }
+    void api.clipboardPopupHide().catch(() => undefined);
+  }
+
+  async function pasteItem(item: ClipItem, plainText = false, keepOpen = false): Promise<boolean> {
+    try {
+      const result = await api.clipboardPaste(item.id, "paste", plainText);
+      if (result.outcome === "pasted") {
+        const message = result.message || (plainText ? "已粘贴为纯文本" : "已粘贴");
+        if (!keepOpen) closeBarWith(message);
+        else flash(message);
+        return true;
+      }
+      if (result.outcome === "copied_only") {
+        const message = result.message || "内容已复制，请手动粘贴";
+        if (!keepOpen) closeBarWith(message);
+        else flash(message);
+        return true;
+      }
+      flash(result.message || "粘贴失败");
+      return false;
+    } catch {
+      flash("粘贴失败");
+      return false;
+    }
+  }
+
+  async function copySelected(item: ClipItem): Promise<void> {
+    try {
+      const result = await api.clipboardPaste(item.id, "copy");
+      closeBarWith(result.message || "已复制到剪贴板 · 按 ⌘V 手动粘贴");
+    } catch {
+      flash("复制失败");
+    }
+  }
+
+  async function quickPaste(n: number, plain: boolean): Promise<void> {
+    const item = visible[n - 1];
+    if (!item) {
+      flash(`没有第 ${n} 张卡片`);
+      return;
+    }
+    if (!(await api.quickPasteEnabled())) return;
+    selectedId = item.id;
+    await pasteItem(item, plain);
+  }
+
+  async function toggleFav(item: ClipItem): Promise<void> {
+    if (!item) return;
+    try {
+      const updated = await api.clipboardSetPinned(item.id, !item.is_pinned);
+      if (!updated) {
+        flash("收藏失败");
+        return;
+      }
+      if (favOnly && !updated.is_pinned) {
+        const index = visible.findIndex((entry) => entry.id === updated.id);
+        items = items.filter((entry) => entry.id !== updated.id);
+        if (selectedId === updated.id) {
+          const remaining = visible.filter((entry) => entry.id !== updated.id);
+          selectedId = remaining[Math.min(index, remaining.length - 1)]?.id ?? null;
+        }
+      } else {
+        items = items.map((entry) =>
+          entry.id === updated.id ? { ...entry, is_pinned: updated.is_pinned, pinned_at: updated.pinned_at } : entry,
+        );
+      }
+      flash(updated.is_pinned ? "已收藏 · 不重排列表、不改变选中" : "已取消收藏");
+    } catch {
+      flash("收藏失败");
+    }
+  }
+
+  function softDeleteSelected() {
+    const item = selected;
+    if (!item) return;
+    if (multi.includes(item.id) && queue.length > 1) {
+      confirmIds = [...queue];
+      confirmOpen = true;
+      return;
+    }
+    void deleteIds([item.id]);
+  }
+
+  async function deleteIds(ids: string[]): Promise<void> {
+    if (ids.length === 0) return;
+    const index = visible.findIndex((entry) => entry.id === ids[0]);
+    const remaining = visible.filter((entry) => !ids.includes(entry.id));
+    try {
+      const ok = ids.length > 1 ? (await api.clipboardDeleteMany(ids)) > 0 : await api.clipboardDelete(ids[0]);
+      if (!ok) {
+        flash("删除失败");
+        return;
+      }
+      lastDeleted = [...ids];
+      items = items.filter((entry) => !ids.includes(entry.id));
+      multi = multi.filter((id) => !ids.includes(id));
+      if (multi.length === 0) stackHidden = true;
+      syncStack();
+      if (selectedId && ids.includes(selectedId)) {
+        selectedId = remaining[Math.min(Math.max(index, 0), remaining.length - 1)]?.id ?? null;
+      }
+      flash("已移入最近删除 · 7 天内可恢复");
+      void loadMeta();
+    } catch {
+      flash("删除失败");
+    }
+  }
+
+  async function undoDelete(): Promise<void> {
+    if (lastDeleted.length === 0) {
+      flash("没有可撤销的删除");
+      return;
+    }
+    const ids = [...lastDeleted];
+    lastDeleted = [];
+    try {
+      await api.clipboardRestore(ids);
+      flash("已撤销删除 · 条目恢复原位");
+      await loadList();
+      void loadMeta();
+    } catch {
+      flash("撤销失败");
+    }
+  }
+
+  async function runConfirmDelete(): Promise<void> {
+    if (confirmBusy) return;
+    confirmBusy = true;
+    confirmProgress = 35;
+    try {
+      await deleteIds(confirmIds);
+      confirmOpen = false;
+      confirmIds = [];
+    } finally {
+      confirmBusy = false;
+      confirmProgress = 0;
+    }
+  }
+
+  async function togglePause(): Promise<void> {
+    try {
+      status = await api.clipboardSetPaused(!(status?.paused ?? false));
+      flash(status.paused ? "已暂停监听 · 新复制不会记录 · ⌘T 恢复" : "已恢复监听");
+    } catch {
+      flash("切换监听状态失败");
+    }
+  }
+
+  async function pinSelected(): Promise<void> {
+    const item = selected;
+    if (!item) return;
+    const targets = clipPinTargets(item);
+    if (targets.length === 0) {
+      flash("这一条没有可贴到屏幕的内容");
+      return;
+    }
+    if (isMockMode) {
+      flash(`预览模式：将贴到屏幕 ${targets.length} 张`);
+      return;
+    }
+    try {
+      let count = 0;
+      for (const target of targets) {
+        await api.clipboardPin(target);
+        count += 1;
+      }
+      flash(`已贴到屏幕（${count} 张）`);
+    } catch {
+      flash("贴图失败");
+    }
+  }
+
+  // ---- 预览 / 编辑 / 重命名 ----
+  function openPreview() {
+    if (!selected) return;
+    previewOpen = true;
+  }
+
+  function closePreview() {
+    previewOpen = false;
+    clearReveal();
+  }
+
+  async function toggleReveal(): Promise<void> {
+    const item = selected;
+    if (!item) return;
+    if (revealed?.id === item.id) {
+      clearReveal();
+      return;
+    }
+    try {
+      const full = await api.clipboardRevealSecret(item.id);
+      if (!full) return;
+      revealed = full;
+      clearTimeout(revealTimer);
+      revealTimer = setTimeout(clearReveal, 30_000);
+    } catch {
+      flash("无法显示敏感内容");
+    }
+  }
+
+  function openEdit() {
+    const item = selected;
+    if (!item) return;
+    if (!["text", "code", "link", "secret"].includes(cardKind(item))) {
+      flash("仅文本类条目可编辑");
+      return;
+    }
+    closePreview();
+    renameOpen = false;
+    actionsOpen = false;
+    editValue = item.text ?? item.preview ?? "";
+    editError = "";
+    editOpen = true;
+  }
+
+  async function saveEdit(): Promise<void> {
+    const item = selected;
+    if (!item || editBusy) return;
+    if (!editValue.trim()) {
+      editError = "正文不能为空";
+      return;
+    }
+    editBusy = true;
+    try {
+      const result = await api.clipboardEditText(item.id, editValue);
+      if (!result.ok) {
+        editError = result.message || "保存失败";
+        return;
+      }
+      editOpen = false;
+      editError = "";
+      flash(`已保存修改 · ${sourceName(item)}`);
+      await loadList();
+      void loadMeta();
+    } catch {
+      editError = "保存失败";
+    } finally {
+      editBusy = false;
+    }
+  }
+
+  function openRename() {
+    const item = selected;
+    if (!item) return;
+    closePreview();
+    editOpen = false;
+    actionsOpen = false;
+    renameValue = item.name ?? "";
+    renameError = "";
+    renameOpen = true;
+  }
+
+  async function saveRename(): Promise<void> {
+    const item = selected;
+    if (!item || renameBusy) return;
+    renameBusy = true;
+    try {
+      const trimmed = renameValue.trim().slice(0, 40);
+      names = await api.clipboardSetName(item.id, trimmed);
+      renameOpen = false;
+      renameError = "";
+      flash(trimmed ? `已重命名为「${trimmed}」` : "已清除自定义名称");
+    } catch {
+      renameError = "保存名称失败";
+    } finally {
+      renameBusy = false;
+    }
+  }
+
+  // ---- 片段 ----
+  function openSnippets(startEditor: { id: string | null; name: string; body: string } | null = null) {
+    actionsOpen = false;
+    filtersOpen = false;
+    previewOpen = false;
+    snippetStartEditor = startEditor;
+    snippetsOpen = true;
+  }
+
+  function saveSelectedAsSnippet() {
+    const item = selected;
+    if (!item) return;
+    const kind = cardKind(item);
+    if (kind === "secret" || !["text", "code", "link"].includes(kind)) {
+      flash("仅文本类条目可存为片段");
+      return;
+    }
+    const body = item.text ?? item.preview ?? "";
+    if (!body.trim()) {
+      flash("这一条没有可保存的文本");
+      return;
+    }
+    openSnippets({ id: null, name: "", body });
+  }
+
+  async function saveSnippet(input: ClipSnippetInput): Promise<boolean> {
+    try {
+      const saved = await api.clipboardSaveSnippet(input);
+      if (!saved) return false;
+      snippets = await api.clipboardSnippets();
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  async function deleteSnippet(id: string): Promise<boolean> {
+    try {
+      const ok = await api.clipboardDeleteSnippet(id);
+      if (ok) snippets = await api.clipboardSnippets();
+      return ok;
+    } catch {
+      return false;
+    }
+  }
+
+  async function pasteSnippet(snippet: ClipSnippet, rendered: string): Promise<void> {
+    try {
+      const result = await api.clipboardSnippetPasteText(snippet.id, rendered, "paste");
+      if (result.outcome === "pasted") {
+        snippetsOpen = false;
+        closeBarWith(result.message || "已粘贴片段");
+        void loadMeta();
+      } else if (result.outcome === "copied_only") {
+        snippetsOpen = false;
+        closeBarWith(result.message || "内容已复制，请手动粘贴");
+      } else {
+        flash(result.message || "粘贴片段失败");
+      }
+    } catch {
+      flash("粘贴片段失败");
+    }
+  }
+
+  async function copySnippet(rendered: string): Promise<void> {
+    try {
+      const result = await api.clipboardPasteText(rendered, "copy");
+      flash(result.message || "已复制片段渲染结果");
+    } catch {
+      flash("复制片段失败");
+    }
+  }
+
+  // ---- 整理 ----
+  function openOrganize() {
+    if (!selected) return;
+    actionsOpen = false;
+    filtersOpen = false;
+    organizeOpen = true;
+  }
+
+  async function saveOrganize(nextTags: string[], collectionIds: number[]): Promise<boolean> {
+    const item = selected;
+    if (!item) return false;
+    try {
+      const [tagged, colled] = await Promise.all([
+        api.clipboardSetTags(item.id, nextTags),
+        api.clipboardSetCollections(item.id, collectionIds),
+      ]);
+      if (!tagged || !colled) {
+        flash("整理保存失败");
+        return false;
+      }
+      organizeOpen = false;
+      flash("已保存标签与集合");
+      await loadList();
+      void loadMeta();
+      return true;
+    } catch {
+      flash("整理保存失败");
+      return false;
+    }
+  }
+
+  async function createCollection(name: string) {
+    try {
+      const created = await api.clipboardSaveCollection(name, null);
+      if (created) void loadMeta();
+      return created;
+    } catch {
+      return null;
+    }
+  }
+
+  async function deleteCollection(id: number): Promise<boolean> {
+    try {
+      const ok = await api.clipboardDeleteCollection(id);
+      if (ok) {
+        if (collectionFilter === id) collectionFilter = null;
+        collections = collections.filter((entry) => entry.id !== id);
+        void loadList();
+        void loadMeta();
+      }
+      return ok;
+    } catch {
+      return false;
+    }
+  }
+
+  // ---- 回收站 / 导入导出 / 确认 ----
+  async function openTrash(): Promise<void> {
+    trashOpen = true;
+    trashLoading = true;
+    try {
+      trash = await api.clipboardTrash();
+    } catch {
+      trash = [];
+      flash("读取最近删除失败");
+    }
+    trashLoading = false;
+  }
+
+  async function restoreTrash(ids: string[]): Promise<void> {
+    try {
+      const count = await api.clipboardRestore(ids);
+      trash = trash.filter((item) => !ids.includes(item.id));
+      flash(count > 0 ? "已恢复条目" : "恢复失败");
+      await loadList();
+      void loadMeta();
+    } catch {
+      flash("恢复失败");
+    }
+  }
+
+  async function clearTrash(): Promise<void> {
+    try {
+      const count = await api.clipboardPurgeTrash();
+      trash = [];
+      flash(count > 0 ? `已永久删除 ${count} 条` : "最近删除已为空");
+    } catch {
+      flash("清空失败");
+    }
+  }
+
+  async function openImport(): Promise<void> {
+    dialogBusy = true;
+    try {
+      const dir = await pickDirectory();
+      if (dir === null) return;
+      importPreview = await api.clipboardImportPreview(dir);
+      importOpen = true;
+      resultNotice = null;
+    } catch {
+      flash("读取备份包失败");
+    } finally {
+      dialogBusy = false;
+    }
+  }
+
+  async function confirmImport(): Promise<void> {
+    if (!importPreview?.ok || importBusy) return;
+    importBusy = true;
+    importProgress = 15;
+    const timer = setInterval(() => {
+      importProgress = Math.min(90, importProgress + 12);
+    }, 180);
+    try {
+      const result = await api.clipboardImport(importPreview.dir);
+      clearInterval(timer);
+      importProgress = 100;
+      importBusy = false;
+      importOpen = false;
+      importPreview = null;
+      resultNotice = result;
+      await loadList();
+      void loadMeta();
+    } catch {
+      clearInterval(timer);
+      importBusy = false;
+      importProgress = 0;
+      const current = importPreview;
+      if (current) importPreview = { ...current, ok: false, message: "导入失败，请检查备份包后重试" };
+    }
+  }
+
+  async function exportHistory(): Promise<void> {
+    try {
+      resultNotice = await api.clipboardExport();
+      importOpen = false;
+      importPreview = null;
+    } catch {
+      flash("导出失败");
+    }
+  }
+
+  async function revealPath(path: string): Promise<void> {
+    try {
+      await api.clipboardReveal(path);
+    } catch {
+      flash("无法在访达中显示");
+    }
+  }
+
+  async function openMainPanel(): Promise<void> {
+    if (isMockMode) {
+      flash("打开主面板（预览模式）");
+      return;
+    }
+    try {
+      await api.openMainPanel();
+    } catch {
+      flash("无法打开主面板");
+    }
+  }
+
+  // ---- 动作菜单 ----
+  function openActionsFor(item: ClipItem) {
+    selectedId = item.id;
+    closePreview();
+    filtersOpen = false;
+    snippetsOpen = false;
+    organizeOpen = false;
+    trashOpen = false;
+    importOpen = false;
+    actionsOpen = true;
+  }
+
+  function handleAction(action: string) {
+    const item = selected;
+    if (action === "import") { actionsOpen = false; void openImport(); return; }
+    if (action === "export") { actionsOpen = false; void exportHistory(); return; }
+    if (action === "trash") { actionsOpen = false; void openTrash(); return; }
+    if (action === "open") { actionsOpen = false; void openMainPanel(); return; }
+    if (!item) { actionsOpen = false; return; }
+    switch (action) {
+      case "paste": actionsOpen = false; void pasteItem(item, false); break;
+      case "plain": actionsOpen = false; void pasteItem(item, true); break;
+      case "copy": actionsOpen = false; void copySelected(item); break;
+      case "fav": void toggleFav(item); break;
+      case "edit": actionsOpen = false; openEdit(); break;
+      case "rename": actionsOpen = false; openRename(); break;
+      case "coll": actionsOpen = false; openOrganize(); break;
+      case "pin": actionsOpen = false; void pinSelected(); break;
+      case "delete": actionsOpen = false; softDeleteSelected(); break;
+      default: break;
+    }
+  }
+
+  // ---- 粘贴栈 ----
+  async function pasteQueueOne(id: string): Promise<void> {
+    const item = itemsById[id];
+    if (!item) { removeFromQueue(id); return; }
+    stackBusy = true;
+    const ok = await pasteItem(item, false, true);
+    stackBusy = false;
+    if (ok) removeFromQueue(id);
+  }
+
+  async function pasteQueueNext(): Promise<void> {
+    const id = queue[0];
+    if (!id) return;
+    await pasteQueueOne(id);
+  }
+
+  async function pasteQueueAll(): Promise<void> {
+    if (stackBusy || queue.length === 0) return;
+    stackBusy = true;
+    const ids = [...queue];
+    let pasted = 0;
+    for (const id of ids) {
+      const item = itemsById[id];
+      if (!item) continue;
+      const ok = await pasteItem(item, false, true);
+      if (ok) {
+        pasted += 1;
+        multi = multi.filter((value) => value !== id);
+      } else {
+        break;
+      }
+    }
+    syncStack();
+    stackBusy = false;
+    closeBarWith(`已一次粘贴 ${pasted} 条`);
+  }
+
+  // ---- 锁定 ----
+  function startCooldown(seconds: number) {
+    lockCooldown = Math.max(1, Math.ceil(seconds));
+    clearInterval(cooldownTimer);
+    cooldownTimer = setInterval(() => {
+      lockCooldown = Math.max(0, lockCooldown - 1);
+      if (lockCooldown <= 0) {
+        clearInterval(cooldownTimer);
+        lockMessage = "";
+        lockError = false;
+      }
+    }, 1000);
+  }
+
+  async function submitUnlock(code: string): Promise<void> {
+    if (unlocking || lockCooldown > 0) return;
+    if (!code.trim()) {
+      lockMessage = "请输入口令";
+      lockError = true;
+      return;
+    }
+    unlocking = true;
+    try {
+      const result = await api.clipboardLockUnlock(code);
+      if (result.ok) {
+        lockFormOpen = false;
+        passcode = "";
+        lockMessage = "";
+        lockError = false;
+        lockStatus = await api.clipboardLockStatus();
+        locked = lockStatus.locked;
+        flash(result.message || "已解锁");
+        if (!locked) await rehydrate();
+      } else {
+        lockMessage = result.message || "口令错误";
+        lockError = true;
+        if (result.retry_after_secs > 0) startCooldown(result.retry_after_secs);
+      }
+    } catch {
+      lockMessage = "解锁失败";
+      lockError = true;
+    } finally {
+      unlocking = false;
+    }
+  }
+
+  async function checkLock(): Promise<void> {
+    try {
+      const next = await api.clipboardLockStatus();
+      const wasLocked = locked;
+      lockStatus = next;
+      locked = next.locked;
+      if (next.locked && !wasLocked) {
+        items = [];
+        selectedId = null;
+        closeTransientOverlays();
+        clearReveal();
+      } else if (!next.locked && wasLocked) {
+        lockFormOpen = false;
+        await rehydrate();
+      }
+    } catch {
+      /* 忽略轮询失败 */
+    }
+  }
+
+  // ---- 滚轮 / 键盘 ----
+  function onWheel(event: WheelEvent) {
+    if (dismissed || locked) return;
+    if (previewOpen || editOpen || renameOpen || filtersOpen || actionsOpen || shortcutsOpen || snippetsOpen || organizeOpen || trashOpen || confirmOpen || importOpen || resultNotice !== null) return;
+    event.preventDefault();
+    const now = performance.now();
+    const step = wheel.feed(event.deltaX, event.deltaY, now);
+    if (step !== 0) moveSelection(step);
+    if (wheel.pending() && !wheelTimer) {
+      wheelTimer = setTimeout(() => {
+        wheelTimer = undefined;
+        const next = wheel.flush(performance.now());
+        if (next !== 0) moveSelection(next);
+      }, 90);
+    }
+  }
+
+  function handleEscape() {
+    if (previewOpen) { closePreview(); return; }
+    if (editOpen) { editOpen = false; return; }
+    if (renameOpen) { renameOpen = false; return; }
+    if (shortcutsOpen) { shortcutsOpen = false; return; }
+    if (actionsOpen) { actionsOpen = false; return; }
+    if (filtersOpen) { filtersOpen = false; return; }
+    if (snippetsOpen) { snippetsOpen = false; return; }
+    if (organizeOpen) { organizeOpen = false; return; }
+    if (trashOpen) { trashOpen = false; return; }
+    if (confirmOpen) { if (!confirmBusy) confirmOpen = false; return; }
+    if (importOpen) { if (!importBusy) { importOpen = false; importPreview = null; } return; }
+    if (resultNotice) { resultNotice = null; return; }
+    if (queue.length > 0 && !stackHidden) { stackHidden = true; return; }
+    if (query) { clearSearch(); return; }
+    if (hasActiveFilters) { resetAllFilters(); flash("已清除筛选，回到全部"); return; }
+    closeBarWith("已关闭剪贴板条 · 按 ⌥⌘V 或点击重新唤起");
+  }
+
+  function onKeydown(event: KeyboardEvent) {
+    if (event.defaultPrevented) return;
+    if (locked) return;
+    if (dismissed) {
+      if ((event.metaKey || event.ctrlKey) && event.altKey && event.key.toLowerCase() === "v") {
+        event.preventDefault();
+        dismissed = false;
+        void rehydrate();
+      }
+      return;
+    }
+    const target = event.target instanceof HTMLElement ? event.target : null;
+    const inSearch = target === qEl;
+    const inField = isEditable(target);
+    const inOverlay = !!(target && target.closest(".clip-pop, .clip-confirm-wrap"));
+    const onButton = !!(target && target.closest("button, a, [role=button]"));
+    const meta = event.metaKey || event.ctrlKey;
+    const alt = event.altKey;
+    const shift = event.shiftKey;
+    const key = event.key;
+    const lower = key.toLowerCase();
+
+    if (key === "Escape") {
+      event.preventDefault();
+      handleEscape();
+      return;
+    }
+    if (inOverlay) return;
+    if (key === "?" && !meta && !alt) {
+      event.preventDefault();
+      shortcutsOpen = true;
+      return;
+    }
+    if (meta && !alt && !shift) {
+      if (lower === "d") { event.preventDefault(); if (selected) void toggleFav(selected); return; }
+      if (lower === "e") { event.preventDefault(); openEdit(); return; }
+      if (lower === "r") { event.preventDefault(); openRename(); return; }
+      if (lower === "s") { event.preventDefault(); saveSelectedAsSnippet(); return; }
+      if (lower === "t") { event.preventDefault(); void togglePause(); return; }
+      if (lower === "f") { event.preventDefault(); focusSearch(); return; }
+      if (lower === "z") { event.preventDefault(); void undoDelete(); return; }
+      if (key === "Enter") { event.preventDefault(); if (selected) void copySelected(selected); return; }
+      if (key === "ArrowLeft" || key === "ArrowRight") { event.preventDefault(); cycleCollection(key === "ArrowRight" ? 1 : -1); return; }
+      if (key === "ArrowUp" || key === "ArrowDown") { event.preventDefault(); jump(key === "ArrowDown" ? "last" : "first"); return; }
+    }
+    if (meta && alt && key === "Enter") { event.preventDefault(); void pasteQueueAll(); return; }
+    if (meta && !shift && /^[1-9]$/.test(key)) { event.preventDefault(); void quickPaste(Number(key), alt); return; }
+    if (alt && !meta && key === "Enter") { event.preventDefault(); if (selected) void pasteItem(selected, true); return; }
+    if (!meta && !alt && key === "Enter") {
+      if (inField && !inSearch) return;
+      if (onButton && !inSearch) return;
+      event.preventDefault();
+      if (selected) void pasteItem(selected, false);
+      return;
+    }
+    if (key === "ArrowLeft" || key === "ArrowRight" || key === "ArrowUp" || key === "ArrowDown") {
+      if (inField && !inSearch) return;
+      if (onButton && !inSearch) return;
+      event.preventDefault();
+      const delta = key === "ArrowRight" || key === "ArrowDown" ? 1 : -1;
+      moveSelection(delta, shift && (key === "ArrowLeft" || key === "ArrowRight"));
+      return;
+    }
+    if (key === "Home") { event.preventDefault(); jump("first"); return; }
+    if (key === "End") { event.preventDefault(); jump("last"); return; }
+    if (key === " " || event.code === "Space") {
+      if (inField || onButton || inSearch) return;
+      if (meta) return;
+      event.preventDefault();
+      if (previewOpen) closePreview();
+      else openPreview();
+      return;
+    }
+    if (key === "Tab") {
+      if (previewOpen) return;
+      event.preventDefault();
+      switchFocus();
+      return;
+    }
+    if (key === "Delete" || key === "Backspace") {
+      if (inSearch) {
+        if ((qEl?.value ?? "") === "") { event.preventDefault(); softDeleteSelected(); }
+        return;
+      }
+      if (inField || onButton) return;
+      event.preventDefault();
+      softDeleteSelected();
+      return;
+    }
+    if (!inField && !meta && !event.ctrlKey && !alt && key.length === 1) {
+      event.preventDefault();
+      typeIntoSearch(key);
+      return;
+    }
+  }
+
+  function handleBlur() {
+    if (isMockMode) return;
+    if (dialogBusy || previewOpen || editOpen || renameOpen || filtersOpen || actionsOpen || shortcutsOpen ||
+      snippetsOpen || organizeOpen || trashOpen || confirmOpen || importOpen || resultNotice !== null ||
+      (queue.length > 0 && !stackHidden)) return;
+    if (locked) return;
+    void api.clipboardPopupHide().catch(() => undefined);
+  }
+
+  function centerSelected() {
+    if (!cardsEl || !trackEl) return;
+    const el = trackEl.querySelector<HTMLElement>(".clip-card.is-selected");
+    if (!el) { trackEl.style.transform = "translateX(0px)"; return; }
+    const viewW = cardsEl.clientWidth;
+    const total = trackEl.scrollWidth;
+    let offset = el.offsetLeft + el.offsetWidth / 2 - viewW / 2;
+    offset = Math.max(0, Math.min(Math.max(0, total - viewW), offset));
+    trackEl.style.transform = `translateX(${-offset}px)`;
+  }
+
+  $effect(() => {
+    const id = selected?.id;
+    const count = visible.length;
+    if (count < 0) return;
+    void tick().then(() => {
+      centerSelected();
+      if (id) cardsEl?.setAttribute("aria-activedescendant", `clip-card-${id}`);
+    });
+  });
+
+  $effect(() => {
+    // 248 = 条 232 + 底边留白 16；浮层打开时窗口向上长高到底边固定。
+    const height = overlayOpen ? 760 : 248;
+    void api.clipboardPopupResize(height).catch(() => undefined);
+  });
+
+  $effect(() => {
+    const id = previewOpen ? selected?.id : null;
+    if (revealed && revealed.id !== id) clearReveal();
+  });
+
+  onMount(() => {
+    void bootstrap();
+    if (barEl) barEl.addEventListener("wheel", onWheel, { passive: false });
+    const stopTheme = watchSystemScheme(() => applyColorScheme(currentTheme));
+    if (!isMockMode) {
+      const register = (promise: Promise<() => void>) => {
+        void promise.then((unlisten) => unlisteners.push(unlisten)).catch(() => undefined);
+      };
+      register(listen("clipboard:changed", () => {
+        if (locked) return;
+        clearTimeout(refreshTimer);
+        refreshTimer = setTimeout(() => { void loadList(); void loadMeta(); }, 150);
+      }));
+      register(listen<ClipStatus>("clipboard:status", (event) => {
+        status = event.payload;
+      }));
+      register(listen("clipboard-popup:shown", () => {
+        resetOnShow();
+        void rehydrate();
+      }));
+      register(listen("clipboard-popup:blurred", () => {
+        handleBlur();
+      }));
+      register(listen("settings:changed", () => {
+        void refreshTheme();
+      }));
+      lockPoll = setInterval(() => void checkLock(), 6000);
+    }
+    return () => {
+      if (barEl) barEl.removeEventListener("wheel", onWheel);
+      stopTheme();
+      clearTimeout(searchTimer);
+      clearTimeout(refreshTimer);
+      clearTimeout(wheelTimer);
+      clearTimeout(toastTimer);
+      clearTimeout(revealTimer);
+      clearInterval(lockPoll);
+      clearInterval(cooldownTimer);
+      for (const unlisten of unlisteners) unlisten();
+      unlisteners = [];
+    };
+  });
+</script>
+
+<svelte:window onkeydown={onKeydown} />
+
+<div class="rd rd-clip rd-clip-s" class:clip-win={!isMockMode}>
+  {#if dismissed && isMockMode}
+    <button type="button" class="clip-recall" onclick={() => { dismissed = false; void rehydrate(); }}>
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8a5 5 0 1 1 1.6 3.7"/><path d="M3 11.6V8h3.6"/></svg>
+      <span>按 <b>⌥⌘V</b> 重新唤起剪贴板条</span>
+    </button>
+  {:else}
+  <div class="clip-bar" bind:this={barEl} data-locked={locked ? "" : undefined} role="application" aria-label="一览剪贴板条" hidden={dismissed}>
+    <div class="clip-top">
+      <label class="clip-search" class:clip-search--wide={query.length > 0}>
+        <svg viewBox="0 0 14 14" aria-hidden="true"><circle cx="6.2" cy="6.2" r="4"/><path d="m9.4 9.4 3 3"/></svg>
+        <input class="clip-q" bind:this={qEl} type="search" placeholder="搜索剪贴板… ⌘F" aria-label="搜索剪贴板" spellcheck="false" autocomplete="off" bind:value={query} oninput={onQueryInput} disabled={locked} />
+        <button type="button" class="clip-q-mode" title="切换搜索模式：混合 / 精确 / 模糊 / 正则" hidden={!query.trim()} onclick={cycleMode}>{MODE_LABEL[searchMode]}</button>
+        <button type="button" class="clip-q-clear" aria-label="清除搜索" hidden={!query} onclick={clearSearch}>×</button>
+      </label>
+      <button type="button" class="clip-chip clip-chip--fav" class:is-on={favOnly} aria-pressed={favOnly} title="只看收藏 ⌘D 收藏选中项" onclick={toggleFavOnly} disabled={locked}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.2 9.9 6l4.1.6-3 2.9.7 4.1L8 11.6l-3.7 2 .7-4.1-3-2.9L6.1 6z"/></svg>收藏</button>
+      <span class="clip-vsep" aria-hidden="true"></span>
+      <div class="clip-chips" role="group" aria-label="类型筛选">
+        <button type="button" class="clip-chip" class:is-on={typeFilter === "all"} aria-pressed={typeFilter === "all"} onclick={() => chooseType("all")} disabled={locked}>全部</button>
+        <button type="button" class="clip-chip" class:is-on={typeFilter === "text"} aria-pressed={typeFilter === "text"} onclick={() => chooseType("text")} disabled={locked}>文本</button>
+        <button type="button" class="clip-chip" class:is-on={typeFilter === "link"} aria-pressed={typeFilter === "link"} onclick={() => chooseType("link")} disabled={locked}>链接</button>
+        <button type="button" class="clip-chip" class:is-on={typeFilter === "image"} aria-pressed={typeFilter === "image"} onclick={() => chooseType("image")} disabled={locked}>图片</button>
+        <button type="button" class="clip-chip" class:is-on={typeFilter === "file"} aria-pressed={typeFilter === "file"} onclick={() => chooseType("file")} disabled={locked}>文件</button>
+      </div>
+      <span class="clip-vsep" aria-hidden="true"></span>
+      <div class="clip-chips clip-collchips" role="group" aria-label="集合">
+        <button type="button" class="clip-chip" class:is-on={collectionFilter === null} aria-pressed={collectionFilter === null} onclick={() => chooseCollection(null)} disabled={locked}>全部</button>
+        {#each collections as collection (collection.id)}
+          <button type="button" class="clip-chip" class:is-on={collectionFilter === collection.id} aria-pressed={collectionFilter === collection.id} onclick={() => chooseCollection(collection.id)} disabled={locked}>{collection.name}</button>
+        {/each}
+      </div>
+      <span class="clip-spring"></span>
+      <button type="button" class="clip-topbtn" title="片段：复用型文本模板" onclick={() => openSnippets(null)} disabled={locked}><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M4.4 5 2.2 7l2.2 2M9.6 5l2.2 2-2.2 2M8 3.4 6 10.6"/></svg>片段</button>
+      <button type="button" class="clip-help" aria-label="快捷键速查" title="快捷键速查（?）" onclick={() => (shortcutsOpen = true)}>?</button>
+    </div>
+    <div class="clip-cards" bind:this={cardsEl} role="listbox" aria-label="剪贴板条目" tabindex="0" hidden={visible.length === 0} aria-activedescendant={selected ? `clip-card-${selected.id}` : undefined}>
+      <div class="clip-track" bind:this={trackEl}>
+        {#each visible as item, index (item.id)}
+          <PopupCard
+            {item}
+            {index}
+            {query}
+            selected={selected?.id === item.id}
+            multiIndex={queue.indexOf(item.id)}
+            onSelect={selectItem}
+            onPaste={(target) => void pasteItem(target, false)}
+            onFav={(target) => void toggleFav(target)}
+            onActions={openActionsFor}
+          />
+        {/each}
+      </div>
+    </div>
+    {#if showFailed}
+      <div class="clip-empty clip-s-empty">
+        <div class="clip-empty-title"><svg class="clip-empty-ico is-error" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.2 14.2 13.2H1.8z"/><path d="M8 6.4v3.4M8 11.5v.2"/></svg>读取剪贴板失败</div>
+        <div class="clip-empty-sub">历史库可能正被其他进程占用或已损坏；搜索词与筛选会保留。</div>
+        <div class="clip-empty-actions"><button type="button" class="clip-btn clip-btn--sm clip-btn--primary" onclick={() => void rehydrate()}>重试</button><button type="button" class="clip-btn clip-btn--sm" onclick={() => void openMainPanel()}>打开主面板查看</button></div>
+      </div>
+    {:else if showPausedEmpty}
+      <div class="clip-empty clip-s-empty">
+        <div class="clip-empty-title"><svg class="clip-empty-ico is-warn" viewBox="0 0 16 16" aria-hidden="true"><rect x="4.2" y="3.2" width="2.6" height="9.6" rx=".8" fill="currentColor" stroke="none"/><rect x="9.2" y="3.2" width="2.6" height="9.6" rx=".8" fill="currentColor" stroke="none"/></svg>监听已暂停</div>
+        <div class="clip-empty-sub">暂停期间不会记录新的复制内容；恢复后继续采集，已有历史不受影响。</div>
+        <div class="clip-empty-actions"><button type="button" class="clip-btn clip-btn--sm clip-btn--tint" onclick={() => void togglePause()}>恢复监听（⌘T）</button><button type="button" class="clip-btn clip-btn--sm" onclick={() => void openMainPanel()}>打开主面板</button></div>
+      </div>
+    {:else if showNoHistory}
+      <div class="clip-empty">
+        <div class="clip-empty-title">还没有剪贴板记录</div>
+        <div class="clip-steps">
+          <span class="clip-step"><span class="clip-step-num">1</span>复制任意文字或图片</span>
+          <span class="clip-step-arrow" aria-hidden="true">→</span>
+          <span class="clip-step"><span class="clip-step-num">2</span>按 <kbd>⌥⌘V</kbd> 唤起本条</span>
+          <span class="clip-step-arrow" aria-hidden="true">→</span>
+          <span class="clip-step"><span class="clip-step-num">3</span>用 <kbd>↵</kbd> 粘贴回原应用</span>
+        </div>
+        <div class="clip-empty-actions"><button type="button" class="clip-btn clip-btn--sm" onclick={() => void openMainPanel()}>打开主面板</button><button type="button" class="clip-btn clip-btn--sm" onclick={() => (shortcutsOpen = true)}>查看快捷键</button></div>
+      </div>
+    {:else if showFavEmpty}
+      <div class="clip-empty">
+        <div class="clip-empty-title"><svg class="clip-empty-ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.2 9.9 6l4.1.6-3 2.9.7 4.1L8 11.6l-3.7 2 .7-4.1-3-2.9L6.1 6z"/></svg>还没有收藏</div>
+        <div class="clip-empty-sub">按 ⌘D 收藏常用内容，收藏不会改变列表顺序与当前选中</div>
+        <div class="clip-empty-actions"><button type="button" class="clip-btn clip-btn--sm" onclick={() => { resetAllFilters(); qEl?.focus(); }}>查看全部（Esc）</button><button type="button" class="clip-btn clip-btn--sm" onclick={() => (shortcutsOpen = true)}>查看快捷键</button></div>
+      </div>
+    {:else if showNoResult}
+      <div class="clip-empty">
+        <div class="clip-empty-title"><svg class="clip-empty-ico" viewBox="0 0 16 16" aria-hidden="true"><circle cx="6.8" cy="6.8" r="4"/><path d="m10 10 3.4 3.4"/></svg><span>{searchError ? `搜索出错：${searchError}` : query.trim() ? `没有匹配 “${query.trim()}” 的内容` : "没有匹配当前筛选的内容"}</span></div>
+        <div class="clip-empty-sub">输入即搜 · 大小写不敏感 · 空格分词 AND · 可叠加筛选条件</div>
+        <div class="clip-empty-actions"><button type="button" class="clip-btn clip-btn--sm" onclick={() => { if (query) clearSearch(); else resetAllFilters(); }}>清除搜索（Esc）</button><button type="button" class="clip-btn clip-btn--sm" onclick={() => (shortcutsOpen = true)}>查看快捷键</button></div>
+      </div>
+    {/if}
+    <div class="clip-foot">
+      {#if canPaste}
+        <div class="clip-keys"><span><kbd>↵</kbd> 粘贴</span><span><kbd>⌥↵</kbd> 纯文本</span><span><kbd>⌘↵</kbd> 仅复制</span><span><kbd>空格</kbd> 预览</span><span><kbd>⌘D</kbd> 收藏</span></div>
+      {:else}
+        <span class="clip-fallback"><svg class="clip-ficon" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M8 4.6v4M8 11.1v.2"/></svg><span>直接粘贴需要辅助功能权限 · <button type="button" class="clip-linkbtn" onclick={() => void api.openAccessibilitySettings()}>去开启</button><span class="clip-fallback-sep">｜</span><button type="button" class="clip-linkbtn" onclick={() => { if (selected) void copySelected(selected); }}>仅复制</button></span></span>
+      {/if}
+      <div class="clip-footnote"><b>{favOnly ? "收藏" : collectionFilter !== null ? (collections.find((entry) => entry.id === collectionFilter)?.name ?? "—") : "全部"}</b><span class="dot">·</span><span>{selectedIndex >= 0 ? selectedIndex + 1 : 0} / {visible.length}</span></div>
+    </div>
+    {#if locked}
+      <LockZone formOpen={lockFormOpen} bind:passcode message={lockCooldown > 0 ? `请 ${lockCooldown} 秒后再试` : lockMessage} error={lockError} busy={unlocking} cooldown={lockCooldown} onUnlockClick={() => { lockFormOpen = true; lockMessage = ""; lockError = false; }} onCancel={() => { lockFormOpen = false; passcode = ""; lockMessage = ""; lockError = false; }} onSubmit={(code) => void submitUnlock(code)} />
+    {/if}
+  </div>
+
+  {#if status?.paused && !locked && !dismissed}
+    <div class="clip-paused-banner"><span class="clip-paused-dot"></span>采集已暂停 · <kbd>⌘T</kbd> 恢复</div>
+  {/if}
+
+  {#if query.trim() && !previewOpen && !filtersOpen && !actionsOpen && !shortcutsOpen && !snippetsOpen && !organizeOpen && !trashOpen && !confirmOpen && !importOpen && resultNotice === null}
+    <div class="clip-search-pop">
+      <span class="clip-suggest-lbl">建议</span>
+      {#each searchSuggestions as suggestion (suggestion.key)}
+        <button type="button" class="clip-fchip" onclick={suggestion.apply}>{suggestion.label}{#if suggestion.count !== null}<span class="n">{suggestion.count}</span>{/if}</button>
+      {/each}
+    </div>
+  {/if}
+
+  {#if previewOpen && selected}
+    <PreviewPop
+      item={selected}
+      revealed={revealed?.id === selected.id ? revealed : null}
+      {query}
+      onClose={closePreview}
+      onToggleFav={() => selected && void toggleFav(selected)}
+      onCopy={() => selected && void copySelected(selected)}
+      onPaste={() => selected && void pasteItem(selected, false)}
+      onToggleReveal={() => void toggleReveal()}
+      onCopyOcr={() => { if (selected?.ocr_text) void api.clipboardPasteText(selected.ocr_text, "copy").then((result) => flash(result.message || "已复制图片文字")).catch(() => flash("复制失败")); }}
+    />
+  {/if}
+
+  {#if editOpen && selected}
+    <EditRenamePop mode="edit" sub={editSub} bind:value={editValue} error={editError} busy={editBusy} onSave={() => void saveEdit()} onCancel={() => (editOpen = false)} />
+  {/if}
+  {#if renameOpen && selected}
+    <EditRenamePop mode="rename" sub={renameSub} bind:value={renameValue} error={renameError} busy={renameBusy} onSave={() => void saveRename()} onCancel={() => (renameOpen = false)} />
+  {/if}
+
+  {#if filtersOpen}
+    <FiltersPop
+      {typeFilter}
+      {favOnly}
+      {sourceFilter}
+      {tagFilter}
+      {collectionFilter}
+      {sortMode}
+      {sources}
+      {tags}
+      {collections}
+      shownCount={visible.length}
+      onType={chooseType}
+      onSource={(value) => { sourceFilter = value; void loadList(); }}
+      onTag={(value) => { tagFilter = value; void loadList(); }}
+      onCollection={chooseCollection}
+      onSort={(value) => { sortMode = value; }}
+      onFavOnly={(value) => { favOnly = value; void loadList(); }}
+      onReset={() => { resetAllFilters(); }}
+      onClose={() => (filtersOpen = false)}
+    />
+  {/if}
+
+  {#if actionsOpen}
+    <ActionsPop selected={selected} onAction={handleAction} onClose={() => (actionsOpen = false)} />
+  {/if}
+
+  {#if shortcutsOpen}
+    <ShortcutsPop onClose={() => (shortcutsOpen = false)} />
+  {/if}
+
+  {#if showStack}
+    <StackPop
+      {queue}
+      {itemsById}
+      busy={stackBusy}
+      onPasteOne={(id) => void pasteQueueOne(id)}
+      onRemove={removeFromQueue}
+      onClear={clearQueue}
+      onPasteNext={() => void pasteQueueNext()}
+      onPasteAll={() => void pasteQueueAll()}
+      onClose={() => (stackHidden = true)}
+    />
+  {/if}
+
+  {#if snippetsOpen}
+    <SnippetsPop
+      {snippets}
+      startEditor={snippetStartEditor}
+      onClose={() => (snippetsOpen = false)}
+      onPaste={(snippet, rendered) => void pasteSnippet(snippet, rendered)}
+      onCopy={(_snippet, rendered) => void copySnippet(rendered)}
+      onSave={saveSnippet}
+      onDelete={deleteSnippet}
+    />
+  {/if}
+
+  {#if organizeOpen && selected}
+    <OrganizePop item={selected} allTags={tags} {collections} onClose={() => (organizeOpen = false)} onSave={saveOrganize} onCreateCollection={createCollection} onDeleteCollection={deleteCollection} />
+  {/if}
+
+  {#if trashOpen}
+    <TrashPop items={trash} loading={trashLoading} onRestore={(ids) => void restoreTrash(ids)} onClearAll={() => void clearTrash()} onClose={() => (trashOpen = false)} />
+  {/if}
+
+  {#if confirmOpen}
+    <div class="clip-confirm-wrap" role="dialog" aria-live="polite" aria-label="破坏性操作确认">
+      <div class="clip-confirm clip-s-confirm">
+        <div class="clip-s-cf-head">
+          <span class="clip-s-cf-ico" class:is-busy={confirmBusy}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4.6h10M6 4.6V3.2h4v1.4M4.2 4.6l.6 8.4h6.4l.6-8.4"/></svg></span>
+          <h2>{confirmBusy ? "正在移入最近删除…" : "删除所选条目？"}</h2>
+        </div>
+        <p class="clip-s-cf-lead">{confirmBusy ? `正在处理 ${confirmIds.length} 条内容，请稍候。` : `${confirmIds.length} 条内容将移入最近删除，7 天内可恢复，不会影响其它历史。`}</p>
+        <div class="clip-s-cf-ctx">
+          {#each confirmItems.slice(0, 4) as item, index (item.id)}
+            <div class="clip-s-cf-line"><span class="clip-s-cf-num">{index + 1}</span><b>{sourceName(item)}</b><span class="tag">{typeLabel(item)}</span><span class="clip-s-cf-txt">{item.name || item.preview}</span></div>
+          {/each}
+          {#if confirmItems.length > 4}<div class="clip-s-cf-line"><span class="clip-s-cf-txt">… 另外 {confirmItems.length - 4} 条</span></div>{/if}
+        </div>
+        {#if confirmBusy}
+          <div class="clip-s-prog">
+            <div class="clip-s-prog-top"><span>正在处理…</span><b>{confirmProgress}%</b></div>
+            <div class="clip-s-prog-bar"><i style={`width:${confirmProgress}%`}></i></div>
+          </div>
+        {/if}
+        <div class="clip-actions">
+          <button type="button" class="clip-btn" disabled={confirmBusy} onclick={() => (confirmOpen = false)}>取消</button>
+          <button type="button" class="clip-btn clip-btn--danger-solid" disabled={confirmBusy} onclick={() => void runConfirmDelete()}>移入最近删除</button>
+        </div>
+      </div>
+    </div>
+  {/if}
+
+  {#if importOpen || resultNotice}
+    <ImportPop
+      preview={importOpen ? importPreview : null}
+      busy={importBusy}
+      progress={importProgress}
+      result={resultNotice}
+      onClose={() => { if (!importBusy) { importOpen = false; importPreview = null; } }}
+      onCancel={() => { if (!importBusy) { importOpen = false; importPreview = null; } }}
+      onConfirm={() => void confirmImport()}
+      onReveal={(path) => void revealPath(path)}
+      onResultClose={() => (resultNotice = null)}
+    />
+  {/if}
+
+  {/if}
+  {#if toast}
+    <div class="clip-toast" role="status" aria-live="polite">{toast}</div>
+  {/if}
+</div>

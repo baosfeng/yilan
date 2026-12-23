@@ -122,6 +122,7 @@ pub fn run() {
             clipboard::popup::clipboard_popup_hide,
             clipboard::popup::clipboard_popup_toggle,
             clipboard::popup::clipboard_popup_show,
+            clipboard::popup::clipboard_popup_open_panel,
             token::commands::token_status,
             token::commands::token_snapshot,
             token::commands::token_detail,

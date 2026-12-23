@@ -10,6 +10,7 @@
   import SystemPage from "./lib/system/SystemPage.svelte";
   import NetworkPage from "./lib/NetworkPage.svelte";
   import ClipboardPage from "./lib/clipboard/ClipboardPage.svelte";
+  import ClipboardPopup from "./lib/clipboard/ClipboardPopup.svelte";
   import SnipPage from "./lib/snip/SnipPage.svelte";
   import TokenPage from "./lib/token/TokenPage.svelte";
   import BillingPage from "./lib/billing/BillingPage.svelte";
@@ -36,6 +37,8 @@
   const windowParams = new URLSearchParams(location.search);
   const isSettingsWindow = windowParams.get("window") === "settings";
   const settingsTab = windowParams.get("tab");
+  // 剪贴板底部弹出条是独立窗口（label clipboard-popup）：?window=clipboard-popup 只渲染弹出条。
+  const isClipboardPopupWindow = windowParams.get("window") === "clipboard-popup";
 
   /// 默认顺序与文案来自 settings/defaults（与 core DEFAULT_PANEL_TABS 同步）；
   /// 实际渲染顺序由 settings.order.panelTabs 经 resolvePanelTabs 决定（遗漏页追加在末尾）。
@@ -129,7 +132,7 @@
 
   /// ? 打开速查：仅面板模式、焦点不在输入类元素、浮层未开、无 ⌘/Ctrl/Alt 修饰（Shift 用来打 ?）。
   function onPanelKeydown(event: KeyboardEvent): void {
-    if (overlayParams || isSettingsWindow) return;
+    if (overlayParams || isSettingsWindow || isClipboardPopupWindow) return;
     if (event.defaultPrevented) return;
     if (event.metaKey || event.ctrlKey || event.altKey) return;
     if (event.key !== "?" || shortcutsOpen || isEditableTarget(event.target)) return;
@@ -138,7 +141,7 @@
   }
 
   onMount(() => {
-    if (overlayParams || isSettingsWindow) return;
+    if (overlayParams || isSettingsWindow || isClipboardPopupWindow) return;
     const stopTheme = watchSystemScheme(() => {
       if (panelSettings) applyColorScheme(panelSettings.appearance.theme);
     });
@@ -306,7 +309,9 @@
 
 <svelte:window onkeydown={onPanelKeydown} />
 
-{#if isSettingsWindow}
+{#if isClipboardPopupWindow}
+  <ClipboardPopup />
+{:else if isSettingsWindow}
   <SettingsWindow initialTab={settingsTab} />
 {:else if overlayParams}
   <SnipOverlay

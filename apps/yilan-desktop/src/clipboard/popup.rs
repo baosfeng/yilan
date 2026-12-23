@@ -17,16 +17,18 @@ use super::ClipboardState;
 use yilan_core::settings2::features::{monitor_index_at, PanelMonitor};
 
 pub const POPUP_LABEL: &str = "clipboard-popup";
-pub const DEFAULT_HEIGHT: f64 = 232.0;
+/// 条本身高 232 + 底部留白 16（与原型 CSS `.clip-bar { bottom: 16px }` 对齐，避免顶边被窗口裁掉）。
+pub const DEFAULT_HEIGHT: f64 = 248.0;
 /// 弹出条上沿浮层的最高窗口高度（逻辑 pt）：条上方 260 + 浮层最大 ~480 + 余量。
 pub const MAX_HEIGHT: f64 = 780.0;
 const MAX_WIDTH: f64 = 1100.0;
 const WIDTH_RATIO: f64 = 0.86;
-const BOTTOM_GAP: f64 = 16.0;
 /// 前端监听：显示时重置搜索/浮层并刷新列表。
 pub const SHOWN_EVENT: &str = "clipboard-popup:shown";
 /// 前端监听：失焦（点击条外）——由前端判断是否收起。
 pub const BLURRED_EVENT: &str = "clipboard-popup:blurred";
+/// 前端监听：窗口高度已按浮层高度调整（仅诊断用）。
+pub const SHOWN_RESIZED_EVENT: &str = "clipboard-popup:resized";
 
 /// 计算一次浮层窗口的物理矩形（纯函数，可单测）。
 /// `screen_*` 与返回值 `x/y` 为物理像素（左上原点）；`width/height` 为逻辑 pt。
@@ -56,12 +58,13 @@ pub fn popup_frame(
     let screen_w_pt = screen_w / scale;
     let screen_h_pt = screen_h / scale;
     let width = MAX_WIDTH.min(screen_w_pt * WIDTH_RATIO).max(320.0);
-    let available = (screen_h_pt - dock_inset - BOTTOM_GAP - 8.0).max(DEFAULT_HEIGHT);
+    let available = (screen_h_pt - dock_inset - 8.0).max(DEFAULT_HEIGHT);
     let height = height.clamp(DEFAULT_HEIGHT, available).min(MAX_HEIGHT);
     let width_px = width * scale;
     let height_px = height * scale;
     let x = screen_x + (screen_w - width_px) / 2.0;
-    let bottom = screen_y + screen_h - (dock_inset + BOTTOM_GAP) * scale;
+    // 窗口底边贴 visibleFrame 底（Dock 上沿）；条自身的 16px 底部留白由 CSS .clip-bar{bottom:16px} 提供。
+    let bottom = screen_y + screen_h - dock_inset * scale;
     PopupFrame {
         x: x.round(),
         y: (bottom - height_px).round(),
@@ -211,7 +214,7 @@ fn working_monitor(app: &AppHandle, window: &WebviewWindow) -> Option<tauri::Mon
     }
     if let Ok(point) = app.cursor_position() {
         let rects: Vec<PanelMonitor> = monitors.iter().map(monitor_rect).collect();
-        if let Some(index) = monitor_index_at(&rects, point.x as f64, point.y as f64) {
+        if let Some(index) = monitor_index_at(&rects, point.x, point.y) {
             return monitors.into_iter().nth(index);
         }
     }
@@ -346,7 +349,7 @@ pub fn clipboard_popup_resize(window: tauri::WebviewWindow, app: AppHandle, heig
         }
         let _ = window.set_position(PhysicalPosition::new(position.x, y.round() as i32));
     }
-    let _ = app.emit(SHOWN_EVENT + ":resized", height);
+    let _ = app.emit(SHOWN_RESIZED_EVENT, height);
 }
 
 #[tauri::command]
@@ -357,6 +360,13 @@ pub fn clipboard_popup_hide(app: AppHandle) {
 #[tauri::command]
 pub fn clipboard_popup_toggle(app: AppHandle, state: tauri::State<'_, Arc<ClipboardState>>) {
     toggle(&app, state.inner());
+}
+
+/// 收起弹出条并唤起主面板（空态 / 动作菜单的「打开主面板」出口）。
+#[tauri::command]
+pub fn clipboard_popup_open_panel(app: AppHandle) {
+    hide(&app);
+    crate::panel::show(&app, None, None);
 }
 
 #[tauri::command]
@@ -370,11 +380,11 @@ mod tests {
 
     #[test]
     fn frame_is_bottom_centered_on_1280_screen() {
-        let frame = popup_frame(0.0, 0.0, 1280.0, 800.0, 1.0, 0.0, 232.0);
+        let frame = popup_frame(0.0, 0.0, 1280.0, 800.0, 1.0, 0.0, DEFAULT_HEIGHT);
         assert_eq!(frame.width, 1100.0);
-        assert_eq!(frame.height, 232.0);
+        assert_eq!(frame.height, 248.0);
         assert_eq!(frame.x, 90.0);
-        // 底边距 16：y = 800 - 16 - 232
+        // 窗口底 = 屏底 800，窗口高 248 = 条 232 + 底部留白 16：y = 800 - 248
         assert_eq!(frame.y, 552.0);
     }
 
@@ -382,17 +392,17 @@ mod tests {
     fn frame_avoids_dock_and_clamps_height() {
         let frame = popup_frame(0.0, 0.0, 1440.0, 900.0, 1.0, 70.0, 900.0);
         assert_eq!(frame.width, 1100.0);
-        // 900 - 70(Dock) - 16 - 8 = 806 → 上限 780
+        // 900 - 70(Dock) - 8 = 822 → 上限 780
         assert_eq!(frame.height, MAX_HEIGHT);
-        assert_eq!(frame.y, 900.0 - 70.0 - 16.0 - MAX_HEIGHT);
+        assert_eq!(frame.y, 900.0 - 70.0 - MAX_HEIGHT);
     }
 
     #[test]
     fn width_scales_with_narrow_screens_and_retina() {
-        let frame = popup_frame(0.0, 0.0, 2048.0, 1536.0, 2.0, 0.0, 232.0);
-        // 1024pt 屏 → 880.64pt 宽，物理居中
+        let frame = popup_frame(0.0, 0.0, 2048.0, 1536.0, 2.0, 0.0, DEFAULT_HEIGHT);
+        // 1024pt 屏 → 880.64pt 宽，物理居中：x = round((2048 - 1761.28) / 2) = 143
         assert!((frame.width - 880.64).abs() < 0.01);
-        assert!((frame.x - 133.36).abs() < 0.01);
-        assert_eq!(frame.y, 1536.0 - 32.0 - 464.0);
+        assert_eq!(frame.x, 143.0);
+        assert_eq!(frame.y, 1536.0 - 248.0 * 2.0);
     }
 }
