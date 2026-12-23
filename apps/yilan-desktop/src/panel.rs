@@ -21,8 +21,6 @@ static PANEL_VISIBLE: AtomicBool = AtomicBool::new(false);
 
 /// 托盘图标下沿到面板的间距（物理像素，沿用旧行为）。
 const TRAY_GAP: f64 = 6.0;
-/// 热键唤起时面板距屏幕下沿的间距（物理像素，沿用旧行为）。
-const BOTTOM_GAP: f64 = 8.0;
 
 pub fn create(app: &App) -> tauri::Result<()> {
     // 开发/截图：YILAN_INITIAL_TAB=system 可直达指定页。
@@ -96,8 +94,6 @@ pub fn create(app: &App) -> tauri::Result<()> {
 enum Anchor<'a> {
     /// 托盘图标矩形（点击事件带，或菜单事件用托盘当前位置兜底）：贴其下沿居中。
     Tray(&'a tauri::Rect),
-    /// 全局热键：目标屏底部居中（既有行为）。
-    Bottom,
     /// 拿不到托盘矩形：位置不动（既有行为），只应用尺寸。
     Keep,
 }
@@ -133,20 +129,6 @@ pub fn show(app: &AppHandle, rect: Option<tauri::Rect>, tab: Option<&str>) {
         navigate_tab(&window, tab);
     }
 
-    if window.show().is_ok() {
-        let _ = window.set_focus();
-        notify_visibility(app, true);
-        crate::clipboard::capture::capture_on_panel_open(app);
-    }
-}
-
-/// 全局热键唤起（调用方已 `record_target`）：沿用目标屏底部居中，应用 `clipboard.panel*` 设置。
-pub fn show_from_hotkey(app: &AppHandle) {
-    let Some(window) = app.get_webview_window(PANEL_LABEL) else {
-        return;
-    };
-    let clipboard_page = current_tab(&window) == "clipboard";
-    apply_geometry(app, &window, Anchor::Bottom, clipboard_page);
     if window.show().is_ok() {
         let _ = window.set_focus();
         notify_visibility(app, true);
@@ -318,10 +300,6 @@ fn apply_geometry(
                 };
                 (rx + rw / 2.0 - panel_w / 2.0, ry + rh + TRAY_GAP)
             }
-            Anchor::Bottom => (
-                screen.x + (screen.width - panel_w) / 2.0,
-                screen.y + screen.height - panel_h - BOTTOM_GAP,
-            ),
         }
     };
     let (x, y) = clamp_panel_origin(origin.0, origin.1, panel_w, panel_h, screen);
