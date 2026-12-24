@@ -169,9 +169,9 @@ pub fn report(table: &PriceTable, now_ms: i64, events: &[TokenEvent]) -> TokenBl
 
     let burn_window_ms = (now_ms - burn_start).max(0);
     let burn_tokens_per_min = (burn.requests > 0 && burn_window_ms > 0)
-        .then(|| burn.usage.total() as f64 / (burn_window_ms as f64 / 60_000.0));
+        .then_some(burn.usage.total() as f64 / (burn_window_ms as f64 / 60_000.0));
     let burn_cost_per_hour = (burn.priced > 0 && burn_window_ms > 0)
-        .then(|| burn.cost / (burn_window_ms as f64 / 3_600_000.0));
+        .then_some(burn.cost / (burn_window_ms as f64 / 3_600_000.0));
     let remaining_ms = (end_ms - now_ms).max(0);
     let remaining_min = remaining_ms as f64 / 60_000.0;
     let projected_tokens =

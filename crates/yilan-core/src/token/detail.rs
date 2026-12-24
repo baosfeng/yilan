@@ -80,7 +80,7 @@ fn cache_detail(range: TokenRange, now_ms: i64, events: &[TokenEvent]) -> TokenC
         "较上一周期"
     };
     let saved_ratio = (total.usage.uncached_in > 0)
-        .then(|| total.usage.cache_read as f64 / total.usage.uncached_in as f64);
+        .then_some(total.usage.cache_read as f64 / total.usage.uncached_in as f64);
     let compare_note = match (hit_rate, previous_hit_rate) {
         (Some(current), Some(previous)) => {
             format!("{:+.1} 个百分点", (current - previous) * 100.0)
@@ -218,7 +218,7 @@ fn hit_rate_series(grid: &Grid, events: &[TokenEvent]) -> Vec<Option<f64>> {
         .zip(uncached.iter())
         .map(|(read, uncached)| {
             let denominator = read.saturating_add(*uncached);
-            (denominator > 0).then(|| *read as f64 / denominator as f64)
+            (denominator > 0).then_some(*read as f64 / denominator as f64)
         })
         .collect()
 }
