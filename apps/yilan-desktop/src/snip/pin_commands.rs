@@ -55,6 +55,7 @@ pub fn snip_pin_create(
     png_base64: Option<String>,
     group: Option<String>,
 ) -> Result<u64, String> {
+    #[cfg(target_os = "macos")]
     let state = state.inner().clone();
     let bytes = match (bytes, png_base64, path) {
         (Some(bytes), _, _) if !bytes.is_empty() => bytes,

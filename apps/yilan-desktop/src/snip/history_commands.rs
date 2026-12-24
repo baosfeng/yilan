@@ -9,7 +9,9 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::Serialize;
-use tauri::{AppHandle, Manager, State};
+#[cfg(target_os = "macos")]
+use tauri::Manager;
+use tauri::{AppHandle, State};
 use yilan_core::snip::beautify::OutputPreset;
 use yilan_core::snip::history::{AnnotationSidecar, RectJson, SnipHistoryEntry, SIDECAR_VERSION};
 use yilan_core::snip::OutputStyle;
@@ -296,13 +298,13 @@ pub fn snip_history_reopen(app: AppHandle, id: String) -> Result<HistoryReopenDt
             }
             return Err(error);
         }
+        Ok(dto)
     }
     #[cfg(not(target_os = "macos"))]
     {
-        let _ = &app;
-        return Err("历史标注窗仅支持 macOS".to_string());
+        let _ = (&app, &dto);
+        Err("历史标注窗仅支持 macOS".to_string())
     }
-    Ok(dto)
 }
 
 /// 历史编辑底图 + 原标注。

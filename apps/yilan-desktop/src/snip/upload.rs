@@ -173,7 +173,8 @@ fn truncate(text: &str, max_chars: usize) -> String {
     out
 }
 
-#[cfg(test)]
+/// 上传脚本按 /bin/sh 约定执行；Windows 上不编译这组脚本测试。
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
     use std::fs;

@@ -190,6 +190,8 @@ pub fn capture(
     port: &dyn ClipboardPort,
     options: &ScrollOptions,
 ) -> Result<ScrollOutcome, String> {
+    #[cfg(not(target_os = "macos"))]
+    let _ = app;
     let scale = display.scale();
     if rect.w < 8.0 || rect.h < 8.0 {
         return Err("滚动截图的选区太小".to_string());

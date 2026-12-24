@@ -987,6 +987,7 @@ pub struct UploadResultDto {
 }
 
 /// 选区压平结果（送入 OCR / 贴图 / 上传前的公共一步）。
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 struct FlattenedRegion {
     png: Vec<u8>,
     /// 选区左上角的全局 CG 点（贴图落点）。
