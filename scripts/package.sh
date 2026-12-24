@@ -74,7 +74,10 @@ if [ "$CHECK_ONLY" -eq 0 ]; then
   fi
   pnpm --dir ui build
 
-  ARGS=(--config apps/yilan-desktop/tauri.conf.json --bundles "$BUNDLES_ARG")
+  # 不传 --config：CLI 会把 --config 作为叠加层合并到「主配置 + 平台配置」之后，
+  # 等于把 tauri.conf.json 的 productName 又盖回平台覆盖值（Windows 打回中文名导致 WiX 失败）。
+  # Tauri CLI 在 workspace 根能自动发现 apps/yilan-desktop/tauri.conf.json，并按目标平台合并 tauri.<platform>.conf.json。
+  ARGS=(--bundles "$BUNDLES_ARG")
   if [ -n "$TARGET" ]; then
     ARGS+=(--target "$TARGET")
   fi

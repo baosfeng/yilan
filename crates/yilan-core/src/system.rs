@@ -255,7 +255,7 @@ pub fn disk_rates(prev: &[DiskCounters], now: &[DiskCounters], dt_ms: u64) -> Di
     DiskRates {
         read_bps: read_bytes as f64 / dt,
         write_bps: write_bytes as f64 / dt,
-        iops: has_ops.then(|| ops as f64 / dt),
+        iops: has_ops.then_some(ops as f64 / dt),
         busy_percent: has_busy.then(|| {
             let ratio = busy_ns as f64 / (dt_ms as f64 * 1_000_000.0) * 100.0;
             ratio.clamp(0.0, 100.0) as f32
@@ -356,7 +356,7 @@ pub fn gpu_temp_average(values: &[f32]) -> Option<f32> {
             count += 1;
         }
     }
-    (count > 0).then(|| (sum / count as f64) as f32)
+    (count > 0).then_some((sum / count as f64) as f32)
 }
 
 /// IOReport 能量计数的原生单位 → 焦耳；只认 `mJ` / `uJ` / `nJ`。

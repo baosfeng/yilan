@@ -15,6 +15,8 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
+  # GitHub runner 访问 USTC 镜像会超时重试；CI 覆盖回 crates.io 官方稀疏索引（Cargo.lock 源不变）。
+  CARGO_SOURCE_USTC_REGISTRY: "sparse+https://index.crates.io/"
 
 jobs:
   rust:
@@ -46,8 +48,6 @@ jobs:
             librsvg2-dev \
             patchelf
       - uses: pnpm/action-setup@v4
-        with:
-          version: 11
       - uses: actions/setup-node@v6
         with:
           node-version: 22
@@ -57,6 +57,21 @@ jobs:
         run: |
           pnpm install --frozen-lockfile
           pnpm --dir ui build
+      # Windows runner 的 OpenSSL 未导出 OPENSSL_*：bundled-sqlcipher 编译需要 headers 与 libcrypto.lib。
+      - name: Configure OpenSSL (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $root = Join-Path $env:ProgramFiles 'OpenSSL'
+          $include = Join-Path $root 'include'
+          $lib = @(
+            (Join-Path $root 'lib\VC\x64\MD'),
+            (Join-Path $root 'lib\VC\x64\MT'),
+            (Join-Path $root 'lib')
+          ) | Where-Object { Test-Path (Join-Path $_ 'libcrypto.lib') } | Select-Object -First 1
+          if (-not (Test-Path $include) -or -not $lib) { throw "OpenSSL dev files not found under $root" }
+          "OPENSSL_INCLUDE_DIR=$include" >> $env:GITHUB_ENV
+          "OPENSSL_LIB_DIR=$lib" >> $env:GITHUB_ENV
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
@@ -74,8 +89,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v4
-        with:
-          version: 11
       - uses: actions/setup-node@v6
         with:
           node-version: 22
@@ -91,6 +104,9 @@ jobs:
     name: bundle (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
+    # CI 无 Apple 签名证书：macOS 打包走 ad-hoc，只验证出包与自检；正式签名由 release.yml secrets 负责。
+    env:
+      YILAN_ALLOW_ADHOC: "1"
     strategy:
       fail-fast: false
       matrix:
@@ -116,12 +132,25 @@ jobs:
             librsvg2-dev \
             patchelf
       - uses: pnpm/action-setup@v4
-        with:
-          version: 11
       - uses: actions/setup-node@v6
         with:
           node-version: 22
           cache: pnpm
+      # Windows runner 的 OpenSSL 未导出 OPENSSL_*：bundled-sqlcipher 编译需要 headers 与 libcrypto.lib。
+      - name: Configure OpenSSL (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $root = Join-Path $env:ProgramFiles 'OpenSSL'
+          $include = Join-Path $root 'include'
+          $lib = @(
+            (Join-Path $root 'lib\VC\x64\MD'),
+            (Join-Path $root 'lib\VC\x64\MT'),
+            (Join-Path $root 'lib')
+          ) | Where-Object { Test-Path (Join-Path $_ 'libcrypto.lib') } | Select-Object -First 1
+          if (-not (Test-Path $include) -or -not $lib) { throw "OpenSSL dev files not found under $root" }
+          "OPENSSL_INCLUDE_DIR=$include" >> $env:GITHUB_ENV
+          "OPENSSL_LIB_DIR=$lib" >> $env:GITHUB_ENV
       - uses: dtolnay/rust-toolchain@stable
       - uses: swatinem/rust-cache@v2
         with:

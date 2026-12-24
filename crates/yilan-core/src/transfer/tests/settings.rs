@@ -70,10 +70,12 @@ fn window_and_threshold_drive_acceptance() {
 
 #[test]
 fn receive_dir_must_be_absolute() {
-    assert_eq!(
-        validate_receive_dir("/Users/bsfeng/Downloads/局域网互传"),
-        Ok("/Users/bsfeng/Downloads/局域网互传")
-    );
+    // 绝对路径按各平台构造（Windows 的 /Users/... 不算绝对路径）；保留中文目录名验证 Unicode。
+    let absolute = std::env::temp_dir()
+        .join("局域网互传")
+        .to_string_lossy()
+        .into_owned();
+    assert_eq!(validate_receive_dir(&absolute), Ok(absolute.as_str()));
     assert!(validate_receive_dir("Downloads/局域网互传").is_err());
     assert!(validate_receive_dir("").is_err());
     assert_eq!(

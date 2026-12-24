@@ -34,6 +34,7 @@ pub fn open(app: &AppHandle) -> Result<(), String> {
         return Ok(());
     }
     let initial_tab = std::env::var("YILAN_OPEN_SETTINGS_TAB").ok();
+    #[cfg_attr(not(target_os = "macos"), allow(unused_mut))]
     let mut builder = WebviewWindowBuilder::new(
         app,
         SETTINGS_LABEL,

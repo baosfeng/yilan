@@ -133,9 +133,13 @@ mod tests {
     #[test]
     fn detail_of_own_process_reports_threads() {
         let detail = process_detail(std::process::id()).expect("本进程应有详情");
-        assert!(detail.threads.unwrap_or(0) >= 1);
         assert!(detail.mem.unwrap_or(0) > 0);
         assert!(detail.start_ms.is_some());
+        // 线程数只有 macOS 的 proc_pidinfo 提供；Linux / Windows 拿不到给 None（不塞假 0）。
+        #[cfg(target_os = "macos")]
+        assert!(detail.threads.unwrap_or(0) >= 1);
+        #[cfg(not(target_os = "macos"))]
+        assert_eq!(detail.threads, None);
     }
 
     /// macOS：本进程的 rusage 磁盘累计可读；树里至少自己的节点要带值（root 进程可为 None）。

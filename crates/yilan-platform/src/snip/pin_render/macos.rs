@@ -80,7 +80,7 @@ fn read_bitmap(rep: &NSBitmapImageRep, width: u32, height: u32) -> RgbaBuffer {
             pixels[row * tight..(row + 1) * tight].copy_from_slice(&source[from..from + tight]);
         }
         if rep.samplesPerPixel() == 4 && rep.hasAlpha() && !rep.isPlanar() {
-            for pixel in pixels.chunks_exact_mut(4) {
+            for pixel in pixels.as_chunks_mut::<4>().0 {
                 let alpha = u32::from(pixel[3]);
                 if alpha == 0 {
                     pixel[0] = 0;

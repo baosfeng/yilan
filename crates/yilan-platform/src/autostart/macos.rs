@@ -405,7 +405,7 @@ mod imp {
 #[cfg(target_os = "macos")]
 pub use imp::{migrate, set, status};
 
-#[cfg(test)]
+#[cfg(all(test, target_os = "macos"))]
 pub(crate) fn sm_available() -> bool {
     imp::sm_available()
 }

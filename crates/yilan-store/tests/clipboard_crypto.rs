@@ -2,6 +2,7 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
+#[cfg(unix)]
 use std::process::Command;
 
 use yilan_core::clipboard::{ClipDraft, ClipKind};
@@ -59,9 +60,9 @@ fn assert_no_plaintext_in_db_files(dir: &Path, markers: &[&str]) {
             );
         }
     }
-    let db = dir.join("clipboard.db");
     #[cfg(unix)]
     {
+        let db = dir.join("clipboard.db");
         // 真实取证：系统 strings 也读不到。
         if let Ok(output) = Command::new("strings").arg(&db).output() {
             let text = String::from_utf8_lossy(&output.stdout);
@@ -185,6 +186,8 @@ fn backup_to_keeps_encrypted_database_encrypted() {
     let _ = fs::remove_dir_all(&dir);
 }
 
+/// 只读目录需要 unix 权限位；Windows 上不编译（不丢测试，只是不适用）。
+#[cfg(unix)]
 #[test]
 fn failed_rewrap_keeps_plaintext_db_and_connection() {
     let dir = temp_dir("fail");

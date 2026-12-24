@@ -50,7 +50,7 @@ fn compose_canvas(bitmaps: &[Bitmap], plan: &CombinePlan, background: Rgba) -> V
     let width = plan.output_w as usize;
     let height = plan.output_h as usize;
     let mut canvas = vec![0u8; width * height * 4];
-    for pixel in canvas.chunks_exact_mut(4) {
+    for pixel in canvas.as_chunks_mut::<4>().0 {
         pixel.copy_from_slice(&[background.r, background.g, background.b, 255]);
     }
     for (bitmap, spot) in bitmaps.iter().zip(&plan.placements) {

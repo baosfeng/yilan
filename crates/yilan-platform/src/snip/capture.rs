@@ -335,9 +335,13 @@ mod tests {
     #[test]
     fn unknown_display_is_reported_without_panic() {
         let error = capture_region(u32::MAX, &SnipRect::new(0.0, 0.0, 10.0, 10.0));
+        #[cfg(target_os = "macos")]
         assert!(matches!(
             error,
             Err(CaptureError::DisplayUnavailable(_)) | Err(CaptureError::NoDisplays)
         ));
+        // 非 macOS 的抓屏实现返回「当前平台暂不支持截图」，不 panic。
+        #[cfg(not(target_os = "macos"))]
+        assert_eq!(error.unwrap_err().code(), "failed");
     }
 }

@@ -211,7 +211,7 @@ pub fn compose_rgba(
     let height = plan.output_h as usize;
     let bg = style.background;
     let mut out = vec![0u8; width * height * 4];
-    for pixel in out.chunks_exact_mut(4) {
+    for pixel in out.as_chunks_mut::<4>().0 {
         pixel.copy_from_slice(&[bg.r, bg.g, bg.b, 255]);
     }
     let img_left = plan.image_origin_x as f64;

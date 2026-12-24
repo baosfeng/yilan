@@ -85,7 +85,7 @@ impl TokenTotals {
     /// 缓存命中率 = cache_read / (cache_read + uncached_in)；分母 0 返回 None。
     pub fn cache_hit_rate(&self) -> Option<f64> {
         let denom = self.usage.cache_read.saturating_add(self.usage.uncached_in);
-        (denom > 0).then(|| self.usage.cache_read as f64 / denom as f64)
+        (denom > 0).then_some(self.usage.cache_read as f64 / denom as f64)
     }
 }
 

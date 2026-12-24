@@ -459,7 +459,9 @@ mod macos {
     /// `voltage-states9` 的 CFData：每 8 字节 `(freq_hz u32 小端, voltage_mv u32 小端)`。
     pub(super) fn parse_dvfs_mhz(bytes: &[u8]) -> Vec<u32> {
         bytes
-            .chunks_exact(8)
+            .as_chunks::<8>()
+            .0
+            .iter()
             .filter_map(|pair| {
                 let hz = u32::from_le_bytes([pair[0], pair[1], pair[2], pair[3]]);
                 (hz > 0).then_some(hz / 1_000_000)

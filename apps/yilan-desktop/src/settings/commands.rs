@@ -629,11 +629,24 @@ mod tests {
         assert!(labels.contains(&"GitHub Copilot CLI"));
         assert!(labels.contains(&"OpenClaw"));
         let gemini = paths.iter().find(|row| row.id == "gemini").unwrap();
-        assert!(gemini.dir.ends_with(".gemini/tmp"), "{}", gemini.dir);
+        // 用 Path 组件比较：Windows 输出反斜杠，字符串后缀 ".gemini/tmp" 会误判。
+        assert!(
+            Path::new(&gemini.dir).ends_with(Path::new(".gemini").join("tmp")),
+            "{}",
+            gemini.dir
+        );
         let copilot = paths.iter().find(|row| row.id == "copilot").unwrap();
-        assert!(copilot.dir.ends_with(".copilot"), "{}", copilot.dir);
+        assert!(
+            Path::new(&copilot.dir).ends_with(".copilot"),
+            "{}",
+            copilot.dir
+        );
         let openclaw = paths.iter().find(|row| row.id == "openclaw").unwrap();
-        assert!(openclaw.dir.ends_with(".openclaw"), "{}", openclaw.dir);
+        assert!(
+            Path::new(&openclaw.dir).ends_with(".openclaw"),
+            "{}",
+            openclaw.dir
+        );
         assert!(paths.iter().all(|row| !row.present));
     }
 }

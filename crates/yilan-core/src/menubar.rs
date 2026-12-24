@@ -1023,16 +1023,18 @@ mod tests {
         let up = sparkline_rgba(&rising, w, h);
         let down = sparkline_rgba(&falling, w, h);
         assert_eq!(up.len(), 24 * 18 * 4);
-        let painted = up.chunks_exact(4).filter(|px| px[3] > 0).count();
+        let painted = up.as_chunks::<4>().0.iter().filter(|px| px[3] > 0).count();
         assert!(painted > 24, "至少每个 x 列画一笔，实际 {painted}");
         assert_ne!(up, down, "上升与下降的火花线必须不同");
         assert!(up
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .filter(|px| px[3] > 0)
             .all(|px| px[0] == 255 && px[1] == 255 && px[2] == 255));
         // 常数序列画中线（不是空图）
         let flat = sparkline_rgba(&[0.5; 24], w, h);
-        assert!(flat.chunks_exact(4).any(|px| px[3] > 0));
+        assert!(flat.as_chunks::<4>().0.iter().any(|px| px[3] > 0));
     }
 
     #[test]

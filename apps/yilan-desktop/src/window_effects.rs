@@ -11,8 +11,10 @@ use tauri::{AppHandle, Manager, Theme, WebviewWindow};
 use crate::settings::SettingsStore;
 
 /// 面板圆角（逻辑 pt），与前端 `.panel` 的圆角一致。
+#[cfg(target_os = "macos")]
 const PANEL_RADIUS: f64 = 16.0;
 /// 设置窗口圆角（逻辑 pt），贴合 macOS 原生窗口圆角。
+#[cfg(target_os = "macos")]
 const SETTINGS_RADIUS: f64 = 12.0;
 
 /// 开发 / 截图逃生口：设置后跳过 NSGlassEffectView，强行走旧 NSVisualEffectView 分支，

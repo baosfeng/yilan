@@ -11,6 +11,7 @@ use std::time::Duration;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Listener, Manager, State};
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
+#[cfg(target_os = "macos")]
 use tauri_plugin_notification::{NotificationExt, PermissionState};
 use yilan_core::settings2::features::SnipHotkeys;
 use yilan_core::snip::geometry::Rect;
@@ -24,6 +25,7 @@ use crate::settings::SettingsStore;
 /// 重注册完成后的广播：载荷是六个动作的最新状态（设置页据此刷新提示行）。
 pub const HOTKEYS_EVENT: &str = "yilan://snip-hotkeys";
 /// 触发了尚未落地的动作：面板 toast 与系统通知共用这条载荷。
+#[cfg(target_os = "macos")]
 pub const HINT_EVENT: &str = "yilan://snip-hotkey-hint";
 
 /// 一个热键的注册结果（设置页一行提示的唯一数据源）。
@@ -496,6 +498,7 @@ fn restore_pin(state: &Arc<SnipState>) {
 }
 
 /// 可见反馈：日志（一定留痕）+ 事件（面板 toast 可订阅）+ 系统通知（授权时弹）。
+#[cfg(target_os = "macos")]
 fn hint(app: &AppHandle, title: &str, body: &str) {
     eprintln!("yilan: 截图热键提示 · {title}：{body}");
     if let Err(error) = app.emit(
