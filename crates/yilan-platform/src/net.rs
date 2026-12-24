@@ -104,10 +104,14 @@ mod tests {
 
     #[test]
     fn default_route_probe_returns_a_decision_on_this_host() {
-        // 真机应能给出 Some；有/无默认路由都算有效判定（无网时 Some(false)）。
+        // unix 真机能给出 Some；有/无默认路由都算有效判定（无网时 Some(false)）。
+        #[cfg(unix)]
         assert!(
             has_default_route().is_some(),
             "UDP 路由探测在正常主机上不应返回 None"
         );
+        // Windows 的实现尚未接入该探测：拿不到返回 None（不塞假值）。
+        #[cfg(not(unix))]
+        assert_eq!(has_default_route(), None);
     }
 }
