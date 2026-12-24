@@ -75,7 +75,7 @@ fn receive_dir_must_be_absolute() {
         .join("局域网互传")
         .to_string_lossy()
         .into_owned();
-    assert_eq!(validate_receive_dir(&absolute), Ok(absolute));
+    assert_eq!(validate_receive_dir(&absolute), Ok(absolute.as_str()));
     assert!(validate_receive_dir("Downloads/局域网互传").is_err());
     assert!(validate_receive_dir("").is_err());
     assert_eq!(
