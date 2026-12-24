@@ -145,8 +145,24 @@ export const mockSettings = {
     return { enabled, reason: null as string | null };
   },
   about: (): AboutInfo => ({ version: APP_VERSION, build: "m8-dev", repo: "https://github.com/baosfeng/yilan" }),
-  /// 浏览器 mock 不联网：不伪造「有更新」，只返回已是最新。
-  updateCheck: (): UpdateCheckResult => ({ current: APP_VERSION, latest: null, available: false }),
+  /// 浏览器 mock 不联网：默认返回「暂无已发布版本」；`?mockUpdate=available` 仅用于预览有新版本的样式。
+  updateCheck: (): UpdateCheckResult => {
+    const demo =
+      typeof location !== "undefined" &&
+      new URLSearchParams(location.search).get("mockUpdate") === "available";
+    if (!demo) return { current: APP_VERSION, latest: null, available: false };
+    return {
+      current: APP_VERSION,
+      latest: {
+        version: "99.0.0",
+        tag: "v99.0.0",
+        url: "https://github.com/baosfeng/yilan/releases",
+        publishedAt: new Date().toISOString(),
+        notes: "预览：更新说明占位文本。\n- 真实发布说明来自 GitHub Release 的 body。",
+      },
+      available: true,
+    };
+  },
   permissions: (): PermissionState[] => permissions.map((item) => ({ ...item })),
   permissionOpenSettings: (_kind: string) => true,
   /// 浏览器 mock 没有系统弹窗：等待 700ms 模拟系统提示，再于 1.2s 后模拟用户点了允许。
