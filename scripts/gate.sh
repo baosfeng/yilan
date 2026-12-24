@@ -30,7 +30,7 @@ run_step() {
   else
     FAILED=1
     printf '  ✗ %s（末尾日志）\n' "$name"
-    tail -30 "$log" | sed 's/^/    /'
+    tail -120 "$log" | sed 's/^/    /'
   fi
 }
 

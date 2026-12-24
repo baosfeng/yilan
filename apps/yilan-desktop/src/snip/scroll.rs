@@ -26,6 +26,7 @@ pub const SCROLL_STEP_RATIO: f64 = 0.8;
 /// 发出滚轮后等页面重绘的时间（毫秒）。
 pub const SCROLL_SETTLE_MS: u64 = 320;
 /// 首帧之前等覆盖层透明化的时间（毫秒）。
+#[cfg(target_os = "macos")]
 pub const OVERLAY_CLEAR_MS: u64 = 160;
 /// 连续多少帧无变化就停（底部到底 / 懒加载停止）。
 pub const NO_CHANGE_LIMIT: usize = 3;

@@ -20,6 +20,7 @@ pub mod pin_commands;
 #[cfg(target_os = "macos")]
 pub mod pin_geometry;
 pub mod pin_input;
+#[cfg(any(target_os = "macos", test))]
 pub mod pin_menu;
 #[cfg(target_os = "macos")]
 mod pin_menu_native;

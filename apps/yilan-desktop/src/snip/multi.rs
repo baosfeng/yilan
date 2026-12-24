@@ -71,7 +71,7 @@ pub fn stitch_vertical(images: &[Bitmap], gap: u32) -> Result<Bitmap, String> {
         MULTI_BACKGROUND.b,
         MULTI_BACKGROUND.a,
     ];
-    for pixel in rgba.chunks_exact_mut(4) {
+    for pixel in rgba.as_chunks_mut::<4>().0 {
         pixel.copy_from_slice(&background);
     }
     let mut top: usize = 0;
