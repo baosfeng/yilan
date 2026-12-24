@@ -174,4 +174,7 @@ jobs:
       # tauri-action 上传后立即自检：本平台安装包齐全、非空且命名含版本；缺一个即让 job 红。
       - name: 产物自检（安装包齐全且命名含版本）
         shell: bash
+        env:
+          # 未配置 Apple 证书 secrets 时，产物是 ad-hoc 验证包；已配置证书时不放行签名校验失败。
+          YILAN_ALLOW_ADHOC: ${{ secrets.APPLE_CERTIFICATE == '' && '1' || '' }}
         run: bash scripts/package.sh --check-only ${{ matrix.target }}
