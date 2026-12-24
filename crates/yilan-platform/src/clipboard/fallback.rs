@@ -10,7 +10,7 @@ use std::sync::Mutex;
 
 use arboard::Clipboard;
 
-use super::{extension_for_uti, ClipboardContent, ClipboardPort, ClipboardRead, SourceApp};
+use super::{ClipboardContent, ClipboardPort, ClipboardRead, SourceApp};
 
 pub struct FallbackClipboard {
     clipboard: Mutex<Option<Clipboard>>,
@@ -138,9 +138,4 @@ impl ClipboardPort for FallbackClipboard {
     fn idle_seconds(&self) -> Option<f64> {
         None
     }
-}
-
-/// UTI → 扩展名（写回时使用）。
-pub fn fallback_extension(uti: &str) -> &'static str {
-    extension_for_uti(uti)
 }

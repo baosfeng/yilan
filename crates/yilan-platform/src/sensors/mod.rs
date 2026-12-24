@@ -4,11 +4,14 @@
 //! 任一数据源不可用只影响对应项：温度没了不影响风扇，反之亦然；全程不 panic、不塞假值。
 //! 非 macOS：`open()` 返回 None，整块按「—」呈现。
 
+#[cfg(target_os = "macos")]
 use std::collections::HashMap;
 
 #[cfg(target_os = "macos")]
 use yilan_core::sort_sensors;
-use yilan_core::{unique_key, SensorReading, SensorSnapshot};
+#[cfg(target_os = "macos")]
+use yilan_core::unique_key;
+use yilan_core::{SensorReading, SensorSnapshot};
 
 #[cfg(target_os = "macos")]
 mod hid;
@@ -72,6 +75,7 @@ impl SensorProbe {
 }
 
 /// 同名传感器加 `#n` 后缀，保证前端 `key` 稳定唯一。
+#[cfg(target_os = "macos")]
 fn dedupe(sensors: &mut [SensorReading]) {
     let mut seen: HashMap<String, usize> = HashMap::new();
     for sensor in sensors.iter_mut() {

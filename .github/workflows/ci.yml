@@ -104,6 +104,9 @@ jobs:
     name: bundle (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
+    # CI 无 Apple 签名证书：macOS 打包走 ad-hoc，只验证出包与自检；正式签名由 release.yml secrets 负责。
+    env:
+      YILAN_ALLOW_ADHOC: "1"
     strategy:
       fail-fast: false
       matrix:

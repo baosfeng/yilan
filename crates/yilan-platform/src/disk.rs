@@ -278,12 +278,11 @@ mod macos {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, target_os = "macos"))]
 mod tests {
     use super::*;
 
     /// 真机自检：卷列表非空、容量自洽、根卷在最前；SMART 只断言枚举合法。
-    #[cfg(target_os = "macos")]
     #[test]
     fn volumes_and_smart_are_coherent() {
         let volumes = volumes();
