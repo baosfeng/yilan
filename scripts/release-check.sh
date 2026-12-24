@@ -14,7 +14,8 @@ while [ "$#" -gt 0 ]; do
     *) echo "未知参数：$1" >&2; exit 2 ;;
   esac
 done
-bash scripts/sync-version.sh --check
+# stdout 只输出纯版本号（供 preflight 的 GITHUB_OUTPUT 使用）；版本清单与错误走 stderr。
+bash scripts/sync-version.sh --check >&2
 VERSION="$(grep -E '^YILAN_VERSION=' version.env | cut -d= -f2)"
 if [ -z "$TAG" ] && [ "${GITHUB_REF_TYPE:-}" = "tag" ]; then TAG="${GITHUB_REF_NAME:-}"; fi
 if [ -n "$TAG" ] && [ "$TAG" != "v$VERSION" ]; then
