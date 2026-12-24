@@ -28,7 +28,7 @@ pub struct SourceApp {
 }
 
 /// 一次粘贴板读取的内容。
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Hash)]
 pub enum ClipboardContent {
     /// 文本：`rtf` / `html` 是同一粘贴板项的格式原文（多 item 复选时为 None，只留纯文本）。
     Text {

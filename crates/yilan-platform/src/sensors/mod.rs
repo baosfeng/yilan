@@ -6,7 +6,9 @@
 
 use std::collections::HashMap;
 
-use yilan_core::{sort_sensors, unique_key, SensorReading, SensorSnapshot};
+#[cfg(target_os = "macos")]
+use yilan_core::sort_sensors;
+use yilan_core::{unique_key, SensorReading, SensorSnapshot};
 
 #[cfg(target_os = "macos")]
 mod hid;

@@ -188,8 +188,8 @@ impl Frame {
 /// 一行像素的指纹：FNV-1a 变体（不引额外依赖，越界安全）。
 pub fn row_hash(row: &[u8]) -> u64 {
     let mut hash = 0xcbf2_9ce4_8422_2325_u64;
-    for chunk in row.chunks_exact(4) {
-        let word = u32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]) as u64;
+    for chunk in row.as_chunks::<4>().0 {
+        let word = u32::from_le_bytes(*chunk) as u64;
         hash ^= word;
         hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
     }
