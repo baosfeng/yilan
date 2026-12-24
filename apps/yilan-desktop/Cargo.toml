@@ -3,6 +3,7 @@ name = "yilan-desktop"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
 description = "一览：跨平台菜单栏工作台"
 
 [lib]

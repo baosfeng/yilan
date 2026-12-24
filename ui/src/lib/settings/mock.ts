@@ -16,6 +16,7 @@ import type {
   SoundCatalog,
   SoundEntry,
   TokenSettingsOverview,
+  UpdateCheckResult,
 } from "./types";
 
 export { mergeInto };
@@ -143,7 +144,9 @@ export const mockSettings = {
     persist();
     return { enabled, reason: null as string | null };
   },
-  about: (): AboutInfo => ({ version: APP_VERSION, build: "m8-dev", repo: "https://github.com/bsfeng/yilan" }),
+  about: (): AboutInfo => ({ version: APP_VERSION, build: "m8-dev", repo: "https://github.com/baosfeng/yilan" }),
+  /// 浏览器 mock 不联网：不伪造「有更新」，只返回已是最新。
+  updateCheck: (): UpdateCheckResult => ({ current: APP_VERSION, latest: null, available: false }),
   permissions: (): PermissionState[] => permissions.map((item) => ({ ...item })),
   permissionOpenSettings: (_kind: string) => true,
   /// 浏览器 mock 没有系统弹窗：等待 700ms 模拟系统提示，再于 1.2s 后模拟用户点了允许。

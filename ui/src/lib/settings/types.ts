@@ -411,6 +411,26 @@ export interface AboutInfo {
   repo: string;
 }
 
+/// 更新源（GitHub Releases）的最新正式发布（`update_check` 命令，camelCase）。
+export interface UpdateRelease {
+  /// 规范化版本号（无前缀 v）。
+  version: string;
+  tag: string;
+  /// 发布页地址，只接受 GitHub HTTPS。
+  url: string;
+  /// ISO 8601；缺失为空串。
+  publishedAt: string;
+  /// 发布说明正文；缺失为空串。
+  notes: string;
+}
+
+/// 一次更新检查的结果；`latest` 为 null 表示更新源暂无已发布版本。
+export interface UpdateCheckResult {
+  current: string;
+  latest: UpdateRelease | null;
+  available: boolean;
+}
+
 /// 额度实例的运行态（凭据与刷新不在 settings.json，由命令提供）。
 export interface ProviderRow {
   id: string;

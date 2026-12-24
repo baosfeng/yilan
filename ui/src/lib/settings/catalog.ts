@@ -155,7 +155,7 @@ const RAW: Raw[] = [
   ["permissions", "开机自启", "permission-autostart"],
   ["permissions", "刷新权限快照", "permissionRefresh"],
   ["about", "版本 / 构建号 / 项目地址 / 退出"],
-  ["about", "检查更新（未接入更新源）"],
+  ["about", "检查更新"],
 ];
 
 /// 搜索补充词：只放用户会脱口而出、标题里没有的同义词。
