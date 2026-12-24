@@ -25,7 +25,10 @@ pub async fn update_check() -> Result<UpdateCheck, String> {
         .await
         .map_err(|error| transport_error(&error))?;
     let status = response.status().as_u16();
-    let body = response.text().await.map_err(|error| transport_error(&error))?;
+    let body = response
+        .text()
+        .await
+        .map_err(|error| transport_error(&error))?;
     interpret_response(status, &body, current)
 }
 
@@ -41,8 +44,8 @@ fn interpret_response(status: u16, body: &str, current: &str) -> Result<UpdateCh
     if !(200..300).contains(&status) {
         return Err(format!("更新源返回 HTTP {status}"));
     }
-    let payload: serde_json::Value = serde_json::from_str(body)
-        .map_err(|error| format!("更新源响应不是合法 JSON：{error}"))?;
+    let payload: serde_json::Value =
+        serde_json::from_str(body).map_err(|error| format!("更新源响应不是合法 JSON：{error}"))?;
     let release = parse_release(&payload)?;
     Ok(evaluate_update(current, Some(release)))
 }
@@ -103,8 +106,10 @@ mod tests {
         assert!(interpret_response(200, "not json", "0.4.2")
             .unwrap_err()
             .contains("JSON"));
-        assert!(interpret_response(200, r#"{"tag_name":"nightly"}"#, "0.4.2")
-            .unwrap_err()
-            .contains("版本号"));
+        assert!(
+            interpret_response(200, r#"{"tag_name":"nightly"}"#, "0.4.2")
+                .unwrap_err()
+                .contains("版本号")
+        );
     }
 }

@@ -107,7 +107,11 @@ pub fn evaluate_update(current: &str, latest: Option<ReleaseInfo>) -> UpdateChec
 
 /// 解析 GitHub `/releases/latest` 响应。草稿 / 预发布、缺字段、非 GitHub 发布页一律拒绝。
 pub fn parse_release(body: &serde_json::Value) -> Result<ReleaseInfo, String> {
-    let flag = |key: &str| body.get(key).and_then(|value| value.as_bool()).unwrap_or(false);
+    let flag = |key: &str| {
+        body.get(key)
+            .and_then(|value| value.as_bool())
+            .unwrap_or(false)
+    };
     if flag("draft") || flag("prerelease") {
         return Err("更新源返回的是草稿或预发布版本".to_string());
     }
@@ -117,8 +121,7 @@ pub fn parse_release(body: &serde_json::Value) -> Result<ReleaseInfo, String> {
         .map(str::trim)
         .filter(|tag| !tag.is_empty())
         .ok_or_else(|| "更新源响应缺少 tag_name".to_string())?;
-    let version =
-        normalize_version(tag).ok_or_else(|| format!("无法识别的版本号：{tag}"))?;
+    let version = normalize_version(tag).ok_or_else(|| format!("无法识别的版本号：{tag}"))?;
     let url = body
         .get("html_url")
         .and_then(|value| value.as_str())
@@ -127,11 +130,7 @@ pub fn parse_release(body: &serde_json::Value) -> Result<ReleaseInfo, String> {
     if !is_github_release_url(url) {
         return Err(format!("更新源发布地址不可信：{url}"));
     }
-    let text = |key: &str| {
-        body.get(key)
-            .and_then(|value| value.as_str())
-            .unwrap_or("")
-    };
+    let text = |key: &str| body.get(key).and_then(|value| value.as_str()).unwrap_or("");
     Ok(ReleaseInfo {
         version,
         tag: tag.to_string(),
@@ -209,8 +208,16 @@ mod tests {
         );
         assert_eq!(normalize_version("1.2.3+build").as_deref(), Some("1.2.3"));
         for bad in [
-            "", "v", "V", "1.2.3.4", "abc", "1..2", "1.2.", "1.2.3-",
-            "1.2.3-rc..1", "vv1.0.0",
+            "",
+            "v",
+            "V",
+            "1.2.3.4",
+            "abc",
+            "1..2",
+            "1.2.",
+            "1.2.3-",
+            "1.2.3-rc..1",
+            "vv1.0.0",
         ] {
             assert_eq!(normalize_version(bad), None, "{bad} 应被拒绝");
         }
@@ -222,17 +229,35 @@ mod tests {
         assert_eq!(compare_versions("v0.4.2", "0.4.2"), Some(Ordering::Equal));
         assert_eq!(compare_versions("0.5", "0.5.0"), Some(Ordering::Equal));
         assert_eq!(compare_versions("1.10.0", "1.9.9"), Some(Ordering::Greater));
-        assert_eq!(compare_versions("1.2.3+build.1", "1.2.3"), Some(Ordering::Equal));
+        assert_eq!(
+            compare_versions("1.2.3+build.1", "1.2.3"),
+            Some(Ordering::Equal)
+        );
         assert_eq!(compare_versions("not-a-version", "1.0.0"), None);
     }
 
     #[test]
     fn prerelease_orders_below_stable_and_uses_semver_rules() {
-        assert_eq!(compare_versions("0.5.0-rc.1", "0.5.0"), Some(Ordering::Less));
-        assert_eq!(compare_versions("0.5.0-beta", "0.5.0-rc"), Some(Ordering::Less));
-        assert_eq!(compare_versions("0.5.0-rc.2", "0.5.0-rc.10"), Some(Ordering::Less));
-        assert_eq!(compare_versions("0.5.0-1", "0.5.0-alpha"), Some(Ordering::Less));
-        assert_eq!(compare_versions("0.5.0-rc", "0.5.0-rc.1"), Some(Ordering::Less));
+        assert_eq!(
+            compare_versions("0.5.0-rc.1", "0.5.0"),
+            Some(Ordering::Less)
+        );
+        assert_eq!(
+            compare_versions("0.5.0-beta", "0.5.0-rc"),
+            Some(Ordering::Less)
+        );
+        assert_eq!(
+            compare_versions("0.5.0-rc.2", "0.5.0-rc.10"),
+            Some(Ordering::Less)
+        );
+        assert_eq!(
+            compare_versions("0.5.0-1", "0.5.0-alpha"),
+            Some(Ordering::Less)
+        );
+        assert_eq!(
+            compare_versions("0.5.0-rc", "0.5.0-rc.1"),
+            Some(Ordering::Less)
+        );
     }
 
     #[test]
@@ -284,9 +309,11 @@ mod tests {
         assert!(parse_release(&base(json!({ "prerelease": true })))
             .unwrap_err()
             .contains("预发布"));
-        assert!(parse_release(&json!({ "html_url": "https://github.com/a/b" }))
-            .unwrap_err()
-            .contains("tag_name"));
+        assert!(
+            parse_release(&json!({ "html_url": "https://github.com/a/b" }))
+                .unwrap_err()
+                .contains("tag_name")
+        );
         assert!(parse_release(&base(json!({ "tag_name": "nightly" })))
             .unwrap_err()
             .contains("版本号"));
@@ -296,10 +323,12 @@ mod tests {
             "https://github.com/a/b extra",
             "",
         ] {
-            assert!(parse_release(&base(json!({ "html_url": url })))
-                .unwrap_err()
-                .contains("不可信"),
-                "{url} 应被拒绝");
+            assert!(
+                parse_release(&base(json!({ "html_url": url })))
+                    .unwrap_err()
+                    .contains("不可信"),
+                "{url} 应被拒绝"
+            );
         }
         let missing_optional = parse_release(&base(json!({}))).unwrap();
         assert_eq!(missing_optional.published_at, "");
