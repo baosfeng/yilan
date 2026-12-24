@@ -30,7 +30,8 @@ if [ -z "$PY" ]; then
   exit 1
 fi
 
-"$PY" - "$MODE" "$NEW_VERSION" <<'PYEOF'
+# Windows 上 Python 默认用 cp1252 读写文件；version.env / Cargo.toml 带中文注释，统一走 UTF-8 模式。
+"$PY" -X utf8 - "$MODE" "$NEW_VERSION" <<'PYEOF'
 import json, pathlib, re, sys
 
 mode, new_version = sys.argv[1], sys.argv[2]
