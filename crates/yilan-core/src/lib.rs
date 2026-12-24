@@ -23,6 +23,7 @@ pub mod system_sensors;
 pub mod token;
 pub mod transfer;
 pub mod units;
+pub mod update;
 
 pub use menubar::{MenubarConfig, MetricId};
 pub use metrics::MetricsSnapshot;

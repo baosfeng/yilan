@@ -17,6 +17,7 @@ import type {
   SoundCatalog,
   SoundEntry,
   TokenSettingsOverview,
+  UpdateCheckResult,
 } from "./types";
 
 let failureLogged = false;
@@ -163,6 +164,14 @@ export function tokenRebuildIndex(): Promise<void> {
 
 export function aboutInfo(): Promise<AboutInfo> {
   return withMock(() => invoke<AboutInfo>("about_info"), async () => (await mock()).about());
+}
+
+/// 检查更新：查询 GitHub Releases 最新正式版并与当前版本比较；只检查，不下载 / 安装。
+export function checkUpdate(): Promise<UpdateCheckResult> {
+  return withMock(
+    () => invoke<UpdateCheckResult>("update_check"),
+    async () => (await mock()).updateCheck(),
+  );
 }
 
 /// 实例的运行态（启用位、凭据是否配置、刷新节奏）全部来自 billing_snapshot 的 InstanceView。

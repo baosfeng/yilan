@@ -97,9 +97,10 @@ test("剪贴板面板位置 / 高度锚点能命中真实页面行", () => {
   hit("activeWindow", "clipPanelPosition");
 });
 
-test("关于页更新项诚实标注未接入更新源，不再出现自动安装", () => {
+test("关于页更新项指向真实检查更新入口，不再出现自动安装", () => {
   const hits = find("检查更新");
   assert.equal(hits[0]?.section, "about");
-  assert.match(hits[0]?.label ?? "", /未接入更新源/);
+  assert.match(hits[0]?.label ?? "", /检查更新/);
+  assert.doesNotMatch(hits[0]?.label ?? "", /未接入/);
   assert.equal(find("自动安装").length, 0);
 });

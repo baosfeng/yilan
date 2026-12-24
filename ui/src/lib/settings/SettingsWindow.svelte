@@ -428,6 +428,7 @@
           {migration}
           onRestore={restoreBackup}
           onQuit={quit}
+          onChecked={() => patch({ update: { lastCheckAt: Date.now() } })}
         />
       {:else}
         <ComingSoonPage section={sectionById(tab) ?? SECTIONS[0]} />

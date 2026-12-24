@@ -11,6 +11,7 @@ mod state;
 mod system_info;
 mod token;
 mod tray;
+mod update;
 mod window_effects;
 
 /// 进程入口：`--cli <cmd>` 走一次性命令行（不建窗口、不进事件循环），否则正常起 GUI。
@@ -58,6 +59,7 @@ pub fn run() {
             settings::commands::system_permission_request,
             settings::commands::token_settings_overview,
             settings::commands::about_info,
+            update::update_check,
             settings::commands::notify_preview,
             settings::commands::settings_pick_directory,
             notify::sounds::notify_sound_list,
