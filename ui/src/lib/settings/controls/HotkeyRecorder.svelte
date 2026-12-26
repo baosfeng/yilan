@@ -1,22 +1,29 @@
 <script lang="ts">
   /// 快捷键录制：点一下进入录制，按键即生效，Esc 取消，失焦回退。
-  /// 只产出 Hotkey，格式化与校验在 hotkey.ts（有单测）。
+  /// 只产出 Hotkey；按目标后端能力即时校验（hotkey.ts 的 validateHotkey，有单测），不支持的键只提示不写入。
   import type { Hotkey } from "../types";
-  import { formatHotkey, hotkeyFromEvent } from "../hotkey";
+  import { formatHotkey, hotkeyPartsFromEvent, normalizeHotkey, validateHotkey, type HotkeyTarget } from "../hotkey";
 
   let {
     value,
     onchange,
     disabled = false,
-  }: { value: Hotkey; onchange: (value: Hotkey) => void; disabled?: boolean } = $props();
+    target = "snip",
+  }: { value: Hotkey; onchange: (value: Hotkey) => void; disabled?: boolean; target?: HotkeyTarget } = $props();
 
   let recording = $state(false);
   let message = $state("");
 
+  function recordingHint(): string {
+    return target === "clipboard"
+      ? "按下新快捷键（字母 / 数字 + 修饰键）· Esc 取消"
+      : "按下新快捷键（字母 / 数字 + 修饰键，或 F1–F20）· Esc 取消";
+  }
+
   function start() {
     if (disabled) return;
     recording = true;
-    message = "按下新快捷键 · Esc 取消";
+    message = recordingHint();
   }
 
   function stop(reset = true) {
@@ -26,6 +33,7 @@
 
   function onKeydown(event: KeyboardEvent) {
     if (!recording) return;
+    // 录制期间先截住事件：⌘F / ⌘W / Esc 用于热键本身，不触发设置窗快捷键。
     event.preventDefault();
     event.stopPropagation();
     if (event.key === "Escape") return stop();
@@ -33,9 +41,15 @@
       message = "继续按主键（至少配一个修饰键）";
       return;
     }
-    const next = hotkeyFromEvent(event);
+    const raw = hotkeyPartsFromEvent(event);
+    const next = normalizeHotkey(raw.modifiers, raw.key);
     if (!next) {
-      message = "需要修饰键：⌘ ⌥ ⌃ ⇧ 之一";
+      message = validateHotkey(raw, target) ?? "需要修饰键：⌘ ⌥ ⌃ ⇧ 之一";
+      return;
+    }
+    const invalid = validateHotkey(next, target);
+    if (invalid) {
+      message = invalid;
       return;
     }
     stop();
@@ -43,13 +57,14 @@
   }
 </script>
 
-<svelte:window onkeydown={onKeydown} />
+<svelte:window onkeydowncapture={onKeydown} />
 
 <div class="recorder">
   <button
     type="button"
     class="key"
     class:recording
+    data-recording={recording ? "true" : "false"}
     {disabled}
     onclick={start}
     onblur={() => stop()}

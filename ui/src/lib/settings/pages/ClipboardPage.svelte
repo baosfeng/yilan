@@ -12,7 +12,9 @@
   import StatePill from "../StatePill.svelte";
   import { onMount } from "svelte";
   import { formatBytesShort } from "../../format";
-  import { findHotkeyConflict, formatHotkey } from "../hotkey";
+  import { findHotkeyConflict, formatHotkey, hotkeyStateEcho, sameHotkey } from "../hotkey";
+  import { defaultSettings } from "../defaults";
+  import { clipboardStorage } from "../api";
   import * as clipApi from "../../clipboard/api";
   import type { ClipLockStatus, ClipSortMode } from "../../clipboard/types";
   import type { CaptureMode, ClipStorage, DeepPartial, Hotkey, PanelHeightLayout, PanelPosition, Settings } from "../types";
@@ -24,7 +26,7 @@
     onClear,
   }: {
     settings: Settings;
-    patch: (value: DeepPartial<Settings>) => void;
+    patch: (value: DeepPartial<Settings>) => Promise<boolean> | void;
     storage: ClipStorage | null;
     onClear: () => Promise<void>;
   } = $props();
@@ -66,15 +68,42 @@
   let confirming = $state(false);
   /// 跨组冲突提示（INT-03）：呼出热键与截图六键撞键时不保存，指出撞到的截图动作。
   let hotkeyConflict = $state("");
+  const DEFAULT_CLIPBOARD_HOTKEY = defaultSettings().clipboard.hotkey;
+  /// 后端 ClipStatus 的 hotkey_available / hotkey_state / hotkey_reason 回显（改键后重新回读）。
+  let hotkeyStatus = $state<ClipStorage | null>(null);
+  let hotkeyLoad = $state<"loading" | "ready" | "error">("loading");
+  let hotkeyError = $state("");
+  let hotkeySeq = 0;
+  const hotkeyEcho = $derived(hotkeyStatus ? hotkeyStateEcho(hotkeyStatus.hotkeyState, hotkeyStatus.hotkeyReason) : null);
 
-  function setClipboardHotkey(hotkey: Hotkey): void {
+  async function refreshHotkeyStatus(): Promise<void> {
+    const mine = ++hotkeySeq;
+    hotkeyLoad = "loading";
+    try {
+      const next = await clipboardStorage();
+      if (mine !== hotkeySeq) return;
+      hotkeyStatus = next;
+      hotkeyLoad = "ready";
+      hotkeyError = "";
+    } catch (error) {
+      if (mine !== hotkeySeq) return;
+      hotkeyStatus = null;
+      hotkeyLoad = "error";
+      hotkeyError = error instanceof Error ? error.message : String(error);
+    }
+  }
+
+  async function setClipboardHotkey(hotkey: Hotkey): Promise<void> {
     const hit = findHotkeyConflict(hotkey, settings.snip.hotkey);
     if (hit) {
       hotkeyConflict = `未保存：${formatHotkey(hotkey)} 已被截图「${hit.label}」使用，请换一个组合键（或先在截图设置里修改「${hit.label}」）。`;
       return;
     }
     hotkeyConflict = "";
-    patch({ clipboard: { hotkey } });
+    const saved = await patch({ clipboard: { hotkey } });
+    if (saved === false) return;
+    // 保存成功后回读真实注册状态（后端在 settings:changed 重注册并广播 clipboard:status）。
+    await refreshHotkeyStatus();
   }
 
   const accessTone = $derived(storage?.clipboardAccess === "ok" ? "ok" : "warn");
@@ -106,6 +135,7 @@
 
   onMount(() => {
     void loadLockStatus();
+    void refreshHotkeyStatus();
   });
 
   function closePassForm(): void {
@@ -174,11 +204,30 @@
 
 <div class="set-stack">
   <Card title="面板">
-    <Row title="呼出面板快捷键" hint="全局热键，至少配一个修饰键" anchor="clipHotkey">
-      <HotkeyRecorder value={settings.clipboard.hotkey} onchange={setClipboardHotkey} />
+    <Row title="呼出面板快捷键" hint="全局热键：字母 / 数字 + 至少一个修饰键（不支持 F 键）" anchor="clipHotkey">
+      <HotkeyRecorder value={settings.clipboard.hotkey} target="clipboard" onchange={(hotkey: Hotkey) => void setClipboardHotkey(hotkey)} />
+      <button
+        type="button"
+        class="plain"
+        data-testid="clip-hotkey-reset"
+        disabled={sameHotkey(settings.clipboard.hotkey, DEFAULT_CLIPBOARD_HOTKEY)}
+        onclick={() => void setClipboardHotkey(DEFAULT_CLIPBOARD_HOTKEY)}
+      >恢复默认</button>
     </Row>
     {#if hotkeyConflict}
       <p class="pass-error" role="alert" data-testid="clip-hotkey-conflict">{hotkeyConflict}</p>
+    {/if}
+    {#if hotkeyLoad === "loading"}
+      <p class="hotkey-status" role="status" data-testid="clip-hotkey-status" data-state="loading">快捷键注册状态读取中…</p>
+    {:else if hotkeyLoad === "error"}
+      <p class="hotkey-status bad" role="alert" data-testid="clip-hotkey-status" data-state="error">
+        快捷键状态未知：{hotkeyError || "读取剪贴板状态失败"}
+        <button type="button" class="plain" data-testid="clip-hotkey-retry" onclick={() => void refreshHotkeyStatus()}>重试</button>
+      </p>
+    {:else if hotkeyEcho}
+      <p class={hotkeyEcho.tone === "ok" ? "hotkey-status" : "hotkey-status bad"} role={hotkeyEcho.tone === "ok" ? "status" : "alert"} data-testid="clip-hotkey-status" data-state={hotkeyEcho.code}>
+        快捷键{hotkeyEcho.label}{#if hotkeyEcho.detail}：{hotkeyEcho.detail}{/if}
+      </p>
     {/if}
     <Row title="面板位置" hint="鼠标所在屏 / 主屏 / 前台窗口所在屏 / 上次拖动位置" anchor="clipPanelPosition">
       <Select
@@ -503,6 +552,8 @@
   .primary:disabled { opacity: 0.5; cursor: default; }
 
   .pass-error { margin: 0 12px 8px; font-size: 11.5px; line-height: 1.5; color: var(--danger); }
+  .hotkey-status { display: flex; align-items: center; gap: 8px; margin: 0 12px 8px; font-size: 11.5px; line-height: 1.5; color: var(--ink-3); }
+  .hotkey-status.bad { color: var(--danger); }
   .row.set-pad { scroll-margin: 80px; }
 
   .pass-notice { margin: 0 12px 8px; font-size: 11.5px; color: var(--accent-ink); }

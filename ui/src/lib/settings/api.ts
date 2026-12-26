@@ -14,6 +14,7 @@ import type {
   ProviderRow,
   SectionId,
   Settings,
+  SnipHotkeyStatus,
   SoundCatalog,
   SoundEntry,
   TokenSettingsOverview,
@@ -258,9 +259,28 @@ export function clipboardStorage(): Promise<ClipStorage> {
         imageDirBytes: Number(status.image_dir_bytes ?? status.imageDirBytes ?? 0),
         clipboardAccess: String(status.clipboard_access ?? status.clipboardAccess ?? "unknown") as ClipStorage["clipboardAccess"],
         accessibility: Boolean(status.accessibility),
+        hotkeyAvailable: Boolean(status.hotkey_available ?? status.hotkeyAvailable ?? false),
+        hotkeyState: String(status.hotkey_state ?? status.hotkeyState ?? ""),
+        hotkeyReason: (status.hotkey_reason ?? status.hotkeyReason ?? null) as string | null,
       };
     },
     async () => (await mock()).clipStorage(),
+  );
+}
+
+/// 截图热键注册状态：真实后端读运行态；mock 走 mock.ts 的可控延迟 / 失败态。
+export function snipHotkeysStatus(): Promise<SnipHotkeyStatus[]> {
+  return withMock(
+    () => invoke<SnipHotkeyStatus[]>("snip_hotkeys_status"),
+    async () => (await mock()).snipHotkeysStatus(),
+  );
+}
+
+/// 保存后按当前配置立即重注册并返回最新状态（幂等；取代定时器猜测）。
+export function snipHotkeysSync(): Promise<SnipHotkeyStatus[]> {
+  return withMock(
+    () => invoke<SnipHotkeyStatus[]>("snip_hotkeys_sync"),
+    async () => (await mock()).snipHotkeysSync(),
   );
 }
 

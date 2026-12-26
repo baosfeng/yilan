@@ -2,7 +2,6 @@
   /// 截图与贴图：六个快捷键（core 存 accelerator 字符串）、输出与目录、标注默认、贴图默认、工具条、事件行。
   /// 热键注册状态由后端回传（ok / invalid / duplicate / occupied / unsupported）：被占用或非法**不静默**。
   import { onMount } from "svelte";
-  import { invoke } from "@tauri-apps/api/core";
   import { listen } from "@tauri-apps/api/event";
   import Card from "../Card.svelte";
   import ColorField from "../controls/ColorField.svelte";
@@ -19,12 +18,13 @@
   import Row from "../Row.svelte";
   import StatePill from "../StatePill.svelte";
   import { eventById, eventPatch, resolveEvent } from "../events";
-  import { findHotkeyConflict, formatChord, formatHotkey, parseChord } from "../hotkey";
-  import { pickDirectory } from "../api";
+  import { findHotkeyConflict, formatChord, formatHotkey, parseChord, sameHotkey, snipHotkeySummary, type SnipHotkeyLoad } from "../hotkey";
+  import { defaultSettings } from "../defaults";
+  import { pickDirectory, snipHotkeysStatus, snipHotkeysSync } from "../api";
   import { isMockMode } from "../../mock";
   import { TOOLS } from "../../snip/tools";
   import { resolveToolbarTools, toolbarFromOrdered } from "../../snip/prefs";
-  import type { AfterCaptureAction, DeepPartial, Hotkey, NotifyEventConfig, OutputPreset, SaveFormat, ScrollMode, Settings, ToolbarPosition } from "../types";
+  import type { AfterCaptureAction, DeepPartial, Hotkey, NotifyEventConfig, OutputPreset, SaveFormat, ScrollMode, Settings, SnipHotkeyStatus, ToolbarPosition } from "../types";
 
   const OUTPUT_PRESETS: { id: OutputPreset; title: string }[] = [
     { id: "none", title: "无（保持原图）" },
@@ -39,21 +39,10 @@
     { id: "up", title: "向上滚动" },
   ];
 
-  let { settings, patch }: { settings: Settings; patch: (value: DeepPartial<Settings>) => void } = $props();
+  let { settings, patch }: { settings: Settings; patch: (value: DeepPartial<Settings>) => Promise<boolean> | void } = $props();
 
-  /// 后端 `HotkeyStatus`（camelCase）：state 取值见 apps/yilan-desktop/src/snip/hotkey.rs。
-  interface HotkeyStatus {
-    action: string;
-    label: string;
-    chord: string;
-    display: string;
-    state: string;
-    detail?: string | null;
-    implemented: boolean;
-    note?: string | null;
-  }
-
-  let statuses = $state<Record<string, HotkeyStatus>>({});
+  /// 默认截图热键（「恢复默认」用；与 core SnipHotkeys::default 同口径）。
+  const DEFAULT_SNIP_HOTKEYS = defaultSettings().snip.hotkey;
   /// 跨组冲突提示（INT-03）：与剪贴板呼出撞键时不保存、红字说明，改对后清除。
   let hotkeyConflict = $state("");
 
@@ -65,6 +54,7 @@
     { field: "ocr", label: "识别文字" },
     { field: "pin", label: "截图并贴图" },
   ] as const;
+  const HOTKEY_FIELDS: readonly string[] = HOTKEYS.map((item) => item.field);
 
   const FORMATS = [
     { id: "png", title: "PNG（无损）" },
@@ -94,15 +84,20 @@
     patch({ snip: { toolbar: toolbarFromOrdered(next) } });
   }
 
+  /// 注册状态三态（loading / ok / error）：未加载、读取失败、重注册失败或回包不全都是「— / 状态未知」，
+  /// 只有六个动作都拿到 ok 才显示「6 个 · 已注册」。汇总逻辑在 hotkey.ts（有单测）。
+  let statuses = $state<Record<string, SnipHotkeyStatus>>({});
+  let hotkeyLoad = $state<SnipHotkeyLoad>("loading");
+  let hotkeySeq = 0;
+  const hotkeySummary = $derived(snipHotkeySummary(hotkeyLoad, statuses, HOTKEY_FIELDS));
   /// 未生效的键（被占用 / 非法 / 重复 / 不支持）：一行汇总 + 每行 hint。
   const brokenHotkeys = $derived(
-    HOTKEYS.map((item) => ({ item, status: statuses[item.field] })).filter(
-      (entry) => !!entry.status && entry.status.state !== "ok",
-    ),
+    hotkeySummary.broken.map((status) => ({
+      item: HOTKEYS.find((entry) => entry.field === status.action) ?? { field: status.action, label: status.label },
+      status,
+    })),
   );
-  const hotkeyMeta = $derived(
-    brokenHotkeys.length === 0 ? "6 个 · 已注册" : `6 个 · ${brokenHotkeys.length} 个未生效`,
-  );
+  const hotkeyMeta = $derived(hotkeySummary.meta);
 
   function hintOf(field: (typeof HOTKEYS)[number]["field"]): string {
     const status = statuses[field];
@@ -120,30 +115,46 @@
     return "";
   }
 
-  function applyStatuses(list: HotkeyStatus[]) {
-    statuses = Object.fromEntries(list.map((item) => [item.action, item])) as Record<string, HotkeyStatus>;
+  function applyStatuses(list: SnipHotkeyStatus[]) {
+    const next = Object.fromEntries(list.map((item) => [item.action, item])) as Record<string, SnipHotkeyStatus>;
+    const complete = HOTKEY_FIELDS.length > 0 && HOTKEY_FIELDS.every((field) => !!next[field]?.state);
+    statuses = complete ? next : {};
+    hotkeyLoad = complete ? "ready" : "error";
   }
 
+  /// 初始读取（只读运行态）：失败或回包不全 → 状态未知 + 重试。
   async function refreshHotkeys() {
-    if (isMockMode) return;
+    const mine = ++hotkeySeq;
+    hotkeyLoad = "loading";
     try {
-      applyStatuses(await invoke<HotkeyStatus[]>("snip_hotkeys_status"));
+      const list = await snipHotkeysStatus();
+      if (mine === hotkeySeq) applyStatuses(list);
     } catch (error) {
+      if (mine === hotkeySeq) {
+        statuses = {};
+        hotkeyLoad = "error";
+      }
       console.warn("[settings] 读取截图热键状态失败", error);
     }
   }
 
-  /// 保存后立即重注册：patch 落盘是异步的，稍等再让后端按新配置同步（幂等）。
-  function resyncHotkeys() {
-    if (isMockMode) return;
-    window.setTimeout(() => {
-      invoke<HotkeyStatus[]>("snip_hotkeys_sync")
-        .then(applyStatuses)
-        .catch((error) => console.warn("[settings] 重注册截图热键失败", error));
-    }, 320);
+  /// 重试 / 改键后让后端按当前配置重注册并回读最新状态（幂等；不再用 320ms 定时器猜）。
+  async function resyncHotkeys() {
+    const mine = ++hotkeySeq;
+    hotkeyLoad = "loading";
+    try {
+      const list = await snipHotkeysSync();
+      if (mine === hotkeySeq) applyStatuses(list);
+    } catch (error) {
+      if (mine === hotkeySeq) {
+        statuses = {};
+        hotkeyLoad = "error";
+      }
+      console.warn("[settings] 重注册截图热键失败", error);
+    }
   }
 
-  function setHotkey(field: (typeof HOTKEYS)[number]["field"], hotkey: Hotkey) {
+  async function setHotkey(field: (typeof HOTKEYS)[number]["field"], hotkey: Hotkey) {
     // 新键与剪贴板呼出相同：不 patch，保留旧键并显示卡片内提示。
     const candidate = { ...settings.snip.hotkey, [field]: formatChord(hotkey) };
     const hit = findHotkeyConflict(settings.clipboard.hotkey, candidate);
@@ -152,8 +163,10 @@
       return;
     }
     hotkeyConflict = "";
-    patch({ snip: { hotkey: { [field]: formatChord(hotkey) } } });
-    resyncHotkeys();
+    const saved = await patch({ snip: { hotkey: { [field]: formatChord(hotkey) } } });
+    if (saved === false) return;
+    // 保存落盘后再重注册 + 回读真实状态（patch 成功前不猜状态）。
+    await resyncHotkeys();
   }
 
   onMount(() => {
@@ -161,7 +174,10 @@
     let unlisten: (() => void) | undefined;
     if (!isMockMode) {
       try {
-        listen<HotkeyStatus[]>("yilan://snip-hotkeys", (event) => applyStatuses(event.payload ?? []))
+        listen<SnipHotkeyStatus[]>("yilan://snip-hotkeys", (event) => {
+          hotkeySeq += 1;
+          applyStatuses(event.payload ?? []);
+        })
           .then((off) => (unlisten = off))
           .catch(() => {});
       } catch {
@@ -204,12 +220,28 @@
       <Row title={item.label} hint={hintOf(item.field)} anchor={index === 0 ? "snipHotkeys" : ""}>
         <HotkeyRecorder
           value={parseChord(settings.snip.hotkey[item.field])}
-          onchange={(hotkey: Hotkey) => setHotkey(item.field, hotkey)}
+          target="snip"
+          onchange={(hotkey: Hotkey) => void setHotkey(item.field, hotkey)}
         />
+        <button
+          type="button"
+          class="plain"
+          data-testid={`snip-hotkey-reset-${item.field}`}
+          disabled={sameHotkey(parseChord(settings.snip.hotkey[item.field]), parseChord(DEFAULT_SNIP_HOTKEYS[item.field]))}
+          onclick={() => void setHotkey(item.field, parseChord(DEFAULT_SNIP_HOTKEYS[item.field]))}
+        >恢复默认</button>
       </Row>
     {/each}
     {#if hotkeyConflict}
       <p class="hotkey-warn" role="alert" data-testid="snip-hotkey-conflict">{hotkeyConflict}</p>
+    {/if}
+    {#if hotkeySummary.state === "error"}
+      <p class="set-note hotkey-warn hotkey-unknown" role="status" data-testid="snip-hotkey-unknown">
+        截图热键状态未知（未读取到注册结果）。
+        <button type="button" class="plain" data-testid="snip-hotkey-retry" onclick={() => void resyncHotkeys()}>重试</button>
+      </p>
+    {:else if hotkeySummary.state === "loading"}
+      <p class="set-note" role="status" data-testid="snip-hotkey-loading">快捷键状态读取中…</p>
     {/if}
     {#if brokenHotkeys.length > 0}
       <p class="set-note hotkey-warn">
@@ -517,6 +549,25 @@
     color: var(--danger);
     line-height: 1.55;
   }
+
+  .hotkey-unknown { display: flex; align-items: center; gap: 8px; justify-content: space-between; }
+
+  .plain {
+    appearance: none;
+    height: 26px;
+    padding: 0 11px;
+    border-radius: var(--r-control);
+    border: 1px solid var(--hairline);
+    background: var(--control);
+    box-shadow: var(--control-highlight);
+    font: inherit;
+    font-size: 12px;
+    color: var(--ink-2);
+    cursor: pointer;
+  }
+
+  .plain:hover:not(:disabled) { color: var(--ink); border-color: var(--hairline-strong); }
+  .plain:disabled { opacity: 0.5; cursor: default; }
 
   .card-note { margin: 0; padding: 4px 12px 10px; }
 

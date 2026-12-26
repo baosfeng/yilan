@@ -73,6 +73,8 @@
   let errorLeaving = $state(false);
   let seq = 0;
   let errorTimer: ReturnType<typeof setTimeout> | undefined;
+  let closed = $state(false);
+  let searchBox = $state<{ focusSearch: () => void; clearQuery: () => void; hasContent: () => boolean } | undefined>();
 
   /// 辅助区块（设置本体之外的命令）：任一失败只标在对应区块上，不阻塞设置渲染与编辑。
   type AuxKey = "autostart" | "storage" | "providers" | "permissions" | "about" | "migration";
@@ -112,21 +114,23 @@
     errorLeaving = false;
   }
 
-  function patch(value: DeepPartial<Settings>) {
-    if (!settings) return;
+  /// 保存并返回是否落盘成功：热键页等需要在保存后立即回读 / 重注册的调用方 await 它。
+  async function patch(value: DeepPartial<Settings>): Promise<boolean> {
+    if (!settings) return false;
     const previous = settings;
     settings = mergeInto(settings, value);
     const mine = ++seq;
-    settingsPatch(value)
-      .then((next) => {
-        if (mine === seq) settings = next;
-      })
-      .catch((reason) => {
-        if (mine === seq) {
-          settings = previous;
-          notify(`保存失败：${reason}`);
-        }
-      });
+    try {
+      const next = await settingsPatch(value);
+      if (mine === seq) settings = next;
+      return true;
+    } catch (reason) {
+      if (mine === seq) {
+        settings = previous;
+        notify(`保存失败：${reason}`);
+      }
+      return false;
+    }
   }
 
   async function bootstrap() {
@@ -357,15 +361,60 @@
       notify(`退出应用失败：${reason}`);
     }
   }
+
+  /// 关闭设置窗：真实 Tauri 调窗口 API；浏览器 mock 没有窗口可关，翻成本地关闭态（DOM 可验证）。
+  async function closeWindow() {
+    if (closed) return;
+    if (isMockMode) {
+      closed = true;
+      return;
+    }
+    try {
+      const { getCurrentWindow } = await import("@tauri-apps/api/window");
+      await getCurrentWindow().close();
+    } catch (reason) {
+      notify(`关闭窗口失败：${reason}`);
+    }
+  }
+
+  /// 设置窗快捷键（契约 C13）：⌘F 聚焦并选中搜索词；Esc 先清空搜索、再按一次关窗；⌘W 关窗。
+  /// 录制器在录制中用 capture 阶段拦下按键，不会走到这里。
+  function onWindowKeydown(event: KeyboardEvent) {
+    if (closed || event.defaultPrevented) return;
+    const key = event.key.toLowerCase();
+    if (event.metaKey && !event.altKey && !event.ctrlKey && !event.shiftKey) {
+      if (key === "f") {
+        event.preventDefault();
+        searchBox?.focusSearch();
+        return;
+      }
+      if (key === "w") {
+        event.preventDefault();
+        void closeWindow();
+        return;
+      }
+    }
+    if (event.key === "Escape") {
+      if (searchBox?.hasContent()) {
+        event.preventDefault();
+        searchBox.clearQuery();
+        return;
+      }
+      event.preventDefault();
+      void closeWindow();
+    }
+  }
 </script>
 
-<div class="settings">
+<svelte:window onkeydown={onWindowKeydown} />
+
+<div class="settings" class:closed data-window-closed={closed ? "true" : "false"} data-testid="settings-window">
   <Sidebar current={tab} onselect={select} />
 
   <div class="main">
     <div class="toolbar" data-tauri-drag-region>
       <span class="spring" data-tauri-drag-region></span>
-      <SearchBox onselect={navigate} />
+      <SearchBox onselect={navigate} bind:this={searchBox} />
     </div>
 
     <div class="scroll">
@@ -441,6 +490,10 @@
   </div>
 </div>
 
+{#if closed}
+  <div class="closed-state" data-testid="settings-closed" role="status">设置窗口已关闭</div>
+{/if}
+
 <style>
   /* 设置窗口：原生 UnderWindowBackground 毛玻璃（NSVisualEffectView）之上只叠薄 veil；
      侧栏用 --sidebar、主区用 --pane；透明标题栏（Overlay）由原生保住红黄绿按钮。 */
@@ -452,6 +505,18 @@
     background: var(--pane);
     color: var(--ink);
     border-radius: 12px;
+  }
+
+  .settings.closed { display: none; }
+
+  .closed-state {
+    display: grid;
+    place-items: center;
+    height: 100vh;
+    width: 100vw;
+    background: var(--pane);
+    color: var(--ink-3);
+    font-size: 12px;
   }
 
   .main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
