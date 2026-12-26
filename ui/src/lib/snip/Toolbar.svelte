@@ -113,7 +113,6 @@
     anchors,
   }: Props = $props();
 
-  const showLabels = $derived(hintTier === 0);
   const hintText = $derived(["图标 + 文字", "仅图标 + 悬停提示", "仅图标"][hintTier] ?? "");
   const presetColor = $derived(COLORS.some((swatch) => swatch.toLowerCase() === color.toLowerCase()));
   /** M23 B7：清空全部标注需二次确认（⌘⌫ 直接清空）。 */
@@ -142,7 +141,12 @@
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d={item.icon} />
         </svg>
-        {#if showLabels}<span class="lb">{item.label}</span>{/if}
+        {#if hintTier === 0}
+          <!-- M23 B6：tier=0 文字态 label + 键位徽标；tier=1 显示键位徽标；tier=2 仅图标（title 恒保留键位）。 -->
+          <span class="lb"><kbd class="tb-key" style="height:12px;min-width:12px;margin-right:3px;padding:0 3px;border-radius:3px;font-size:9px;font-weight:600;line-height:1">{item.key.toUpperCase()}</kbd>{item.label}</span>
+        {:else if hintTier === 1}
+          <kbd class="tb-key" style="height:12px;min-width:12px;padding:0 3px;border-radius:3px;font-size:9px;font-weight:600;line-height:1">{item.key.toUpperCase()}</kbd>
+        {/if}
       </button>
     {/each}
     <button

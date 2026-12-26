@@ -63,11 +63,19 @@
   /** M23 B10：删除先本地移除，UNDO_DELETE_MS 后才真正删记录（⌘Z 可撤销）。 */
   let pendingDelete: PendingDelete | null = null;
   const UNDO_DELETE_MS = 8000;
+  /** 当前 toast 是否仍在承诺某条待删记录的「⌘Z 撤销」；落库 / 关闭 / 新删除时同步更新文案。 */
+  let toastUndoDeleteId: string | null = null;
 
   function notify(message: string, duration = 3200) {
     toast = message;
+    toastUndoDeleteId = null;
     if (toastTimer) clearTimeout(toastTimer);
     toastTimer = setTimeout(() => (toast = ""), duration);
+  }
+
+  function deleteNotice(entry: HistoryView, undoable: boolean): string {
+    const base = `已删除历史记录（成品文件保留）：${baseName(entry.outputPath)}`;
+    return undoable ? `${base} · ⌘Z 撤销` : base;
   }
 
   const selectedPreset = $derived(settings?.snip.outputPreset ?? "none");
@@ -134,6 +142,7 @@
     void load();
     return () => {
       if (toastTimer) clearTimeout(toastTimer);
+      // 卸载时浮层与 toast 一起消失（不再承诺 ⌘Z）；仍未落库的待删记录立即提交。
       const pending = pendingDelete;
       pendingDelete = null;
       if (pending) {
@@ -144,6 +153,9 @@
   });
 
   async function closeSheet() {
+    // M23 B10：关浮层后 ⌘Z 不再可达——先把待删记录落库，并把 toast 同步改成不再承诺撤销的文案。
+    const pending = takePendingDelete();
+    if (pending) await commitDeletedRecord(pending, true);
     if (demo) return;
     try {
       await closeSnipSheet("history");
@@ -353,46 +365,82 @@
     closeMenu();
   }
 
-  /** 撤销窗口到期 / 新删除顶替 / 浮层关闭时，真正落库删除记录（成品文件保留）。 */
-  async function commitPendingDelete() {
+  /** 取出并清理待删记录（清定时器），返回快照。 */
+  function takePendingDelete(): PendingDelete | null {
     const pending = pendingDelete;
-    if (!pending) return;
     pendingDelete = null;
-    if (pending.timer) clearTimeout(pending.timer);
+    if (pending?.timer) clearTimeout(pending.timer);
+    return pending;
+  }
+
+  /**
+   * 真正落库删除记录（成品文件保留）。announce=true 时：若 toast 仍承诺该条目的 ⌘Z，
+   * 成功后同步改成不再承诺撤销的文案；失败回滚本地列表并提示。
+   */
+  async function commitDeletedRecord(pending: PendingDelete, announce: boolean) {
     try {
       const ok = await backend.removeHistory(pending.entry.id);
-      if (!ok) notify("删除失败（条目可能已不存在）");
+      if (!ok) {
+        if (announce && toastUndoDeleteId === pending.entry.id) {
+          toastUndoDeleteId = null;
+          notify("删除失败（条目可能已不存在）");
+        }
+        return;
+      }
+      if (announce && toastUndoDeleteId === pending.entry.id) {
+        toastUndoDeleteId = null;
+        notify(deleteNotice(pending.entry, false), 2600);
+      }
     } catch (cause) {
       const at = Math.min(pending.index, entries.length);
       if (!entries.some((item) => item.id === pending.entry.id)) {
         entries = [...entries.slice(0, at), pending.entry, ...entries.slice(at)];
       }
-      notify(`删除失败：${String(cause)}`);
+      if (toastUndoDeleteId === pending.entry.id) toastUndoDeleteId = null;
+      if (announce) notify(`删除失败：${String(cause)}`);
+      else console.warn("删除历史记录失败", cause);
     }
+  }
+
+  /** 撤销窗口到期：落库并把 toast 的「⌘Z 撤销」承诺同步去掉。 */
+  async function commitPendingDelete() {
+    const pending = takePendingDelete();
+    if (!pending) return;
+    await commitDeletedRecord(pending, true);
+  }
+
+  /** 删除后把焦点落在列表（空态回退关闭按钮），不落 BODY。 */
+  function focusAfterDelete() {
+    void tick().then(() => {
+      const target = listEl ?? rootEl?.querySelector<HTMLElement>(".sheet-close");
+      target?.focus({ preventScroll: true });
+    });
   }
 
   /** M23 B10：Delete/⌫ 删除选中行（只删记录、成品保留；⌘Z 或撤销窗口内可恢复）。 */
   function deleteEntry(entry: HistoryView) {
     const index = entries.findIndex((item) => item.id === entry.id);
     if (index < 0) return;
-    void commitPendingDelete();
+    // 上一条待删记录立即落库（不再可撤销）；新删除接管 toast 的撤销承诺。
+    const previous = takePendingDelete();
+    if (previous) void commitDeletedRecord(previous, false);
     entries = entries.filter((item) => item.id !== entry.id);
     selected = selected.filter((id) => id !== entry.id);
     if (activeId === entry.id) activeId = entries[Math.min(index, entries.length - 1)]?.id ?? null;
     if (menuId === entry.id) closeMenu();
     const timer = setTimeout(() => void commitPendingDelete(), UNDO_DELETE_MS);
     pendingDelete = { entry, index, timer };
-    notify(`已删除历史记录（成品文件保留）：${baseName(entry.outputPath)} · ⌘Z 撤销`, UNDO_DELETE_MS);
+    notify(deleteNotice(entry, true), UNDO_DELETE_MS);
+    toastUndoDeleteId = entry.id;
+    focusAfterDelete();
   }
 
   function undoDelete() {
-    const pending = pendingDelete;
+    const pending = takePendingDelete();
     if (!pending) {
       notify("没有可撤销的删除");
       return;
     }
-    pendingDelete = null;
-    if (pending.timer) clearTimeout(pending.timer);
     const at = Math.min(pending.index, entries.length);
     entries = [...entries.slice(0, at), pending.entry, ...entries.slice(at)];
     activeId = pending.entry.id;

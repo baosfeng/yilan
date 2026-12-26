@@ -1,8 +1,8 @@
 //! 窗内键位解析。
 //!
-//! **解析顺序是硬口径**（契约 §1.11）：带 ⌘ 的组合先走字母分支，否则 ⌘A / ⌘S / ⌘Z
-//! 会被裸字母分支吃掉。`⌘⇧Z` = 清空、`⌘Y` = 重做、`⌘⇧S` = 快速保存，
-//! 都必须先于同字母的短组合匹配。
+//! **解析顺序是硬口径**（契约 §1.11 / M23 B7）：带 ⌘ 的组合先走字母分支，否则 ⌘A / ⌘S / ⌘Z
+//! 会被裸字母分支吃掉。`⌘⇧Z` 与 `⌘Y` 同为重做、`⌘⌫` = 清空全部标注（按钮需确认）、
+//! `⌘⇧S` 与 `⌘S` 同为保存；都必须先于同字母的短组合匹配。
 
 use crate::snip::geometry::Edge;
 
@@ -144,13 +144,12 @@ pub enum KeyCommand {
     PickColor,
     RestoreSelection,
     SaveAs,
-    QuickSave,
     Copy,
     Pin,
     SelectAll,
     Undo,
     Redo,
-    /// ⌘⇧Z：清空全部标注（不可恢复）。
+    /// ⌘⌫：清空全部标注（前端按钮需确认；⌘⇧Z 让给重做别名）。
     Clear,
     RotateText,
     Ocr,
@@ -198,17 +197,20 @@ fn resolve_command_channel(input: KeyInput) -> Option<KeyCommand> {
     if !input.mods.cmd {
         return None;
     }
+    // M23 B7：清空全部标注 = ⌘⌫ / ⌘Delete（必须在 Char 解构前处理，⌘⇧Z 是同字母重做别名）。
+    if input.key == Key::Delete || input.key == Key::Backspace {
+        return Some(KeyCommand::Clear);
+    }
     let Key::Char(c) = input.key else {
         return None;
     };
     let shift = input.mods.shift;
     let command = match c {
-        's' if shift => KeyCommand::QuickSave,
         's' => KeyCommand::SaveAs,
         'c' => KeyCommand::Copy,
         't' => KeyCommand::Pin,
         'a' => KeyCommand::SelectAll,
-        'z' if shift => KeyCommand::Clear,
+        'z' if shift => KeyCommand::Redo,
         'z' => KeyCommand::Undo,
         'y' => KeyCommand::Redo,
         'r' => KeyCommand::RotateText,

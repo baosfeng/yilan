@@ -1532,24 +1532,46 @@
     else canvasEl?.focus({ preventScroll: true });
   }
 
-  /** 面板内已选中的文本（仅当系统选区落在面板内时返回；否则空串）。 */
+  /**
+   * 面板内选区对应的 OCR 正文（M23 B8）：只取文本块正文，绝不含标题 / 计数 / 按钮 / 隐私候选等 UI 文本。
+   * - ⌘A 选中的隐藏正文镜像 → 直接返回其文本（= 各文本块以换行拼接）；
+   * - 手工拖选 → 只收集与选区相交的 `.ocr-block-text` 片段（不复制行号 / 置信度 / 复制按钮）；
+   * - 选区不在面板内或为空 → 空串（调用方回退到复制全部正文）。
+   */
   function selectedOcrText(): string {
     const panel = document.querySelector(".ocr-panel");
     const selection = window.getSelection();
     if (!panel || !selection || selection.rangeCount === 0 || selection.isCollapsed) return "";
-    const text = selection.toString();
-    if (!text) return "";
-    const anchor = selection.anchorNode;
-    return anchor && panel.contains(anchor) ? text : "";
+    const range = selection.getRangeAt(0);
+    const source = panel.querySelector<HTMLElement>("[data-ocr-text-source]");
+    if (source && source.contains(range.startContainer) && source.contains(range.endContainer)) {
+      return source.textContent ?? "";
+    }
+    if (!panel.contains(range.commonAncestorContainer)) return "";
+    const parts: string[] = [];
+    panel.querySelectorAll<HTMLElement>(".ocr-block-text").forEach((el) => {
+      if (!range.intersectsNode(el)) return;
+      const piece = document.createRange();
+      piece.selectNodeContents(el);
+      if (range.compareBoundaryPoints(Range.START_TO_START, piece) > 0) {
+        piece.setStart(range.startContainer, range.startOffset);
+      }
+      if (range.compareBoundaryPoints(Range.END_TO_END, piece) < 0) {
+        piece.setEnd(range.endContainer, range.endOffset);
+      }
+      const text = piece.toString();
+      if (text) parts.push(text);
+    });
+    return parts.join("\n");
   }
 
   function selectOcrPanelText(): void {
-    const panel = document.querySelector(".ocr-panel");
-    if (!panel) return;
+    const source = document.querySelector<HTMLElement>(".ocr-panel [data-ocr-text-source]");
+    if (!source) return;
     const selection = window.getSelection();
     selection?.removeAllRanges();
     const range = document.createRange();
-    range.selectNodeContents(panel);
+    range.selectNodeContents(source);
     selection?.addRange(range);
   }
 
