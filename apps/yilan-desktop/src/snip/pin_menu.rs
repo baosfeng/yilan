@@ -6,6 +6,10 @@ use yilan_core::snip::pin_image::PinTransform;
 /// 右键菜单可触发的动作；与 `pin_window.rs` 的真实动作一一对应。
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum PinMenuAction {
+    /// M23 B11：⌘C 复制图像（写图像剪贴板）。
+    CopyImage,
+    /// M23 B11：⌘S 保存（复用现有保存路径 / 当前格式）。
+    Save,
     /// ⌘⇧C：复制来源纯文本（与键盘同入口）。
     CopySource,
     /// 空格：进入贴图内再标注（复用覆盖层标注窗）。
@@ -24,6 +28,8 @@ pub enum PinMenuAction {
     CloseGroup,
     /// 关闭贴图（进恢复池，可 ⌃⇧V 找回）。
     Close,
+    /// M23 B11：⇧Esc 销毁贴图（不进恢复池）。
+    Destroy,
 }
 
 impl PinMenuAction {
@@ -45,6 +51,9 @@ impl PinMenuAction {
             Self::HideGroup => 12,
             Self::CloseGroup => 13,
             Self::Close => 14,
+            Self::CopyImage => 15,
+            Self::Save => 16,
+            Self::Destroy => 17,
         }
     }
 }
@@ -67,6 +76,9 @@ pub fn action_from_tag(tag: isize) -> Option<PinMenuAction> {
         12 => PinMenuAction::HideGroup,
         13 => PinMenuAction::CloseGroup,
         14 => PinMenuAction::Close,
+        15 => PinMenuAction::CopyImage,
+        16 => PinMenuAction::Save,
+        17 => PinMenuAction::Destroy,
         _ => return None,
     })
 }
@@ -138,6 +150,15 @@ pub fn build_menu(
     }
     let mut rows = vec![
         PinMenuRow::Header(header),
+        item(
+            "复制图像",
+            PinMenuAction::CopyImage,
+            "c",
+            true,
+            false,
+            false,
+        ),
+        item("保存…", PinMenuAction::Save, "s", true, false, false),
         PinMenuRow::Item(PinMenuItem {
             label: "复制来源文本".to_string(),
             action: PinMenuAction::CopySource,
@@ -258,12 +279,25 @@ pub fn build_menu(
         ));
     }
     rows.push(item(
-        "关闭贴图",
+        "关闭贴图（恢复池）",
         PinMenuAction::Close,
         "w",
         true,
         false,
         false,
+    ));
+    rows.push(item(
+        "销毁贴图（不进恢复池）",
+        PinMenuAction::Destroy,
+        "\u{1b}",
+        false,
+        true,
+        false,
+    ));
+    // 原型 `.pm-note`：原生菜单没有 .pm-note 元素，用末尾禁用说明行展示完整键位口径。
+    rows.push(PinMenuRow::Header(
+        "⌘C 复制图像 · ⌘S 保存 · ⌘W/Esc 关闭 · ⇧Esc 销毁 · 空格 再标注 · ± 缩放 · ⌃± 透明度 · 中键 重置 · 1–6 变换 · ⌃⇧V 找回穿透"
+            .to_string(),
     ));
     PinMenuSpec { rows }
 }
@@ -296,6 +330,8 @@ mod tests {
         assert_eq!(
             labels,
             vec![
+                "复制图像",
+                "保存…",
                 "复制来源文本",
                 "贴图再标注",
                 "点击穿透",
@@ -310,7 +346,8 @@ mod tests {
                 "反色",
                 "隐藏分组",
                 "关闭分组内全部贴图",
-                "关闭贴图",
+                "关闭贴图（恢复池）",
+                "销毁贴图（不进恢复池）",
             ]
         );
         // 动作 → tag → 动作 一一还原（原生 NSMenuItem target 回传只依赖 tag）。
@@ -322,12 +359,36 @@ mod tests {
                 row.label
             );
         }
+        assert_eq!(rows[0].action, PinMenuAction::CopyImage);
         assert_eq!(rows[0].key, "c");
-        assert!(rows[0].command && rows[0].shift && rows[0].enabled);
-        assert_eq!(rows[2].action, PinMenuAction::ToggleClickThrough);
-        assert!(rows[3].control && rows[3].action == PinMenuAction::Alpha(-1.0));
-        assert_eq!(rows[14].action, PinMenuAction::Close);
-        assert!(rows[14].command);
+        assert!(rows[0].command && !rows[0].shift && rows[0].enabled);
+        assert_eq!(rows[1].action, PinMenuAction::Save);
+        assert_eq!(rows[1].key, "s");
+        assert!(rows[1].command);
+        assert_eq!(rows[2].key, "c");
+        assert!(rows[2].command && rows[2].shift && rows[2].enabled);
+        assert_eq!(rows[4].action, PinMenuAction::ToggleClickThrough);
+        assert!(rows[5].control && rows[5].action == PinMenuAction::Alpha(-1.0));
+        let close = rows
+            .iter()
+            .find(|row| row.action == PinMenuAction::Close)
+            .expect("关闭贴图");
+        assert!(close.command && close.key == "w");
+        let destroy = rows
+            .iter()
+            .find(|row| row.action == PinMenuAction::Destroy)
+            .expect("销毁贴图");
+        assert!(destroy.shift && !destroy.command && destroy.key == "\u{1b}");
+        // 末尾禁用说明行覆盖全部键位提示。
+        let note = match spec.rows.last() {
+            Some(PinMenuRow::Header(text)) => text,
+            other => panic!("expected note header, got {other:?}"),
+        };
+        for hint in [
+            "⌘C", "⌘S", "⌘W/Esc", "⇧Esc", "空格", "±", "⌃±", "1–6", "⌃⇧V",
+        ] {
+            assert!(note.contains(hint), "缺少键位提示 {hint}");
+        }
     }
 
     #[test]
@@ -339,8 +400,26 @@ mod tests {
         assert!(!labels.contains(&"点击穿透"));
         assert!(!labels.contains(&"隐藏分组"));
         assert!(!labels.contains(&"关闭分组内全部贴图"));
-        assert!(!rows[0].enabled, "无来源文本时复制来源应置灰");
-        assert_eq!(rows.last().unwrap().action, PinMenuAction::Close);
+        let copy_source = rows
+            .iter()
+            .find(|row| row.action == PinMenuAction::CopySource)
+            .expect("复制来源文本");
+        assert!(!copy_source.enabled, "无来源文本时复制来源应置灰");
+        // 复制图像 / 保存 / 关闭始终可用。
+        assert!(
+            rows.iter()
+                .find(|row| row.action == PinMenuAction::CopyImage)
+                .unwrap()
+                .enabled
+        );
+        assert!(
+            rows.iter()
+                .find(|row| row.action == PinMenuAction::Save)
+                .unwrap()
+                .enabled
+        );
+        assert!(rows.iter().any(|row| row.action == PinMenuAction::Close));
+        assert_eq!(rows.last().unwrap().action, PinMenuAction::Destroy);
         assert!(spec
             .rows
             .iter()
@@ -350,6 +429,6 @@ mod tests {
     #[test]
     fn unknown_tags_are_ignored() {
         assert_eq!(action_from_tag(-1), None);
-        assert_eq!(action_from_tag(15), None);
+        assert_eq!(action_from_tag(18), None);
     }
 }

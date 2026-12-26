@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { quickActionButtons, quickActionTarget } from "./quickActions.ts";
+import { quickActionButtons, quickActionEntries, quickActionForDigit, quickActionTarget } from "./quickActions.ts";
 
 const cfg = { showQuickActions: false, openWith: "" };
 
@@ -69,4 +69,24 @@ test("配置了 App 才出现「用配置 App 打开」", () => {
     quickActionButtons("Preview").map((item) => item.label),
     ["打开文件", "在 Finder 显示", "复制路径", "用配置 App 打开"],
   );
+});
+
+test("M23 B9：动作按 1–9 编号，数字键触发对应动作，越界返回 null", () => {
+  const entries = quickActionEntries("Preview");
+  assert.deepEqual(
+    entries.map((item) => [item.index, item.kind, item.label]),
+    [
+      [1, "open", "打开文件"],
+      [2, "reveal", "在 Finder 显示"],
+      [3, "copyPath", "复制路径"],
+      [4, "openWith", "用配置 App 打开"],
+      [5, "close", "关闭"],
+    ],
+  );
+  assert.equal(quickActionForDigit("Preview", 1)?.kind, "open");
+  assert.equal(quickActionForDigit("", 4)?.kind, "close");
+  assert.equal(quickActionForDigit("Preview", 5)?.kind, "close");
+  assert.equal(quickActionForDigit("", 5), null);
+  assert.equal(quickActionForDigit("", 9), null);
+  assert.equal(quickActionForDigit("", 0), null);
 });

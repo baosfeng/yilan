@@ -39,16 +39,27 @@ fn command_channel_wins_over_bare_letters() {
 fn undo_redo_clear_are_distinct_and_prioritized() {
     assert_eq!(cmd('z'), Some(KeyCommand::Undo));
     assert_eq!(cmd('y'), Some(KeyCommand::Redo));
-    assert_eq!(cmd_shift('z'), Some(KeyCommand::Clear));
+    // M23 B7：⌘⇧Z 是重做别名（不再清空）；清空全部标注走 ⌘⌫ / ⌘Delete。
+    assert_eq!(cmd_shift('z'), Some(KeyCommand::Redo));
     assert_ne!(cmd_shift('z'), Some(KeyCommand::Undo));
+    assert_ne!(cmd_shift('z'), Some(KeyCommand::Clear));
+    assert_eq!(
+        resolve(KeyInput::new(Key::Backspace, Modifiers::cmd())),
+        Some(KeyCommand::Clear)
+    );
+    assert_eq!(
+        resolve(KeyInput::new(Key::Delete, Modifiers::cmd())),
+        Some(KeyCommand::Clear)
+    );
     assert_eq!(bare('z'), None);
     assert_eq!(bare('y'), None);
 }
 
 #[test]
-fn shift_save_is_quick_save_not_save_as() {
+fn m23_save_keys_align_with_frontend() {
+    // M23：⌘S 与 ⌘⇧S 同为保存（与 ui/src/lib/snip/keys.ts 同口径）。
     assert_eq!(cmd('s'), Some(KeyCommand::SaveAs));
-    assert_eq!(cmd_shift('s'), Some(KeyCommand::QuickSave));
+    assert_eq!(cmd_shift('s'), Some(KeyCommand::SaveAs));
     assert_eq!(cmd('t'), Some(KeyCommand::Pin));
     assert_eq!(cmd('r'), Some(KeyCommand::RotateText));
     assert_eq!(cmd('o'), Some(KeyCommand::Ocr));

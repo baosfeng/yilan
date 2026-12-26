@@ -1,6 +1,7 @@
 //! 贴图窗键位解析：与 `PinCommand` 一一对应（契约 §1.9 / §2）。
 //!
 //! `esc` / `⌘W` 关闭（进恢复池）、`⇧esc` 销毁、中键重置在视图层处理；
+//! M23 B11：`⌘C` 复制图像、`⌘S` 保存（与右键菜单 / 真实窗口动作同入口）；
 //! `+` / `-` 以中心为锚 ×1.2，`⌃+` / `⌃-` 调透明度 0.1，`1`–`6` 变换。
 //! 空格（M11.6）进入贴图内再标注（复用覆盖层标注窗）。
 
@@ -17,6 +18,10 @@ pub enum PinCommand {
     Reset,
     /// ⌘⇧C：复制来源纯文本。
     CopySource,
+    /// M23 B11：⌘C 复制图像（写图像剪贴板）。
+    CopyImage,
+    /// M23 B11：⌘S 保存（复用现有保存路径 / 当前格式）。
+    Save,
     /// 乘法缩放比例（>1 放大）。
     Zoom(f64),
     /// 透明度步数（每步 0.1）。
@@ -36,6 +41,8 @@ pub fn resolve(input: KeyInput) -> Option<PinCommand> {
         return match key {
             'w' => Some(PinCommand::Close),
             'c' if input.mods.shift => Some(PinCommand::CopySource),
+            'c' => Some(PinCommand::CopyImage),
+            's' if !input.mods.shift => Some(PinCommand::Save),
             _ => None,
         };
     }
@@ -47,6 +54,11 @@ pub fn resolve(input: KeyInput) -> Option<PinCommand> {
         } else {
             PinCommand::Close
         });
+    }
+    // M23 B11：空格经 `Key::from_char(' ')` 归为 `Key::Space`，必须在 Char 解构前处理；
+    // 否则「Space 再标注」恒为 None（右键菜单按契约展示该键位）。
+    if input.key == Key::Space {
+        return Some(PinCommand::Edit);
     }
     let Key::Char(key) = input.key else {
         return None;
@@ -96,9 +108,40 @@ mod tests {
             resolve_char('c', Modifiers::cmd_shift()),
             Some(PinCommand::CopySource)
         );
-        // 裸 c 与 ⌘c 都不是贴图窗命令（复制来源必须 ⌘⇧C）
+        // M23：⌘C 复制图像（与 ⌘⇧C 复制来源文本区分）；裸 c 仍不是命令。
+        assert_eq!(
+            resolve_char('c', Modifiers::cmd()),
+            Some(PinCommand::CopyImage)
+        );
+        assert_eq!(
+            resolve_char('C', Modifiers::cmd()),
+            Some(PinCommand::CopyImage)
+        );
         assert_eq!(resolve_char('c', Modifiers::NONE), None);
-        assert_eq!(resolve_char('c', Modifiers::cmd()), None);
+    }
+
+    #[test]
+    fn m23_command_s_saves_and_keeps_existing_keys() {
+        assert_eq!(resolve_char('s', Modifiers::cmd()), Some(PinCommand::Save));
+        assert_eq!(resolve_char('S', Modifiers::cmd()), Some(PinCommand::Save));
+        assert_eq!(resolve_char('s', Modifiers::NONE), None);
+        assert_eq!(resolve_char('s', Modifiers::cmd_shift()), None);
+        // 既有键位不动。
+        assert_eq!(resolve_char(' ', Modifiers::NONE), Some(PinCommand::Edit));
+        assert_eq!(
+            resolve_char('=', Modifiers::NONE),
+            Some(PinCommand::Zoom(PIN_KEY_ZOOM_STEP))
+        );
+        // ⌘W/Esc/⇧Esc 语义不变。
+        assert_eq!(resolve_char('w', Modifiers::cmd()), Some(PinCommand::Close));
+        assert_eq!(
+            resolve_char('\u{1b}', Modifiers::NONE),
+            Some(PinCommand::Close)
+        );
+        assert_eq!(
+            resolve_char('\u{1b}', Modifiers::shift()),
+            Some(PinCommand::Destroy)
+        );
     }
 
     #[test]

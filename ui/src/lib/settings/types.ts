@@ -448,6 +448,25 @@ export interface ClipStorage {
   imageDirBytes: number;
   clipboardAccess: "ok" | "denied" | "unknown";
   accessibility: boolean;
+  /// 剪贴板呼出热键是否注册成功（ClipStatus.hotkey_available）。
+  hotkeyAvailable: boolean;
+  /// ok / occupied / duplicate / invalid / unsupported；空串 = 后端未回传。
+  hotkeyState: string;
+  /// 未注册原因；ok 时为 null。
+  hotkeyReason: string | null;
+}
+
+/// 截图热键的注册结果（`snip_hotkeys_status` / `snip_hotkeys_sync` 与 `yilan://snip-hotkeys` 事件载荷）。
+export interface SnipHotkeyStatus {
+  action: string;
+  label: string;
+  chord: string;
+  display: string;
+  /// ok / invalid / duplicate / occupied / unsupported
+  state: string;
+  detail?: string | null;
+  implemented: boolean;
+  note?: string | null;
 }
 
 export interface SoundEntry {

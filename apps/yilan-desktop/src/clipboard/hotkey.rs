@@ -5,8 +5,9 @@
 
 use std::sync::Arc;
 
-use tauri::AppHandle;
+use tauri::{AppHandle, Listener};
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
+use yilan_core::clipboard::Hotkey;
 use yilan_platform::clipboard::hotkey::{HotkeyModifier, HotkeySpec};
 
 use super::ClipboardState;
@@ -15,7 +16,20 @@ use super::ClipboardState;
 #[derive(Default)]
 pub struct HotkeyRuntime {
     registered: Option<Shortcut>,
+    /// 上一轮按哪份配置注册（对账 settings:changed：只有 hotkey 真变了才重注册）。
+    applied: Option<Hotkey>,
     pub status: HotkeyStatus,
+}
+
+impl HotkeyRuntime {
+    /// 当前运行的注册结果是否就是这份配置（`None` = 尚未注册过任何配置）。
+    pub fn matches(&self, hotkey: &Hotkey) -> bool {
+        self.applied.as_ref() == Some(hotkey)
+    }
+
+    fn mark_applied(&mut self, hotkey: Hotkey) {
+        self.applied = Some(hotkey);
+    }
 }
 
 /// 可用性：state 取 ok / occupied / invalid；reason 是可展示的中文原因。
@@ -37,6 +51,7 @@ impl Default for HotkeyStatus {
 /// 启动注册：返回是否可用（失败原因写入 state.hotkey，并由 ClipStatus 回传）。
 pub fn install(app: &AppHandle, state: Arc<ClipboardState>) -> bool {
     let status = apply(app, &state);
+    watch(app, Arc::clone(&state));
     if status.state != "ok" {
         eprintln!(
             "yilan: 剪贴板快捷键不可用（{}）：{}",
@@ -98,8 +113,33 @@ pub fn apply(app: &AppHandle, state: &Arc<ClipboardState>) -> HotkeyStatus {
     };
     if let Ok(mut runtime) = state.hotkey.lock() {
         runtime.status = status.clone();
+        runtime.mark_applied(settings.hotkey);
     }
     status
+}
+
+/// 设置页改键走 `settings_patch`（不是 `clipboard_settings_set`），后端在 `settings:changed` 里对账：
+/// 只有剪贴板热键真变了才重注册（`apply` 先注销上一轮自己注册的键再注册新键），
+/// 其它设置触发的广播不重复注册；结果广播 `clipboard:status` 供设置页回读 `hotkey_state`。
+pub fn watch(app: &AppHandle, state: Arc<ClipboardState>) {
+    let handle = app.clone();
+    app.listen(
+        crate::settings::commands::SETTINGS_CHANGED_EVENT,
+        move |_event| {
+            let next = state.clip_settings().hotkey;
+            let unchanged = state
+                .hotkey
+                .lock()
+                .map(|runtime| runtime.matches(&next))
+                .unwrap_or(false);
+            if unchanged {
+                return;
+            }
+            eprintln!("yilan: 剪贴板热键配置变化，重注册");
+            let _ = apply(&handle, &state);
+            super::emit_status(&handle, &state);
+        },
+    );
 }
 
 fn to_shortcut(spec: &HotkeySpec) -> Option<Shortcut> {
@@ -154,5 +194,27 @@ fn code_for_key(key: &str) -> Option<Code> {
         "8" => Some(Code::Digit8),
         "9" => Some(Code::Digit9),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn runtime_skips_reapply_until_the_hotkey_actually_changes() {
+        let mut runtime = HotkeyRuntime::default();
+        let default = Hotkey::default();
+        assert!(!runtime.matches(&default));
+        runtime.mark_applied(default.clone());
+        assert!(runtime.matches(&default));
+        let other = Hotkey {
+            modifiers: vec!["alt".into(), "meta".into()],
+            key: "k".into(),
+        };
+        assert!(!runtime.matches(&other));
+        runtime.mark_applied(other.clone());
+        assert!(runtime.matches(&other));
+        assert!(!runtime.matches(&default));
     }
 }

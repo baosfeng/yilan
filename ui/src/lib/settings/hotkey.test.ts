@@ -1,6 +1,17 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { findHotkeyConflict, formatChord, formatHotkey, normalizeHotkey, parseChord, sameHotkey } from "./hotkey.ts";
+import {
+  findHotkeyConflict,
+  formatChord,
+  formatHotkey,
+  hotkeyStateEcho,
+  normalizeHotkey,
+  parseChord,
+  sameHotkey,
+  snipHotkeySummary,
+  validateHotkey,
+} from "./hotkey.ts";
+import type { SnipHotkeyStatus } from "./types.ts";
 import { defaultSettings } from "./defaults.ts";
 
 test("格式化按 ⌃⌥⇧⌘ 顺序", () => {
@@ -66,4 +77,64 @@ test("跨组冲突：空键 / 未设置的截图键不参与比较", () => {
   assert.equal(findHotkeyConflict({ modifiers: [], key: "" }, snip), null);
   assert.equal(findHotkeyConflict({ modifiers: ["alt", "meta"], key: "v" }, snip)?.field, "window");
   assert.equal(findHotkeyConflict({ modifiers: ["ctrl", "shift"], key: "s" }, snip), null);
+});
+
+test("截图键位能力：字母/数字需修饰键，F1–F20 可单独，其余键拒绝", () => {
+  assert.equal(validateHotkey({ modifiers: ["ctrl", "shift"], key: "S" }, "snip"), null);
+  assert.equal(validateHotkey({ modifiers: ["alt", "meta"], key: "1" }, "snip"), null);
+  assert.equal(validateHotkey({ modifiers: [], key: "F5" }, "snip"), null);
+  assert.equal(validateHotkey({ modifiers: ["ctrl"], key: "F20" }, "snip"), null);
+  assert.match(validateHotkey({ modifiers: [], key: "v" }, "snip") ?? "", /修饰键/);
+  assert.match(validateHotkey({ modifiers: [], key: "F21" }, "snip") ?? "", /F1–F20/);
+  assert.match(validateHotkey({ modifiers: ["meta"], key: "space" }, "snip") ?? "", /只支持/);
+  assert.match(validateHotkey({ modifiers: ["meta"], key: "!" }, "snip") ?? "", /只支持/);
+});
+
+test("剪贴板键位能力以 code_for_key 为准：只支持字母/数字 + 修饰键，不支持 F 键", () => {
+  assert.equal(validateHotkey({ modifiers: ["alt", "meta"], key: "V" }, "clipboard"), null);
+  assert.equal(validateHotkey({ modifiers: ["ctrl", "shift"], key: "9" }, "clipboard"), null);
+  assert.match(validateHotkey({ modifiers: [], key: "F5" }, "clipboard") ?? "", /不支持 F 键/);
+  assert.match(validateHotkey({ modifiers: ["meta"], key: "F5" }, "clipboard") ?? "", /不支持 F 键/);
+  assert.match(validateHotkey({ modifiers: [], key: "v" }, "clipboard") ?? "", /修饰键/);
+  assert.match(validateHotkey({ modifiers: ["meta"], key: "space" }, "clipboard") ?? "", /只支持/);
+});
+
+test("修饰键白名单对齐后端：super 归一为 meta，fn 不参与注册", () => {
+  assert.deepEqual(parseChord("super+shift+v"), { modifiers: ["shift", "meta"], key: "v" });
+  assert.deepEqual(normalizeHotkey(["fn", "meta"], "v"), { modifiers: ["meta"], key: "v" });
+  assert.equal(normalizeHotkey(["fn"], "v"), null);
+});
+
+test("剪贴板注册状态回显：五个状态 + 原因；未知状态不猜成功", () => {
+  assert.deepEqual(hotkeyStateEcho("ok", null), { tone: "ok", code: "ok", label: "已注册", detail: "" });
+  const occupied = hotkeyStateEcho("occupied", "被别的 App 占用");
+  assert.equal(occupied.tone, "error");
+  assert.equal(occupied.label, "被占用");
+  assert.equal(occupied.detail, "被别的 App 占用");
+  assert.equal(hotkeyStateEcho("occupied", null).detail, "可能被其他应用占用，未注册");
+  assert.equal(hotkeyStateEcho("duplicate", null).label, "重复");
+  assert.equal(hotkeyStateEcho("invalid", "键位无效").label, "无效");
+  assert.equal(hotkeyStateEcho("unsupported", null).label, "不支持");
+  assert.deepEqual(hotkeyStateEcho("", null), { tone: "warn", code: "unknown", label: "状态未知", detail: "尚未读取到注册结果" });
+  assert.equal(hotkeyStateEcho("weird", "原因").label, "状态未知");
+});
+
+test("截图热键三态汇总：未加载/失败/回包不全不显示已注册", () => {
+  const fields = ["region", "window", "fullScreen", "scroll", "ocr", "pin"];
+  const okStatus = (action: string): SnipHotkeyStatus => ({
+    action, label: action, chord: action, display: action, state: "ok", implemented: true,
+  });
+  const all = Object.fromEntries(fields.map((field) => [field, okStatus(field)]));
+  assert.deepEqual(snipHotkeySummary("loading", {}, fields), { state: "loading", meta: "— · 状态读取中", broken: [] });
+  assert.deepEqual(snipHotkeySummary("error", all, fields), { state: "error", meta: "— · 状态未知", broken: [] });
+  const partial = Object.fromEntries(fields.slice(0, 5).map((field) => [field, okStatus(field)]));
+  assert.equal(snipHotkeySummary("ready", partial, fields).state, "error");
+  assert.equal(snipHotkeySummary("ready", partial, fields).meta, "— · 状态未知");
+  const healthy = snipHotkeySummary("ready", all, fields);
+  assert.equal(healthy.state, "ok");
+  assert.equal(healthy.meta, "6 个 · 已注册");
+  assert.equal(healthy.broken.length, 0);
+  const broken = snipHotkeySummary("ready", { ...all, region: { ...okStatus("region"), state: "occupied", detail: "被占用" } }, fields);
+  assert.equal(broken.meta, "6 个 · 1 个未生效");
+  assert.equal(broken.broken[0].action, "region");
 });

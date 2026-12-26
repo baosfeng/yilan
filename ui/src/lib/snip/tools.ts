@@ -104,3 +104,33 @@ export function toolLabel(kind: ToolKind | null): string {
   if (kind === "pick") return "取色";
   return TOOLS.find((tool) => tool.kind === kind)?.label ?? "移动";
 }
+
+/** M23 B6：覆盖层键位提示层显示状态（本地持久，不加设置键；默认显示）。 */
+const KEY_HINTS_KEY = "yilan.snip.keyHints";
+
+export function parseKeyHintsVisible(raw: string | null): boolean {
+  return raw !== "0" && raw !== "false";
+}
+
+export function readKeyHintsVisible(): boolean {
+  try {
+    return parseKeyHintsVisible(localStorage.getItem(KEY_HINTS_KEY));
+  } catch {
+    return true;
+  }
+}
+
+export function writeKeyHintsVisible(visible: boolean): void {
+  try {
+    localStorage.setItem(KEY_HINTS_KEY, visible ? "1" : "0");
+  } catch {
+    // localStorage 不可用（隐私模式）不阻断截图
+  }
+}
+
+/** 当前工具的键位徽标文案（`R 矩形`；无工具 = `移动`）。 */
+export function toolKeyLabel(kind: ToolKind | null): string {
+  if (kind === null) return "移动";
+  const tool = TOOLS.find((item) => item.kind === kind);
+  return tool ? `${tool.key.toUpperCase()} ${tool.label}` : toolLabel(kind);
+}

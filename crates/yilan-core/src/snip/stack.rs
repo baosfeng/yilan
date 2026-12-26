@@ -128,7 +128,7 @@ impl AnnotationStack {
         true
     }
 
-    /// ⌘⇧Z：清空全部标注，历史与 redo 一并丢弃（不可恢复）。
+    /// ⌘⌫（或按钮确认）：清空全部标注，历史与 redo 一并丢弃（不可恢复）。
     pub fn clear(&mut self) {
         self.annotations.clear();
         self.history.clear();

@@ -3,6 +3,7 @@
 import { BILLING_KINDS, cloneSettings, defaultSettings, resetSection } from "./defaults";
 import { mergeInto } from "./patch";
 import { APP_VERSION } from "../version";
+import { formatHotkey, validateHotkey } from "./hotkey";
 import type {
   AboutInfo,
   ClipStorage,
@@ -13,6 +14,7 @@ import type {
   ProviderRow,
   SectionId,
   Settings,
+  SnipHotkeyStatus,
   SoundCatalog,
   SoundEntry,
   TokenSettingsOverview,
@@ -38,6 +40,56 @@ function load(): Settings {
 }
 
 let state: Settings = load();
+
+function mockParam(name: string): string | null {
+  return typeof location !== "undefined" ? new URLSearchParams(location.search).get(name) : null;
+}
+
+const SNIP_HOTKEY_ROWS: { action: string; label: string; chord: string; display: string }[] = [
+  { action: "region", label: "区域截图", chord: "ctrl+shift+s", display: "⌃⇧S" },
+  { action: "window", label: "窗口截图", chord: "ctrl+shift+w", display: "⌃⇧W" },
+  { action: "fullScreen", label: "全屏截图", chord: "ctrl+shift+f", display: "⌃⇧F" },
+  { action: "scroll", label: "滚动截图", chord: "ctrl+shift+l", display: "⌃⇧L" },
+  { action: "ocr", label: "识别文字", chord: "ctrl+shift+o", display: "⌃⇧O" },
+  { action: "pin", label: "截图并贴图", chord: "ctrl+shift+p", display: "⌃⇧P" },
+];
+
+function snipHotkeyStatuses(): SnipHotkeyStatus[] {
+  return SNIP_HOTKEY_ROWS.map((row) => ({ ...row, state: "ok", detail: null, implemented: true, note: null }));
+}
+
+let snipStatusFailuresLeft: number | null = null;
+
+function delay(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/// `?mockSnipHotkeys=error`：首次读取失败（显示「— · 状态未知」+ 重试），重试走 sync 成功。
+async function mockSnipHotkeysStatus(): Promise<SnipHotkeyStatus[]> {
+  await delay(450);
+  if (mockParam("mockSnipHotkeys") === "error") {
+    if (snipStatusFailuresLeft === null) snipStatusFailuresLeft = 1;
+    if (snipStatusFailuresLeft > 0) {
+      snipStatusFailuresLeft -= 1;
+      throw new Error("mock：读取截图热键状态失败");
+    }
+  }
+  return snipHotkeyStatuses();
+}
+
+/// `?mockClipHotkey=occupied|duplicate|invalid|unsupported|error` 用于造剪贴板热键状态；缺省按当前 mock 热键能力回显。
+function mockClipHotkey(): Pick<ClipStorage, "hotkeyAvailable" | "hotkeyState" | "hotkeyReason"> {
+  const mode = mockParam("mockClipHotkey");
+  const hotkey = state.clipboard.hotkey;
+  if (mode === "error") throw new Error("mock：读取剪贴板状态失败");
+  if (mode === "occupied" || mode === "duplicate" || mode === "invalid" || mode === "unsupported") {
+    const labels: Record<string, string> = { occupied: "可能被其他应用占用", duplicate: "与其它快捷键重复", invalid: "键位无效", unsupported: "该按键不受支持" };
+    return { hotkeyAvailable: false, hotkeyState: mode, hotkeyReason: `${formatHotkey(hotkey)} ${labels[mode]}（mock）` };
+  }
+  const invalid = validateHotkey(hotkey, "clipboard");
+  if (invalid) return { hotkeyAvailable: false, hotkeyState: "invalid", hotkeyReason: invalid };
+  return { hotkeyAvailable: true, hotkeyState: "ok", hotkeyReason: null };
+}
 
 function persist() {
   try {
@@ -199,7 +251,13 @@ export const mockSettings = {
     imageDirBytes: 12_204_800,
     clipboardAccess: "ok",
     accessibility: true,
+    ...mockClipHotkey(),
   }),
+  snipHotkeysStatus: mockSnipHotkeysStatus,
+  snipHotkeysSync: async (): Promise<SnipHotkeyStatus[]> => {
+    await delay(300);
+    return snipHotkeyStatuses();
+  },
   clearClipboard: () => true,
   providers: (): ProviderRow[] =>
     state.billing.instances.map((instance) => {

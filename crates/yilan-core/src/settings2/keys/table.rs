@@ -771,5 +771,5 @@ pub const KEYS: &[KeyDef] = &[
         81,
     ),
     t("snip.afterCapture.openWith", "", SNIP, 81),
-    b("snip.afterCapture.showQuickActions", false, SNIP, 81),
+    b("snip.afterCapture.showQuickActions", true, SNIP, 81),
 ];

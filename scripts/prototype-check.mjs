@@ -18,7 +18,7 @@ const REQUIRED = {
   billing: ['instances', 'credential-dialog', 'usage-chart', 'detail-quota-claude', 'detail-quota-codex', 'detail-quota-cursor', 'detail-balance-deepseek', 'detail-balance-moonshot', 'detail-key-openrouter', 'detail-error-open-design'],
   token: ['detail-cache', 'detail-bucket', 'detail-hourly', 'detail-trend', 'distro'],
   clipboard: ['popup-default', 'popup-search', 'popup-favorites', 'popup-filters', 'popup-preview', 'popup-actions', 'popup-stack', 'popup-snippets', 'popup-organize', 'popup-trash', 'popup-confirm', 'popup-import', 'popup-lock', 'popup-empty', 'popup-spec'],
-  snip: ['overlay-select', 'overlay-window', 'overlay-annotate', 'overlay-options', 'overlay-text', 'overlay-ocr-flow', 'ocr-panel', 'overlay-scroll', 'overlay-multi', 'overlay-delay', 'overlay-quick', 'overlay-pin-edit', 'pin-window', 'pin-menu', 'history-gallery', 'pin-manager', 'snip-spec'],
+  snip: ['overlay-select', 'overlay-window', 'overlay-annotate', 'overlay-hints', 'overlay-options', 'overlay-text', 'overlay-ocr-flow', 'ocr-panel', 'overlay-scroll', 'overlay-multi', 'overlay-delay', 'overlay-quick', 'overlay-pin-edit', 'pin-window', 'pin-menu', 'history-gallery', 'pin-manager', 'snip-spec'],
   global: ['shortcuts-sheet'],
 };
 

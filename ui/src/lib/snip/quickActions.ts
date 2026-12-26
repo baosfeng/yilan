@@ -25,6 +25,15 @@ export interface QuickActionButton {
   label: string;
 }
 
+/** M23 B9：快速动作条按钮（含末尾「关闭」）带 1–9 顺序编号；数字键按编号触发。 */
+export type QuickActionEntryKind = QuickActionKind | "close";
+export interface QuickActionEntry {
+  kind: QuickActionEntryKind;
+  label: string;
+  /** 从 1 开始，与按钮上展示的数字角标一致。 */
+  index: number;
+}
+
 /**
  * 提交后是否显示快速动作条：
  * - 有落盘路径；
@@ -56,4 +65,20 @@ export function quickActionButtons(openWith: string): QuickActionButton[] {
     buttons.push({ kind: "openWith", label: "用配置 App 打开" });
   }
   return buttons;
+}
+
+export function quickActionEntries(openWith: string): QuickActionEntry[] {
+  const entries: QuickActionEntry[] = quickActionButtons(openWith).map((button, position) => ({
+    kind: button.kind,
+    label: button.label,
+    index: position + 1,
+  }));
+  entries.push({ kind: "close", label: "关闭", index: entries.length + 1 });
+  return entries;
+}
+
+/** 数字键 → 对应动作；0、非整数、越界返回 null（不穿透到画布）。 */
+export function quickActionForDigit(openWith: string, digit: number): QuickActionEntry | null {
+  if (!Number.isInteger(digit) || digit < 1) return null;
+  return quickActionEntries(openWith)[digit - 1] ?? null;
 }

@@ -83,16 +83,17 @@ if (next) detail = next;</p></div>  <div class="clip-card-foot"><span class="cli
     </div>
     </div>
   <div class="clip-foot" data-od-id="cpa-foot">
-    <div class="clip-keys" data-keys data-od-id="cpa-keys"><span><kbd>↵</kbd> 粘贴</span><span><kbd>⌥↵</kbd> 纯文本</span><span><kbd>⌘↵</kbd> 仅复制</span><span><kbd>空格</kbd> 预览</span><span><kbd>⌘D</kbd> 收藏</span></div>
+    <div class="clip-keys" data-keys data-od-id="cpa-keys"><span><kbd>↑↓</kbd> 选择</span><span><kbd>↵</kbd> 粘贴</span><span><kbd>⇧↵</kbd> 纯文本</span><span><kbd>⌘F</kbd> 搜索</span><span><kbd>⌘1–9</kbd> 快贴</span><span><kbd>?</kbd> 速查</span></div>
     <span class="clip-fallback" data-fallback hidden><svg class="clip-ficon" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M8 4.6v4M8 11.1v.2"/></svg><span>直接粘贴需要辅助功能权限 · <button type="button" class="clip-linkbtn" data-open-perm>去开启</button><span class="clip-fallback-sep">｜</span><button type="button" class="clip-linkbtn" data-copy-only>仅复制</button></span></span>
     <div class="clip-footnote"><b data-footnote-left>全部</b><span class="dot">·</span><span data-pos>1 / 12</span></div>
   </div>
   </div>
   <div class="clip-pop clip-pop--actions" data-actions-pop role="menu" aria-label="快捷动作" data-od-id="cpa-pop">
     <div class="clip-pop-head" data-od-id="cpa-pop-head"><h2 class="clip-pop-title">快捷动作 · Terminal 命令</h2><button type="button" class="clip-pop-close" data-actions-close aria-label="关闭动作菜单">×</button></div>
+    <div class="clip-pop-focusbar" data-focusbar>焦点在浮层内 · <kbd>Tab</kbd> 循环 · <kbd>Esc</kbd> 只关浮层并还焦点<br>主列表 Enter / 方向键 / Tab 在浮层打开时禁用</div>
     <div class="clip-actlist" data-od-id="cpa-actlist">
-      <button type="button" class="clip-act-item" role="menuitem" data-act="paste"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5.4 3.2h5.2"/><rect x="3.4" y="3.8" width="9.2" height="10" rx="1.8"/><path d="M5.8 8h4.4M5.8 10.6h3"/></svg><span>粘贴到光标</span><span class="clip-act-key">↵</span></button>
-      <button type="button" class="clip-act-item" role="menuitem" data-act="plain"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4.2h10M3 8h7.6M3 11.8h5.4"/></svg><span>纯文本粘贴</span><span class="clip-act-key">⌥↵</span></button>
+      <button type="button" class="clip-act-item is-focus" role="menuitem" data-act="paste" aria-current="true"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5.4 3.2h5.2"/><rect x="3.4" y="3.8" width="9.2" height="10" rx="1.8"/><path d="M5.8 8h4.4M5.8 10.6h3"/></svg><span>粘贴到光标</span><span class="clip-act-key">↵</span></button>
+      <button type="button" class="clip-act-item" role="menuitem" data-act="plain"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4.2h10M3 8h7.6M3 11.8h5.4"/></svg><span>纯文本粘贴</span><span class="clip-act-key" title="⌥↵ 为别名">⇧↵</span></button>
       <button type="button" class="clip-act-item" role="menuitem" data-act="copy"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5.4" y="5.4" width="7.4" height="8" rx="1.6"/><path d="M3.2 10.6V4.2a1.6 1.6 0 0 1 1.6-1.6h5.4"/></svg><span>仅复制</span><span class="clip-act-key">⌘↵</span></button>
       <div class="clip-act-sep"></div>
 <button type="button" class="clip-act-item" role="menuitem" data-act="fav"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.2 9.9 6l4.1.6-3 2.9.7 4.1L8 11.6l-3.7 2 .7-4.1-3-2.9L6.1 6z"/></svg><span data-act-fav-label>收藏</span><span class="clip-act-key">⌘D</span></button>
@@ -105,32 +106,41 @@ if (next) detail = next;</p></div>  <div class="clip-card-foot"><span class="cli
       <button type="button" class="clip-act-item is-danger" role="menuitem" data-act="delete"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4.6h10M6 4.6V3.2h4v1.4M4.2 4.6l.6 8.4h6.4l.6-8.4"/></svg><span>删除</span><span class="clip-act-key">Delete</span></button>
     </div>
   </div>
-  <div class="clip-pop clip-pop--shortcuts" data-shortcuts-pop hidden role="dialog" aria-label="快捷键速查">
-    <div class="clip-pop-head"><div><h2 class="clip-pop-title">快捷键速查</h2><p class="clip-pop-sub">条内固定口径 · 焦点在搜索框时字符与空格输入优先</p></div><button type="button" class="clip-pop-close" data-shortcuts-close aria-label="关闭快捷键速查">×</button></div>
+  <div class="clip-pop clip-pop--shortcuts" data-shortcuts-pop hidden role="dialog" aria-label="快捷键速查（历史剪贴板弹窗）" tabindex="-1">
+    <div class="clip-pop-head"><div><h2 class="clip-pop-title">快捷键速查</h2><p class="clip-pop-sub">仅「历史剪贴板弹窗」· 焦点在搜索框时字符与 ←→ / Home / End / ⇧←→ 属于文本输入（↑↓ 仍选条目，? 不抢字符）</p></div><button type="button" class="clip-pop-close" data-shortcuts-close aria-label="关闭快捷键速查">×</button></div>
     <div class="clip-pop-body"><div class="clip-keys-grid">
       <div class="clip-keys-group"><h3>选择与导航</h3>
-        <div class="clip-krow"><span class="keys"><kbd>←</kbd><kbd>→</kbd></span><span class="desc">选择上一张 / 下一张</span></div>
-        <div class="clip-krow"><span class="keys"><kbd>↑</kbd><kbd>↓</kbd></span><span class="desc">同 ← / →</span></div>
-        <div class="clip-krow"><span class="keys"><kbd>Home</kbd><kbd>End</kbd></span><span class="desc">首张 / 末张</span></div>
+        <div class="clip-krow"><span class="keys"><kbd>↑↓</kbd><kbd>←→</kbd></span><span class="desc">选择上一张 / 下一张</span></div>
+        <div class="clip-krow"><span class="keys"><kbd>Home</kbd><kbd>End</kbd></span><span class="desc">首张 / 末张（⌘↑ / ⌘↓ 等效）</span></div>
         <div class="clip-krow"><span class="keys"><kbd>滚轮/触摸板</kbd></span><span class="desc">移动选中 · 40px 步进 · 90ms 冷却</span></div>
-        <div class="clip-krow"><span class="keys"><kbd>Tab</kbd></span><span class="desc">切换搜索框 / 卡片区</span></div>
-        <div class="clip-krow"><span class="keys"><kbd>⌘</kbd><kbd>←/→</kbd></span><span class="desc">切换集合</span></div>
+        <div class="clip-krow"><span class="keys"><kbd>⌘←/→</kbd></span><span class="desc">切换集合</span></div>
+        <div class="clip-krow"><span class="keys"><kbd>Tab</kbd></span><span class="desc">搜索框 ↔ 卡片区（浮层打开时 Tab 在浮层内循环）</span></div>
+        <div class="clip-krow"><span class="keys"><kbd>⇧←/→</kbd></span><span class="desc">卡片区焦点时加入粘贴队列（多选）</span></div>
       </div>
       <div class="clip-keys-group"><h3>粘贴与快贴</h3>
         <div class="clip-krow"><span class="keys"><kbd>↵</kbd></span><span class="desc">粘贴到前台光标</span></div>
-        <div class="clip-krow"><span class="keys"><kbd>⌥</kbd><kbd>↵</kbd></span><span class="desc">纯文本粘贴</span></div>
-        <div class="clip-krow"><span class="keys"><kbd>⌘</kbd><kbd>↵</kbd></span><span class="desc">仅复制并关闭</span></div>
-        <div class="clip-krow"><span class="keys"><kbd>⌘</kbd><kbd>1–9</kbd></span><span class="desc">快贴第 N 张</span></div>
-        <div class="clip-krow"><span class="keys"><kbd>⌥</kbd><kbd>⌘</kbd><kbd>1–9</kbd></span><span class="desc">纯文本快贴第 N 张</span></div>
+        <div class="clip-krow"><span class="keys"><kbd>⇧↵</kbd></span><span class="desc">粘贴为纯文本（⌥↵ 保留为别名）</span></div>
+        <div class="clip-krow"><span class="keys"><kbd>⌘↵</kbd></span><span class="desc">仅复制并关闭</span></div>
+        <div class="clip-krow"><span class="keys"><kbd>⌘1–9</kbd></span><span class="desc">快贴第 N 张（设置开启后生效；关闭时角标隐藏、按键给 toast）</span></div>
+        <div class="clip-krow"><span class="keys"><kbd>⌥⌘1–9</kbd></span><span class="desc">纯文本快贴第 N 张</span></div>
+      </div>
+      <div class="clip-keys-group"><h3>搜索与输入</h3>
+        <div class="clip-krow"><span class="keys"><kbd>⌘F</kbd></span><span class="desc">聚焦搜索框</span></div>
+        <div class="clip-krow"><span class="keys"><kbd>?</kbd></span><span class="desc">打开速查（只在焦点不处于输入框时触发）</span></div>
+        <div class="clip-krow"><span class="keys"><kbd>输入框内</kbd></span><span class="desc">? ← → Home End ⇧←→ 是文本 / 字符输入，不被列表拦截；↑↓ 仍移动列表选中</span></div>
       </div>
       <div class="clip-keys-group"><h3>预览与管理</h3>
         <div class="clip-krow"><span class="keys"><kbd>空格</kbd></span><span class="desc">打开 / 关闭预览</span></div>
         <div class="clip-krow"><span class="keys"><kbd>⌘D</kbd></span><span class="desc">收藏 toggle · 不重排</span></div>
         <div class="clip-krow"><span class="keys"><kbd>⌘E</kbd><kbd>⌘R</kbd></span><span class="desc">编辑文本 / 重命名</span></div>
         <div class="clip-krow"><span class="keys"><kbd>⌘S</kbd></span><span class="desc">把选中文本存为片段</span></div>
-        <div class="clip-krow"><span class="keys"><kbd>Delete</kbd></span><span class="desc">移入最近删除</span></div>
+        <div class="clip-krow"><span class="keys"><kbd>Delete</kbd></span><span class="desc">移入最近删除（⌘Z 撤销）</span></div>
         <div class="clip-krow"><span class="keys"><kbd>⌘T</kbd></span><span class="desc">暂停 / 恢复监听</span></div>
-        <div class="clip-krow"><span class="keys"><kbd>Esc</kbd></span><span class="desc">预览 → 清搜索 → 清筛选 → 关闭</span></div>
+      </div>
+      <div class="clip-keys-group"><h3>浮层与逐层关闭</h3>
+        <div class="clip-krow"><span class="keys"><kbd>浮层打开</kbd></span><span class="desc">焦点移入浮层 · Tab 在浮层内循环 · 主列表 Enter / 方向键 / Tab 禁用</span></div>
+        <div class="clip-krow"><span class="keys"><kbd>Esc</kbd></span><span class="desc">只关当前浮层并把焦点还给主区；逐层：浮层 → 预览 → 清搜索 → 清筛选 → 关闭</span></div>
+        <div class="clip-krow"><span class="keys"><kbd>其它界面</kbd></span><span class="desc">截图覆盖层 / 贴图窗口 / 截图历史 / OCR / 设置见主面板「快捷键速查」</span></div>
       </div>
     </div></div>
   </div>
@@ -139,56 +149,103 @@ if (next) detail = next;</p></div>  <div class="clip-card-foot"><span class="cli
 </div>
 <script>
 (function () {
-  var root = document.querySelector('.rd-clip');
-  var actions = root.querySelector('[data-actions-pop]');
-  var keys = root.querySelector('[data-shortcuts-pop]');
-  var toastEl = root.querySelector('[data-toast]');
+  var root = document.querySelector(".rd-clip");
+  var actions = root.querySelector("[data-actions-pop]");
+  var keys = root.querySelector("[data-shortcuts-pop]");
+  var cards = root.querySelector("[data-cards]");
+  var toastEl = root.querySelector("[data-toast]");
   var timer;
   function toast(m) { toastEl.textContent = m; toastEl.hidden = false; clearTimeout(timer); timer = setTimeout(function () { toastEl.hidden = true; }, 1900); }
-  function insert(text, mono) { var slot = root.querySelector('[data-caret-slot]'); if (!slot) return; var s = document.createElement('span'); s.className = 'clip-pasted' + (mono ? ' is-mono' : ''); s.textContent = text; slot.parentNode.insertBefore(s, slot); var app = root.querySelector('.clip-app'); if (app) app.classList.add('is-pasted'); }
-  var seg = root.querySelectorAll('.clip-seg [data-demo]');
-  function paint(v) { seg.forEach(function (b) { b.setAttribute('aria-pressed', b.getAttribute('data-demo') === v ? 'true' : 'false'); }); }
-  function show(v) { paint(v); actions.hidden = v !== 'menu'; keys.hidden = v !== 'keys'; }
-  seg.forEach(function (b) { b.addEventListener('click', function () { show(b.getAttribute('data-demo')); }); });
-  root.addEventListener('click', function (e) {
+  function insert(text, mono) { var slot = root.querySelector("[data-caret-slot]"); if (!slot) return; var s = document.createElement("span"); s.className = "clip-pasted" + (mono ? " is-mono" : ""); s.textContent = text; slot.parentNode.insertBefore(s, slot); var app = root.querySelector(".clip-app"); if (app) app.classList.add("is-pasted"); }
+  var seg = root.querySelectorAll(".clip-seg [data-demo]");
+  function paint(v) { seg.forEach(function (b) { b.setAttribute("aria-pressed", b.getAttribute("data-demo") === v ? "true" : "false"); }); }
+  function focusables(pop) { return [].slice.call(pop.querySelectorAll("button:not([disabled]), a[href], [tabindex]:not([tabindex=\"-1\"])")).filter(function (el) { return el.getClientRects().length > 0; }); }
+  function items() { return [].slice.call(actions.querySelectorAll(".clip-act-item")); }
+  function markFocus(item) { items().forEach(function (x) { x.classList.toggle("is-focus", x === item); if (x === item) x.setAttribute("aria-current", "true"); else x.removeAttribute("aria-current"); }); }
+  function focusItem(item) { markFocus(item); if (item) item.focus({ preventScroll: true }); }
+  function anyOpen() { return !actions.hidden || !keys.hidden; }
+  function openMenu() { actions.hidden = false; keys.hidden = true; if (cards) cards.classList.remove("is-return"); var f = focusables(actions); focusItem(actions.querySelector(".clip-act-item") || f[0] || null); }
+  function closeMenu(returnFocus) { actions.hidden = true; markFocus(null); if (returnFocus !== false && cards) { cards.classList.add("is-return"); cards.focus({ preventScroll: true }); toast("已关闭动作菜单 · 焦点已回到主列表"); } }
+  function openKeys() { keys.hidden = false; actions.hidden = true; markFocus(null); if (cards) cards.classList.remove("is-return"); keys.focus({ preventScroll: true }); }
+  function closeKeys(returnFocus) { keys.hidden = true; if (returnFocus !== false && cards) { cards.classList.add("is-return"); cards.focus({ preventScroll: true }); toast("已关闭速查 · 焦点已回到主列表"); } }
+  function show(v) { paint(v); if (v === "menu") openMenu(); else if (v === "keys") openKeys(); else { actions.hidden = true; keys.hidden = true; } }
+  seg.forEach(function (b) { b.addEventListener("click", function () { show(b.getAttribute("data-demo")); }); });
+  root.addEventListener("click", function (e) {
     var t = e.target;
     if (!(t instanceof Element)) return;
-    var fav = t.closest('.clip-fav');
-    if (fav) { e.stopPropagation(); var on = !fav.classList.contains('is-on'); fav.classList.toggle('is-on', on); fav.setAttribute('aria-pressed', on ? 'true' : 'false'); toast(on ? '已收藏' : '已取消收藏'); return; }
-    var card = t.closest('.clip-card');
-    if (card) { root.querySelectorAll('.clip-card').forEach(function (c) { c.classList.remove('is-selected'); c.setAttribute('aria-selected', 'false'); }); card.classList.add('is-selected'); card.setAttribute('aria-selected', 'true'); var pos = root.querySelector('[data-pos]'); if (pos) pos.textContent = ([].slice.call(root.querySelectorAll('.clip-card')).indexOf(card) + 1) + ' / 12'; return; }
-    if (t.closest('[data-actions-close]')) { actions.hidden = true; return; }
-    if (t.closest('[data-shortcuts-close]')) { keys.hidden = true; return; }
-    var item = t.closest('.clip-act-item');
-    if (item) {
-      var a = item.getAttribute('data-act');
-      if (a === 'paste') { insert('pnpm --dir ui check && pnpm --dir ui build', true); toast('已粘贴到备忘录 · Terminal'); }
-      else if (a === 'plain') { insert('pnpm --dir ui check && pnpm --dir ui build', false); toast('已纯文本粘贴到备忘录 · Terminal'); }
-      else if (a === 'copy') { toast('已复制到剪贴板 · 按 ⌘V 手动粘贴'); }
-      else if (a === 'fav') {
-        var star = root.querySelector('.clip-card.is-selected .clip-fav');
-        if (star) {
-          var on2 = !star.classList.contains('is-on');
-          star.classList.toggle('is-on', on2); star.setAttribute('aria-pressed', on2 ? 'true' : 'false');
-          var lbl = root.querySelector('[data-act-fav-label]'); if (lbl) lbl.textContent = on2 ? '取消收藏' : '收藏';
-          toast(on2 ? '已收藏 · 不重排列表、不改变选中' : '已取消收藏');
-        }
-      }
-      else if (a === 'delete') { toast('已移入最近删除 · 7 天内可恢复'); }
-      else if (a === 'edit') { toast('编辑文本见 popup-default · ⌘E'); }
-      else if (a === 'rename') { toast('重命名见 popup-default · ⌘R'); }
-      else if (a === 'coll') { toast('加入集合：常用 / 工作 / 灵感（主面板管理）'); }
-      else if (a === 'pin') { toast('已贴到屏幕（对应剪贴板 / 贴到屏幕原型）'); }
-      else if (a === 'open') { toast('在主面板中打开 › 剪贴板管理（演示）'); }
+    if (t.closest(".clip-seg")) return;
+    var inPop = !!t.closest("[data-actions-pop], [data-shortcuts-pop]");
+    if (anyOpen() && !inPop) {
+      if (t.closest("[data-actions-close]")) { closeMenu(); return; }
+      if (t.closest("[data-shortcuts-close]")) { closeKeys(); return; }
+      e.preventDefault(); e.stopPropagation();
+      toast("浮层打开中：主列表 Enter / 方向键 / Tab 已禁用 · Esc 只关浮层");
       return;
     }
-  });
-  document.addEventListener('keydown', function (e) {
-    if (e.key !== 'Escape') return;
-    if (!actions.hidden) { e.preventDefault(); actions.hidden = true; }
-    else if (!keys.hidden) { e.preventDefault(); keys.hidden = true; }
-  });
-  root.addEventListener('dblclick', function (e) { var t = e.target; if (t instanceof Element && t.closest('.clip-card') && !t.closest('.clip-fav')) toast('已粘贴到备忘录（演示）'); });
+    if (t.closest("[data-actions-close]")) { closeMenu(); return; }
+    if (t.closest("[data-shortcuts-close]")) { closeKeys(); return; }
+    var item = t.closest(".clip-act-item");
+    if (item) {
+      var a = item.getAttribute("data-act");
+      if (a === "paste") { insert("pnpm --dir ui check && pnpm --dir ui build", true); toast("已粘贴到备忘录 · Terminal"); }
+      else if (a === "plain") { insert("pnpm --dir ui check && pnpm --dir ui build", false); toast("已纯文本粘贴到备忘录 · Terminal"); }
+      else if (a === "copy") { toast("已复制到剪贴板 · 按 ⌘V 手动粘贴"); }
+      else if (a === "fav") {
+        var star = root.querySelector(".clip-card.is-selected .clip-fav");
+        if (star) {
+          var on2 = !star.classList.contains("is-on");
+          star.classList.toggle("is-on", on2); star.setAttribute("aria-pressed", on2 ? "true" : "false");
+          var lbl = root.querySelector("[data-act-fav-label]"); if (lbl) lbl.textContent = on2 ? "取消收藏" : "收藏";
+          toast(on2 ? "已收藏 · 不重排列表、不改变选中" : "已取消收藏");
+        }
+      }
+      else if (a === "delete") { toast("已移入最近删除 · 7 天内可恢复"); }
+      else if (a === "edit") { toast("编辑文本见 popup-default · ⌘E"); }
+      else if (a === "rename") { toast("重命名见 popup-default · ⌘R"); }
+      else if (a === "coll") { toast("加入集合：常用 / 工作 / 灵感（主面板管理）"); }
+      else if (a === "pin") { toast("已贴到屏幕（对应剪贴板 / 贴到屏幕原型）"); }
+      else if (a === "open") { toast("在主面板中打开 › 剪贴板管理（演示）"); }
+      closeMenu();
+      return;
+    }
+    var fav = t.closest(".clip-fav");
+    if (fav) { e.stopPropagation(); var on = !fav.classList.contains("is-on"); fav.classList.toggle("is-on", on); fav.setAttribute("aria-pressed", on ? "true" : "false"); toast(on ? "已收藏" : "已取消收藏"); return; }
+    var card = t.closest(".clip-card");
+    if (card) { root.querySelectorAll(".clip-card").forEach(function (c) { c.classList.remove("is-selected"); c.setAttribute("aria-selected", "false"); }); card.classList.add("is-selected"); card.setAttribute("aria-selected", "true"); var pos = root.querySelector("[data-pos]"); if (pos) pos.textContent = ([].slice.call(root.querySelectorAll(".clip-card")).indexOf(card) + 1) + " / 12"; return; }
+  }, true);
+  document.addEventListener("keydown", function (e) {
+    if (!anyOpen()) return;
+    if (e.key === "Escape") { e.preventDefault(); if (!actions.hidden) closeMenu(); else closeKeys(); return; }
+    var pop = !actions.hidden ? actions : keys;
+    if (e.key === "Tab") {
+      e.preventDefault();
+      var f = focusables(pop);
+      if (!f.length) { (pop === keys ? keys : (actions.querySelector(".clip-act-item") || actions)).focus(); return; }
+      var i = f.indexOf(document.activeElement);
+      var next = e.shiftKey ? (i <= 0 ? f.length - 1 : i - 1) : (i < 0 || i === f.length - 1 ? 0 : i + 1);
+      f[next].focus({ preventScroll: true });
+      if (pop === actions && f[next].classList.contains("clip-act-item")) markFocus(f[next]);
+      return;
+    }
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      if (pop === actions) {
+        var list = items();
+        var cur = list.indexOf(document.activeElement); if (cur < 0) cur = list.indexOf(actions.querySelector(".clip-act-item.is-focus"));
+        var n = e.key === "ArrowDown" ? (cur < 0 || cur === list.length - 1 ? 0 : cur + 1) : (cur <= 0 ? list.length - 1 : cur - 1);
+        focusItem(list[n]);
+      } else toast("速查内用 Tab 移动关闭按钮 · Esc 关闭");
+      return;
+    }
+    if ((e.key === "Enter" || e.key === " ") && pop === actions) {
+      var tgt = e.target;
+      if (tgt && tgt.classList && tgt.classList.contains("clip-act-item")) { e.preventDefault(); tgt.click(); return; }
+      e.preventDefault(); return;
+    }
+    if (e.key === "Enter") e.preventDefault();
+  }, true);
+  root.addEventListener("dblclick", function (e) { if (anyOpen()) return; var t = e.target; if (t instanceof Element && t.closest(".clip-card") && !t.closest(".clip-fav")) toast("已粘贴到备忘录（演示）"); });
+  openMenu();
 })();
 </script>
 <script>

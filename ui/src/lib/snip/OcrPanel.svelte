@@ -55,6 +55,8 @@
 
   const result = $derived(ocr.result);
   const blocks = $derived(result?.blocks ?? []);
+  /** M23 B8：OCR 正文 = 文本块正文（不含标题/计数/按钮等 UI 文本）。 */
+  const bodyText = $derived(blocks.map((block) => block.text).join("\n"));
   const barcodes = $derived(resultBarcodes(result));
   const candidates = $derived(result?.candidates ?? []);
   const empty = $derived(
@@ -81,6 +83,8 @@
     </div>
     <button type="button" class="ocr-close" title="关闭（Esc）" aria-label="关闭 OCR 结果" onclick={onClose}>×</button>
   </header>
+  <!-- M23 B8：⌘A 只选正文；隐藏镜像是全选/复制的唯一正文文本节点，不含 header/footer/按钮/计数。 -->
+  <div data-ocr-text-source aria-hidden="true" style="position:absolute;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none;white-space:pre-wrap">{bodyText}</div>
 
   <div class="ocr-running" hidden={ocr.phase !== "running"} data-od-id={anchors?.ocrRunning}>
     <span class="ocr-spinner"></span>
@@ -268,7 +272,12 @@
       {/if}
     </div>
     <footer class="ocr-foot">
-      <span>Esc 关闭</span>
+      <span class="ocr-keys">
+        <span><kbd>⌘C</kbd> 复制全部（选中文本时复制选中）</span>
+        <span><kbd>⌘A</kbd> 全选文本</span>
+        <span><kbd>↵</kbd> 确认 / 复制</span>
+        <span><kbd>Esc</kbd> 只关面板</span>
+      </span>
       <span>{result.text.length} 字</span>
     </footer>
   {/if}

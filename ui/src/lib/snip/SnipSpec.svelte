@@ -29,10 +29,10 @@
       <section class="spec-card">
         <div class="spec-h"><span class="dot"></span>覆盖层键位<span class="num">keys.ts</span></div>
         <div class="spec-kv">
-          <div class="spec-line"><span class="k"><kbd>Enter</kbd></span><span class="v">完成（保存并复制）；<kbd>⌘⇧C</kbd> 仅复制不保存</span></div>
-          <div class="spec-line"><span class="k"><kbd>Esc</kbd></span><span class="v">取消截图 / 关闭 OCR 面板 / 关闭菜单</span></div>
-          <div class="spec-line"><span class="k"><kbd>Tab</kbd></span><span class="v">窗口层 ↔ 控件层；<kbd>⇧Tab</kbd> 前后循环窗口</span></div>
-          <div class="spec-line"><span class="k"><kbd>⌘Z</kbd> <kbd>⌘Y</kbd></span><span class="v">撤销 / 重做；<kbd>⌘⇧Z</kbd> 清空全部标注</span></div>
+          <div class="spec-line"><span class="k"><kbd>Enter</kbd></span><span class="v">完成（保存并复制）；<kbd>⌘S</kbd> 保存 · <kbd>⌘C</kbd> 复制图像 · <kbd>⌘⇧C</kbd> 仅复制不保存</span></div>
+          <div class="spec-line"><span class="k"><kbd>Esc</kbd></span><span class="v">取消截图 / 关闭 OCR 面板 / 关闭菜单（倒计时阶段 Esc 取消）；<kbd>F1</kbd> 键位提示层显示 / 隐藏</span></div>
+          <div class="spec-line"><span class="k"><kbd>Tab</kbd></span><span class="v">窗口层 ↔ 控件层；<kbd>⇧Tab</kbd> 上一个窗口（循环窗口）</span></div>
+          <div class="spec-line"><span class="k"><kbd>⌘Z</kbd> <kbd>⌘Y</kbd></span><span class="v">撤销 / 重做（<kbd>⌘⇧Z</kbd> 与 <kbd>⌘Y</kbd> 同为重做）；清空全部标注 <kbd>⌘⌫</kbd>（按钮需确认）</span></div>
           <div class="spec-line"><span class="k"><kbd>⌘O</kbd></span><span class="v">对当前选区 / 整屏跑本地 OCR</span></div>
           <div class="spec-line"><span class="k"><kbd>空格</kbd></span><span class="v">回移动模式；贴图上 = 进入再标注</span></div>
           <div class="spec-line"><span class="k"><kbd>Delete</kbd> <kbd>⌘D</kbd></span><span class="v">删除选中对象 / 复制对象；<kbd>⌘]</kbd> <kbd>⌘[</kbd> 层级</span></div>

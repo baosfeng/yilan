@@ -22,6 +22,7 @@
     multiIndex = -1,
     index = 0,
     query = "",
+    quickPaste = true,
     onSelect,
     onPaste,
     onFav,
@@ -32,6 +33,8 @@
     multiIndex?: number;
     index?: number;
     query?: string;
+    /// 快贴开关（设置 clipboard.quickPasteEnabled）关闭时不渲染 ⌘1–9 角标。
+    quickPaste?: boolean;
     onSelect: (item: ClipItem, event: MouseEvent) => void;
     onPaste: (item: ClipItem) => void;
     onFav: (item: ClipItem) => void;
@@ -115,6 +118,6 @@
   <div class="clip-card-foot">
     <span class="clip-meta">{metaText(item)}</span>
     <span class="clip-ctype">{typeLabel(item)}</span>
-    {#if index < 9}<span class="clip-num">⌘{index + 1}</span>{/if}
+    {#if quickPaste && index < 9}<span class="clip-num">⌘{index + 1}</span>{/if}
   </div>
 </div>

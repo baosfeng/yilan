@@ -1,6 +1,6 @@
 <script lang="ts">
   /** 截图历史浮层（原型 15-history-gallery）：模板/类名沿用 .rd-snip 原型域。 */
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import { isMockMode } from "../mock";
   import { settingsGet, settingsPatch } from "../settings/api";
   import type { Settings, OutputPreset } from "../settings/types";
@@ -52,11 +52,30 @@
   let scaleDrafts = $state<Record<string, string>>({});
   let menuPos = $state({ left: 0, top: 0 });
   let rootEl: HTMLDivElement | undefined = $state();
+  let listEl: HTMLUListElement | undefined = $state();
+  let menuEl: HTMLDivElement | undefined = $state();
+  let menuTriggerEl: HTMLElement | null = null;
+  interface PendingDelete {
+    entry: HistoryView;
+    index: number;
+    timer: ReturnType<typeof setTimeout> | undefined;
+  }
+  /** M23 B10：删除先本地移除，UNDO_DELETE_MS 后才真正删记录（⌘Z 可撤销）。 */
+  let pendingDelete: PendingDelete | null = null;
+  const UNDO_DELETE_MS = 8000;
+  /** 当前 toast 是否仍在承诺某条待删记录的「⌘Z 撤销」；落库 / 关闭 / 新删除时同步更新文案。 */
+  let toastUndoDeleteId: string | null = null;
 
-  function notify(message: string) {
+  function notify(message: string, duration = 3200) {
     toast = message;
+    toastUndoDeleteId = null;
     if (toastTimer) clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => (toast = ""), 3200);
+    toastTimer = setTimeout(() => (toast = ""), duration);
+  }
+
+  function deleteNotice(entry: HistoryView, undoable: boolean): string {
+    const base = `已删除历史记录（成品文件保留）：${baseName(entry.outputPath)}`;
+    return undoable ? `${base} · ⌘Z 撤销` : base;
   }
 
   const selectedPreset = $derived(settings?.snip.outputPreset ?? "none");
@@ -107,6 +126,9 @@
       templateDraft = nextSettings.snip.namingTemplate || "Snipaste_{date}_{time}";
       entries = history.entries;
       selected = selected.filter((id) => history.entries.some((entry) => entry.id === id));
+      if (!activeId || !history.entries.some((entry) => entry.id === activeId)) {
+        activeId = history.entries[0]?.id ?? null;
+      }
       limit = history.limit;
       pins = pinList;
     } catch (cause) {
@@ -120,10 +142,20 @@
     void load();
     return () => {
       if (toastTimer) clearTimeout(toastTimer);
+      // 卸载时浮层与 toast 一起消失（不再承诺 ⌘Z）；仍未落库的待删记录立即提交。
+      const pending = pendingDelete;
+      pendingDelete = null;
+      if (pending) {
+        if (pending.timer) clearTimeout(pending.timer);
+        void backend.removeHistory(pending.entry.id).catch((cause) => console.warn("删除历史记录失败", cause));
+      }
     };
   });
 
   async function closeSheet() {
+    // M23 B10：关浮层后 ⌘Z 不再可达——先把待删记录落库，并把 toast 同步改成不再承诺撤销的文案。
+    const pending = takePendingDelete();
+    if (pending) await commitDeletedRecord(pending, true);
     if (demo) return;
     try {
       await closeSnipSheet("history");
@@ -251,11 +283,58 @@
     activeId = entry.id;
     confirmDelete = false;
     scaleDrafts[entry.id] = scaleDrafts[entry.id] ?? "100";
+    menuTriggerEl = trigger;
+    void focusFirstMenuItem();
   }
 
   function closeMenu() {
     menuId = null;
     confirmDelete = false;
+    const trigger = menuTriggerEl;
+    menuTriggerEl = null;
+    // M23 B10：Esc 关行菜单后把焦点还给触发它的 ⋯ 按钮（行已删除则回到列表）。
+    if (trigger && trigger.isConnected) trigger.focus({ preventScroll: true });
+    else listEl?.focus({ preventScroll: true });
+  }
+
+  function enabledMenuItems(): HTMLElement[] {
+    return Array.from(
+      menuEl?.querySelectorAll<HTMLElement>(".hg-menu-item:not(:disabled), .hg-menu-confirm .btn:not(:disabled)") ?? [],
+    );
+  }
+
+  async function focusFirstMenuItem() {
+    await tick();
+    enabledMenuItems()[0]?.focus({ preventScroll: true });
+  }
+
+  function moveMenuFocus(delta: number) {
+    const items = enabledMenuItems();
+    if (items.length === 0) return;
+    const current = items.indexOf(document.activeElement as HTMLElement);
+    const next =
+      delta > 0
+        ? current < 0 || current === items.length - 1
+          ? 0
+          : current + 1
+        : current <= 0
+          ? items.length - 1
+          : current - 1;
+    items[next].focus({ preventScroll: true });
+  }
+
+  function activeEntry(): HistoryView | null {
+    return entries.find((entry) => entry.id === activeId) ?? entries[0] ?? null;
+  }
+
+  function moveActive(delta: number) {
+    if (entries.length === 0) return;
+    const current = entries.findIndex((entry) => entry.id === activeId);
+    const base = current < 0 ? 0 : current;
+    const next = Math.max(0, Math.min(entries.length - 1, base + delta));
+    activeId = entries[next].id;
+    // 焦点留在列表容器上：下一次 Enter 走「继续标注」而不是触发某一行的按钮。
+    listEl?.focus({ preventScroll: true });
   }
 
   async function copyEntry(entry: HistoryView) {
@@ -286,24 +365,86 @@
     closeMenu();
   }
 
-  async function removeEntry(entry: HistoryView) {
-    busyId = entry.id;
+  /** 取出并清理待删记录（清定时器），返回快照。 */
+  function takePendingDelete(): PendingDelete | null {
+    const pending = pendingDelete;
+    pendingDelete = null;
+    if (pending?.timer) clearTimeout(pending.timer);
+    return pending;
+  }
+
+  /**
+   * 真正落库删除记录（成品文件保留）。announce=true 时：若 toast 仍承诺该条目的 ⌘Z，
+   * 成功后同步改成不再承诺撤销的文案；失败回滚本地列表并提示。
+   */
+  async function commitDeletedRecord(pending: PendingDelete, announce: boolean) {
     try {
-      const ok = await backend.removeHistory(entry.id);
-      closeMenu();
-      if (ok) {
-        entries = entries.filter((item) => item.id !== entry.id);
-        selected = selected.filter((id) => id !== entry.id);
-        if (activeId === entry.id) activeId = entries[0]?.id ?? null;
-        notify(`已删除历史记录（成品文件保留）：${baseName(entry.outputPath)}`);
-      } else {
-        notify("删除失败（条目可能已不存在）");
+      const ok = await backend.removeHistory(pending.entry.id);
+      if (!ok) {
+        if (announce && toastUndoDeleteId === pending.entry.id) {
+          toastUndoDeleteId = null;
+          notify("删除失败（条目可能已不存在）");
+        }
+        return;
+      }
+      if (announce && toastUndoDeleteId === pending.entry.id) {
+        toastUndoDeleteId = null;
+        notify(deleteNotice(pending.entry, false), 2600);
       }
     } catch (cause) {
-      notify(`删除失败：${String(cause)}`);
-    } finally {
-      busyId = null;
+      const at = Math.min(pending.index, entries.length);
+      if (!entries.some((item) => item.id === pending.entry.id)) {
+        entries = [...entries.slice(0, at), pending.entry, ...entries.slice(at)];
+      }
+      if (toastUndoDeleteId === pending.entry.id) toastUndoDeleteId = null;
+      if (announce) notify(`删除失败：${String(cause)}`);
+      else console.warn("删除历史记录失败", cause);
     }
+  }
+
+  /** 撤销窗口到期：落库并把 toast 的「⌘Z 撤销」承诺同步去掉。 */
+  async function commitPendingDelete() {
+    const pending = takePendingDelete();
+    if (!pending) return;
+    await commitDeletedRecord(pending, true);
+  }
+
+  /** 删除后把焦点落在列表（空态回退关闭按钮），不落 BODY。 */
+  function focusAfterDelete() {
+    void tick().then(() => {
+      const target = listEl ?? rootEl?.querySelector<HTMLElement>(".sheet-close");
+      target?.focus({ preventScroll: true });
+    });
+  }
+
+  /** M23 B10：Delete/⌫ 删除选中行（只删记录、成品保留；⌘Z 或撤销窗口内可恢复）。 */
+  function deleteEntry(entry: HistoryView) {
+    const index = entries.findIndex((item) => item.id === entry.id);
+    if (index < 0) return;
+    // 上一条待删记录立即落库（不再可撤销）；新删除接管 toast 的撤销承诺。
+    const previous = takePendingDelete();
+    if (previous) void commitDeletedRecord(previous, false);
+    entries = entries.filter((item) => item.id !== entry.id);
+    selected = selected.filter((id) => id !== entry.id);
+    if (activeId === entry.id) activeId = entries[Math.min(index, entries.length - 1)]?.id ?? null;
+    if (menuId === entry.id) closeMenu();
+    const timer = setTimeout(() => void commitPendingDelete(), UNDO_DELETE_MS);
+    pendingDelete = { entry, index, timer };
+    notify(deleteNotice(entry, true), UNDO_DELETE_MS);
+    toastUndoDeleteId = entry.id;
+    focusAfterDelete();
+  }
+
+  function undoDelete() {
+    const pending = takePendingDelete();
+    if (!pending) {
+      notify("没有可撤销的删除");
+      return;
+    }
+    const at = Math.min(pending.index, entries.length);
+    entries = [...entries.slice(0, at), pending.entry, ...entries.slice(at)];
+    activeId = pending.entry.id;
+    notify(`已撤销删除 · 恢复：${baseName(pending.entry.outputPath)}`);
   }
 
   async function rotateEntry(entry: HistoryView) {
@@ -350,12 +491,60 @@
   }
 
   function onKeydown(event: KeyboardEvent) {
-    if (event.key !== "Escape") return;
-    if (menuId) {
-      closeMenu();
+    const meta = event.metaKey || event.ctrlKey;
+    const key = event.key.toLowerCase();
+    // M23 B10：Esc 逐层——先关行菜单并把焦点还给 ⋯ 按钮，再 Esc 才关浮层。
+    if (event.key === "Escape") {
+      event.preventDefault();
+      if (menuId) {
+        closeMenu();
+        return;
+      }
+      void closeSheet();
       return;
     }
-    void closeSheet();
+    if (menuId) {
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        event.preventDefault();
+        moveMenuFocus(event.key === "ArrowDown" ? 1 : -1);
+      }
+      // Enter 由聚焦的菜单项原生触发 click；其它键不穿透到列表。
+      return;
+    }
+    const target = event.target as HTMLElement | null;
+    if (target && (target.tagName === "INPUT" || target.tagName === "SELECT" || target.tagName === "TEXTAREA")) return;
+    const entry = activeEntry();
+    if (meta && key === "c") {
+      event.preventDefault();
+      if (entry) void copyEntry(entry);
+      return;
+    }
+    if (meta && key === "f") {
+      event.preventDefault();
+      if (entry) void revealEntry(entry);
+      return;
+    }
+    if (meta && key === "z") {
+      event.preventDefault();
+      undoDelete();
+      return;
+    }
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      moveActive(event.key === "ArrowDown" ? 1 : -1);
+      return;
+    }
+    if (event.key === "Enter") {
+      // 焦点在按钮 / 链接等控件上时让控件自己处理（如「继续标注」原生 click、⋯ 打开菜单）。
+      if (target?.closest("button, a")) return;
+      event.preventDefault();
+      if (entry) void reopen(entry);
+      return;
+    }
+    if (event.key === "Delete" || event.key === "Backspace") {
+      event.preventDefault();
+      if (entry) deleteEntry(entry);
+    }
   }
 </script>
 
@@ -430,7 +619,7 @@
             <button type="button" class="btn primary" onclick={() => void captureRegion()}>截取区域</button>
           </div>
         {:else}
-          <ul class="hg-list" role="list" aria-label="截图历史列表">
+          <ul class="hg-list" role="list" tabindex="-1" bind:this={listEl} aria-label="截图历史列表">
             {#each entries as entry, index (entry.id)}
               {@const name = baseName(entry.outputPath)}
               {@const missing = !entry.originalExists ? "原图缺失" : !entry.exists ? "成品缺失" : !entry.sidecarExists ? "无标注文件" : ""}
@@ -496,11 +685,11 @@
     </div>
     <footer class="sheet-foot" data-od-id={A?.foot}>
       <span><code>⌃⇧S</code> 区域 · <code>⌃⇧W</code> 窗口 · <code>⌃⇧F</code> 全屏 · <code>⌃⇧L</code> 滚动长截图 · <code>⌃⇧O</code> OCR</span>
-      <span>最多保留 20 条 · 超出自动清理最旧（不删成品文件）</span>
+      <span>↑↓ 选择 · ↵ 继续标注 · ⌘C 复制 · ⌘F Finder · Delete 删除（⌘Z 撤销） · Esc 关闭菜单 / 逐层关闭</span>
     </footer>
   </div>
 
-  <div class="hg-menu" role="menu" aria-label="历史的更多操作" hidden={!menuEntry} data-od-id={A?.menu} style={`left:${menuPos.left}px;top:${menuPos.top}px`}>
+  <div class="hg-menu" role="menu" aria-label="历史的更多操作" hidden={!menuEntry} bind:this={menuEl} data-od-id={A?.menu} style={`left:${menuPos.left}px;top:${menuPos.top}px`}>
   {#if menuEntry}
     {@const entry = menuEntry}
     {@const originalOk = entry.originalExists}
@@ -508,21 +697,21 @@
         <div class="hg-menu-note">删除这条历史记录？</div>
         <div class="hg-menu-note">只删历史，成品保留 · {baseName(entry.outputPath)}</div>
         <div class="hg-menu-confirm">
-          <button type="button" class="btn danger" onclick={() => void removeEntry(entry)}>确认删除</button>
-          <button type="button" class="btn" onclick={() => (confirmDelete = false)}>取消</button>
+          <button type="button" class="btn danger" role="menuitem" onclick={() => { confirmDelete = false; deleteEntry(entry); }}>确认删除</button>
+          <button type="button" class="btn" role="menuitem" onclick={() => { confirmDelete = false; void focusFirstMenuItem(); }}>取消</button>
         </div>
       {:else}
         <div class="hg-menu-note">{baseName(entry.outputPath)}</div>
-        <button type="button" class="hg-menu-item" disabled={!entry.exists} onclick={() => void copyEntry(entry)}>复制<span class="hint">⌘C</span></button>
-        <button type="button" class="hg-menu-item" disabled={!entry.exists} onclick={() => void revealEntry(entry)}>Finder<span class="hint">在 Finder 显示</span></button>
+        <button type="button" class="hg-menu-item" role="menuitem" disabled={!entry.exists} onclick={() => void copyEntry(entry)}>复制<span class="hint">⌘C</span></button>
+        <button type="button" class="hg-menu-item" role="menuitem" disabled={!entry.exists} onclick={() => void revealEntry(entry)}>Finder<span class="hint">⌘F</span></button>
         <div class="hg-menu-sep"></div>
-        <button type="button" class="hg-menu-item" disabled={!originalOk} onclick={() => void rotateEntry(entry)}>旋转 90°<span class="hint">顺时针 · 另存</span></button>
+        <button type="button" class="hg-menu-item" role="menuitem" disabled={!originalOk} onclick={() => void rotateEntry(entry)}>旋转 90°<span class="hint">顺时针 · 另存</span></button>
         <div class="hg-menu-scale">
           <label>缩放 <input class="hg-scale-input" type="number" min="10" max="400" step="10" disabled={!originalOk} value={scaleDraft(entry.id)} oninput={(event) => (scaleDrafts[entry.id] = (event.currentTarget as HTMLInputElement).value)} /> %</label>
           <button type="button" class="btn" disabled={!originalOk} onclick={() => void scaleEntry(entry)}>缩放另存</button>
         </div>
         <div class="hg-menu-sep"></div>
-        <button type="button" class="hg-menu-item danger" onclick={() => (confirmDelete = true)}>删除<span class="hint">只删历史，成品保留</span></button>
+        <button type="button" class="hg-menu-item danger" role="menuitem" onclick={() => { confirmDelete = true; void focusFirstMenuItem(); }}>删除<span class="hint">Delete · 可撤销</span></button>
       {/if}
   {/if}
   </div>

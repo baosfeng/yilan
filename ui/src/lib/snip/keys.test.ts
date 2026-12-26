@@ -8,15 +8,24 @@ import { resolveKey } from "./keys.ts";
 test("⌘⇧C 解析为 copyOnly，不占用默认确认与其它组合", () => {
   assert.deepEqual(resolveKey({ key: "c", meta: true, shift: true }), { type: "copyOnly" });
   assert.deepEqual(resolveKey({ key: "C", meta: true, shift: true }), { type: "copyOnly" });
-  assert.equal(resolveKey({ key: "c", meta: true, shift: false }), null);
+  assert.deepEqual(resolveKey({ key: "c", meta: true, shift: false }), { type: "copyImage" });
+  assert.deepEqual(resolveKey({ key: "s", meta: true, shift: false }), { type: "save" });
   assert.deepEqual(resolveKey({ key: "c", meta: false, shift: true }), { type: "tool", tool: "pick" });
   assert.deepEqual(resolveKey({ key: "Enter", meta: false, shift: false }), { type: "commit" });
-  assert.deepEqual(resolveKey({ key: "z", meta: true, shift: true }), { type: "clear" });
+  // M23 B7：⌘⇧Z 与 ⌘Y 同为重做别名；清空全部标注改 ⌘⌫。
+  assert.deepEqual(resolveKey({ key: "z", meta: true, shift: true }), { type: "redo" });
+  assert.deepEqual(resolveKey({ key: "y", meta: true, shift: false }), { type: "redo" });
+  assert.deepEqual(resolveKey({ key: "z", meta: true, shift: false }), { type: "undo" });
+  assert.deepEqual(resolveKey({ key: "Backspace", meta: true, shift: false }), { type: "clear" });
+  assert.deepEqual(resolveKey({ key: "Delete", meta: true, shift: false }), { type: "clear" });
+  assert.deepEqual(resolveKey({ key: "Backspace", meta: false, shift: false }), { type: "delete" });
+  assert.deepEqual(resolveKey({ key: "F1", meta: false, shift: false }), { type: "toggleHints" });
   assert.deepEqual(resolveKey({ key: "a", meta: true, shift: false }), { type: "selectAll" });
   assert.deepEqual(resolveKey({ key: "f", meta: true, shift: false }), { type: "fullScreen" });
   assert.deepEqual(resolveKey({ key: "o", meta: true, shift: false }), { type: "ocr" });
   // M16.4：Tab 切控件/窗口层；Shift+Tab 保留窗口循环。
   assert.deepEqual(resolveKey({ key: "Tab", meta: false, shift: false }), { type: "layerToggle" });
+  // M23 B7：⇧Tab = 上一个窗口（循环窗口）。
   assert.deepEqual(resolveKey({ key: "Tab", meta: false, shift: true }), { type: "windowCycle" });
 });
 

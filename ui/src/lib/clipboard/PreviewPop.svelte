@@ -72,7 +72,7 @@
   }
 </script>
 
-<div class="clip-pop clip-pop--preview" role="dialog" aria-label="预览" data-od-id={aid("pop")}>
+<div class="clip-pop clip-pop--preview" role="dialog" aria-label="预览" tabindex="-1" data-od-id={aid("pop")}>
   <div class="clip-pop-head" data-od-id={aid("pop-head")}>
     <h2 class="clip-pop-title"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="2.6" width="12" height="10.8" rx="2"/><path d="M2 6h12"/></svg>预览 · {title}</h2>
     <span class="clip-pv-headright"><kbd>空格</kbd><span>关闭</span><button type="button" class="clip-pop-close" aria-label="关闭预览" onclick={onClose}>×</button></span>

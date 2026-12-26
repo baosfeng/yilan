@@ -33,6 +33,21 @@
     open = false;
     input?.focus();
   }
+
+  /// 设置窗快捷键入口（契约 C13）：⌘F 聚焦并选中现有搜索词；Esc 清空搜索（不抢焦点）；无内容时由设置窗关窗。
+  export function focusSearch() {
+    input?.focus();
+    input?.select();
+  }
+
+  export function clearQuery() {
+    query = "";
+    open = false;
+  }
+
+  export function hasContent(): boolean {
+    return query.length > 0;
+  }
 </script>
 
 <div class="search-wrap">
@@ -70,6 +85,10 @@
           event.preventDefault();
           move(-1);
         } else if (event.key === "Escape") {
+          // 空搜索不拦截：让 Esc 冒泡到设置窗去关窗（先清空搜索、再关窗）。
+          if (query.length === 0) return;
+          event.preventDefault();
+          event.stopPropagation();
           clear();
         }
       }}
