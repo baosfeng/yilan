@@ -10,7 +10,7 @@
 申请人：林小满·产品设计部
 手机号：13800138000
 邮箱：lin.xiaoman@example.com
-银行卡号：6222021234567890123">差旅费用报销单 申请人：林小满·产品设计部 手机号：13800138000 邮箱：lin.xiaoman@example.com 银行卡号：6222021234567890123</span><span class="ocr-history-tag">当前</span></div><div class="ocr-history-item"><span class="ocr-history-id">#11</span><span class="ocr-history-text" title="发布说明 v0.4.2 这次更新把截图从主面板里独立出来…">发布说明 v0.4.2 这次更新把截图从主面板里独立出来…</span><button type="button" class="ocr-copy" data-copy-history="11" title="复制该次结果">复制</button></div></div></section><footer class="ocr-foot"><span>Esc 关闭</span><span>89 字</span></footer></div></div>
+银行卡号：6222021234567890123">差旅费用报销单 申请人：林小满·产品设计部 手机号：13800138000 邮箱：lin.xiaoman@example.com 银行卡号：6222021234567890123</span><span class="ocr-history-tag">当前</span></div><div class="ocr-history-item"><span class="ocr-history-id">#11</span><span class="ocr-history-text" title="发布说明 v0.4.2 这次更新把截图从主面板里独立出来…">发布说明 v0.4.2 这次更新把截图从主面板里独立出来…</span><button type="button" class="ocr-copy" data-copy-history="11" title="复制该次结果">复制</button></div></div></section><footer class="ocr-foot"><span class="ocr-keys"><span><kbd>⌘C</kbd> 复制全部（选中文本时复制选中）</span><span><kbd>⌘A</kbd> 全选文本</span><span><kbd>↵</kbd> 确认 / 复制</span><span><kbd>Esc</kbd> 只关面板</span></span><span>89 字</span></footer></div></div>
 <div class="snip-toast top" data-toast role="status" aria-live="polite" data-od-id="ocr-toast"></div>
 </div>
 <script>
@@ -49,6 +49,15 @@ function undoMosaic(){if(!root.classList.contains('is-mosaic'))return false;root
 function closePanel(reason){panel.hidden=true;var reopen=q('[data-reopen]');if(reopen)reopen.hidden=false;toast(reason||'OCR 面板已关闭 · 按 ⌘O 重新识别');}
 on(q('[data-ocr-close]'),'click',function(){closePanel();});
 var reopenBtn=q('[data-reopen]');on(reopenBtn,'click',function(){panel.hidden=false;reopenBtn.hidden=true;toast('已重新打开 OCR 结果面板');});
-on(window,'keydown',function(e){if(e.key==='Escape'){if(!panel.hidden)closePanel();return;}if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='z'){if(undoMosaic())e.preventDefault();}});
+function selectOcrText(){var bodyEl=q('[data-ocr-body]');if(!bodyEl)return false;var range=document.createRange();range.selectNodeContents(bodyEl);var sel=window.getSelection();sel.removeAllRanges();sel.addRange(range);return true;}
+on(window,'keydown',function(e){
+  if(panel.hidden)return;
+  var meta=e.metaKey||e.ctrlKey;var k=e.key.toLowerCase();
+  if(k==='escape'){e.preventDefault();closePanel('OCR 面板已关闭 · Esc 只关面板，不退出覆盖层');return;}
+  if(meta&&k==='z'){if(undoMosaic())e.preventDefault();return;}
+  if(meta&&k==='a'){var ae=document.activeElement;if(ae&&(ae.tagName==='INPUT'||ae.tagName==='TEXTAREA'))return;e.preventDefault();selectOcrText();toast('已全选 OCR 文本 · ⌘C 复制');return;}
+  if(meta&&k==='c'){var selected=String(window.getSelection()||'');if(selected){return;}e.preventDefault();var all=q('[data-ocr-all]');if(all)all.click();return;}
+  if(e.key==='Enter'){var t=e.target;if(t&&(t.tagName==='BUTTON'||t.tagName==='INPUT'||t.tagName==='TEXTAREA'))return;e.preventDefault();var allBtn=q('[data-ocr-all]');if(allBtn)allBtn.click();return;}
+});
 })();
 </script>

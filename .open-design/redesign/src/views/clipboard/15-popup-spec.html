@@ -71,7 +71,7 @@
   </div>
 
   <div class="clip-foot" data-od-id="cpspec-foot">
-    <div class="clip-keys" data-keys data-od-id="cpspec-keys"><span><kbd>↵</kbd> 粘贴</span><span><kbd>⌥↵</kbd> 纯文本</span><span><kbd>⌘↵</kbd> 仅复制</span><span><kbd>空格</kbd> 预览</span><span><kbd>⌘D</kbd> 收藏</span></div>
+    <div class="clip-keys" data-keys data-od-id="cpspec-keys"><span><kbd>↑↓</kbd> 选择</span><span><kbd>↵</kbd> 粘贴</span><span><kbd>⇧↵</kbd> 纯文本</span><span><kbd>⌘F</kbd> 搜索</span><span><kbd>⌘1–9</kbd> 快贴</span><span><kbd>?</kbd> 速查</span></div>
     <div class="clip-footnote"><b data-footnote-left>全部</b><span class="dot">·</span><span data-pos>1 / 12</span></div>
   </div>
 </div>
@@ -108,25 +108,29 @@
     </div>
     <div class="clip-spec-col">
       <div class="clip-spec-card">
-        <h3>键位表（固定口径，页脚只提示最常用的 5 个）</h3>
+        <h3>键位表（固定口径 · 页脚只提示最高频 6 个：↑↓ 选择 · ↵ 粘贴 · ⇧↵ 纯文本 · ⌘F 搜索 · ⌘1–9 快贴 · ? 速查）</h3>
         <table class="clip-spec-ktable">
           <tbody>
-            <tr><td><kbd>↵</kbd></td><td>粘贴到前台 App 光标处，保留焦点</td></tr>
-            <tr><td><kbd>⌥↵</kbd></td><td>纯文本粘贴（仅文字，去格式）</td></tr>
+            <tr><td><kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd></td><td>选择上一张 / 下一张；<kbd>Home</kbd>/<kbd>End</kbd> 或 <kbd>⌘↑</kbd>/<kbd>⌘↓</kbd> 首尾</td></tr>
+            <tr><td><kbd>↵</kbd></td><td>粘贴到前台 App 光标处</td></tr>
+            <tr><td><kbd>⇧↵</kbd></td><td>粘贴为纯文本（去格式）；<kbd>⌥↵</kbd> 保留为别名</td></tr>
             <tr><td><kbd>⌘↵</kbd></td><td>仅复制到剪贴板并关条，不注入</td></tr>
-            <tr><td><kbd>⌘1–9</kbd></td><td>快贴第 N 张；<kbd>⌥⌘1–9</kbd> 纯文本快贴</td></tr>
+            <tr><td><kbd>⌘1–9</kbd></td><td>快贴第 N 张（设置中开启后生效；开关关闭时角标隐藏、按键给 toast）；<kbd>⌥⌘1–9</kbd> 纯文本快贴</td></tr>
+            <tr><td><kbd>⌘F</kbd> <kbd>Tab</kbd></td><td>聚焦搜索 / 搜索框与卡片区互切（浮层打开时 Tab 改为在浮层内循环）</td></tr>
+            <tr><td><kbd>输入框内</kbd></td><td><kbd>?</kbd> <kbd>←</kbd><kbd>→</kbd> <kbd>Home</kbd> <kbd>End</kbd> <kbd>⇧←→</kbd> 是文本 / 字符输入，不被列表拦截；<kbd>↑</kbd><kbd>↓</kbd> 仍移动列表选中；<kbd>?</kbd> 只在非输入框时打开速查</td></tr>
+            <tr><td><kbd>⇧←→</kbd></td><td>卡片区焦点时加入粘贴队列（多选）</td></tr>
             <tr><td><kbd>Space</kbd></td><td>在条上方开 / 关预览 popover</td></tr>
             <tr><td><kbd>⌘D</kbd></td><td>收藏星标 toggle，不重排列表、不改变选中</td></tr>
             <tr><td><kbd>⌘E</kbd> <kbd>⌘R</kbd></td><td>编辑文本 / 重命名条目</td></tr>
-            <tr><td><kbd>⌘F</kbd> <kbd>Tab</kbd></td><td>聚焦搜索 / 在搜索与卡片区之间切换</td></tr>
+            <tr><td><kbd>⌘S</kbd> <kbd>⌘T</kbd> <kbd>⌘Z</kbd></td><td>选中文本存为片段 / 暂停恢复监听 / 撤销上次删除</td></tr>
             <tr><td><kbd>⌘←→</kbd></td><td>上一个 / 下一个集合（循环全部与自定义集合）</td></tr>
-            <tr><td><kbd>Home</kbd> <kbd>End</kbd></td><td>跳到首尾；<kbd>⌘↑</kbd> / <kbd>⌘↓</kbd> 等效</td></tr>
             <tr><td><kbd>Delete</kbd></td><td>软删进最近删除，保留 7 天可恢复</td></tr>
-            <tr><td><kbd>⌘T</kbd></td><td>暂停 / 恢复剪贴板监听（条顶显示「已暂停」）</td></tr>
-            <tr><td><kbd>Esc</kbd></td><td>分层：预览 → 清搜索 → 清筛选 → 关闭条</td></tr>
-            <tr><td><kbd>?</kbd></td><td>打开 / 关闭本规格速查</td></tr>
+            <tr><td><kbd>?</kbd></td><td>打开 / 关闭速查（仅焦点不在输入框时）</td></tr>
+            <tr><td><kbd>Esc</kbd></td><td>逐层关闭：浮层（只关浮层并还焦点）→ 预览 → 清搜索 → 清筛选 → 关闭条</td></tr>
+            <tr><td><kbd>浮层打开</kbd></td><td>焦点移入浮层 <kbd>Tab</kbd> 在浮层内循环；主列表 Enter / 方向键 / Tab 禁用；Esc 只关浮层并把焦点还给主区</td></tr>
           </tbody>
         </table>
+      </div>
       </div>
     </div>
   </div>

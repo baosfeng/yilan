@@ -1382,6 +1382,18 @@ html[data-theme="dark"] .rd-idx-theme .rd-ic-moon { display: inline; }
 @keyframes clip-spin { to { transform: rotate(360deg); } }
 .rd-clip .clip-search-error { margin: 0 0 6px; }
 
+/* ---------- M23 操作体验：浮层焦点态 / 弹窗速查宽度 ---------- */
+.rd-clip .clip-pop--shortcuts { width: 800px; }
+.rd-clip .clip-pop--actions { width: 300px; }
+.rd-clip .clip-act-item.is-focus, .rd-clip .clip-act-item:focus-visible { background: var(--selected); color: var(--accent-ink); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 52%, transparent); outline: none; }
+.rd-clip .clip-act-item.is-focus svg { color: var(--accent-ink); }
+.rd-clip .clip-act-item.is-focus.is-danger { color: var(--danger); }
+.rd-clip .clip-pop-focusbar { margin: 0 12px 6px; padding: 5px 8px; border: 1px dashed color-mix(in srgb, var(--accent) 42%, var(--hairline)); border-radius: 8px; background: var(--accent-tint); color: var(--accent-ink); font-size: 11px; line-height: 1.45; }
+.rd-clip .clip-pop-focusbar kbd { height: 17px; padding: 0 4px; background: var(--control); }
+.rd-clip .clip-pop--shortcuts:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 52%, transparent); outline-offset: 2px; }
+.rd-clip .clip-cards.is-return { outline: 2px solid color-mix(in srgb, var(--accent) 60%, transparent); outline-offset: -1px; border-radius: 10px; }
+.rd-clip button:focus-visible, .rd-clip a:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 60%, transparent); outline-offset: 1px; }
+
 /* ---- domains/global.css ---- */
 /* 一览 · 重设计原型 · 全局浮层：快捷键速查（domain=global，作用域 .rd-global）
    参考 ui/src/lib/ShortcutsSheet.svelte + shortcuts.ts。片段脚本把根提升到 .rd-win 直接子级以覆盖顶栏与底带。 */
@@ -2615,6 +2627,34 @@ html[data-theme="dark"] .rd-snip { --desk-base: #141821; --pin-paper: #26272d; }
 .rd-snip .pe-card b { font-size: 12.5px; font-weight: 650; }
 .rd-snip .pe-card span { font-size: 11.5px; color: var(--ink-3); }
 
+/* ---------- M23 操作体验：F1 键位提示层 / 倒计时取消 / 快速动作数字角标 / OCR 底部键位 / 菜单焦点 ---------- */
+.rd-snip .ov-hints { position: absolute; z-index: 45; top: 84px; left: 50%; transform: translateX(-50%); width: 860px; display: flex; flex-direction: column; gap: 7px; padding: 9px 12px 10px; border-radius: 12px; background: rgba(20, 20, 24, 0.94); border: 1px solid var(--hud-line); box-shadow: 0 18px 44px rgba(0, 0, 0, 0.46); color: var(--hud-ink); }
+.rd-snip .ov-hints[hidden] { display: none; }
+.rd-snip .ov-hints-head { display: flex; align-items: center; gap: 8px; font-size: 11.5px; }
+.rd-snip .ov-hints-head .ov-hints-title { font-weight: 600; }
+.rd-snip .ov-hints-head .ov-hints-sub { color: var(--hud-ink-2); }
+.rd-snip .ov-hints-head .ov-hints-sub b { color: var(--hud-ink); font-weight: 600; }
+.rd-snip .ov-hints-head .sp { flex: 1 1 auto; }
+.rd-snip .ov-hints kbd { display: inline-flex; align-items: center; height: 19px; padding: 0 5px; border: 1px solid var(--hud-line); border-radius: 5px; background: rgba(255, 255, 255, 0.08); color: var(--hud-ink); font: 600 11px/1 var(--font-ui); white-space: nowrap; }
+.rd-snip .ov-hints-row { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 10px; font-size: 11.5px; line-height: 19px; color: var(--hud-ink-2); }
+.rd-snip .ov-hints-row .grp { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.rd-snip .ov-hints-row .grp.on { color: #ffffff; }
+.rd-snip .ov-hints-row .grp.on kbd { border-color: var(--hud-accent); background: var(--hud-accent); color: #ffffff; }
+.rd-snip .countdown-card .cd-cancel { appearance: none; margin-top: 10px; height: 30px; padding: 0 14px; border: 1px solid var(--hud-line); border-radius: 8px; background: var(--hud-fill); color: var(--hud-ink); font: 500 12px/1 inherit; cursor: pointer; }
+.rd-snip .countdown-card .cd-cancel:hover { background: var(--hud-fill-2); }
+.rd-snip .countdown-card .cd-cancel:focus-visible { outline: 2px solid var(--hud-accent); outline-offset: 2px; }
+.rd-snip .quick-card .qbtn .qkey { display: inline-flex; align-items: center; justify-content: center; min-width: 17px; height: 17px; margin-right: 5px; padding: 0 4px; border-radius: 4px; background: rgba(255, 255, 255, 0.14); color: var(--hud-ink); font: 600 10.5px/1 var(--font-mono); }
+.rd-snip .quick-card .qbtn.primary .qkey { background: rgba(0, 0, 0, 0.26); color: #ffffff; }
+.rd-snip .quick-card .qbtn.is-focus { box-shadow: 0 0 0 2px #ffffff, 0 0 0 4px var(--hud-accent); }
+.rd-snip .quick-card .qbtn:focus-visible { outline: 2px solid #ffffff; outline-offset: 2px; }
+.rd-snip .quick-card .qhint kbd { display: inline-flex; align-items: center; height: 17px; padding: 0 4px; border: 1px solid var(--hud-line); border-radius: 4px; background: rgba(255, 255, 255, 0.08); color: var(--hud-ink); font: 600 11px/1 var(--font-ui); }
+.rd-snip .ocr-foot { gap: 10px; }
+.rd-snip .ocr-foot .ocr-keys { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 3px 8px; color: var(--hud-ink-2); }
+.rd-snip .ocr-foot .ocr-keys kbd { display: inline-flex; align-items: center; height: 18px; padding: 0 4px; border: 1px solid var(--hud-line); border-radius: 4px; background: rgba(255, 255, 255, 0.08); color: var(--hud-ink); font: 600 11px/1 var(--font-ui); }
+.rd-snip .hg-menu-item:focus-visible, .rd-snip .hg-more:focus-visible, .rd-snip .hg-menu .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.rd-snip .hg-row .hg-more.open { color: var(--accent-ink); }
+.rd-snip .tb-tool:focus-visible, .rd-snip .tb-action:focus-visible, .rd-snip .tb-text-btn:focus-visible, .rd-snip .tb-hint-toggle:focus-visible { outline: 2px solid #ffffff; outline-offset: 1px; }
+
 /* ---- domains/system.css ---- */
 /* =====================================================================
    一览 · 重设计 · system 域样式（系统详情 / 压力 / 传感器 / 进程树 / 历史导出）
@@ -3219,7 +3259,7 @@ html[data-theme="dark"] .rd-snip { --desk-base: #141821; --pin-paper: #26272d; }
 <div class="snip-desk" aria-hidden="true" data-od-id="soq-desk"><div class="snip-menubar" aria-hidden="true"><span class="mb-app"><span class="mb-logo"></span>一览</span><span class="mb-items"><span>文件</span><span>编辑</span><span>显示</span><span>窗口</span><span>帮助</span></span><span class="mb-right"><svg class="mb-ic" viewBox="0 0 16 16"><path d="M2 6.4a9 9 0 0 1 12 0M4.4 9a5.6 5.6 0 0 1 7.2 0M6.8 11.4a2.4 2.4 0 0 1 2.4 0"/><circle cx="8" cy="13" r=".6" fill="currentColor" stroke="none"/></svg><svg class="mb-ic" viewBox="0 0 16 16"><rect x="1.5" y="4.5" width="11" height="7" rx="1.8"/><path d="M14.5 7v2"/><rect x="3.2" y="6.2" width="6" height="3.6" rx=".6" fill="currentColor" stroke="none"/></svg><span>12月23日 周三 21:36</span></span></div><div class="snip-dockbar" aria-hidden="true"><span class="dk dk-1">览</span><span class="dk dk-2"><svg viewBox="0 0 16 16"><path d="M3 4.5 6.5 8 3 11.5M8 11.5h5"/></svg></span><span class="dk dk-3"><svg viewBox="0 0 16 16"><path d="M4.5 2.5h5l2.5 2.5v8.5h-7.5zM9.5 2.5V5H12"/></svg></span><span class="dk dk-4"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/><path d="M2.8 8h10.4M8 2.6c3 3.2 3 7.6 0 10.8M8 2.6c-3 3.2-3 7.6 0 10.8"/></svg></span><span class="dk dk-5"><svg viewBox="0 0 16 16"><rect x="2.5" y="3.5" width="11" height="9" rx="1.6"/><path d="m3 11 3.2-3.2 2.4 2.2 2-2.4L13 10"/></svg></span><span class="dk-sep"></span><span class="dk dk-6"><svg viewBox="0 0 16 16"><path d="M3.5 5h9M6 5V3.5h4V5M4.5 5l.6 8h5.8l.6-8"/></svg></span></div><div class="snip-mockwin snip-winsys" data-win="sys" style="left:120px;top:64px;width:960px;height:640px" aria-hidden="true" ><div class="mk-bar"><span class="mk-dots"><i></i><i></i><i></i></span><span class="mk-title">一览 · 系统 — 主面板（模拟桌面）</span><span class="mk-bar-meta">v0.4.2</span></div><div class="mk-tabs"><span class="mk-tab"><svg viewBox="0 0 16 16"><path d="M1.5 9h2.6l1.7-4.5L8.2 12l1.6-4.2h2.7"/></svg>网络</span><span class="mk-tab"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="5"/><path d="M8 5.4v5.2M6.6 7h2.8"/></svg>额度</span><span class="mk-tab"><svg viewBox="0 0 16 16"><path d="M3 4.8h10M8 4.8v6.6M5.8 11.4h4.4"/></svg>Token</span><span class="mk-tab on"><svg viewBox="0 0 16 16"><rect x="2.6" y="2.6" width="10.8" height="10.8" rx="2"/><path d="M5.6 8h4.8M8 5.6v4.8"/></svg>系统</span></div><div class="mk-sys"><div class="mk-head"><h3>系统</h3><p>采样 1s · 486 进程</p><span class="mk-range"><b>1h</b><b>6h</b><b class="on">24h</b><b>7d</b></span></div><div class="mk-quad" data-ctl="CPU · 关键读数"><div class="mk-cell"><span class="k">CPU</span><strong class="v blue">38.2%</strong></div><div class="mk-cell"><span class="k">GPU</span><strong class="v violet">24%</strong></div><div class="mk-cell"><span class="k">内存</span><strong class="v green">82%</strong></div><div class="mk-cell"><span class="k">负载</span><strong class="v amber">2.14</strong></div></div><div class="mk-duo"><div class="mk-scard" data-ctl="GPU 卡片"><div class="mk-card-h"><span class="mk-ct violet">GPU</span><span>显存 24%</span></div><div class="mk-tile"><strong class="mk-mini violet">24%</strong><span>3.84 G / 16 G</span></div><span class="mk-pbar"><i style="width:24%;background:var(--purple-fill)"></i></span><span class="mk-meta">486 MHz · 52°C</span></div><div class="mk-scard" data-ctl="压力卡片"><div class="mk-card-h"><span class="mk-ct amber">压力</span><span>5m 1.92 · 15m 1.40</span></div><div class="mk-tile"><strong class="mk-mini amber">2.14</strong><span>Top node 11.2%</span></div><span class="mk-meta">内存压力 正常 · 交换 1.50 G / 4 G</span></div></div><div class="mk-duo"><div class="mk-scard" data-ctl="磁盘卡片"><div class="mk-card-h"><span class="mk-ct cyan">磁盘</span><span>412 IOPS</span></div><div class="mk-pair"><span class="d">↓ 3.2 MB/s</span><span class="u">↑ 1.1 MB/s</span></div><span class="mk-pbar"><i style="width:40%;background:var(--teal-fill)"></i></span><span class="mk-meta">容量 402 G / 1 T · 忙碌 18%</span></div><div class="mk-scard" data-ctl="内存卡片"><div class="mk-card-h"><span class="mk-ct green">内存</span><span>正常 34%</span></div><div class="mk-tile"><strong class="mk-mini green">82%</strong><span>已用 13.2 G / 16 G</span></div><span class="mk-pbar"><i style="width:82%;background:var(--success-fill)"></i></span><span class="mk-meta">联动 2.7 G · 压缩 0.9 G · 缓存 2.2 G</span></div></div><div class="mk-scard" data-ctl="CPU 趋势卡片" style="flex:1 1 auto;min-height:0"><div class="mk-card-h"><span class="mk-ct">CPU</span><span>10 核</span><span class="mk-extra">电池 86% · 健康 92.8% · 传感器 55.1°C · Wi‑Fi 已连接</span></div><div class="mk-cpu-body"><strong class="mk-mini blue">38.2%</strong><svg class="mk-spark" viewBox="0 0 220 30" preserveAspectRatio="none" aria-hidden="true"><path d="M0 22 L11 19 L22 21 L33 14 L44 17 L55 11 L66 15 L77 9 L88 13 L99 7 L110 11 L121 6 L132 10 L143 5 L154 9 L165 6 L176 12 L187 8 L198 13 L209 9 L220 11" fill="none" stroke="var(--accent)" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></svg></div></div></div></div></div>
 <div class="snip-sel no-dim" style="left:210px;top:118px;width:620px;height:380px" data-od-id="soq-sel"><i class="hd nw"></i><i class="hd n"></i><i class="hd ne"></i><i class="hd e"></i><i class="hd se"></i><i class="hd s"></i><i class="hd sw"></i><i class="hd w"></i><span class="size-tag" data-sizetag data-od-id="soq-size-tag">620 × 380</span></div>
 <div class="pick-toast" data-pick data-od-id="soq-pick-toast"><span class="sw"></span>已复制 <code data-od-id="soq-pick-code">#0A84FF</code> 到剪贴板，可直接粘贴<button type="button" class="x" data-pick-x aria-label="关闭取色提示" data-od-id="soq-pick-x">×</button></div>
-<div class="quick-card" role="dialog" aria-label="截图快速动作" data-quick data-od-id="soq-card"><div class="qh" data-od-id="soq-head"><span class="qt">截图已保存</span><span class="qp" title="~/Pictures/Yilan/Snipaste_2026-12-23_21-36-12.png">~/Pictures/Yilan/Snipaste_2026-12-23_21-36-12.png</span></div><div class="qa" data-od-id="soq-actions"><button type="button" class="qbtn primary" data-q="open">打开文件</button><button type="button" class="qbtn" data-q="reveal">在 Finder 显示</button><button type="button" class="qbtn" data-q="copyPath">复制路径</button><button type="button" class="qbtn" data-q="openWith">用配置 App 打开</button><button type="button" class="qbtn ghost" data-q="close">关闭</button></div><div class="qnotice" data-qnotice role="status" aria-live="polite" data-od-id="soq-notice"></div><div class="qhint" data-od-id="soq-hint">Esc 关闭 · 不会重复保存或复制</div></div>
+<div class="quick-card" role="dialog" aria-label="截图快速动作" data-quick data-od-id="soq-card"><div class="qh" data-od-id="soq-head"><span class="qt">截图已保存</span><span class="qp" title="~/Pictures/Yilan/Snipaste_2026-12-23_21-36-12.png">~/Pictures/Yilan/Snipaste_2026-12-23_21-36-12.png</span></div><div class="qa" data-od-id="soq-actions"><button type="button" class="qbtn primary is-focus" data-q="open"><span class="qkey">1</span>打开文件</button><button type="button" class="qbtn" data-q="reveal"><span class="qkey">2</span>在 Finder 显示</button><button type="button" class="qbtn" data-q="copyPath"><span class="qkey">3</span>复制路径</button><button type="button" class="qbtn" data-q="openWith"><span class="qkey">4</span>用配置 App 打开</button><button type="button" class="qbtn ghost" data-q="close"><span class="qkey">5</span>关闭</button></div><div class="qnotice" data-qnotice role="status" aria-live="polite" data-od-id="soq-notice"></div><div class="qhint" data-od-id="soq-hint"><kbd>1</kbd>–<kbd>5</kbd> 直接执行对应动作 · <kbd>Esc</kbd> 关闭 · 不会重复保存或复制</div></div>
 <button type="button" class="snip-chip" data-reopen hidden style="position:absolute;z-index:50;left:50%;bottom:22px;transform:translateX(-50%);border:0;cursor:pointer" data-od-id="soq-reopen">重新演示快速动作卡</button>
 <div class="snip-toast top" data-toast role="status" aria-live="polite" data-od-id="soq-toast"></div>
 </div>
@@ -3236,8 +3276,17 @@ var card=q('[data-quick]'),pick=q('[data-pick]'),notice=q('[data-qnotice]'),reop
 function act(kind){var msg={open:'已打开文件 · 图片查看器',reveal:'已在 Finder 中显示',copyPath:'已复制路径到剪贴板',openWith:'已用配置的 App（预览）打开'}[kind]||'';notice.textContent=msg;toast(msg);}
 qa('[data-q]').forEach(function(b){on(b,'click',function(){var k=b.getAttribute('data-q');if(k==='close'){card.hidden=true;pick.hidden=true;reopen.hidden=false;toast('已关闭 · 不会重复保存或复制');}else{act(k);}});});
 on(q('[data-pick-x]'),'click',function(){pick.hidden=true;toast('取色提示已关闭');});
-on(reopen,'click',function(){card.hidden=false;pick.hidden=false;notice.textContent='';reopen.hidden=true;toast('已重新打开快速动作卡');});
-on(window,'keydown',function(e){if(e.key==='Escape'){if(!pick.hidden){pick.hidden=true;return;}if(!card.hidden){card.hidden=true;reopen.hidden=false;toast('已关闭 · 不会重复保存或复制');}}});
+on(reopen,'click',function(){card.hidden=false;pick.hidden=false;notice.textContent='';reopen.hidden=true;focusPrimary();toast('已重新打开快速动作卡 · 焦点在主按钮');});
+var firstBtn=q('.qbtn.primary');
+function focusPrimary(){if(card.hidden)return;if(firstBtn)firstBtn.focus({preventScroll:true});}
+var QMAP=['open','reveal','copyPath','openWith','close'];
+on(window,'keydown',function(e){
+  if(e.key==='Escape'){if(!pick.hidden){pick.hidden=true;return;}if(!card.hidden){card.hidden=true;reopen.hidden=false;toast('已关闭 · 不会重复保存或复制');}return;}
+  if(card.hidden)return;
+  if(e.key>='1'&&e.key<='9'){var k=QMAP[Number(e.key)-1];if(!k)return;var b=q('[data-q="'+k+'"]');if(b){e.preventDefault();b.click();}return;}
+  if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();var list=qa('.quick-card [data-q]');var i=list.indexOf(document.activeElement);var n=e.key==='ArrowDown'?(i<0||i===list.length-1?0:i+1):(i<=0?list.length-1:i-1);list[n].focus({preventScroll:true});}
+});
+focusPrimary();
 })();
 </script>
 

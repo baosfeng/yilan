@@ -34,65 +34,98 @@
           <button type="button" class="g-close" data-close aria-label="关闭快捷键速查" data-od-id="sc-close">✕</button>
         </header>
         <section class="g-group" data-group="global" data-od-id="sc-group-global">
-          <h3>全局 <span>实时来自设置里的热键（默认值）</span></h3>
+          <h3>全局热键 <span>来自设置（默认值）</span></h3>
           <ul class="g-rows" data-od-id="sc-rows-global">
-          <li class="g-row" data-od-id="sc-row-0"><span class="g-keys"><kbd>⌥⌘V</kbd></span><span class="g-label">剪贴板：呼出 / 收起面板</span></li>
+          <li class="g-row" data-od-id="sc-row-0"><span class="g-keys"><kbd>⌥⌘V</kbd></span><span class="g-label">剪贴板：呼出 / 收起弹窗（设置可改，文案读设置）</span></li>
           <li class="g-row" data-od-id="sc-row-1"><span class="g-keys"><kbd>⌃⇧S</kbd></span><span class="g-label">区域截图</span></li>
           <li class="g-row"><span class="g-keys"><kbd>⌃⇧W</kbd></span><span class="g-label">窗口截图</span></li>
           <li class="g-row"><span class="g-keys"><kbd>⌃⇧F</kbd></span><span class="g-label">全屏截图</span></li>
           <li class="g-row"><span class="g-keys"><kbd>⌃⇧L</kbd></span><span class="g-label">滚动截图</span></li>
-          <li class="g-row"><span class="g-keys"><kbd>⌃⇧O</kbd></span><span class="g-label">识别文字</span></li>
+          <li class="g-row"><span class="g-keys"><kbd>⌃⇧O</kbd></span><span class="g-label">识别文字（OCR）</span></li>
           <li class="g-row"><span class="g-keys"><kbd>⌃⇧P</kbd></span><span class="g-label">截图并贴图</span></li>
+          <li class="g-row"><span class="g-keys"><kbd>⌃⇧V</kbd></span><span class="g-label">贴图窗口：找回穿透贴图 / 恢复最近关闭的 1 张</span></li>
           </ul>
         </section>
-        <section class="g-group" data-group="clipboard" data-od-id="sc-group-clipboard">
-          <h3>剪贴板</h3>
+        <section class="g-group" data-group="clipboard-popup" data-od-id="sc-group-clipboard">
+          <h3>历史剪贴板弹窗 <span>日常入口；以下均为弹窗口径</span></h3>
           <ul class="g-rows">
-          <li class="g-row"><span class="g-keys"><kbd>⌘/⌃</kbd><kbd>F</kbd></span><span class="g-label">搜索剪贴板</span></li>
-          <li class="g-row"><span class="g-keys"><kbd>⌘/⌃</kbd><kbd>⇧</kbd><kbd>M</kbd></span><span class="g-label">切换搜索模式：混合 / 精确 / 模糊 / 正则</span></li>
-          <li class="g-row"><span class="g-keys"><kbd>⌘/⌃</kbd><kbd>1–9</kbd></span><span class="g-label">快速粘贴第 N 条（设置中开启后生效）</span></li>
-          <li class="g-row"><span class="g-keys"><kbd>⌘/⌃</kbd><kbd>V</kbd></span><span class="g-label">粘贴选中条目（焦点在输入框时不生效）</span></li>
-          <li class="g-row"><span class="g-keys"><kbd>⇧</kbd><kbd>↵</kbd></span><span class="g-label">粘贴为纯文本</span></li>
-          <li class="g-row"><span class="g-keys"><kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd></span><span class="g-label">切换选中条目</span></li>
-          <li class="g-row"><span class="g-keys"><kbd>Home</kbd><kbd>End</kbd></span><span class="g-label">跳到第一项 / 最后一项</span></li>
-          <li class="g-row"><span class="g-keys"><kbd>↵</kbd></span><span class="g-label">粘贴选中条目</span></li>
-          <li class="g-row"><span class="g-keys"><kbd>Delete</kbd><kbd>⌫</kbd></span><span class="g-label">删除选中条目（多选时为批量删除）</span></li>
-          <li class="g-row"><span class="g-keys"><kbd>P</kbd></span><span class="g-label">收藏 / 取消收藏选中条目</span></li>
-          <li class="g-row"><span class="g-keys"><kbd>Tab</kbd><kbd>⇧Tab</kbd></span><span class="g-label">切换类型筛选（焦点在面板空白或列表时）</span></li>
-          <li class="g-row"><span class="g-keys"><kbd>⌘/⌃</kbd><kbd>A</kbd></span><span class="g-label">多选模式下全选当前列表</span></li>
-          <li class="g-row"><span class="g-keys"><kbd>Esc</kbd></span><span class="g-label">依次收起浮层 / 清空搜索或筛选 / 收起面板</span></li>
-          <li class="g-row"><span class="g-keys"><kbd>⌥⌘V</kbd></span><span class="g-label">Quick Mode：按住修饰键连按主键逐项下移，松开粘贴当前项；Esc 取消</span></li>
+          <li class="g-row"><span class="g-keys"><kbd>↑↓</kbd><kbd>←→</kbd></span><span class="g-label">选择上一张 / 下一张；滚轮 / 触摸板移动选中</span></li>
+          <li class="g-row"><span class="g-keys"><kbd>Home</kbd><kbd>End</kbd></span><span class="g-label">首张 / 末张（⌘↑ / ⌘↓ 等效）</span></li>
+          <li class="g-row"><span class="g-keys"><kbd>↵</kbd></span><span class="g-label">粘贴到前台 App 光标处</span></li>
+          <li class="g-row"><span class="g-keys"><kbd>⇧↵</kbd></span><span class="g-label">粘贴为纯文本（⌥↵ 保留为别名）</span></li>
+          <li class="g-row"><span class="g-keys"><kbd>⌘↵</kbd></span><span class="g-label">仅复制并关闭弹窗</span></li>
+          <li class="g-row"><span class="g-keys"><kbd>⌘1–9</kbd></span><span class="g-label">快贴第 N 张（设置中开启后生效；关闭时角标隐藏、按键给 toast）</span></li>
+          <li class="g-row"><span class="g-keys"><kbd>⌥⌘1–9</kbd></span><span class="g-label">纯文本快贴第 N 张</span></li>
+          <li class="g-row"><span class="g-keys"><kbd>Space</kbd></span><span class="g-label">打开 / 关闭预览</span></li>
+          <li class="g-row"><span class="g-keys"><kbd>⌘F</kbd></span><span class="g-label">聚焦搜索（输入即搜；↑↓ 仍移动列表选中）</span></li>
+          <li class="g-row"><span class="g-keys"><kbd>⌘D</kbd></span><span class="g-label">收藏 / 取消收藏（不重排、不改变选中）</span></li>
+          <li class="g-row"><span class="g-keys"><kbd>⌘E</kbd><kbd>⌘R</kbd></span><span class="g-label">编辑文本 / 重命名条目</span></li>
+          <li class="g-row"><span class="g-keys"><kbd>⌘S</kbd><kbd>⌘T</kbd><kbd>⌘Z</kbd></span><span class="g-label">存为片段 / 暂停恢复监听 / 撤销删除</span></li>
+          <li class="g-row"><span class="g-keys"><kbd>⌘←/→</kbd></span><span class="g-label">切换集合</span></li>
+          <li class="g-row"><span class="g-keys"><kbd>Tab</kbd><kbd>⇧←/→</kbd></span><span class="g-label">搜索框 ↔ 卡片区 / 卡片区焦点时加入粘贴队列</span></li>
+          <li class="g-row"><span class="g-keys"><kbd>Delete</kbd></span><span class="g-label">软删进最近删除（7 天内可恢复）</span></li>
+          <li class="g-row"><span class="g-keys"><kbd>?</kbd></span><span class="g-label">打开速查（焦点在输入框时不触发）</span></li>
+          <li class="g-row"><span class="g-keys"><kbd>输入框内</kbd></span><span class="g-label">? ← → Home End ⇧←→ 属于文本 / 字符输入，不被列表拦截；↑↓ 仍选条目</span></li>
+          <li class="g-row"><span class="g-keys"><kbd>浮层打开</kbd></span><span class="g-label">焦点移入浮层、Tab 在浮层内循环、主列表 Enter / 方向键 / Tab 禁用</span></li>
+          <li class="g-row"><span class="g-keys"><kbd>Esc</kbd></span><span class="g-label">只关当前浮层并把焦点还给主区；逐层：浮层 → 预览 → 清搜索 → 清筛选 → 关闭</span></li>
           </ul>
         </section>
-        <section class="g-group" data-group="snip" data-od-id="sc-group-snip">
-          <h3>截图</h3>
+        <section class="g-group" data-group="snip-overlay" data-od-id="sc-group-snip">
+          <h3>截图覆盖层 <span>框选 / 标注 / 延时 / 快速动作</span></h3>
           <ul class="g-rows">
-          <li class="g-row"><span class="g-keys"><kbd>Esc</kbd></span><span class="g-label">取消截图；先取消选中、清空多选区</span></li>
-          <li class="g-row"><span class="g-keys"><kbd>↵</kbd></span><span class="g-label">确认：保存并复制（多选区拼合；滚动截图手动模式完成）</span></li>
-          <li class="g-row"><span class="g-keys"><kbd>⌘/⌃</kbd><kbd>⇧</kbd><kbd>C</kbd></span><span class="g-label">仅复制（不落盘，除非开启「仅复制时同时保存」）</span></li>
-          <li class="g-row"><span class="g-keys"><kbd>⌘/⌃</kbd><kbd>Z</kbd></span><span class="g-label">撤销</span></li>
-          <li class="g-row"><span class="g-keys"><kbd>⌘/⌃</kbd><kbd>⇧</kbd><kbd>Z</kbd></span><span class="g-label">清空全部标注</span></li>
-          <li class="g-row"><span class="g-keys"><kbd>⌘/⌃</kbd><kbd>Y</kbd></span><span class="g-label">重做</span></li>
-          <li class="g-row"><span class="g-keys"><kbd>⌘/⌃</kbd><kbd>A</kbd></span><span class="g-label">全选整屏</span></li>
-          <li class="g-row"><span class="g-keys"><kbd>⌘/⌃</kbd><kbd>F</kbd></span><span class="g-label">全屏提交</span></li>
-          <li class="g-row"><span class="g-keys"><kbd>⌘/⌃</kbd><kbd>O</kbd></span><span class="g-label">识别文字（OCR）</span></li>
-          <li class="g-row"><span class="g-keys"><kbd>⌘/⌃</kbd><kbd>D</kbd></span><span class="g-label">复制选中的标注对象</span></li>
-          <li class="g-row"><span class="g-keys"><kbd>⌘/⌃</kbd><kbd>]</kbd><kbd>⌘/⌃</kbd><kbd>[</kbd></span><span class="g-label">选中对象上移 / 下移一层</span></li>
-          <li class="g-row"><span class="g-keys"><kbd>⌫ / Delete</kbd></span><span class="g-label">删除选中对象；无选中时删除最后一条</span></li>
-          <li class="g-row"><span class="g-keys"><kbd>Space</kbd></span><span class="g-label">回到移动模式（清空当前工具与选中）</span></li>
-          <li class="g-row"><span class="g-keys"><kbd>Tab</kbd><kbd>⇧Tab</kbd></span><span class="g-label">切换控件层 / 窗口层</span></li>
-          <li class="g-row"><span class="g-keys"><kbd>V</kbd><kbd>R</kbd><kbd>O</kbd><kbd>A</kbd><kbd>L</kbd><kbd>F</kbd><kbd>T</kbd><kbd>N</kbd></span><span class="g-label">工具：选择 / 矩形 / 椭圆 / 箭头 / 直线 / 画笔 / 文字 / 序号</span></li>
-          <li class="g-row"><span class="g-keys"><kbd>M</kbd><kbd>B</kbd><kbd>H</kbd><kbd>S</kbd><kbd>W</kbd><kbd>G</kbd><kbd>P</kbd><kbd>E</kbd><kbd>X</kbd><kbd>C</kbd></span><span class="g-label">工具：马赛克 / 模糊 / 高亮 / 聚光 / 水印 / 放大 / 气泡 / 擦除 / 裁剪 / 取色</span></li>
-          <li class="g-row"><span class="g-keys"><kbd>Esc</kbd></span><span class="g-label">关闭截图历史的行菜单，焦点回到 ⋯ 按钮</span></li>
+          <li class="g-row"><span class="g-keys"><kbd>↵</kbd></span><span class="g-label">完成：保存并复制（多选区拼合；滚动截图手动模式完成）</span></li>
+          <li class="g-row"><span class="g-keys"><kbd>⌘S</kbd><kbd>⌘C</kbd><kbd>⌘⇧C</kbd></span><span class="g-label">保存 / 复制图像 / 仅复制（不落盘）</span></li>
+          <li class="g-row"><span class="g-keys"><kbd>F1</kbd></span><span class="g-label">显示 / 隐藏键位提示层（默认显示；当前工具键位徽标 + 高频动作）</span></li>
+          <li class="g-row"><span class="g-keys"><kbd>Esc</kbd></span><span class="g-label">取消截图 / 分层返回（先取消选中、清空多选区）；倒计时阶段取消倒计时</span></li>
+          <li class="g-row"><span class="g-keys"><kbd>Tab</kbd><kbd>⇧Tab</kbd></span><span class="g-label">切换窗口层 ↔ 控件层 / 上一个窗口（循环窗口）</span></li>
+          <li class="g-row"><span class="g-keys"><kbd>⌘Z</kbd><kbd>⌘Y</kbd><kbd>⌘⇧Z</kbd></span><span class="g-label">撤销 / 重做 / 重做别名（macOS 标准）</span></li>
+          <li class="g-row"><span class="g-keys"><kbd>⌘⌫</kbd></span><span class="g-label">清空全部标注（或点按钮，需确认；⌘Z 可撤销）</span></li>
+          <li class="g-row"><span class="g-keys"><kbd>⌘A</kbd><kbd>⌘F</kbd></span><span class="g-label">全选整屏 / 全屏提交</span></li>
+          <li class="g-row"><span class="g-keys"><kbd>⌘O</kbd></span><span class="g-label">识别文字（OCR）</span></li>
+          <li class="g-row"><span class="g-keys"><kbd>⌘D</kbd><kbd>⌘]</kbd><kbd>⌘[</kbd></span><span class="g-label">复制选中的标注对象 / 上移一层 / 下移一层</span></li>
+          <li class="g-row"><span class="g-keys"><kbd>⌫ / Delete</kbd><kbd>Space</kbd></span><span class="g-label">删除选中对象（无选中删最后一条）/ 回移动模式</span></li>
+          <li class="g-row"><span class="g-keys"><kbd>V R O A L F T N M B H S W G P E X C</kbd></span><span class="g-label">工具：选择 / 矩形 / 椭圆 / 箭头 / 直线 / 画笔 / 文字 / 序号 / 马赛克 / 模糊 / 高亮 / 聚光 / 水印 / 放大 / 气泡 / 擦除 / 裁剪 / 取色</span></li>
+          <li class="g-row"><span class="g-keys"><kbd>1–9</kbd></span><span class="g-label">快速动作条：数字键触发对应动作（按钮带数字角标；Esc 关闭）</span></li>
+          </ul>
+        </section>
+        <section class="g-group" data-group="ocr" data-od-id="sc-group-ocr">
+          <h3>OCR 结果面板 <span>面板打开后</span></h3>
+          <ul class="g-rows">
+          <li class="g-row"><span class="g-keys"><kbd>⌘C</kbd></span><span class="g-label">复制全部（选中文本时复制选中）</span></li>
+          <li class="g-row"><span class="g-keys"><kbd>⌘A</kbd></span><span class="g-label">全选文本</span></li>
+          <li class="g-row"><span class="g-keys"><kbd>↵</kbd></span><span class="g-label">确认 / 复制</span></li>
+          <li class="g-row"><span class="g-keys"><kbd>Esc</kbd></span><span class="g-label">只关 OCR 面板，不退出覆盖层</span></li>
+          </ul>
+        </section>
+        <section class="g-group" data-group="pin" data-od-id="sc-group-pin">
+          <h3>贴图窗口 <span>创建即 key window + 第一响应者</span></h3>
+          <ul class="g-rows">
+          <li class="g-row"><span class="g-keys"><kbd>⌘C</kbd><kbd>⌘S</kbd></span><span class="g-label">复制图像 / 保存</span></li>
+          <li class="g-row"><span class="g-keys"><kbd>⌘W</kbd><kbd>Esc</kbd><kbd>⇧Esc</kbd></span><span class="g-label">关闭到恢复池 / 关闭 / 销毁（不进恢复池）</span></li>
+          <li class="g-row"><span class="g-keys"><kbd>Space</kbd></span><span class="g-label">进入贴图再标注（完成写回贴图）</span></li>
+          <li class="g-row"><span class="g-keys"><kbd>+ / −</kbd><kbd>⌃ + / ⌃ −</kbd></span><span class="g-label">缩放 / 透明度 ±0.1（中键重置缩放与透明度）</span></li>
+          <li class="g-row"><span class="g-keys"><kbd>1–6</kbd></span><span class="g-label">旋转 90° 顺 / 逆时针 · 水平 / 垂直镜像 · 灰度 / 反色</span></li>
+          <li class="g-row"><span class="g-keys"><kbd>⌃⇧V</kbd><kbd>⌘⇧C</kbd></span><span class="g-label">找回穿透贴图或恢复关闭的 1 张 / 复制来源文本</span></li>
+          </ul>
+        </section>
+        <section class="g-group" data-group="history" data-od-id="sc-group-history">
+          <h3>截图历史 <span>屏幕浮层</span></h3>
+          <ul class="g-rows">
+          <li class="g-row"><span class="g-keys"><kbd>↑↓</kbd></span><span class="g-label">移动选中条目</span></li>
+          <li class="g-row"><span class="g-keys"><kbd>↵</kbd></span><span class="g-label">继续标注</span></li>
+          <li class="g-row"><span class="g-keys"><kbd>⌘C</kbd><kbd>⌘F</kbd></span><span class="g-label">复制成品图 / 在 Finder 显示</span></li>
+          <li class="g-row"><span class="g-keys"><kbd>Delete</kbd><kbd>⌘Z</kbd></span><span class="g-label">删除历史（成品保留）/ 撤销删除</span></li>
+          <li class="g-row"><span class="g-keys"><kbd>Esc</kbd><kbd>↑↓</kbd><kbd>↵</kbd></span><span class="g-label">关闭行菜单并把焦点还给 ⋯ 按钮 / 菜单内移动 / 确认</span></li>
           </ul>
         </section>
         <section class="g-group" data-group="settings" data-od-id="sc-group-settings">
-          <h3>设置</h3>
+          <h3>设置窗口 <span>?window=settings</span></h3>
           <ul class="g-rows">
-          <li class="g-row"><span class="g-keys"><kbd>↑</kbd><kbd>↓</kbd></span><span class="g-label">在设置搜索结果间移动</span></li>
-          <li class="g-row"><span class="g-keys"><kbd>↵</kbd></span><span class="g-label">打开当前选中的设置项</span></li>
-          <li class="g-row"><span class="g-keys"><kbd>Esc</kbd></span><span class="g-label">清空设置搜索，焦点回到搜索框</span></li>
+          <li class="g-row"><span class="g-keys"><kbd>⌘F</kbd></span><span class="g-label">聚焦设置搜索</span></li>
+          <li class="g-row"><span class="g-keys"><kbd>Esc</kbd></span><span class="g-label">先清空搜索，再关闭设置窗口</span></li>
+          <li class="g-row"><span class="g-keys"><kbd>⌘W</kbd></span><span class="g-label">关闭设置窗口</span></li>
           <li class="g-row"><span class="g-keys"><kbd>Esc</kbd></span><span class="g-label">录制快捷键时取消本次录制</span></li>
+          <li class="g-row"><span class="g-keys"><kbd>说明</kbd></span><span class="g-label">Quick Mode、P 收藏、⌘⇧M、⌘V 粘贴选中仅属独立剪贴板页面，弹窗与弹窗速查不列</span></li>
           </ul>
         </section>
       </div>

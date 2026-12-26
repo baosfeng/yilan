@@ -1382,6 +1382,18 @@ html[data-theme="dark"] .rd-idx-theme .rd-ic-moon { display: inline; }
 @keyframes clip-spin { to { transform: rotate(360deg); } }
 .rd-clip .clip-search-error { margin: 0 0 6px; }
 
+/* ---------- M23 操作体验：浮层焦点态 / 弹窗速查宽度 ---------- */
+.rd-clip .clip-pop--shortcuts { width: 800px; }
+.rd-clip .clip-pop--actions { width: 300px; }
+.rd-clip .clip-act-item.is-focus, .rd-clip .clip-act-item:focus-visible { background: var(--selected); color: var(--accent-ink); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 52%, transparent); outline: none; }
+.rd-clip .clip-act-item.is-focus svg { color: var(--accent-ink); }
+.rd-clip .clip-act-item.is-focus.is-danger { color: var(--danger); }
+.rd-clip .clip-pop-focusbar { margin: 0 12px 6px; padding: 5px 8px; border: 1px dashed color-mix(in srgb, var(--accent) 42%, var(--hairline)); border-radius: 8px; background: var(--accent-tint); color: var(--accent-ink); font-size: 11px; line-height: 1.45; }
+.rd-clip .clip-pop-focusbar kbd { height: 17px; padding: 0 4px; background: var(--control); }
+.rd-clip .clip-pop--shortcuts:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 52%, transparent); outline-offset: 2px; }
+.rd-clip .clip-cards.is-return { outline: 2px solid color-mix(in srgb, var(--accent) 60%, transparent); outline-offset: -1px; border-radius: 10px; }
+.rd-clip button:focus-visible, .rd-clip a:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 60%, transparent); outline-offset: 1px; }
+
 /* ---- domains/global.css ---- */
 /* 一览 · 重设计原型 · 全局浮层：快捷键速查（domain=global，作用域 .rd-global）
    参考 ui/src/lib/ShortcutsSheet.svelte + shortcuts.ts。片段脚本把根提升到 .rd-win 直接子级以覆盖顶栏与底带。 */
@@ -2615,6 +2627,34 @@ html[data-theme="dark"] .rd-snip { --desk-base: #141821; --pin-paper: #26272d; }
 .rd-snip .pe-card b { font-size: 12.5px; font-weight: 650; }
 .rd-snip .pe-card span { font-size: 11.5px; color: var(--ink-3); }
 
+/* ---------- M23 操作体验：F1 键位提示层 / 倒计时取消 / 快速动作数字角标 / OCR 底部键位 / 菜单焦点 ---------- */
+.rd-snip .ov-hints { position: absolute; z-index: 45; top: 84px; left: 50%; transform: translateX(-50%); width: 860px; display: flex; flex-direction: column; gap: 7px; padding: 9px 12px 10px; border-radius: 12px; background: rgba(20, 20, 24, 0.94); border: 1px solid var(--hud-line); box-shadow: 0 18px 44px rgba(0, 0, 0, 0.46); color: var(--hud-ink); }
+.rd-snip .ov-hints[hidden] { display: none; }
+.rd-snip .ov-hints-head { display: flex; align-items: center; gap: 8px; font-size: 11.5px; }
+.rd-snip .ov-hints-head .ov-hints-title { font-weight: 600; }
+.rd-snip .ov-hints-head .ov-hints-sub { color: var(--hud-ink-2); }
+.rd-snip .ov-hints-head .ov-hints-sub b { color: var(--hud-ink); font-weight: 600; }
+.rd-snip .ov-hints-head .sp { flex: 1 1 auto; }
+.rd-snip .ov-hints kbd { display: inline-flex; align-items: center; height: 19px; padding: 0 5px; border: 1px solid var(--hud-line); border-radius: 5px; background: rgba(255, 255, 255, 0.08); color: var(--hud-ink); font: 600 11px/1 var(--font-ui); white-space: nowrap; }
+.rd-snip .ov-hints-row { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 10px; font-size: 11.5px; line-height: 19px; color: var(--hud-ink-2); }
+.rd-snip .ov-hints-row .grp { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.rd-snip .ov-hints-row .grp.on { color: #ffffff; }
+.rd-snip .ov-hints-row .grp.on kbd { border-color: var(--hud-accent); background: var(--hud-accent); color: #ffffff; }
+.rd-snip .countdown-card .cd-cancel { appearance: none; margin-top: 10px; height: 30px; padding: 0 14px; border: 1px solid var(--hud-line); border-radius: 8px; background: var(--hud-fill); color: var(--hud-ink); font: 500 12px/1 inherit; cursor: pointer; }
+.rd-snip .countdown-card .cd-cancel:hover { background: var(--hud-fill-2); }
+.rd-snip .countdown-card .cd-cancel:focus-visible { outline: 2px solid var(--hud-accent); outline-offset: 2px; }
+.rd-snip .quick-card .qbtn .qkey { display: inline-flex; align-items: center; justify-content: center; min-width: 17px; height: 17px; margin-right: 5px; padding: 0 4px; border-radius: 4px; background: rgba(255, 255, 255, 0.14); color: var(--hud-ink); font: 600 10.5px/1 var(--font-mono); }
+.rd-snip .quick-card .qbtn.primary .qkey { background: rgba(0, 0, 0, 0.26); color: #ffffff; }
+.rd-snip .quick-card .qbtn.is-focus { box-shadow: 0 0 0 2px #ffffff, 0 0 0 4px var(--hud-accent); }
+.rd-snip .quick-card .qbtn:focus-visible { outline: 2px solid #ffffff; outline-offset: 2px; }
+.rd-snip .quick-card .qhint kbd { display: inline-flex; align-items: center; height: 17px; padding: 0 4px; border: 1px solid var(--hud-line); border-radius: 4px; background: rgba(255, 255, 255, 0.08); color: var(--hud-ink); font: 600 11px/1 var(--font-ui); }
+.rd-snip .ocr-foot { gap: 10px; }
+.rd-snip .ocr-foot .ocr-keys { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 3px 8px; color: var(--hud-ink-2); }
+.rd-snip .ocr-foot .ocr-keys kbd { display: inline-flex; align-items: center; height: 18px; padding: 0 4px; border: 1px solid var(--hud-line); border-radius: 4px; background: rgba(255, 255, 255, 0.08); color: var(--hud-ink); font: 600 11px/1 var(--font-ui); }
+.rd-snip .hg-menu-item:focus-visible, .rd-snip .hg-more:focus-visible, .rd-snip .hg-menu .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.rd-snip .hg-row .hg-more.open { color: var(--accent-ink); }
+.rd-snip .tb-tool:focus-visible, .rd-snip .tb-action:focus-visible, .rd-snip .tb-text-btn:focus-visible, .rd-snip .tb-hint-toggle:focus-visible { outline: 2px solid #ffffff; outline-offset: 1px; }
+
 /* ---- domains/system.css ---- */
 /* =====================================================================
    一览 · 重设计 · system 域样式（系统详情 / 压力 / 传感器 / 进程树 / 历史导出）
@@ -3299,7 +3339,7 @@ if (next) detail = next;</p></div>  <div class="clip-card-foot"><span class="cli
     </div>
     </div>
   <div class="clip-foot" data-od-id="cpk-foot">
-    <div class="clip-keys" data-keys data-od-id="cpk-keys"><span><kbd>↵</kbd> 粘贴</span><span><kbd>⌥↵</kbd> 纯文本</span><span><kbd>⌘↵</kbd> 仅复制</span><span><kbd>空格</kbd> 预览</span><span><kbd>⌘D</kbd> 收藏</span></div>
+    <div class="clip-keys" data-keys data-od-id="cpk-keys"><span><kbd>↑↓</kbd> 选择</span><span><kbd>↵</kbd> 粘贴</span><span><kbd>⇧↵</kbd> 纯文本</span><span><kbd>⌘F</kbd> 搜索</span><span><kbd>⌘1–9</kbd> 快贴</span><span><kbd>?</kbd> 速查</span></div>
     <span class="clip-fallback" data-fallback hidden><svg class="clip-ficon" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M8 4.6v4M8 11.1v.2"/></svg><span>直接粘贴需要辅助功能权限 · <button type="button" class="clip-linkbtn" data-open-perm>去开启</button><span class="clip-fallback-sep">｜</span><button type="button" class="clip-linkbtn" data-copy-only>仅复制</button></span></span>
     <div class="clip-footnote"><b data-footnote-left>全部</b><span class="dot">·</span><span data-pos>2 / 12</span></div>
   </div>

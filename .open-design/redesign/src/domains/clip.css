@@ -468,3 +468,15 @@
 .rd-clip .clip-empty .clip-spin { width: 14px; height: 14px; border: 2px solid var(--hairline-strong); border-top-color: var(--accent); border-radius: 50%; animation: clip-spin .8s linear infinite; }
 @keyframes clip-spin { to { transform: rotate(360deg); } }
 .rd-clip .clip-search-error { margin: 0 0 6px; }
+
+/* ---------- M23 操作体验：浮层焦点态 / 弹窗速查宽度 ---------- */
+.rd-clip .clip-pop--shortcuts { width: 800px; }
+.rd-clip .clip-pop--actions { width: 300px; }
+.rd-clip .clip-act-item.is-focus, .rd-clip .clip-act-item:focus-visible { background: var(--selected); color: var(--accent-ink); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 52%, transparent); outline: none; }
+.rd-clip .clip-act-item.is-focus svg { color: var(--accent-ink); }
+.rd-clip .clip-act-item.is-focus.is-danger { color: var(--danger); }
+.rd-clip .clip-pop-focusbar { margin: 0 12px 6px; padding: 5px 8px; border: 1px dashed color-mix(in srgb, var(--accent) 42%, var(--hairline)); border-radius: 8px; background: var(--accent-tint); color: var(--accent-ink); font-size: 11px; line-height: 1.45; }
+.rd-clip .clip-pop-focusbar kbd { height: 17px; padding: 0 4px; background: var(--control); }
+.rd-clip .clip-pop--shortcuts:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 52%, transparent); outline-offset: 2px; }
+.rd-clip .clip-cards.is-return { outline: 2px solid color-mix(in srgb, var(--accent) 60%, transparent); outline-offset: -1px; border-radius: 10px; }
+.rd-clip button:focus-visible, .rd-clip a:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 60%, transparent); outline-offset: 1px; }
