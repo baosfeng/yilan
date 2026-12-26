@@ -23,7 +23,17 @@
   } from "./types";
   import { isMockMode } from "../mock";
   import { pickDirectory, settingsGet } from "../settings/api";
+  import { formatHotkey } from "../settings/hotkey";
+  import type { Settings } from "../settings/types";
   import { applyColorScheme, watchSystemScheme } from "../settings/theme";
+  import {
+    cycleFocusIndex,
+    isImeComposing,
+    matchesHotkeyEvent,
+    resolvePopupEnter,
+    resolvePopupQuickPaste,
+    routePopupSearchFieldKey,
+  } from "../shortcuts";
   import { matchesSource, sourceFilterValue, sourceLabel } from "./source";
   import { clipPinTargets } from "./pin";
   import PopupCard from "./PopupCard.svelte";
@@ -56,6 +66,7 @@
   const mockParams = new URLSearchParams(typeof location === "undefined" ? "" : location.search);
   const mockView = isMockMode ? (mockParams.get("clipview") ?? "") : "";
   const mockEmpty = isMockMode ? (mockParams.get("clipempty") ?? "") : "";
+  type OverlayKind = "edit" | "rename" | "shortcuts" | "actions" | "filters" | "snippets" | "organize" | "trash" | "confirm" | "import" | "result";
 
   // 原型 data-od-id 锚点（anchors 任务生成 spec）：按当前状态取对应视图的前缀与锚点集合，
   // 同名带到产品态元素上；data-demo-only 的桌面假 App 不进生产（dev mock 用空 .clip-desk 还原舞台）。
@@ -114,6 +125,9 @@
   let searchError = $state<string | null>(null);
   let lockStatus = $state<ClipLockStatus | null>(null);
   let locked = $state(false);
+  let settings = $state<Settings | null>(null);
+  let overlayTrigger: HTMLElement | null = null;
+  let lastOverlayKind: OverlayKind | null = null;
 
   // ---- 搜索 / 筛选 / 选中 ----
   let query = $state(mockView === "popup-search" ? (mockParams.get("clipq") ?? "ui") : "");
@@ -198,6 +212,24 @@
   );
   const queue = $derived(multi.filter((id) => itemsById[id]));
   const canPaste = $derived(status?.accessibility !== false);
+  const clipboardHotkey = $derived(settings?.clipboard.hotkey ?? null);
+  const clipboardHotkeyLabel = $derived(clipboardHotkey ? formatHotkey(clipboardHotkey) : "—");
+  const quickPasteOn = $derived(settings !== null && settings.clipboard.quickPasteEnabled !== false);
+  /// 真实打开的弹窗内浮层（与 handleEscape 同一优先级）：焦点 trap / 禁用主列表 / 还焦点都看它，不靠焦点位置猜。
+  const activeOverlayKind = $derived.by((): OverlayKind | null => {
+    if (editOpen) return "edit";
+    if (renameOpen) return "rename";
+    if (shortcutsOpen) return "shortcuts";
+    if (actionsOpen) return "actions";
+    if (filtersOpen) return "filters";
+    if (snippetsOpen) return "snippets";
+    if (organizeOpen) return "organize";
+    if (trashOpen) return "trash";
+    if (confirmOpen) return "confirm";
+    if (importOpen) return "import";
+    if (resultNotice !== null) return "result";
+    return null;
+  });
   const hasActiveFilters = $derived(
     typeFilter !== "all" || favOnly || collectionFilter !== null || sourceFilter !== null || tagFilter !== null || sortMode !== "recent",
   );
@@ -370,19 +402,20 @@
     }
   }
 
+  /// 读设置（主题 + clipboard.hotkey + 快贴开关）：唤起/恢复文案按注册热键回显，不写死 ⌥⌘V。
   async function refreshTheme(): Promise<void> {
     const forced = isMockMode ? mockParams.get("theme") : null;
     if (forced === "dark" || forced === "light") {
       currentTheme = forced;
       applyColorScheme(currentTheme);
-      return;
     }
     try {
       const next = await settingsGet();
-      currentTheme = next.appearance.theme;
+      settings = next;
+      if (!forced) currentTheme = next.appearance.theme;
       applyColorScheme(currentTheme);
     } catch {
-      /* 主题读取失败保持默认浅色 */
+      /* 设置读取失败：保留上次读取值；从未读到则热键显示「—」，快贴按关闭处理 */
     }
   }
 
@@ -411,6 +444,7 @@
   /// 初始焦点：真实运行 / 默认 / 搜索视图聚焦卡片区（输入即搜走单键兜底）；
   /// 其余 mock 直达视图保持卡片未聚焦，与各自 spec 的聚焦态一致（不抢浮层焦点）。
   function focusInitial() {
+    if (activeOverlayKind) return; // 浮层自行接管焦点（mock 直达浮层视图也不抢）
     if (isMockMode && mockView && mockView !== "popup-search") {
       (document.activeElement as HTMLElement | null)?.blur();
       return;
@@ -421,6 +455,86 @@
   function focusSearch() {
     qEl?.focus();
     qEl?.select();
+  }
+
+  // ---- 浮层焦点（A1）：打开移焦、Tab 在浮层内循环、关闭还焦点 ----
+  const OVERLAY_FOCUSABLE =
+    'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+  function overlayRoot(kind: OverlayKind | null = activeOverlayKind): HTMLElement | null {
+    switch (kind) {
+      case "actions": return document.querySelector<HTMLElement>(".clip-pop--actions");
+      case "shortcuts": return document.querySelector<HTMLElement>(".clip-pop--shortcuts");
+      case "filters": return document.querySelector<HTMLElement>(".clip-pop--filters");
+      case "snippets": return document.querySelector<HTMLElement>(".clip-pop--snippets");
+      case "organize": return document.querySelector<HTMLElement>(".clip-pop--organize");
+      case "trash": return document.querySelector<HTMLElement>(".clip-pop--trash");
+      case "confirm": return document.querySelector<HTMLElement>(".clip-confirm-wrap");
+      case "import": return document.querySelector<HTMLElement>(".clip-pop--import:not([hidden])");
+      case "result": return document.querySelector<HTMLElement>(".clip-pop--result:not([hidden])");
+      case "edit":
+      case "rename": return document.querySelector<HTMLElement>(".clip-pop--edit");
+      default: return null;
+    }
+  }
+
+  function focusablesIn(root: HTMLElement): HTMLElement[] {
+    return Array.from(root.querySelectorAll<HTMLElement>(OVERLAY_FOCUSABLE)).filter(
+      (el) => el.getClientRects().length > 0,
+    );
+  }
+
+  /// 首项 / 主按钮优先；速查聚焦容器（原型 popup-actions 口径）；EditRenamePop 自己把焦点放进输入框。
+  function initialFocusTarget(root: HTMLElement): HTMLElement | null {
+    if (root.matches(".clip-pop--shortcuts")) return root;
+    if (root.matches(".clip-pop--edit")) return null;
+    const firstAction = root.querySelector<HTMLElement>(".clip-act-item");
+    if (firstAction) return firstAction;
+    const primary = Array.from(root.querySelectorAll<HTMLElement>(".clip-btn--primary, .clip-btn--danger-solid")).find(
+      (el) => el.getClientRects().length > 0 && !(el as HTMLButtonElement).disabled,
+    );
+    if (primary) return primary;
+    return focusablesIn(root)[0] ?? (root.hasAttribute("tabindex") ? root : null);
+  }
+
+  function focusOverlay(root: HTMLElement): void {
+    if (root.contains(document.activeElement)) return;
+    initialFocusTarget(root)?.focus({ preventScroll: true });
+  }
+
+  function cycleOverlayFocus(root: HTMLElement, backwards: boolean): void {
+    const list = focusablesIn(root);
+    const active = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const current = active ? list.indexOf(active) : -1;
+    const next = cycleFocusIndex(current, list.length, backwards);
+    if (next >= 0) list[next].focus({ preventScroll: true });
+    else if (root.hasAttribute("tabindex")) root.focus({ preventScroll: true });
+  }
+
+  function focusMainArea(markReturn: boolean): void {
+    const cards = cardsEl && cardsEl.getClientRects().length > 0 ? cardsEl : null;
+    const target = cards ?? qEl ?? null;
+    if (!target) return;
+    target.focus({ preventScroll: true });
+    if (markReturn && target === cardsEl) cardsEl?.classList.add("is-return");
+  }
+
+  function restoreMainFocus(): void {
+    const trigger = overlayTrigger;
+    overlayTrigger = null;
+    const usable =
+      trigger !== null && trigger.isConnected && trigger !== barEl && !!barEl?.contains(trigger) && trigger.getClientRects().length > 0;
+    if (usable) {
+      trigger.focus({ preventScroll: true });
+      if (trigger === cardsEl) cardsEl?.classList.add("is-return");
+      return;
+    }
+    focusMainArea(true);
+  }
+
+  /// 弹窗重新唤起判断读设置里的 clipboard.hotkey（含物理键码），不再硬编码 ⌥⌘V。
+  function matchesClipboardHotkey(event: KeyboardEvent): boolean {
+    return matchesHotkeyEvent(settings?.clipboard.hotkey ?? null, event);
   }
 
   function closeTransientOverlays() {
@@ -710,7 +824,20 @@
       flash(`没有第 ${n} 张卡片`);
       return;
     }
-    if (!(await api.quickPasteEnabled())) return;
+    // 按弹窗现有读取设置方式（settingsGet）：改设置后本次按键即生效；关闭时不静默。
+    try {
+      settings = await settingsGet();
+    } catch {
+      /* 保留上次读取值 */
+    }
+    if (!settings) {
+      flash("快贴设置读取失败");
+      return;
+    }
+    if (settings.clipboard.quickPasteEnabled === false) {
+      flash("快贴已在设置中关闭");
+      return;
+    }
     selectedId = item.id;
     await pasteItem(item, plain);
   }
@@ -1343,14 +1470,15 @@
     if (queue.length > 0 && !stackHidden) { stackHidden = true; return; }
     if (query) { clearSearch(); return; }
     if (hasActiveFilters) { resetAllFilters(); flash("已清除筛选，回到全部"); return; }
-    closeBarWith("已关闭剪贴板条 · 按 ⌥⌘V 或点击重新唤起");
+    closeBarWith(`已关闭剪贴板条 · 按 ${clipboardHotkeyLabel} 或点击重新唤起`);
   }
 
   function onKeydown(event: KeyboardEvent) {
+    if (isImeComposing(event)) return;
     if (event.defaultPrevented) return;
     if (locked) return;
     if (dismissed) {
-      if ((event.metaKey || event.ctrlKey) && event.altKey && event.key.toLowerCase() === "v") {
+      if (matchesClipboardHotkey(event)) {
         event.preventDefault();
         dismissed = false;
         void rehydrate();
@@ -1360,7 +1488,6 @@
     const target = event.target instanceof HTMLElement ? event.target : null;
     const inSearch = target === qEl;
     const inField = isEditable(target);
-    const inOverlay = !!(target && target.closest(".clip-pop, .clip-confirm-wrap"));
     const onButton = !!(target && target.closest("button, a, [role=button]"));
     const meta = event.metaKey || event.ctrlKey;
     const alt = event.altKey;
@@ -1373,8 +1500,17 @@
       handleEscape();
       return;
     }
-    if (inOverlay) return;
-    if (key === "?" && !meta && !alt) {
+    // 浮层打开时主列表 Enter / 方向键 / Tab / Space 禁用（不 preventDefault，浮层内原生行为保留）；
+    // Tab 在浮层内循环，Esc 只关当前浮层（handleEscape + 还焦点 effect）。
+    if (activeOverlayKind) {
+      if (key === "Tab") {
+        event.preventDefault();
+        const root = overlayRoot();
+        if (root) cycleOverlayFocus(root, shift);
+      }
+      return;
+    }
+    if (key === "?" && !meta && !alt && !inField) {
       event.preventDefault();
       shortcutsOpen = true;
       return;
@@ -1387,30 +1523,40 @@
       if (lower === "t") { event.preventDefault(); void togglePause(); return; }
       if (lower === "f") { event.preventDefault(); focusSearch(); return; }
       if (lower === "z") { event.preventDefault(); void undoDelete(); return; }
-      if (key === "Enter") { event.preventDefault(); if (selected) void copySelected(selected); return; }
       if (key === "ArrowLeft" || key === "ArrowRight") { event.preventDefault(); cycleCollection(key === "ArrowRight" ? 1 : -1); return; }
       if (key === "ArrowUp" || key === "ArrowDown") { event.preventDefault(); jump(key === "ArrowDown" ? "last" : "first"); return; }
     }
     if (meta && alt && key === "Enter") { event.preventDefault(); void pasteQueueAll(); return; }
-    if (meta && !shift && /^[1-9]$/.test(key)) { event.preventDefault(); void quickPaste(Number(key), alt); return; }
-    if (alt && !meta && key === "Enter") { event.preventDefault(); if (selected) void pasteItem(selected, true); return; }
-    if (!meta && !alt && key === "Enter") {
-      if (inField && !inSearch) return;
-      if (onButton && !inSearch) return;
+    const quick = resolvePopupQuickPaste(event);
+    if (quick) { event.preventDefault(); void quickPaste(quick.n, quick.plain); return; }
+    const enter = resolvePopupEnter(event);
+    if (enter) {
+      if (!meta) {
+        if (inField && !inSearch) return;
+        if (onButton && !inSearch) return;
+      }
       event.preventDefault();
-      if (selected) void pasteItem(selected, false);
+      if (!selected) return;
+      if (enter === "copy") void copySelected(selected);
+      else void pasteItem(selected, enter === "plain");
       return;
     }
     if (key === "ArrowLeft" || key === "ArrowRight" || key === "ArrowUp" || key === "ArrowDown") {
       if (inField && !inSearch) return;
       if (onButton && !inSearch) return;
+      // 搜索框内 ? ← → Home End ⇧←→ 归原生文本编辑；↑↓ 仍移动列表选中。
+      if (inSearch && routePopupSearchFieldKey(event) === "native") return;
       event.preventDefault();
       const delta = key === "ArrowRight" || key === "ArrowDown" ? 1 : -1;
       moveSelection(delta, shift && (key === "ArrowLeft" || key === "ArrowRight"));
       return;
     }
-    if (key === "Home") { event.preventDefault(); jump("first"); return; }
-    if (key === "End") { event.preventDefault(); jump("last"); return; }
+    if (key === "Home" || key === "End") {
+      if (inField) return;
+      event.preventDefault();
+      jump(key === "End" ? "last" : "first");
+      return;
+    }
     if (key === " " || event.code === "Space") {
       if (inField || onButton || inSearch) return;
       if (meta) return;
@@ -1463,12 +1609,38 @@
   }
 
   $effect(() => {
+    // 选中项变化才重新居中；aria-activedescendant 由模板绑定，不再手写 setAttribute 残留。
     const id = selected?.id;
     const count = visible.length;
     if (count < 0) return;
+    if (id !== undefined) void tick().then(() => centerSelected());
+  });
+
+  /// 浮层打开：记录触发元素 / 移焦入浮层；关闭：把焦点还给触发元素或卡片区（原型 .is-return 焦点环）。
+  $effect(() => {
+    const kind = activeOverlayKind;
+    const previous = lastOverlayKind;
+    lastOverlayKind = kind;
+    if (kind) {
+      if (!previous) {
+        const active = document.activeElement;
+        overlayTrigger =
+          active instanceof HTMLElement && active !== document.body && barEl?.contains(active) && !active.closest(".clip-pop, .clip-confirm-wrap")
+            ? active
+            : null;
+      }
+      cardsEl?.classList.remove("is-return");
+      void tick().then(() => {
+        if (activeOverlayKind !== kind) return;
+        const root = overlayRoot(kind);
+        if (root) focusOverlay(root);
+      });
+      return;
+    }
+    if (!previous) return;
     void tick().then(() => {
-      centerSelected();
-      if (id) cardsEl?.setAttribute("aria-activedescendant", `clip-card-${id}`);
+      if (activeOverlayKind || dismissed || locked) return;
+      restoreMainFocus();
     });
   });
 
@@ -1536,7 +1708,7 @@
   {#if dismissed && isMockMode}
     <button type="button" class="clip-recall" onclick={() => { dismissed = false; void rehydrate(); }}>
       <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8a5 5 0 1 1 1.6 3.7"/><path d="M3 11.6V8h3.6"/></svg>
-      <span>按 <b>⌥⌘V</b> 重新唤起剪贴板条</span>
+      <span>按 <b>{clipboardHotkeyLabel}</b> 重新唤起剪贴板条</span>
     </button>
   {:else}
   <div class="clip-bar" bind:this={barEl} data-locked={locked ? "" : undefined} role="application" aria-label="一览剪贴板条" hidden={dismissed} data-od-id={aid("bar")}>
@@ -1574,6 +1746,7 @@
             {item}
             {index}
             {query}
+            quickPaste={quickPasteOn}
             selected={selected?.id === item.id}
             multiIndex={queue.indexOf(item.id)}
             onSelect={selectItem}
@@ -1604,7 +1777,7 @@
       <div class="clip-steps">
         <span class="clip-step"><span class="clip-step-num">1</span>复制任意文字或图片</span>
         <span class="clip-step-arrow" aria-hidden="true">→</span>
-        <span class="clip-step"><span class="clip-step-num">2</span>按 <kbd>⌥⌘V</kbd> 唤起本条</span>
+        <span class="clip-step"><span class="clip-step-num">2</span>按 <kbd>{clipboardHotkeyLabel}</kbd> 唤起本条</span>
         <span class="clip-step-arrow" aria-hidden="true">→</span>
         <span class="clip-step"><span class="clip-step-num">3</span>用 <kbd>↵</kbd> 粘贴回原应用</span>
       </div>
@@ -1617,7 +1790,7 @@
     </div>
     <div class="clip-foot" data-od-id={aid("foot")}>
       {#if canPaste}
-        <div class="clip-keys" data-od-id={aid("keys")}><span><kbd>↵</kbd> 粘贴</span><span><kbd>⌥↵</kbd> 纯文本</span><span><kbd>⌘↵</kbd> 仅复制</span><span><kbd>空格</kbd> 预览</span><span><kbd>⌘D</kbd> 收藏</span></div>
+        <div class="clip-keys" data-od-id={aid("keys")}><span><kbd>↑↓</kbd> 选择</span><span><kbd>↵</kbd> 粘贴</span><span><kbd>⇧↵</kbd> 纯文本</span><span><kbd>⌘F</kbd> 搜索</span><span><kbd>⌘1–9</kbd> 快贴</span><span><kbd>?</kbd> 速查</span></div>
       {:else}
         <span class="clip-fallback"><svg class="clip-ficon" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M8 4.6v4M8 11.1v.2"/></svg><span>直接粘贴需要辅助功能权限 · <button type="button" class="clip-linkbtn" onclick={() => void api.openAccessibilitySettings()}>去开启</button><span class="clip-fallback-sep">｜</span><button type="button" class="clip-linkbtn" onclick={() => { if (selected) void copySelected(selected); }}>仅复制</button></span></span>
       {/if}
