@@ -617,7 +617,7 @@ pub struct AfterCaptureSettings {
     pub action: String,
     /// 配置的 App（bundle id 或名称）；空 = 未配置。校验在 `validate_open_with`（命令层）。
     pub open_with: String,
-    /// 提交后覆盖层是否停留显示快速动作条（默认 false：仍自动关闭）。
+    /// 提交后覆盖层是否停留显示快速动作条（M23 默认 true；用户显式 false 保留）。
     pub show_quick_actions: bool,
 }
 
@@ -626,7 +626,7 @@ impl Default for AfterCaptureSettings {
         Self {
             action: "saveAndCopy".into(),
             open_with: String::new(),
-            show_quick_actions: false,
+            show_quick_actions: true,
         }
     }
 }
@@ -810,7 +810,7 @@ mod tests {
         let snip = SnipSettings::default();
         assert_eq!(snip.after_capture.action, "saveAndCopy");
         assert_eq!(snip.after_capture.open_with, "");
-        assert!(!snip.after_capture.show_quick_actions);
+        assert!(snip.after_capture.show_quick_actions);
 
         let mut bad = SnipSettings {
             after_capture: AfterCaptureSettings {
@@ -845,7 +845,15 @@ mod tests {
                 .unwrap_or_else(|_| SnipSettings::default());
         assert_eq!(parsed.after_capture.action, "saveAndCopy");
         assert_eq!(parsed.after_capture.open_with, "");
-        assert!(!parsed.after_capture.show_quick_actions);
+        // M23：缺省按 true（快速动作条默认出现）。
+        assert!(parsed.after_capture.show_quick_actions);
+
+        // M23：用户显式 false 保留。
+        let explicit: SnipSettings = serde_json::from_value(serde_json::json!({
+            "afterCapture": { "showQuickActions": false }
+        }))
+        .unwrap();
+        assert!(!explicit.after_capture.show_quick_actions);
     }
 
     #[test]

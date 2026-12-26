@@ -50,6 +50,29 @@ fn missing_settings_file_migrates_to_full_defaults() {
 }
 
 #[test]
+fn m23_show_quick_actions_defaults_true_and_keeps_explicit_false() {
+    // v2/v3 缺 snip.afterCapture.showQuickActions → 缺省按 true。
+    let missing = plan(&LegacyInput {
+        settings: Some(serde_json::json!({
+            "version": VERSION,
+            "snip": { "afterCapture": { "action": "saveAndCopy" } }
+        })),
+        ..LegacyInput::default()
+    });
+    assert!(missing.next.snip.after_capture.show_quick_actions);
+
+    // 用户显式关掉的 false 保留。
+    let explicit = plan(&LegacyInput {
+        settings: Some(serde_json::json!({
+            "version": VERSION,
+            "snip": { "afterCapture": { "showQuickActions": false } }
+        })),
+        ..LegacyInput::default()
+    });
+    assert!(!explicit.next.snip.after_capture.show_quick_actions);
+}
+
+#[test]
 fn v1_menubar_is_adopted_and_order_mirrored() {
     let plan = plan(&LegacyInput {
         settings: Some(v1_settings()),

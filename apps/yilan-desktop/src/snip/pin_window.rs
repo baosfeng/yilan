@@ -360,6 +360,9 @@ pub fn create(
     panel.setIgnoresMouseEvents(click_through);
     if !hidden {
         panel.orderFrontRegardless();
+        // M23 B11：创建即成为 key window + 第一响应者（无需先点一下才能接收键盘）。
+        panel.makeKeyWindow();
+        panel.makeFirstResponder(Some(&view));
     }
     eprintln!(
         "yilan: 贴图窗 id={id} frame={:?} visible={} occlusion={:?} number={} alpha={alpha} scale={scale} rotated={rotated} group={group:?} clickThrough={click_through} hidden={hidden}",
@@ -928,6 +931,8 @@ fn apply(id: u64, command: PinCommand) {
         PinCommand::Destroy => destroy(id),
         PinCommand::Reset => with_entry(id, reset),
         PinCommand::CopySource => copy_source(id),
+        PinCommand::CopyImage => copy_image(id),
+        PinCommand::Save => save_image(id),
         PinCommand::Zoom(ratio) => with_entry(id, |entry| zoom_center(entry, ratio)),
         PinCommand::Alpha(steps) => adjust_alpha_for(id, steps),
         PinCommand::Transform(kind) => with_entry(id, |entry| transform(entry, kind)),
@@ -978,6 +983,8 @@ pub(crate) fn run_menu_action(id: u64, action: super::pin_menu::PinMenuAction) {
     use super::pin_menu::PinMenuAction;
     match action {
         PinMenuAction::CopySource => apply(id, PinCommand::CopySource),
+        PinMenuAction::CopyImage => apply(id, PinCommand::CopyImage),
+        PinMenuAction::Save => apply(id, PinCommand::Save),
         PinMenuAction::Edit => apply(id, PinCommand::Edit),
         PinMenuAction::ToggleClickThrough => {
             let current = PINS.with(|pins| {
@@ -1003,6 +1010,7 @@ pub(crate) fn run_menu_action(id: u64, action: super::pin_menu::PinMenuAction) {
             }
         }
         PinMenuAction::Close => close(id),
+        PinMenuAction::Destroy => destroy(id),
     }
 }
 
@@ -1021,6 +1029,76 @@ fn copy_source(id: u64) {
     };
     if let Err(error) = port.write_text(&text) {
         eprintln!("yilan: 贴图复制来源失败 {error}");
+    }
+}
+
+/// 当前展示位图 → PNG 字节（⌘C 复制图像 / ⌘S 保存共用）。
+fn encode_png(buffer: &RgbaBuffer) -> Result<Vec<u8>, String> {
+    let rgba = image::RgbaImage::from_raw(buffer.width, buffer.height, buffer.pixels.clone())
+        .ok_or_else(|| "贴图位图尺寸不匹配".to_string())?;
+    let mut png = Vec::new();
+    image::DynamicImage::ImageRgba8(rgba)
+        .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+        .map_err(|error| format!("编码贴图失败：{error}"))?;
+    Ok(png)
+}
+
+/// M23 B11：⌘C 把当前位图写入系统图像剪贴板（PNG UTI）。
+fn copy_image(id: u64) {
+    let buffer = PINS.with(|pins| {
+        pins.borrow()
+            .iter()
+            .find(|entry| entry.id == id)
+            .map(|entry| entry.current.clone())
+    });
+    let Some(buffer) = buffer else {
+        return;
+    };
+    let png = match encode_png(&buffer) {
+        Ok(png) => png,
+        Err(error) => {
+            eprintln!("yilan: 贴图复制图像编码失败 {error}");
+            return;
+        }
+    };
+    let Some(port) = CLIPBOARD.get() else {
+        eprintln!("yilan: 贴图复制图像失败（剪贴板端口未注入）");
+        return;
+    };
+    if let Err(error) = port.write_image(&png, super::export::PNG_UTI) {
+        eprintln!("yilan: 贴图复制图像失败 {error}");
+    }
+}
+
+/// M23 B11：⌘S 保存——复用截图保存路径（保存目录 / 命名模板 / 当前格式 / 输出预设）。
+fn save_image(id: u64) {
+    let current = PINS.with(|pins| {
+        pins.borrow()
+            .iter()
+            .find(|entry| entry.id == id)
+            .map(|entry| (entry.current.clone(), entry.scale))
+    });
+    let Some((buffer, scale)) = current else {
+        return;
+    };
+    let png = match encode_png(&buffer) {
+        Ok(png) => png,
+        Err(error) => {
+            eprintln!("yilan: 贴图保存编码失败 {error}");
+            return;
+        }
+    };
+    let snip = crate::settings::SettingsStore::new().current().snip;
+    match super::export::save_selection_output(
+        &png,
+        scale,
+        &snip,
+        None,
+        super::export::now_ms(),
+        None,
+    ) {
+        Ok(exported) => eprintln!("yilan: 贴图已保存 path={:?}", exported.path),
+        Err(error) => eprintln!("yilan: 贴图保存失败 {error}"),
     }
 }
 

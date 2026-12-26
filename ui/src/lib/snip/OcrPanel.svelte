@@ -268,7 +268,12 @@
       {/if}
     </div>
     <footer class="ocr-foot">
-      <span>Esc 关闭</span>
+      <span class="ocr-keys">
+        <span><kbd>⌘C</kbd> 复制全部（选中文本时复制选中）</span>
+        <span><kbd>⌘A</kbd> 全选文本</span>
+        <span><kbd>↵</kbd> 确认 / 复制</span>
+        <span><kbd>Esc</kbd> 只关面板</span>
+      </span>
       <span>{result.text.length} 字</span>
     </footer>
   {/if}

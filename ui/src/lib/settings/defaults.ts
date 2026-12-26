@@ -167,7 +167,7 @@ export function defaultSettings(): Settings {
         pin: "ctrl+shift+p",
       },
       autoSaveAfterCopy: false,
-      afterCapture: { action: "saveAndCopy", openWith: "", showQuickActions: false },
+      afterCapture: { action: "saveAndCopy", openWith: "", showQuickActions: true },
       saveFormat: "png",
       jpegQuality: 0.9,
       quickSaveDirectoryPath: "~/Pictures/Yilan",

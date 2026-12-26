@@ -114,9 +114,10 @@
   }: Props = $props();
 
   const showLabels = $derived(hintTier === 0);
-  const showTitles = $derived(hintTier < 2);
   const hintText = $derived(["图标 + 文字", "仅图标 + 悬停提示", "仅图标"][hintTier] ?? "");
   const presetColor = $derived(COLORS.some((swatch) => swatch.toLowerCase() === color.toLowerCase()));
+  /** M23 B7：清空全部标注需二次确认（⌘⌫ 直接清空）。 */
+  let confirmingClear = $state(false);
 </script>
 
 <div
@@ -133,7 +134,7 @@
         type="button"
         class="tb-tool"
         class:active={tool === item.kind}
-        title={showTitles ? `${item.label}（${item.key.toUpperCase()}）` : ""}
+        title={`${item.label}（${item.key.toUpperCase()}）`}
         aria-pressed={tool === item.kind}
         data-od-id={item.kind === "rectangle" ? anchors?.toolRect : item.kind === "arrow" ? anchors?.toolArrow : item.kind === "text" ? anchors?.toolText : undefined}
         onclick={() => onTool(tool === item.kind ? null : item.kind)}
@@ -212,8 +213,13 @@
         </button>
       {/if}
       <button type="button" class="tb-action" title="撤销（⌘Z）" disabled={!canUndo} onclick={onUndo} data-od-id={anchors?.actUndo}>↶</button>
-      <button type="button" class="tb-action" title="重做（⌘Y）" disabled={!canRedo} onclick={onRedo} data-od-id={anchors?.actRedo}>↷</button>
-      <button type="button" class="tb-action" title="清空标注（⌘⇧Z）" disabled={!canUndo && !canRedo} onclick={onClear} data-od-id={anchors?.actClear}>⌫</button>
+      <button type="button" class="tb-action" title="重做（⌘Y / ⌘⇧Z）" disabled={!canRedo} onclick={onRedo} data-od-id={anchors?.actRedo}>↷</button>
+      {#if confirmingClear}
+        <button type="button" class="tb-action wide" title="确认清空全部标注" onclick={() => { confirmingClear = false; onClear(); }}>确认清空</button>
+        <button type="button" class="tb-action wide" title="取消清空" onclick={() => (confirmingClear = false)}>保留</button>
+      {:else}
+        <button type="button" class="tb-action" title="清空标注（⌘⌫）" disabled={!canUndo && !canRedo} onclick={() => (confirmingClear = true)} data-od-id={anchors?.actClear}>⌫</button>
+      {/if}
     </div>
   </div>
 

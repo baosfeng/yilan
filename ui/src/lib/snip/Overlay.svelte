@@ -60,8 +60,11 @@
     TOOLS,
     nextHintTier,
     readHintTier,
+    readKeyHintsVisible,
+    toolKeyLabel,
     toolLabel,
     writeHintTier,
+    writeKeyHintsVisible,
   } from "./tools";
   import { settingsGet } from "../settings/api";
   import {
@@ -107,7 +110,8 @@
     type OcrUiOptions,
   } from "./ocr";
   import {
-    quickActionButtons,
+    quickActionEntries,
+    quickActionForDigit,
     quickActionTarget,
     type QuickActionKind,
   } from "./quickActions";
@@ -211,6 +215,8 @@
   let watermarkText = $state(DEFAULT_WATERMARK);
   let anchor = $state<WatermarkAnchor>("bottomRight");
   let hintTier = $state(0);
+  /** M23 B6：键位提示层（默认显示，F1 切换并本地持久化）。 */
+  let showKeyHints = $state(true);
   /** 覆盖层消费的截图设置（字族 / 马赛克块 / 滚轮调值 / OCR 后贴图 / 工具栏动作）。 */
   let snipPrefs = $state<SnipUiPrefs>(DEFAULT_SNIP_UI_PREFS);
   let textEdit = $state<{ x: number; y: number; value: string; rect?: Rect; targetId?: number } | null>(null);
@@ -244,7 +250,8 @@
   /** 输出增强预设（M11.5）：空串 = 跟随设置默认。 */
   let outputPreset = $state("");
   /** M16.4：提交后动作设置（是否停留显示快速动作条 / 配置的 App）。 */
-  let afterCapture = $state({ showQuickActions: false, openWith: "" });
+  // M23 B9：showQuickActions 默认 true（显式 false 才关闭）。
+  let afterCapture = $state({ showQuickActions: true, openWith: "" });
   interface QuickActionsState {
     path: string;
     openWith: string;
@@ -254,6 +261,11 @@
   /** 提交成功且后端保留覆盖层时的快速动作条；null = 未显示。 */
   let quickActions = $state<QuickActionsState | null>(null);
   let quickActionBusy = $state<QuickActionKind | null>(null);
+  let quickCardEl: HTMLDivElement | undefined = $state();
+  let quickFocused: string | null = $state(null);
+  let quickPrevFocus: HTMLElement | null = null;
+  /** B8：OCR 面板打开前的焦点位置，关闭只关面板并还焦点。 */
+  let ocrPrevFocus: HTMLElement | null = null;
   let toastTimer: number | undefined;
 
   type DragMode = "create" | "move" | "resize" | "draw" | "moveAnnotation" | "resizeAnnotation";
@@ -387,7 +399,7 @@
       snipPrefs = prefsFromSnip(settings.snip);
       const after = settings.snip.afterCapture;
       afterCapture = {
-        showQuickActions: after?.showQuickActions === true,
+        showQuickActions: after?.showQuickActions !== false,
         openWith: typeof after?.openWith === "string" ? after.openWith : "",
       };
       // 初始标注样式取设置（新开覆盖层生效）；工具栏提示档 / 位置 / 常驻由 snipPrefs.toolbar 驱动。
@@ -421,6 +433,7 @@
   onMount(() => {
     if (sheetKind) return;
     hintTier = readHintTier();
+    showKeyHints = readKeyHintsVisible();
     updateViewport();
     if (isCountdown) {
       void loadSnipPrefs();
@@ -499,7 +512,7 @@
     if (scene.ocr) ocr = scene.ocr;
     if (scene.scroll) scroll = scene.scroll;
     if (scene.multiRegions) multiRegions = scene.multiRegions;
-    if (scene.quickActions) quickActions = scene.quickActions;
+    if (scene.quickActions) void openQuickActions(scene.quickActions);
     if (scene.cursor) cursor = scene.cursor;
     if (scene.pickColorHex) {
       pickColorHex = scene.pickColorHex;
@@ -1231,6 +1244,11 @@
     writeHintTier(hintTier);
   }
 
+  function toggleKeyHints() {
+    showKeyHints = !showKeyHints;
+    writeKeyHintsVisible(showKeyHints);
+  }
+
   function fullScreenRect(): Rect {
     return { x: 0, y: 0, w: viewport.w, h: viewport.h };
   }
@@ -1406,11 +1424,16 @@
     }
     busy = true;
     ocrApplied = false;
+    if (!ocr.open) {
+      ocrPrevFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    }
     ocr = ocrFlowReduce(ocr, { type: "start", selection: { ...target } });
     const runId = ocr.runId;
     const options = requestOptions(ocr);
     await ensureStickersLoaded();
     await tick();
+    // B8：面板打开后焦点移入面板（随后由窗口 keydown 统一处理 ⌘C / ⌘A / Enter / Esc）。
+    document.querySelector<HTMLElement>(".ocr-panel")?.focus({ preventScroll: true });
     await nextPaint();
     try {
       const payload = flattenSelection(backdrop, target, annotations, scale);
@@ -1491,12 +1514,43 @@
   function returnToAnnotation() {
     ocr = ocrFlowReduce(ocr, { type: "close" });
     ocrApplied = false;
+    restoreOcrFocus();
     notify("已返回标注 · 选工具或拖拽继续编辑", 3500);
   }
 
   function closeOcrPanel() {
     ocr = ocrFlowReduce(ocr, { type: "close" });
     ocrApplied = false;
+    restoreOcrFocus();
+  }
+
+  /** B8：关闭 OCR 面板后把焦点还给打开前的位置（默认画布）。 */
+  function restoreOcrFocus() {
+    const previous = ocrPrevFocus;
+    ocrPrevFocus = null;
+    if (previous && previous.isConnected) previous.focus({ preventScroll: true });
+    else canvasEl?.focus({ preventScroll: true });
+  }
+
+  /** 面板内已选中的文本（仅当系统选区落在面板内时返回；否则空串）。 */
+  function selectedOcrText(): string {
+    const panel = document.querySelector(".ocr-panel");
+    const selection = window.getSelection();
+    if (!panel || !selection || selection.rangeCount === 0 || selection.isCollapsed) return "";
+    const text = selection.toString();
+    if (!text) return "";
+    const anchor = selection.anchorNode;
+    return anchor && panel.contains(anchor) ? text : "";
+  }
+
+  function selectOcrPanelText(): void {
+    const panel = document.querySelector(".ocr-panel");
+    if (!panel) return;
+    const selection = window.getSelection();
+    selection?.removeAllRanges();
+    const range = document.createRange();
+    range.selectNodeContents(panel);
+    selection?.addRange(range);
   }
 
   /** 改单行 / 倍率：更新会话选项；已有结果且不在重选中 → 同选区自动重跑。 */
@@ -1626,12 +1680,48 @@
 
   function onKeyDown(event: KeyboardEvent) {
     if (sheetKind) return;
-    if (textEdit || isCountdown) return;
-    // 快速动作条打开期间：Esc 关闭退出，其余键不穿透到画布 / 工具栏。
+    if (isCountdown) {
+      // M23 B6：倒计时阶段 Esc 直接取消（与「取消（Esc）」按钮同路径）。
+      if (event.key === "Escape") {
+        event.preventDefault();
+        void cancel();
+      }
+      return;
+    }
+    if (textEdit) return;
+    // 快速动作条打开期间（M23 B9）：Esc 关闭退出、1–9 触发对应动作、↑↓ 在动作间移动，其余键不穿透。
     if (quickActions) {
       if (event.key === "Escape") {
         event.preventDefault();
         void closeQuickActions();
+        return;
+      }
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      if (/^[1-9]$/.test(event.key)) {
+        const entry = quickActionForDigit(quickActions.openWith, Number(event.key));
+        if (!entry) return;
+        event.preventDefault();
+        if (entry.kind === "close") void closeQuickActions();
+        else void runQuickAction(entry.kind);
+        return;
+      }
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        event.preventDefault();
+        const buttons = Array.from(
+          quickCardEl?.querySelectorAll<HTMLButtonElement>(".qbtn:not(:disabled)") ?? [],
+        );
+        if (buttons.length === 0) return;
+        const current = buttons.indexOf(document.activeElement as HTMLButtonElement);
+        const next =
+          event.key === "ArrowDown"
+            ? current < 0 || current === buttons.length - 1
+              ? 0
+              : current + 1
+            : current <= 0
+              ? buttons.length - 1
+              : current - 1;
+        buttons[next].focus({ preventScroll: true });
+        return;
       }
       return;
     }
@@ -1649,12 +1739,35 @@
       }
       return;
     }
-    // OCR 结果面板打开期间：Esc 只关面板（不取消截图），其余键不穿透到画布。
+    // OCR 结果面板打开期间（M23 B8）：⌘C 复制选中/全部、⌘A 全选面板文本、Enter 确认/复制、Esc 只关面板。
     if (ocr.open) {
+      const key = event.key.toLowerCase();
+      const meta = event.metaKey || event.ctrlKey;
       if (event.key === "Escape") {
         event.preventDefault();
         if (ocr.reselect) ocr = ocrFlowReduce(ocr, { type: "cancelReselect" });
         else closeOcrPanel();
+        return;
+      }
+      if (meta && key === "c") {
+        event.preventDefault();
+        const selected = selectedOcrText();
+        if (selected) void copyOcrBlock(selected);
+        else void copyOcrAll();
+        return;
+      }
+      if (meta && key === "a") {
+        event.preventDefault();
+        selectOcrPanelText();
+        return;
+      }
+      if (event.key === "Enter") {
+        const target = event.target as HTMLElement | null;
+        if (target?.closest("button, input, textarea, select, a, [contenteditable='true']")) return;
+        event.preventDefault();
+        if (ocr.phase === "done" && (ocr.result?.text.trim().length ?? 0) > 0) void copyOcrAll();
+        else if (ocr.phase === "done") notify("没有可复制的文字", 3000);
+        return;
       }
       return;
     }
@@ -1691,6 +1804,16 @@
         break;
       case "clear":
         clearAll();
+        break;
+      case "copyImage":
+        // M23 B6：⌘C 复制图像（走仅复制提交：写图像剪贴板）。
+        void commit(undefined, true);
+        break;
+      case "save":
+        void commit();
+        break;
+      case "toggleHints":
+        toggleKeyHints();
         break;
       case "delete":
         if (selectedId !== null && annotations.some((item) => item.id === selectedId)) {
@@ -1852,9 +1975,33 @@
     return `left:${left}px;top:${top}px;width:${cardWidth}px;`;
   });
 
+  /** B9：关闭快速动作条后把焦点还给打开前的位置（默认画布）。 */
+  function restoreQuickFocus() {
+    const previous = quickPrevFocus;
+    quickPrevFocus = null;
+    quickFocused = null;
+    if (previous && previous.isConnected) previous.focus({ preventScroll: true });
+    else canvasEl?.focus({ preventScroll: true });
+  }
+
+  /** B9：打开后焦点移到主按钮，并标记原型焦点环。 */
+  async function focusQuickPrimary() {
+    await tick();
+    const primary = quickCardEl?.querySelector<HTMLButtonElement>(".qbtn.primary");
+    primary?.focus({ preventScroll: true });
+    quickFocused = primary ? "open" : null;
+  }
+
+  async function openQuickActions(next: QuickActionsState) {
+    quickPrevFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    quickActions = next;
+    await focusQuickPrimary();
+  }
+
   /** M16.4：关闭快速动作条并退出覆盖层（不重复提交 / 不写历史）。 */
   async function closeQuickActions() {
     quickActions = null;
+    restoreQuickFocus();
     try {
       await cancelSnip(sessionId);
     } catch (error) {
@@ -1954,7 +2101,7 @@
       // M16.4：showQuickActions=true 且已落盘 → 覆盖层保持打开，显示快速动作条。
       const target = quickActionTarget(result, afterCapture);
       if (target) {
-        quickActions = { path: target.path, openWith: target.openWith, notice: "", error: "" };
+        await openQuickActions({ path: target.path, openWith: target.openWith, notice: "", error: "" });
         busy = false;
       }
     } catch (error) {
@@ -2007,6 +2154,7 @@
         {/key}
         <div class="cd-copy" data-od-id={A?.cdCopy}>延时截图 · 现在可以打开菜单 / 悬浮层</div>
         <div class="cd-hint" data-od-id={A?.cdHint}>倒计时结束后自动抓屏</div>
+        <button type="button" class="cd-cancel" onclick={() => void cancel()}>取消（Esc）</button>
       </div>
       <div class="delay-seg" role="group" aria-label="延时秒数" data-od-id={A?.delaySeg}>
         {#each [3, 5, 10] as seconds (seconds)}
@@ -2153,6 +2301,35 @@
       </div>
     {/if}
 
+    {#if showKeyHints && !scroll && !ocr.open && !quickActions && !pinEdit && !historyEdit}
+      <div class="ov-hints" data-od-id={A?.hints}>
+        <div class="ov-hints-head">
+          <span class="ov-hints-title">键位提示</span>
+          <span class="ov-hints-sub">当前工具：<b>{toolKeyLabel(tool)}</b> · 随当前工具高亮</span>
+          <span class="sp"></span>
+          <kbd>F1</kbd><span>显示 / 隐藏（默认显示）</span>
+        </div>
+        <div class="ov-hints-row" aria-label="工具键位（当前工具高亮）">
+          {#each TOOLS as item (item.kind)}
+            <span class="grp" class:on={tool === item.kind}><kbd>{item.key.toUpperCase()}</kbd>{item.label}</span>
+          {/each}
+        </div>
+        <div class="ov-hints-row" aria-label="高频动作">
+          <span class="grp"><kbd>↵</kbd>完成</span>
+          <span class="grp"><kbd>⌘⇧C</kbd>仅复制</span>
+          <span class="grp"><kbd>⌘S</kbd>保存</span>
+          <span class="grp"><kbd>⌘C</kbd>复制图像</span>
+          <span class="grp"><kbd>⌘O</kbd>OCR</span>
+          <span class="grp"><kbd>⌘Z</kbd>撤销</span>
+          <span class="grp"><kbd>⌘Y</kbd>/<kbd>⌘⇧Z</kbd>重做</span>
+          <span class="grp"><kbd>⌘⌫</kbd>清空全部标注（按钮需确认）</span>
+          <span class="grp"><kbd>Tab</kbd>切层</span>
+          <span class="grp"><kbd>⇧Tab</kbd>上一个窗口</span>
+          <span class="grp"><kbd>Esc</kbd>取消 / 分层返回</span>
+        </div>
+      </div>
+    {/if}
+
     {#if !scroll && !ocr.open && !quickActions && (selection || (snipPrefs.toolbar.pinned && !pinEdit && !historyEdit))}
       <div class="tb-anchor" style={toolbarStyle} data-od-id={A?.tbAnchor}>
         <Toolbar
@@ -2216,26 +2393,29 @@
     {/if}
 
     {#if quickActions}
-      <div class="quick-card" role="dialog" aria-label="截图快速动作" data-od-id={A?.quickCard}>
+      <div class="quick-card" role="dialog" aria-label="截图快速动作" bind:this={quickCardEl} data-od-id={A?.quickCard}>
         <div class="qh" data-od-id={A?.quickHead}>
           <span class="qt">截图已保存</span>
           <span class="qp" title={quickActions.path}>{quickActions.path}</span>
         </div>
-        <div class="qa" data-od-id={A?.quickActions}>
-          {#each quickActionButtons(quickActions.openWith) as button (button.kind)}
+        <div class="qa" data-od-id={A?.quickActions} onfocusin={(event) => (quickFocused = (event.target as HTMLElement | null)?.closest("[data-qkind]")?.getAttribute("data-qkind") ?? null)}>
+          {#each quickActionEntries(quickActions.openWith) as item (item.kind)}
+            {@const busy = item.kind !== "close" && quickActionBusy === item.kind}
             <button
               type="button"
               class="qbtn"
-              class:primary={button.kind === "open"}
-              disabled={quickActionBusy !== null}
-              onclick={() => void runQuickAction(button.kind)}
-            >{quickActionBusy === button.kind ? "处理中…" : button.label}</button>
+              class:primary={item.kind === "open"}
+              class:ghost={item.kind === "close"}
+              class:is-focus={quickFocused === item.kind}
+              data-qkind={item.kind}
+              disabled={item.kind !== "close" && quickActionBusy !== null}
+              onclick={() => (item.kind === "close" ? void closeQuickActions() : void runQuickAction(item.kind))}
+            ><span class="qkey">{item.index}</span>{busy ? "处理中…" : item.label}</button>
           {/each}
-          <button type="button" class="qbtn ghost" onclick={() => void closeQuickActions()}>关闭</button>
         </div>
         {#if quickActions.error}<div class="qnotice" role="alert">失败：{quickActions.error}</div>{/if}
         <div class="qnotice" role="status" aria-live="polite" data-od-id={A?.quickNotice}>{quickActions.notice ?? ""}</div>
-        <div class="qhint" data-od-id={A?.quickHint}>Esc 关闭 · 不会重复保存或复制</div>
+        <div class="qhint" data-od-id={A?.quickHint}><kbd>1</kbd>–<kbd>{quickActionEntries(quickActions.openWith).length}</kbd> 直接执行对应动作 · <kbd>Esc</kbd> 关闭 · 不会重复保存或复制</div>
       </div>
     {/if}
 
