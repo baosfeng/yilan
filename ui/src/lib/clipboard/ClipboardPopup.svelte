@@ -66,7 +66,7 @@
   const mockParams = new URLSearchParams(typeof location === "undefined" ? "" : location.search);
   const mockView = isMockMode ? (mockParams.get("clipview") ?? "") : "";
   const mockEmpty = isMockMode ? (mockParams.get("clipempty") ?? "") : "";
-  type OverlayKind = "edit" | "rename" | "shortcuts" | "actions" | "filters" | "snippets" | "organize" | "trash" | "confirm" | "import" | "result";
+  type OverlayKind = "preview" | "edit" | "rename" | "shortcuts" | "actions" | "filters" | "snippets" | "organize" | "trash" | "confirm" | "import" | "result" | "stack";
 
   // 原型 data-od-id 锚点（anchors 任务生成 spec）：按当前状态取对应视图的前缀与锚点集合，
   // 同名带到产品态元素上；data-demo-only 的桌面假 App 不进生产（dev mock 用空 .clip-desk 还原舞台）。
@@ -215,8 +215,14 @@
   const clipboardHotkey = $derived(settings?.clipboard.hotkey ?? null);
   const clipboardHotkeyLabel = $derived(clipboardHotkey ? formatHotkey(clipboardHotkey) : "—");
   const quickPasteOn = $derived(settings !== null && settings.clipboard.quickPasteEnabled !== false);
-  /// 真实打开的弹窗内浮层（与 handleEscape 同一优先级）：焦点 trap / 禁用主列表 / 还焦点都看它，不靠焦点位置猜。
+  const showStack = $derived(
+    queue.length > 0 && !stackHidden && !previewOpen && !editOpen && !renameOpen && !filtersOpen && !actionsOpen &&
+      !shortcutsOpen && !snippetsOpen && !organizeOpen && !trashOpen && !confirmOpen && !importOpen && resultNotice === null,
+  );
+  /// 真实打开的弹窗内浮层（顺序与 handleEscape 一致）：焦点 trap / 禁用主列表 / 还焦点都看它，不靠焦点位置猜。
+  /// 覆盖预览与粘贴栈（A1 验收 P1）：两者同样移焦、Tab 循环、Esc 只关自己并还焦点。
   const activeOverlayKind = $derived.by((): OverlayKind | null => {
+    if (previewOpen) return "preview";
     if (editOpen) return "edit";
     if (renameOpen) return "rename";
     if (shortcutsOpen) return "shortcuts";
@@ -228,6 +234,7 @@
     if (confirmOpen) return "confirm";
     if (importOpen) return "import";
     if (resultNotice !== null) return "result";
+    if (showStack) return "stack";
     return null;
   });
   const hasActiveFilters = $derived(
@@ -236,10 +243,6 @@
   const overlayOpen = $derived(
     previewOpen || editOpen || renameOpen || filtersOpen || actionsOpen || shortcutsOpen || snippetsOpen ||
       organizeOpen || trashOpen || confirmOpen || importOpen || resultNotice !== null || (queue.length > 0 && !stackHidden),
-  );
-  const showStack = $derived(
-    queue.length > 0 && !stackHidden && !previewOpen && !editOpen && !renameOpen && !filtersOpen && !actionsOpen &&
-      !shortcutsOpen && !snippetsOpen && !organizeOpen && !trashOpen && !confirmOpen && !importOpen && resultNotice === null,
   );
   const showNoHistory = $derived(
     !locked && !loading && !failed && (status?.item_count ?? 0) === 0 && !query.trim() && !hasActiveFilters && !status?.paused,
@@ -444,7 +447,12 @@
   /// 初始焦点：真实运行 / 默认 / 搜索视图聚焦卡片区（输入即搜走单键兜底）；
   /// 其余 mock 直达视图保持卡片未聚焦，与各自 spec 的聚焦态一致（不抢浮层焦点）。
   function focusInitial() {
-    if (activeOverlayKind) return; // 浮层自行接管焦点（mock 直达浮层视图也不抢）
+    // 浮层接管焦点（mock 直达浮层视图也要移焦：预览等浮层的 DOM 随数据到达后才挂载，effect 首次跑时可能还没有根）
+    if (activeOverlayKind) {
+      const root = overlayRoot();
+      if (root) focusOverlay(root);
+      return;
+    }
     if (isMockMode && mockView && mockView !== "popup-search") {
       (document.activeElement as HTMLElement | null)?.blur();
       return;
@@ -463,6 +471,8 @@
 
   function overlayRoot(kind: OverlayKind | null = activeOverlayKind): HTMLElement | null {
     switch (kind) {
+      case "preview": return document.querySelector<HTMLElement>(".clip-pop--preview");
+      case "stack": return document.querySelector<HTMLElement>(".clip-pop--stack");
       case "actions": return document.querySelector<HTMLElement>(".clip-pop--actions");
       case "shortcuts": return document.querySelector<HTMLElement>(".clip-pop--shortcuts");
       case "filters": return document.querySelector<HTMLElement>(".clip-pop--filters");
@@ -484,9 +494,9 @@
     );
   }
 
-  /// 首项 / 主按钮优先；速查聚焦容器（原型 popup-actions 口径）；EditRenamePop 自己把焦点放进输入框。
+  /// 首项 / 主按钮优先；速查与预览聚焦容器（预览保留「空格 关闭预览」；Tab 进浮层内按钮）；EditRenamePop 自己把焦点放进输入框。
   function initialFocusTarget(root: HTMLElement): HTMLElement | null {
-    if (root.matches(".clip-pop--shortcuts")) return root;
+    if (root.matches(".clip-pop--shortcuts, .clip-pop--preview")) return root;
     if (root.matches(".clip-pop--edit")) return null;
     const firstAction = root.querySelector<HTMLElement>(".clip-act-item");
     if (firstAction) return firstAction;
@@ -1507,7 +1517,18 @@
         event.preventDefault();
         const root = overlayRoot();
         if (root) cycleOverlayFocus(root, shift);
+        return;
       }
+      const root = overlayRoot();
+      const insideOverlay = !!(root && target && root.contains(target));
+      // 预览浮层保留既有「空格 关闭预览」；焦点在浮层内按钮上时交给按钮原生激活。
+      if (activeOverlayKind === "preview" && (key === " " || event.code === "Space") && !meta && !alt && !inField && !onButton) {
+        event.preventDefault();
+        closePreview();
+        return;
+      }
+      // 焦点/事件源在浮层外（主列表）时吞掉原生键行为（Enter 泄漏成按钮激活、方向键滚动等）；浮层内保留按钮/输入框原生行为。
+      if (!insideOverlay) event.preventDefault();
       return;
     }
     if (key === "?" && !meta && !alt && !inField) {
@@ -1737,7 +1758,7 @@
       </div>
       <span class="clip-spring"></span>
       <button type="button" class="clip-topbtn" title="片段：复用型文本模板" onclick={() => openSnippets(null)} disabled={locked} data-od-id={aid("snippets")}><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M4.4 5 2.2 7l2.2 2M9.6 5l2.2 2-2.2 2M8 3.4 6 10.6"/></svg>片段</button>
-      <button type="button" class="clip-help" aria-label="快捷键速查" title="快捷键速查（?）" onclick={() => (shortcutsOpen = true)} data-od-id={aid("help")}>?</button>
+      <button type="button" class="clip-help" aria-label="快捷键速查" title="快捷键速查（?）" onclick={() => { if (previewOpen) closePreview(); shortcutsOpen = true; }} data-od-id={aid("help")}>?</button>
     </div>
     <div class="clip-cards" class:clip-cards--focus-ring={anchorKey === "default" || anchorKey === "search"} bind:this={cardsEl} role="listbox" aria-label="剪贴板条目" tabindex="0" hidden={visible.length === 0} aria-activedescendant={selected ? `clip-card-${selected.id}` : undefined} data-od-id={aid("cards")}>
       <div class="clip-track" bind:this={trackEl}>
