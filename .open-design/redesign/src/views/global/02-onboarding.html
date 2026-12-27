@@ -1,0 +1,194 @@
+<!-- view {"group":"global","id":"onboarding","title":"全局浮层 · 首次使用引导","kind":"panel","tab":"none","canvas":"432x560","flush":false,"domain":"global"} -->
+<div class="rd rd-panel rd-global" data-view="global/onboarding" data-od-id="onb-root">
+  <div class="g-under" aria-hidden="true" data-od-id="onb-under">
+    <div class="ph-page ph-net">
+      <section class="ph-card ph-n-hero">
+        <div class="ph-n-hero-head"><span class="ph-block-title">实时速率</span><span class="ph-muted">采样 1s · 486 进程</span><span class="ph-muted ph-n-total">合计 <b>10.7 MB/s</b></span></div>
+        <div class="ph-n-live-row"><div class="ph-n-live"><span class="ph-n-live-k down">↓ 下行</span><div class="ph-n-live-v down">8.30<span class="ph-n-unit">MB/s</span></div></div><div class="ph-n-live"><span class="ph-n-live-k up">↑ 上行</span><div class="ph-n-live-v up">2.38<span class="ph-n-unit">MB/s</span></div></div></div>
+      </section>
+      <section class="ph-card ph-n-proc">
+        <div class="ph-n-card-head"><span class="ph-block-title">进程流量</span><span class="ph-muted">按实时速率 · Top 10</span></div>
+        <div class="ph-n-toplist">
+          <div class="ph-n-toprow"><span class="ph-n-rank">1</span><span class="ph-n-pname">谷歌浏览器 · 渲染进程</span><span class="ph-n-pval"><span class="rx">↓1.32 M</span><span class="tx">↑397 K</span></span></div>
+          <div class="ph-n-toprow"><span class="ph-n-rank">2</span><span class="ph-n-pname">谷歌浏览器</span><span class="ph-n-pval"><span class="rx">↓804 K</span><span class="tx">↑241 K</span></span></div>
+          <div class="ph-n-toprow"><span class="ph-n-rank">3</span><span class="ph-n-pname">Node.js 运行时</span><span class="ph-n-pval"><span class="rx">↓638 K</span><span class="tx">↑192 K</span></span></div>
+          <div class="ph-n-toprow"><span class="ph-n-rank">4</span><span class="ph-n-pname">Safari 浏览器</span><span class="ph-n-pval"><span class="rx">↓281 K</span><span class="tx">↑84.3 K</span></span></div>
+          <div class="ph-n-toprow"><span class="ph-n-rank">5</span><span class="ph-n-pname">Spotify 音乐</span><span class="ph-n-pval"><span class="rx">↓182 K</span><span class="tx">↑54.5 K</span></span></div>
+        </div>
+      </section>
+    </div>
+  </div>
+  <div class="g-layer onb-layer" data-onb-layer data-od-id="onb-layer">
+    <div class="g-scrim" data-onb-skip role="presentation" data-od-id="onb-scrim"></div>
+    <div class="g-sheet onb-sheet" role="dialog" aria-modal="true" aria-labelledby="onb-title" tabindex="-1" data-onb-sheet data-od-id="onb-sheet">
+      <header class="onb-head" data-od-id="onb-head">
+        <div class="onb-head-text">
+          <span class="onb-kicker">首次使用引导</span>
+          <h2 id="onb-title" data-od-id="onb-title">欢迎使用一览</h2>
+        </div>
+        <button type="button" class="onb-skip" data-onb-skip data-od-id="onb-skip">跳过</button>
+      </header>
+      <nav class="onb-steps" aria-label="引导步骤" data-od-id="onb-steps">
+        <button type="button" class="onb-step is-current" data-step-go="0" aria-current="step" data-od-id="onb-step-0"><span class="onb-dot">1</span><span>权限自检</span></button>
+        <span class="onb-step-line" aria-hidden="true"></span>
+        <button type="button" class="onb-step" data-step-go="1" data-od-id="onb-step-1"><span class="onb-dot">2</span><span>热键自检</span></button>
+        <span class="onb-step-line" aria-hidden="true"></span>
+        <button type="button" class="onb-step" data-step-go="2" data-od-id="onb-step-2"><span class="onb-dot">3</span><span>完成</span></button>
+      </nav>
+      <div class="onb-body" data-onb-body data-od-id="onb-body">
+        <section class="onb-pane" data-onb-pane="0" data-od-id="onb-pane-perms">
+          <p class="onb-lead">先花 30 秒确认权限。之后 ⌃⇧S 截图、⌥⌘V 呼出剪贴板都靠它们。</p>
+          <div class="onb-sec-head"><h3>权限自检</h3><span class="onb-count">4 项 · 1 项未授权 · 1 项未知</span></div>
+          <ul class="onb-perms" role="list">
+            <li class="onb-perm" data-od-id="onb-perm-screen">
+              <span class="onb-perm-ico"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="3" width="12" height="8.4" rx="1.6"/><path d="M5.4 13.6h5.2M8 11.4v2.2"/></svg></span>
+              <span class="onb-perm-main"><span class="onb-perm-name">屏幕录制</span><span class="onb-perm-desc">截图、OCR 与贴图需要</span></span>
+              <span class="onb-chip ok" data-od-id="onb-perm-screen-state">已授权</span>
+              <button type="button" class="onb-mini" data-open-settings="屏幕录制" data-od-id="onb-perm-screen-open">打开系统设置</button>
+            </li>
+            <li class="onb-perm" data-od-id="onb-perm-accessibility">
+              <span class="onb-perm-ico"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="3.2" r="1.4"/><path d="M2.8 6.4h10.4M8 6.4v3.2M8 9.6 5.4 13.6M8 9.6l2.6 4"/></svg></span>
+              <span class="onb-perm-main"><span class="onb-perm-name">辅助功能</span><span class="onb-perm-desc">直接粘贴到前台 App 需要</span></span>
+              <span class="onb-chip warn" data-od-id="onb-perm-accessibility-state">未授权</span>
+              <button type="button" class="onb-mini is-attn" data-open-settings="辅助功能" data-od-id="onb-perm-accessibility-open">打开系统设置</button>
+            </li>
+            <li class="onb-perm" data-od-id="onb-perm-notify">
+              <span class="onb-perm-ico"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 10.6V7.2a4 4 0 0 1 8 0v3.4l1.2 1.4H2.8L4 10.6z"/><path d="M6.4 13.6a1.8 1.8 0 0 0 3.2 0"/></svg></span>
+              <span class="onb-perm-main"><span class="onb-perm-name">通知</span><span class="onb-perm-desc">额度提醒与截图结果</span></span>
+              <span class="onb-chip ok" data-od-id="onb-perm-notify-state">已授权</span>
+              <button type="button" class="onb-mini" data-open-settings="通知" data-od-id="onb-perm-notify-open">打开系统设置</button>
+            </li>
+            <li class="onb-perm" data-od-id="onb-perm-clipboard">
+              <span class="onb-perm-ico"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><rect x="3.4" y="2.8" width="9.2" height="10.6" rx="1.8"/><path d="M6 2.8V5h4V2.8"/><path d="M5.8 8.6h4.4M5.8 11h3"/></svg></span>
+              <span class="onb-perm-main"><span class="onb-perm-name">剪贴板监听</span><span class="onb-perm-desc">记录复制的文本、图片与文件</span></span>
+              <span class="onb-chip muted" data-od-id="onb-perm-clipboard-state">—</span>
+              <button type="button" class="onb-mini" data-open-settings="剪贴板监听" data-od-id="onb-perm-clipboard-open">打开系统设置</button>
+            </li>
+          </ul>
+          <p class="onb-note">状态未知显示「—」，不当作已授权。可随时在「设置 › 系统权限」复查。</p>
+        </section>
+        <section class="onb-pane" data-onb-pane="1" data-od-id="onb-pane-hotkeys" hidden>
+          <p class="onb-lead">7 个全局热键当前值（只读）。冲突或想换回默认时点「恢复默认」。</p>
+          <div class="onb-sec-head"><h3>当前热键</h3><span class="onb-count">7 个 · 已全部注册</span></div>
+          <ul class="onb-hotkeys" role="list" data-od-id="onb-hotkeys">
+            <li class="onb-hk" data-hk-row data-od-id="onb-hk-region"><span class="onb-hk-name">区域截图</span><span class="onb-hk-keys"><kbd>⌃⇧S</kbd></span><span class="onb-chip ok">已注册</span><button type="button" class="onb-mini" data-reset="区域截图" data-keys="⌃⇧S">恢复默认</button></li>
+            <li class="onb-hk" data-hk-row data-od-id="onb-hk-window"><span class="onb-hk-name">窗口截图</span><span class="onb-hk-keys"><kbd>⌃⇧W</kbd></span><span class="onb-chip ok">已注册</span><button type="button" class="onb-mini" data-reset="窗口截图" data-keys="⌃⇧W">恢复默认</button></li>
+            <li class="onb-hk" data-hk-row data-od-id="onb-hk-full"><span class="onb-hk-name">全屏截图</span><span class="onb-hk-keys"><kbd>⌃⇧F</kbd></span><span class="onb-chip ok">已注册</span><button type="button" class="onb-mini" data-reset="全屏截图" data-keys="⌃⇧F">恢复默认</button></li>
+            <li class="onb-hk" data-hk-row data-od-id="onb-hk-scroll"><span class="onb-hk-name">滚动截图</span><span class="onb-hk-keys"><kbd>⌃⇧L</kbd></span><span class="onb-chip ok">已注册</span><button type="button" class="onb-mini" data-reset="滚动截图" data-keys="⌃⇧L">恢复默认</button></li>
+            <li class="onb-hk" data-hk-row data-od-id="onb-hk-ocr"><span class="onb-hk-name">OCR 识别</span><span class="onb-hk-keys"><kbd>⌃⇧O</kbd></span><span class="onb-chip ok">已注册</span><button type="button" class="onb-mini" data-reset="OCR 识别" data-keys="⌃⇧O">恢复默认</button></li>
+            <li class="onb-hk" data-hk-row data-od-id="onb-hk-pin"><span class="onb-hk-name">截图并贴图</span><span class="onb-hk-keys"><kbd>⌃⇧P</kbd></span><span class="onb-chip ok">已注册</span><button type="button" class="onb-mini" data-reset="截图并贴图" data-keys="⌃⇧P">恢复默认</button></li>
+            <li class="onb-hk" data-hk-row data-od-id="onb-hk-clipboard"><span class="onb-hk-name">剪贴板</span><span class="onb-hk-keys"><kbd>⌥⌘V</kbd></span><span class="onb-chip ok">已注册</span><button type="button" class="onb-mini" data-reset="剪贴板" data-keys="⌥⌘V">恢复默认</button></li>
+          </ul>
+          <div class="onb-warn" role="note" data-od-id="onb-conflict">
+            <svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.4 14.2 13H1.8L8 2.4z"/><path d="M8 6.2v3.2M8 11.3v.2"/></svg>
+            <span><b>冲突提示示例</b>：⌘Space 为系统保留键（Spotlight）。录制到保留键时直接拒绝并提示原因，不会保存。</span>
+          </div>
+        </section>
+        <section class="onb-pane" data-onb-pane="2" data-od-id="onb-pane-done" hidden>
+          <p class="onb-lead">一切就绪。记住这三个最常用的快捷键：</p>
+          <ul class="onb-keys" role="list">
+            <li class="onb-key-card" data-od-id="onb-key-capture"><kbd>⌃⇧S</kbd><span><b>区域截图</b><small>框选后标注、OCR 或贴图</small></span></li>
+            <li class="onb-key-card" data-od-id="onb-key-clipboard"><kbd>⌥⌘V</kbd><span><b>剪贴板</b><small>搜索历史并粘贴到前台 App</small></span></li>
+            <li class="onb-key-card" data-od-id="onb-key-settings"><kbd>⌘,</kbd><span><b>设置</b><small>改热键、通知与权限</small></span></li>
+          </ul>
+          <p class="onb-note" data-od-id="onb-rerun-note">之后可在「设置 › 系统权限」里点「重新运行引导」再次打开这个向导。</p>
+          <button type="button" class="onb-btn" data-onb-rerun data-od-id="onb-rerun">重新运行引导</button>
+        </section>
+      </div>
+      <footer class="onb-foot" data-od-id="onb-foot">
+        <span class="onb-step-label" data-onb-step-label>第 1 步 / 共 3 步 · 权限自检</span>
+        <span class="onb-foot-actions">
+          <button type="button" class="onb-btn" data-onb-prev data-od-id="onb-prev" hidden>上一步</button>
+          <button type="button" class="onb-btn primary" data-onb-next data-od-id="onb-next">下一步</button>
+        </span>
+      </footer>
+      <div class="onb-toast" data-onb-toast role="status" aria-live="polite" hidden data-od-id="onb-toast"></div>
+    </div>
+  </div>
+  <p class="g-closed-hint" data-onb-hint hidden>已跳过引导 · 之后可在 设置 › 系统权限 重新运行引导</p>
+  <button type="button" class="g-reopen" data-onb-reopen hidden data-od-id="onb-reopen">重新运行引导</button>
+  <script>(function () {
+    var root = document.querySelector('.rd-global[data-view="global/onboarding"]');
+    if (!root) return;
+    var win = root.closest(".rd-win");
+    if (win) { win.appendChild(root); root.classList.add("g-host"); }
+    var layer = root.querySelector("[data-onb-layer]"), sheet = root.querySelector("[data-onb-sheet]"), reopen = root.querySelector("[data-onb-reopen]"), hint = root.querySelector("[data-onb-hint]"), toastEl = root.querySelector("[data-onb-toast]"), body = root.querySelector("[data-onb-body]");
+    var panes = Array.prototype.slice.call(root.querySelectorAll("[data-onb-pane]"));
+    var steps = Array.prototype.slice.call(root.querySelectorAll("[data-step-go]"));
+    var prevBtn = root.querySelector("[data-onb-prev]"), nextBtn = root.querySelector("[data-onb-next]"), label = root.querySelector("[data-onb-step-label]");
+    var STEP_LABEL = ["权限自检", "热键自检", "完成"];
+    var current = 0, toastTimer = 0;
+    function toast(text) {
+      if (!toastEl) return;
+      toastEl.textContent = text; toastEl.hidden = false;
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(function () { toastEl.hidden = true; }, 1900);
+    }
+    function render() {
+      panes.forEach(function (p, i) { p.hidden = i !== current; });
+      steps.forEach(function (s, i) {
+        var on = i === current;
+        s.classList.toggle("is-current", on);
+        s.classList.toggle("is-done", i < current);
+        if (on) s.setAttribute("aria-current", "step"); else s.removeAttribute("aria-current");
+      });
+      if (label) label.textContent = "第 " + (current + 1) + " 步 / 共 3 步 · " + STEP_LABEL[current];
+      if (prevBtn) prevBtn.hidden = current === 0;
+      if (nextBtn) nextBtn.textContent = current === 2 ? "开始使用" : "下一步";
+      if (body) body.scrollTop = 0;
+    }
+    function focusSheet() { if (sheet) sheet.focus({ preventScroll: true }); }
+    function open(step) {
+      current = typeof step === "number" ? step : 0; render();
+      layer.hidden = false; reopen.hidden = true; hint.hidden = true;
+      focusSheet();
+      if (win) win.querySelectorAll(".rd-tab").forEach(function (t) { t.setAttribute("tabindex", "-1"); t.setAttribute("aria-hidden", "true"); });
+    }
+    function close(skipped) {
+      layer.hidden = true; reopen.hidden = false; hint.hidden = false;
+      if (hint) hint.textContent = skipped ? "已跳过引导 · 之后可在 设置 › 系统权限 重新运行引导" : "引导已完成 · 之后可在 设置 › 系统权限 重新运行引导";
+      if (win) win.querySelectorAll(".rd-tab").forEach(function (t) { t.removeAttribute("tabindex"); t.removeAttribute("aria-hidden"); });
+      reopen.focus({ preventScroll: true });
+    }
+    function go(delta) {
+      var next = current + delta;
+      if (next < 0) return;
+      if (next > 2) { close(false); return; }
+      current = next; render(); focusSheet();
+    }
+    steps.forEach(function (s) { s.addEventListener("click", function () { current = parseInt(s.getAttribute("data-step-go"), 10) || 0; render(); focusSheet(); }); });
+    root.querySelectorAll("[data-onb-skip]").forEach(function (el) { el.addEventListener("click", function () { close(true); }); });
+    reopen.addEventListener("click", function () { open(0); });
+    if (prevBtn) prevBtn.addEventListener("click", function () { go(-1); });
+    if (nextBtn) nextBtn.addEventListener("click", function () { if (current === 2) close(false); else go(1); });
+    root.querySelectorAll("[data-open-settings]").forEach(function (btn) {
+      btn.addEventListener("click", function () { toast("已打开系统设置 › 隐私与安全性 › " + btn.getAttribute("data-open-settings") + "（原型演示）"); });
+    });
+    root.querySelectorAll("[data-reset]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        toast("已恢复默认：" + btn.getAttribute("data-reset") + " " + btn.getAttribute("data-keys"));
+        var row = btn.closest("[data-hk-row]");
+        if (row) { row.classList.add("is-reset"); setTimeout(function () { row.classList.remove("is-reset"); }, 700); }
+      });
+    });
+    var rerun = root.querySelector("[data-onb-rerun]");
+    if (rerun) rerun.addEventListener("click", function () { current = 0; render(); focusSheet(); toast("已重新运行引导 · 从第 1 步开始"); });
+    document.addEventListener("keydown", function (e) {
+      if (e.isComposing || e.keyCode === 229) return;
+      if (layer.hidden) return;
+      if (e.key === "Escape") { e.preventDefault(); close(true); return; }
+      if ((e.metaKey || e.ctrlKey) && e.key === "Enter") { e.preventDefault(); if (current === 2) close(false); else go(1); return; }
+      if (e.key === "ArrowRight" && !(e.metaKey || e.ctrlKey || e.altKey)) { e.preventDefault(); go(1); return; }
+      if (e.key === "ArrowLeft" && !(e.metaKey || e.ctrlKey || e.altKey)) { e.preventDefault(); go(-1); return; }
+      if (e.key === "Tab") {
+        e.preventDefault();
+        var f = Array.from(sheet.querySelectorAll("button:not([disabled]), [href], input:not([disabled]), [tabindex]:not([tabindex=\"-1\"])")).filter(function (el) { return el.getClientRects().length > 0; });
+        if (!f.length) { focusSheet(); return; }
+        var i = f.indexOf(document.activeElement), n = f.length;
+        var next = e.shiftKey ? (i <= 0 ? n - 1 : i - 1) : (i < 0 || i === n - 1 ? 0 : i + 1);
+        f[next].focus({ preventScroll: true });
+      }
+    });
+    open(0);
+  })();</script>
+</div>

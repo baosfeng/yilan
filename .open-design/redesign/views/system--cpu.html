@@ -421,6 +421,25 @@ html[data-theme="dark"] .rd-idx-theme .rd-ic-moon { display: inline; }
 .rd-sample-feedback { min-height: 18px; font-size: 11.5px; line-height: 1.5; color: var(--accent-ink); }
 .rd-sample-spacer { flex: 1 1 auto; }
 .rd-sample-footbar { padding-top: 8px; border-top: 1px solid var(--hairline); font-size: 11px; line-height: 1.5; color: var(--ink-3); }
+/* ---------- M24：页签 ⌘1–4 数字角标 / 底带快捷键提示 + 设置入口 ⚙ / 原型演示 toast 与收起态 ---------- */
+.rd-tab .rd-tab-key { flex: none; margin-left: 1px; font-size: 11px; font-weight: 500; line-height: 1; letter-spacing: 0; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.rd-tab:not([aria-disabled="true"]):hover .rd-tab-key, .rd-tab[aria-selected="true"] .rd-tab-key { color: var(--ink-2); }
+.rd-band-hint { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 4px; font-size: 11px; line-height: 1; color: var(--ink-2); white-space: nowrap; }
+.rd-band-hint kbd { display: inline-flex; align-items: center; height: 15px; padding: 0 4px; border: 1px solid var(--hairline); border-radius: 4px; background: var(--control); color: var(--ink-2); font: inherit; font-size: 11px; font-weight: 600; line-height: 1; box-shadow: var(--control-highlight); white-space: nowrap; }
+.rd-gear { flex: none; width: 28px; height: 28px; margin: -4px 0 0; padding: 0; border: 0; background: transparent; color: var(--ink-2); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+.rd-gear-box { width: 18px; height: 18px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--hairline); border-radius: 5px; background: var(--control); }
+.rd-gear-box .ic { width: 11px; height: 11px; stroke-width: 1.4; }
+.rd-gear:hover .rd-gear-box, .rd-gear:focus-visible .rd-gear-box { color: var(--ink); border-color: var(--hairline-strong); }
+.rd-gear:focus-visible, .rd-q:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 62%, transparent); outline-offset: 1px; border-radius: 6px; }
+.rd-toast { position: absolute; left: 50%; bottom: 34px; transform: translateX(-50%); z-index: 60; max-width: calc(100% - 24px); padding: 6px 10px; border: 1px solid var(--hairline); border-radius: 8px; background: var(--raised); color: var(--ink); font-size: 11.5px; line-height: 1.4; box-shadow: var(--shadow-pop), var(--control-highlight); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+.rd-toast[hidden] { display: none; }
+.rd-collapsed { position: absolute; inset: 0; z-index: 55; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 24px; text-align: center; background: var(--window-veil); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); color: var(--ink); }
+.rd-collapsed[hidden] { display: none; }
+.rd-collapsed .ic { width: 26px; height: 26px; color: var(--ink-3); }
+.rd-collapsed h2 { margin: 4px 0 0; font-size: 14px; font-weight: 700; line-height: 1.3; }
+.rd-collapsed p { margin: 0; max-width: 300px; font-size: 11.5px; line-height: 1.55; color: var(--ink-2); }
+.rd-collapsed button { appearance: none; margin-top: 6px; height: 30px; padding: 0 14px; border: 1px solid var(--hairline-strong); border-radius: 8px; background: var(--control); color: var(--ink); font: inherit; font-size: 12px; font-weight: 500; line-height: 1; cursor: pointer; box-shadow: var(--control-highlight); }
+.rd-collapsed button:hover { background: var(--fill); }
 
 /* ---- domains/billing.css ---- */
 /* 一览 · 重设计原型 · 额度二级域（scoped .rd-billing；供 instances / credential-dialog / usage-chart 使用） */
@@ -1431,6 +1450,72 @@ html[data-theme="dark"] .rd-idx-theme .rd-ic-moon { display: inline; }
 .rd-global .g-closed-hint[hidden] { display: none; }
 .rd-global [hidden] { display: none !important; }
 .rd-global .g-reopen[hidden], .rd-global .g-layer[hidden] { display: none !important; }
+
+/* ---------- M24：首次使用引导（onboarding，domain=global，作用域 .rd-global） ---------- */
+.rd-global .onb-sheet { width: min(404px, 100%); }
+.rd-global .onb-head { flex: none; display: flex; align-items: flex-start; gap: 8px; padding: 11px 14px 6px; }
+.rd-global .onb-head-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.rd-global .onb-kicker { font-size: 11px; line-height: 14px; letter-spacing: .03em; color: var(--ink-3); }
+.rd-global .onb-head h2 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: -.01em; line-height: 1.3; color: var(--ink); }
+.rd-global .onb-skip { appearance: none; flex: none; height: 28px; padding: 0 8px; border: 0; border-radius: 7px; background: transparent; color: var(--ink-2); font: inherit; font-size: 11.5px; line-height: 1; cursor: pointer; }
+.rd-global .onb-skip:hover { background: var(--fill); color: var(--ink); }
+.rd-global .onb-steps { flex: none; display: flex; align-items: center; gap: 4px; padding: 0 12px 6px 10px; }
+.rd-global .onb-step { appearance: none; flex: none; display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 6px; border: 0; border-radius: 7px; background: transparent; color: var(--ink-3); font: inherit; font-size: 11px; line-height: 1; white-space: nowrap; cursor: pointer; }
+.rd-global .onb-step:hover { color: var(--ink-2); background: var(--fill); }
+.rd-global .onb-dot { width: 16px; height: 16px; border-radius: 50%; border: 1px solid var(--hairline-strong); background: var(--control); color: var(--ink-3); font-size: 11px; font-weight: 600; line-height: 1; display: inline-flex; align-items: center; justify-content: center; }
+.rd-global .onb-step.is-done { color: var(--ink-2); }
+.rd-global .onb-step.is-done .onb-dot { border-color: transparent; background: var(--accent-tint); color: var(--accent-ink); }
+.rd-global .onb-step.is-current { color: var(--ink); font-weight: 600; }
+.rd-global .onb-step.is-current .onb-dot { border-color: transparent; background: var(--accent-solid); color: var(--on-accent); }
+.rd-global .onb-step-line { flex: 1 1 auto; height: 1px; background: var(--hairline); }
+.rd-global .onb-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 2px 14px 8px; scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--ink-3) 40%, transparent) transparent; }
+.rd-global .onb-pane { display: flex; flex-direction: column; gap: 6px; }
+.rd-global .onb-lead { margin: 0; font-size: 12px; line-height: 1.5; color: var(--ink-2); }
+.rd-global .onb-sec-head { display: flex; align-items: baseline; gap: 8px; margin-top: 2px; }
+.rd-global .onb-sec-head h3 { margin: 0; font-size: 11.5px; font-weight: 600; color: var(--ink-2); }
+.rd-global .onb-count { margin-left: auto; font-size: 11px; color: var(--ink-3); white-space: nowrap; }
+.rd-global .onb-perms, .rd-global .onb-hotkeys, .rd-global .onb-keys { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.rd-global .onb-perm { display: flex; align-items: center; gap: 7px; padding: 6px 0; border-bottom: 1px solid var(--hairline); }
+.rd-global .onb-perm:last-child { border-bottom: 0; }
+.rd-global .onb-perm-ico { flex: none; width: 24px; height: 24px; border-radius: 7px; background: var(--fill); color: var(--ink-2); display: inline-flex; align-items: center; justify-content: center; }
+.rd-global .onb-perm-ico .ic { width: 14px; height: 14px; }
+.rd-global .onb-perm-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
+.rd-global .onb-perm-name { font-size: 12px; font-weight: 500; line-height: 16px; color: var(--ink); white-space: nowrap; }
+.rd-global .onb-perm-desc { font-size: 11px; line-height: 14px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rd-global .onb-chip { flex: none; display: inline-flex; align-items: center; justify-content: center; height: 20px; min-width: 28px; padding: 0 6px; border-radius: 5px; font-size: 11px; font-weight: 600; line-height: 1; white-space: nowrap; }
+.rd-global .onb-chip.ok { background: var(--success-tint); color: var(--success); }
+.rd-global .onb-chip.warn { background: var(--warning-tint); color: var(--warning); }
+.rd-global .onb-chip.muted { background: var(--fill); color: var(--ink-3); font-weight: 500; }
+.rd-global .onb-mini { appearance: none; flex: none; height: 28px; padding: 0 7px; border: 1px solid var(--hairline); border-radius: 6px; background: var(--control); color: var(--ink-2); font: inherit; font-size: 11px; line-height: 1; white-space: nowrap; cursor: pointer; box-shadow: var(--control-highlight); }
+.rd-global .onb-mini:hover { color: var(--ink); border-color: var(--hairline-strong); }
+.rd-global .onb-mini.is-attn { border-color: color-mix(in srgb, var(--accent) 45%, transparent); color: var(--accent-ink); font-weight: 600; }
+.rd-global .onb-note { margin: 2px 0 0; font-size: 11px; line-height: 1.5; color: var(--ink-3); }
+.rd-global .onb-hk { display: flex; align-items: center; gap: 6px; padding: 2px 0; border-bottom: 1px solid var(--hairline); min-height: 32px; }
+.rd-global .onb-hk:last-child { border-bottom: 0; }
+.rd-global .onb-hk.is-reset .onb-hk-keys kbd { border-color: var(--accent); color: var(--accent-ink); }
+.rd-global .onb-hk-name { flex: 1 1 auto; min-width: 0; font-size: 12px; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rd-global .onb-hk-keys { flex: none; }
+.rd-global .onb-hk-keys kbd, .rd-global .onb-key-card kbd { font-family: var(--font-mono); font-size: 11px; font-weight: 500; line-height: 1.35; padding: 1px 5px; border-radius: 5px; border: 1px solid var(--hairline); background: var(--control); box-shadow: var(--control-highlight); color: var(--ink); white-space: nowrap; }
+.rd-global .onb-warn { display: flex; align-items: flex-start; gap: 6px; margin-top: 2px; padding: 7px 8px; border: 1px solid color-mix(in srgb, var(--warning) 34%, transparent); border-radius: 8px; background: var(--warning-tint); color: var(--ink-2); font-size: 11px; line-height: 1.5; }
+.rd-global .onb-warn .ic { flex: none; width: 13px; height: 13px; margin-top: 1px; color: var(--warning); }
+.rd-global .onb-warn b { color: var(--ink); font-weight: 600; }
+.rd-global .onb-key-card { display: flex; align-items: center; gap: 8px; margin-bottom: 5px; padding: 7px 9px; border: 1px solid var(--hairline); border-radius: 8px; background: var(--control); }
+.rd-global .onb-keys .onb-key-card:last-child { margin-bottom: 0; }
+.rd-global .onb-key-card kbd { flex: none; min-width: 44px; text-align: center; font-size: 12px; padding: 3px 6px; }
+.rd-global .onb-key-card > span { display: flex; flex-direction: column; min-width: 0; }
+.rd-global .onb-key-card b { font-size: 12px; font-weight: 600; line-height: 16px; color: var(--ink); }
+.rd-global .onb-key-card small { font-size: 11px; line-height: 14px; color: var(--ink-3); }
+.rd-global .onb-pane > .onb-btn { align-self: flex-start; }
+.rd-global .onb-foot { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 7px 14px 9px; border-top: 1px solid var(--hairline); background: var(--raised); }
+.rd-global .onb-step-label { flex: 1 1 auto; min-width: 0; font-size: 11px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rd-global .onb-foot-actions { flex: none; display: inline-flex; align-items: center; gap: 6px; }
+.rd-global .onb-btn { appearance: none; display: inline-flex; align-items: center; justify-content: center; height: 30px; padding: 0 12px; border: 1px solid var(--hairline); border-radius: 8px; background: var(--control); color: var(--ink); font: inherit; font-size: 12px; font-weight: 500; line-height: 1; white-space: nowrap; cursor: pointer; box-shadow: var(--control-highlight); }
+.rd-global .onb-btn:hover { border-color: var(--hairline-strong); background: var(--fill); }
+.rd-global .onb-btn.primary { border-color: transparent; background: var(--accent-solid); color: var(--on-accent); font-weight: 600; box-shadow: none; }
+.rd-global .onb-btn.primary:hover { background: var(--accent-solid-hover); color: var(--on-accent); }
+.rd-global .onb-btn[hidden], .rd-global .onb-mini[hidden] { display: none !important; }
+.rd-global .onb-toast { position: absolute; left: 50%; bottom: 52px; transform: translateX(-50%); z-index: 5; max-width: calc(100% - 28px); padding: 5px 10px; border: 1px solid var(--hairline); border-radius: 8px; background: var(--raised); color: var(--ink); font-size: 11px; line-height: 1.4; box-shadow: var(--shadow-pop), var(--control-highlight); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rd-global .onb-toast[hidden] { display: none !important; }
 
 /* ---- domains/panel-billing.css ---- */
 /* 一览 · 重设计原型 · 额度主屏 / 单卡展开 / 合并卡展开（domain=panel，作用域 .rd-panel）
@@ -3256,7 +3341,7 @@ html[data-theme="dark"] .rd-snip { --desk-base: #141821; --pin-paper: #26272d; }
 <div class="rd-stage" data-kind="panel" data-view="system/cpu" data-canvas="432x560">
   <div class="rd-win" role="application" aria-label="系统 · CPU 详情" style="--rd-w:432px;--rd-h:560px">
     <header class="rd-tabs" role="toolbar" aria-label="面板页签">
-      <div class="rd-seg" role="tablist" aria-label="面板页签（网络 / 额度 / Token / 系统）"><a class="rd-tab" role="tab" href="panel--network.html" data-rd-keep-theme aria-selected="false"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.6 8h2.9l1.7-4 3 8 1.7-4h3.5"/></svg><span>网络</span></a><a class="rd-tab" role="tab" href="panel--billing.html" data-rd-keep-theme aria-selected="false"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.4 11.6a5.8 5.8 0 1 1 11.2 0"/><path d="M8 11.4l2.7-3.3"/><circle cx="8" cy="11.5" r=".6" fill="currentColor" stroke="none"/></svg><span>额度</span></a><a class="rd-tab" role="tab" href="panel--token.html" data-rd-keep-theme aria-selected="false"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3 8 8l5-5"/><path d="M8 8v5"/></svg><span>Token</span></a><a class="rd-tab" role="tab" href="panel--system.html" data-rd-keep-theme aria-selected="true" aria-current="page"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.8" y="2.6" width="12.4" height="8.4" rx="1.8"/><path d="M5.2 13.4h5.6M8 11v2.4"/></svg><span>系统</span></a></div>
+      <div class="rd-seg" role="tablist" aria-label="面板页签"><a class="rd-tab" role="tab" href="panel--network.html" data-rd-keep-theme aria-selected="false" aria-label="网络（⌘1）" title="网络（⌘1）"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.6 8h2.9l1.7-4 3 8 1.7-4h3.5"/></svg><span>网络</span><span class="rd-tab-key" aria-hidden="true" data-od-id="shell-tab-key-network">⌘1</span></a><a class="rd-tab" role="tab" href="panel--billing.html" data-rd-keep-theme aria-selected="false" aria-label="额度（⌘2）" title="额度（⌘2）"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.4 11.6a5.8 5.8 0 1 1 11.2 0"/><path d="M8 11.4l2.7-3.3"/><circle cx="8" cy="11.5" r=".6" fill="currentColor" stroke="none"/></svg><span>额度</span><span class="rd-tab-key" aria-hidden="true" data-od-id="shell-tab-key-billing">⌘2</span></a><a class="rd-tab" role="tab" href="panel--token.html" data-rd-keep-theme aria-selected="false" aria-label="Token（⌘3）" title="Token（⌘3）"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3 8 8l5-5"/><path d="M8 8v5"/></svg><span>Token</span><span class="rd-tab-key" aria-hidden="true" data-od-id="shell-tab-key-token">⌘3</span></a><a class="rd-tab" role="tab" href="panel--system.html" data-rd-keep-theme aria-selected="true" aria-current="page" aria-label="系统（⌘4）" title="系统（⌘4）"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.8" y="2.6" width="12.4" height="8.4" rx="1.8"/><path d="M5.2 13.4h5.6M8 11v2.4"/></svg><span>系统</span><span class="rd-tab-key" aria-hidden="true" data-od-id="shell-tab-key-system">⌘4</span></a></div>
     </header>
     <main class="rd-content" id="rd-content" role="tabpanel">
 <div class="rd rd-system" data-view="system/cpu" data-od-id="cpu-root">
@@ -3424,7 +3509,8 @@ html[data-theme="dark"] .rd-snip { --desk-base: #141821; --pin-paper: #26272d; }
       <span class="rd-stat"><span>CPU <b>38%</b></span><span class="rd-meter" aria-hidden="true"><i style="width:38%"></i></span></span>
       <span class="rd-stat"><span>内存 <b>82%</b></span><span class="rd-meter" aria-hidden="true"><i style="width:82%"></i></span></span>
       <span class="rd-spring"></span>
-      <span class="rd-muted">v0.4.2 · 采样中</span>
+      <span class="rd-band-hint" data-od-id="shell-band-hint"><kbd>⌘R</kbd> 刷新 · <kbd>Esc</kbd> 收起</span>
+      <button type="button" class="rd-gear" data-rd-settings aria-label="设置（⌘,）" title="设置（⌘,）" data-od-id="shell-settings"><span class="rd-gear-box"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.8v1.6M8 12.6v1.6M1.8 8h1.6M12.6 8h1.6M3.6 3.6l1.1 1.1M11.3 11.3l1.1 1.1M12.4 3.6l-1.1 1.1M4.7 11.3l-1.1 1.1"/></svg></span></button>
       <a class="rd-q" href="global--shortcuts-sheet.html" data-rd-keep-theme aria-label="快捷键速查" title="快捷键速查（?）" aria-haspopup="dialog"><span class="rd-q-box">?</span></a>
     </footer>
   </div>
@@ -3506,6 +3592,106 @@ html[data-theme="dark"] .rd-snip { --desk-base: #141821; --pin-paper: #26272d; }
     if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable)) return;
     var link = document.querySelector("a.rd-q[href]");
     if (link) { e.preventDefault(); window.location.href = link.getAttribute("href"); }
+  });
+
+  // ---------- M24：主面板快捷键（⌘1–4 切页签 · ⌘R 刷新 · Esc 收起 · ⚙ 设置入口）原型演示 ----------
+  var toastTimer = 0;
+  function showToast(win, text) {
+    if (!win) return;
+    var el = win.querySelector(".rd-toast");
+    if (!el) {
+      el = document.createElement("div");
+      el.className = "rd-toast";
+      el.setAttribute("role", "status");
+      el.setAttribute("aria-live", "polite");
+      el.setAttribute("data-rd-chrome", "demo-only");
+      win.appendChild(el);
+    }
+    el.textContent = text;
+    el.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { el.hidden = true; }, 2000);
+  }
+
+  function overlayOpen(win) {
+    return !!win.querySelector(".g-layer:not([hidden]), .onb-layer:not([hidden])");
+  }
+
+  function collapsedHost(win) {
+    var el = win.querySelector(".rd-collapsed");
+    if (el) return el;
+    el = document.createElement("div");
+    el.className = "rd-collapsed";
+    el.hidden = true;
+    el.setAttribute("data-rd-chrome", "demo-only");
+    el.innerHTML = '<svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.8" y="2.6" width="12.4" height="8.4" rx="1.8"/><path d="M5.2 13.4h5.6M8 11v2.4"/></svg>'
+      + '<h2>面板已收起</h2>'
+      + '<p>Esc 逐层关闭：浮层 → 详情返回 → 主屏收起面板。实际应用由 App 层隐藏窗口；再次唤起用托盘或全局热键（原型演示）。</p>'
+      + '<button type="button" data-rd-restore>恢复面板</button>';
+    win.appendChild(el);
+    el.querySelector("[data-rd-restore]").addEventListener("click", function () { restore(win); });
+    return el;
+  }
+
+  function collapse(win) {
+    var el = collapsedHost(win);
+    el.hidden = false;
+    win.classList.add("rd-win-collapsed");
+    var btn = el.querySelector("[data-rd-restore]");
+    if (btn) btn.focus({ preventScroll: true });
+  }
+
+  function restore(win) {
+    var el = win.querySelector(".rd-collapsed");
+    if (el) el.hidden = true;
+    win.classList.remove("rd-win-collapsed");
+    var tab = win.querySelector('.rd-tab[aria-selected="true"]:not([aria-disabled="true"])');
+    if (tab) tab.focus({ preventScroll: true });
+  }
+
+  document.addEventListener("click", function (e) {
+    var btn = e.target && e.target.closest ? e.target.closest("[data-rd-settings]") : null;
+    if (!btn) return;
+    var win = btn.closest(".rd-win");
+    if (!win) return;
+    showToast(win, "打开设置（⌘, · 原型演示：设置窗由 M17 设置原型承载）");
+  });
+
+  document.addEventListener("keydown", function (e) {
+    if (e.defaultPrevented) return;
+    if (e.isComposing || e.keyCode === 229) return;
+    var win = document.querySelector(".rd-win");
+    if (!win) return;
+    var mod = e.metaKey || e.ctrlKey;
+    if (e.key === "Escape" && !mod && !e.altKey) {
+      if (overlayOpen(win)) return;
+      e.preventDefault();
+      if (win.classList.contains("rd-win-collapsed")) restore(win);
+      else collapse(win);
+      return;
+    }
+    if (mod && !e.shiftKey && !e.altKey && /^[1-4]$/.test(e.key)) {
+      if (overlayOpen(win)) return;
+      var tab = win.querySelectorAll(".rd-tab")[parseInt(e.key, 10) - 1];
+      if (!tab) return;
+      e.preventDefault();
+      var href = tab.getAttribute("href");
+      if (tab.tagName === "A" && href) window.location.href = href;
+      else showToast(win, "该页签当前不可用（原型演示）");
+      return;
+    }
+    if (mod && !e.shiftKey && !e.altKey && (e.key === "r" || e.key === "R")) {
+      if (overlayOpen(win)) return;
+      e.preventDefault();
+      var rf = win.querySelector("[data-refresh]");
+      if (rf) rf.click();
+      else showToast(win, "已刷新当前页（⌘R · 原型演示）");
+      return;
+    }
+    if (mod && !e.shiftKey && !e.altKey && e.key === ",") {
+      e.preventDefault();
+      showToast(win, "打开设置（⌘, · 原型演示：设置窗由 M17 设置原型承载）");
+    }
   });
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", syncChrome);

@@ -19,7 +19,7 @@ const REQUIRED = {
   token: ['detail-cache', 'detail-bucket', 'detail-hourly', 'detail-trend', 'distro'],
   clipboard: ['popup-default', 'popup-search', 'popup-favorites', 'popup-filters', 'popup-preview', 'popup-actions', 'popup-stack', 'popup-snippets', 'popup-organize', 'popup-trash', 'popup-confirm', 'popup-import', 'popup-lock', 'popup-empty', 'popup-spec'],
   snip: ['overlay-select', 'overlay-window', 'overlay-annotate', 'overlay-hints', 'overlay-options', 'overlay-text', 'overlay-ocr-flow', 'ocr-panel', 'overlay-scroll', 'overlay-multi', 'overlay-delay', 'overlay-quick', 'overlay-pin-edit', 'pin-window', 'pin-menu', 'history-gallery', 'pin-manager', 'snip-spec'],
-  global: ['shortcuts-sheet'],
+  global: ['shortcuts-sheet', 'onboarding'],
 };
 
 const problems = [];

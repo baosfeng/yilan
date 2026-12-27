@@ -421,6 +421,25 @@ html[data-theme="dark"] .rd-idx-theme .rd-ic-moon { display: inline; }
 .rd-sample-feedback { min-height: 18px; font-size: 11.5px; line-height: 1.5; color: var(--accent-ink); }
 .rd-sample-spacer { flex: 1 1 auto; }
 .rd-sample-footbar { padding-top: 8px; border-top: 1px solid var(--hairline); font-size: 11px; line-height: 1.5; color: var(--ink-3); }
+/* ---------- M24：页签 ⌘1–4 数字角标 / 底带快捷键提示 + 设置入口 ⚙ / 原型演示 toast 与收起态 ---------- */
+.rd-tab .rd-tab-key { flex: none; margin-left: 1px; font-size: 11px; font-weight: 500; line-height: 1; letter-spacing: 0; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.rd-tab:not([aria-disabled="true"]):hover .rd-tab-key, .rd-tab[aria-selected="true"] .rd-tab-key { color: var(--ink-2); }
+.rd-band-hint { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 4px; font-size: 11px; line-height: 1; color: var(--ink-2); white-space: nowrap; }
+.rd-band-hint kbd { display: inline-flex; align-items: center; height: 15px; padding: 0 4px; border: 1px solid var(--hairline); border-radius: 4px; background: var(--control); color: var(--ink-2); font: inherit; font-size: 11px; font-weight: 600; line-height: 1; box-shadow: var(--control-highlight); white-space: nowrap; }
+.rd-gear { flex: none; width: 28px; height: 28px; margin: -4px 0 0; padding: 0; border: 0; background: transparent; color: var(--ink-2); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+.rd-gear-box { width: 18px; height: 18px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--hairline); border-radius: 5px; background: var(--control); }
+.rd-gear-box .ic { width: 11px; height: 11px; stroke-width: 1.4; }
+.rd-gear:hover .rd-gear-box, .rd-gear:focus-visible .rd-gear-box { color: var(--ink); border-color: var(--hairline-strong); }
+.rd-gear:focus-visible, .rd-q:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 62%, transparent); outline-offset: 1px; border-radius: 6px; }
+.rd-toast { position: absolute; left: 50%; bottom: 34px; transform: translateX(-50%); z-index: 60; max-width: calc(100% - 24px); padding: 6px 10px; border: 1px solid var(--hairline); border-radius: 8px; background: var(--raised); color: var(--ink); font-size: 11.5px; line-height: 1.4; box-shadow: var(--shadow-pop), var(--control-highlight); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+.rd-toast[hidden] { display: none; }
+.rd-collapsed { position: absolute; inset: 0; z-index: 55; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 24px; text-align: center; background: var(--window-veil); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); color: var(--ink); }
+.rd-collapsed[hidden] { display: none; }
+.rd-collapsed .ic { width: 26px; height: 26px; color: var(--ink-3); }
+.rd-collapsed h2 { margin: 4px 0 0; font-size: 14px; font-weight: 700; line-height: 1.3; }
+.rd-collapsed p { margin: 0; max-width: 300px; font-size: 11.5px; line-height: 1.55; color: var(--ink-2); }
+.rd-collapsed button { appearance: none; margin-top: 6px; height: 30px; padding: 0 14px; border: 1px solid var(--hairline-strong); border-radius: 8px; background: var(--control); color: var(--ink); font: inherit; font-size: 12px; font-weight: 500; line-height: 1; cursor: pointer; box-shadow: var(--control-highlight); }
+.rd-collapsed button:hover { background: var(--fill); }
 
 </style>
 </head>
@@ -442,9 +461,9 @@ html[data-theme="dark"] .rd-idx-theme .rd-ic-moon { display: inline; }
     </div>
   </header>
   <div class="rd-idx-stats">
-    <span class="rd-idx-pill">共 <b>67</b> 个视图</span>
+    <span class="rd-idx-pill">共 <b>68</b> 个视图</span>
     <span class="rd-idx-pill"><b>8</b> 个分组</span>
-    <span class="rd-idx-pill">主面板 <b>8</b></span><span class="rd-idx-pill">系统详情 <b>9</b></span><span class="rd-idx-pill">额度二级与详情 <b>10</b></span><span class="rd-idx-pill">Token 详情 <b>5</b></span><span class="rd-idx-pill">剪贴板弹出条 <b>15</b></span><span class="rd-idx-pill">截图浮层 <b>18</b></span><span class="rd-idx-pill">全局浮层 <b>1</b></span><span class="rd-idx-pill">壳示例 <b>1</b></span>
+    <span class="rd-idx-pill">主面板 <b>8</b></span><span class="rd-idx-pill">系统详情 <b>9</b></span><span class="rd-idx-pill">额度二级与详情 <b>10</b></span><span class="rd-idx-pill">Token 详情 <b>5</b></span><span class="rd-idx-pill">剪贴板弹出条 <b>15</b></span><span class="rd-idx-pill">截图浮层 <b>18</b></span><span class="rd-idx-pill">全局浮层 <b>2</b></span><span class="rd-idx-pill">壳示例 <b>1</b></span>
     <span class="rd-idx-shown" data-rd-shown aria-live="polite"></span>
   </div>
   <section class="rd-idx-group" data-group="panel">
@@ -836,7 +855,7 @@ html[data-theme="dark"] .rd-idx-theme .rd-ic-moon { display: inline; }
     <div class="rd-idx-group-head">
       <span class="rd-idx-group-zh">全局浮层</span>
       <code class="rd-idx-group-id">global</code>
-      <span class="rd-idx-group-count">1 个视图</span>
+      <span class="rd-idx-group-count">2 个视图</span>
       <span class="rd-idx-group-desc">快捷键速查等面板内模态</span>
     </div>
     <div class="rd-idx-grid">
@@ -844,6 +863,11 @@ html[data-theme="dark"] .rd-idx-theme .rd-ic-moon { display: inline; }
         <span class="rd-idx-card-title">全局浮层 · 快捷键速查</span>
         <span class="rd-idx-card-meta"><span>global/shortcuts-sheet</span><span>面板 432x560</span></span>
         <span class="rd-idx-card-file">views/global--shortcuts-sheet.html</span>
+      </a>
+      <a class="rd-idx-card" href="views/global--onboarding.html" data-rd-keep-theme data-group="global" data-search="全局浮层 · 首次使用引导 global onboarding panel 432x560 none global ">
+        <span class="rd-idx-card-title">全局浮层 · 首次使用引导</span>
+        <span class="rd-idx-card-meta"><span>global/onboarding</span><span>面板 432x560</span></span>
+        <span class="rd-idx-card-file">views/global--onboarding.html</span>
       </a>
     </div>
   </section>
