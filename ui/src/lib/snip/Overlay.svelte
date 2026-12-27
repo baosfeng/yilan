@@ -320,18 +320,13 @@
   const hintMain = $derived.by(() => {
     if (loadError) return `背景图加载失败：${loadError}`;
     if (!backdrop && !isCountdown) return "正在准备截图…";
-    if (scroll) return "滚动长截图 · 选区内向下滚动";
-    if (multiRegions.length > 0) return "多选拼合 · Shift+点击多区域";
-    if (ocr.open) return `OCR 结果 · 选区 ${selection ? formatSize(selection, scale) : "—"}`;
-    if (textEdit) return "文字输入态 · 输入后 Enter 提交 · Esc 取消";
-    if (selection && tool) {
-      // dev mock 对表：原型 overlay-hints / overlay-options 的主提示文案随视图演示（生产 demoView=null）。
-      if (demoView === "hints") return "标注态 · F1 键位提示层（默认显示）";
-      if (demoView === "options") return "标注态 · 工具选项随激活工具切换";
-      return "标注态 · 点选工具后在选区里绘制";
-    }
-    if (selection) return "选区已锁定 · 选工具开始标注 · Enter 完成";
-    return "拖拽框选 · 单击选窗口 · Tab 切层 · Shift+点击多选";
+    if (scroll) return "滚动长截图";
+    if (multiRegions.length > 0) return `多选拼合 · 已选 ${multiRegions.length} 处`;
+    if (ocr.open) return "OCR 结果";
+    if (textEdit) return "输入文字 · Enter 确认 · Esc 取消";
+    if (selection && tool) return `标注 · ${toolLabel(tool)}`;
+    if (selection) return "拖拽调整选区 · Enter 完成";
+    return "拖拽框选 · 单击选窗口";
   });
   const hintDim = $derived.by(() => {
     if (scroll) {
@@ -342,26 +337,11 @@
     if (multiRegions.length > 0) return `已选 ${multiRegions.length} 个区域`;
     if (ocr.open) return ocr.result ? `本地 Vision · ${ocr.result.text.length} 字` : "本地 Vision";
     if (textEdit) return `文字 · ${fontSize}px`;
-    if (selection && tool) return `标注 · ${toolLabel(tool)}`;
+    if (selection && tool) return "F1 键位提示";
     return `${layerStatus} · ${entryMode === "scroll" ? "滚动截图" : entryMode === "ocr" ? "OCR 识别" : "区域截图"}`;
   });
-  /** M24 D8：原型 .snip-hint 的补充键位片段（随态变化；滚动中显示 Enter/Esc）。 */
-  const hintExtras = $derived.by(() => {
-    const saveKeys = "⌘L 长截图 · ⌘I 贴纸 · ⌘U 上传 · ⌘⇧S 另存为";
-    if (scroll) {
-      return scroll.phase === "running"
-        ? ["Enter 手动完成 · Esc 取消", "方向键微调选区 1px · Shift+方向 10px", saveKeys]
-        : ["方向键微调选区 1px · Shift+方向 10px", saveKeys];
-    }
-    if (pinEdit || historyEdit || multiRegions.length > 0 || ocr.open || textEdit || isCountdown) return [];
-    if (loadError || (!backdrop && !isCountdown)) return [];
-    if (selection && tool) {
-      if (demoView === "hints") return ["方向键微调标注 1px · Shift+方向 10px"];
-      return ["方向键微调标注 1px · Shift+方向 10px", saveKeys, "F1 键位提示"];
-    }
-    if (!selection && hoverWindow) return [];
-    return ["方向键微调选区 1px · Shift+方向 10px", saveKeys, "F1 键位提示"];
-  });
+  /** 顶部提示条只留一句状态；快捷键细节收进 F1 键位提示层。 */
+  const hintExtras = $derived<string[]>([]);
   /** 选区外暗幕由画布绘制；快速动作 / 多选（SVG 孔洞）/ 取色提示态不画。 */
   const dimScene = $derived(!quickActions && multiRegions.length === 0);
   /** 多选态孔洞暗幕 path（evenodd：外框 + 各区域）。 */

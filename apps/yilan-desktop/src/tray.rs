@@ -199,6 +199,58 @@ fn build_tray_menu(app: &AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::Wr
         .items(&[&delay_3s, &delay_5s, &delay_10s])
         .build()?;
 
+    // 顶层只留常用入口：截图动作收进「截图」子菜单，四页直达收进「面板页签」子菜单。
+    let region = MenuItemBuilder::with_id(
+        MENU_SNIP_REGION,
+        with_shortcut("区域截图", SnipAction::Region, hotkeys),
+    )
+    .build(app)?;
+    let window = MenuItemBuilder::with_id(
+        MENU_SNIP_WINDOW,
+        with_shortcut("窗口截图", SnipAction::Window, hotkeys),
+    )
+    .build(app)?;
+    let fullscreen = MenuItemBuilder::with_id(
+        MENU_SNIP_FULLSCREEN,
+        with_shortcut("全屏截图", SnipAction::FullScreen, hotkeys),
+    )
+    .build(app)?;
+    let scroll = MenuItemBuilder::with_id(
+        MENU_SNIP_SCROLL,
+        with_shortcut("滚动截图", SnipAction::Scroll, hotkeys),
+    )
+    .build(app)?;
+    let pin = MenuItemBuilder::with_id(
+        MENU_SNIP_PIN,
+        with_shortcut("截图并贴图", SnipAction::Pin, hotkeys),
+    )
+    .build(app)?;
+    let ocr = MenuItemBuilder::with_id(
+        MENU_SNIP_OCR,
+        with_shortcut("OCR 识别", SnipAction::Ocr, hotkeys),
+    )
+    .build(app)?;
+    let snip_menu = SubmenuBuilder::with_id(app, "snip-menu", "截图")
+        .items(&[&region, &window, &fullscreen, &scroll, &pin, &ocr, &delay_menu])
+        .build()?;
+
+    let net = MenuItemBuilder::with_id(MENU_PANEL_NETWORK, "网络").build(app)?;
+    let bill = MenuItemBuilder::with_id(MENU_PANEL_BILLING, "额度").build(app)?;
+    let tok = MenuItemBuilder::with_id(MENU_PANEL_TOKEN, "Token").build(app)?;
+    let sys = MenuItemBuilder::with_id(MENU_PANEL_SYSTEM, "系统").build(app)?;
+    let tabs_menu = SubmenuBuilder::with_id(app, "panel-tabs-menu", "面板页签")
+        .items(&[&net, &bill, &tok, &sys])
+        .build()?;
+
+    let clipboard_item = MenuItemBuilder::with_id(
+        MENU_CLIPBOARD,
+        menu_text(
+            "剪贴板…",
+            Some(clipboard_shortcut(&settings.clipboard.hotkey)),
+        ),
+    )
+    .build(app)?;
+
     let mut builder = MenuBuilder::new(app);
     if let Some(alert) = hotkey_alert_line(app) {
         let alert_item = MenuItemBuilder::with_id(MENU_HOTKEY_ALERT, alert)
@@ -208,46 +260,12 @@ fn build_tray_menu(app: &AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::Wr
     }
     builder
         .text(MENU_PANEL, "主面板")
-        .text(MENU_PANEL_NETWORK, "网络")
-        .text(MENU_PANEL_BILLING, "额度")
-        .text(MENU_PANEL_TOKEN, "Token")
-        .text(MENU_PANEL_SYSTEM, "系统")
+        .item(&tabs_menu)
         .separator()
-        .text(
-            MENU_SNIP_REGION,
-            with_shortcut("区域截图", SnipAction::Region, hotkeys),
-        )
-        .text(
-            MENU_SNIP_FULLSCREEN,
-            with_shortcut("全屏截图", SnipAction::FullScreen, hotkeys),
-        )
-        .text(
-            MENU_SNIP_WINDOW,
-            with_shortcut("窗口截图", SnipAction::Window, hotkeys),
-        )
-        .text(
-            MENU_SNIP_SCROLL,
-            with_shortcut("滚动截图", SnipAction::Scroll, hotkeys),
-        )
-        .text(
-            MENU_SNIP_PIN,
-            with_shortcut("截图并贴图", SnipAction::Pin, hotkeys),
-        )
-        .text(
-            MENU_SNIP_OCR,
-            with_shortcut("OCR 识别", SnipAction::Ocr, hotkeys),
-        )
-        .item(&delay_menu)
-        .separator()
-        .text(MENU_PIN_MANAGER, "贴图管理…")
+        .item(&snip_menu)
+        .item(&clipboard_item)
         .text(MENU_SNIP_HISTORY, "截图历史…")
-        .text(
-            MENU_CLIPBOARD,
-            menu_text(
-                "剪贴板…",
-                Some(clipboard_shortcut(&settings.clipboard.hotkey)),
-            ),
-        )
+        .text(MENU_PIN_MANAGER, "贴图管理…")
         .separator()
         .text(MENU_SHORTCUTS, menu_text("快捷键速查…", Some("⌘/".into())))
         .text(MENU_SETTINGS, menu_text("设置…", Some("⌘,".into())))
