@@ -53,10 +53,13 @@
     WheelStepper,
     applySort,
     cardKind,
+    favToast,
     formatRelativeTime,
     matchesName,
     matchesType,
     nextSearchMode,
+    pagedIndex,
+    shouldKeepOpenAfterPaste,
     sourceName,
     typeLabel,
     type PopupSort,
@@ -204,7 +207,10 @@
   const itemsWithNames = $derived(
     items.map((item) => (names[item.id] ? { ...item, name: names[item.id] } : item)),
   );
-  const visible = $derived(applySort(itemsWithNames, sortMode, true));
+  const pinTo = $derived(settings?.clipboard.pinTo ?? "top");
+  const searching = $derived(query.trim() !== "");
+  /// D11：收藏按 pinTo 置顶 / 置底；搜索态保持后端相关度顺序，与独立页面一致。
+  const visible = $derived(applySort(itemsWithNames, sortMode, pinTo, searching));
   const selected = $derived(visible.find((item) => item.id === selectedId) ?? visible[0] ?? null);
   const selectedIndex = $derived(selected ? visible.findIndex((item) => item.id === selected.id) : -1);
   const itemsById = $derived<Record<string, ClipItem>>(
@@ -309,6 +315,11 @@
     if (!(target instanceof HTMLElement)) return false;
     if (target.isContentEditable) return true;
     return ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName);
+  }
+
+  /// `clipboard.pasteKeepOpen` 由 core / 设置类型与默认值登记（impl-system）；这里按可选字段读，缺键按 false。
+  function pasteKeepOpenSetting(): boolean {
+    return (settings?.clipboard as unknown as { pasteKeepOpen?: boolean } | undefined)?.pasteKeepOpen === true;
   }
 
   // ---- 数据加载 ----
@@ -797,17 +808,19 @@
   }
 
   async function pasteItem(item: ClipItem, plainText = false, keepOpen = false): Promise<boolean> {
+    // D7：粘贴栈显式 keepOpen；普通粘贴读设置 clipboard.pasteKeepOpen（缺键按 false）。
+    const stayOpen = shouldKeepOpenAfterPaste(pasteKeepOpenSetting(), keepOpen);
     try {
       const result = await api.clipboardPaste(item.id, "paste", plainText);
       if (result.outcome === "pasted") {
         const message = result.message || (plainText ? "已粘贴为纯文本" : "已粘贴");
-        if (!keepOpen) closeBarWith(message);
+        if (!stayOpen) closeBarWith(message);
         else flash(message);
         return true;
       }
       if (result.outcome === "copied_only") {
         const message = result.message || "内容已复制，请手动粘贴";
-        if (!keepOpen) closeBarWith(message);
+        if (!stayOpen) closeBarWith(message);
         else flash(message);
         return true;
       }
@@ -872,7 +885,8 @@
           entry.id === updated.id ? { ...entry, is_pinned: updated.is_pinned, pinned_at: updated.pinned_at } : entry,
         );
       }
-      flash(updated.is_pinned ? "已收藏 · 不重排列表、不改变选中" : "已取消收藏");
+      // 列表由 visible 派生按 pinTo 立即重排；选中项保持同一条。
+      flash(favToast(updated.is_pinned, pinTo));
     } catch {
       flash("收藏失败");
     }
@@ -1578,6 +1592,14 @@
       jump(key === "End" ? "last" : "first");
       return;
     }
+    if (key === "PageUp" || key === "PageDown") {
+      if (inField && !inSearch) return;
+      if (onButton && !inSearch) return;
+      event.preventDefault();
+      const next = pagedIndex(selectedIndex, visible.length, key === "PageDown" ? 1 : -1);
+      if (next >= 0) selectedId = visible[next].id;
+      return;
+    }
     if (key === " " || event.code === "Space") {
       if (inField || onButton || inSearch) return;
       if (meta) return;
@@ -1806,7 +1828,7 @@
     </div>
     <div class="clip-empty" hidden={!showFavEmpty} data-od-id={aid("empty")}>
       <div class="clip-empty-title"><svg class="clip-empty-ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.2 9.9 6l4.1.6-3 2.9.7 4.1L8 11.6l-3.7 2 .7-4.1-3-2.9L6.1 6z"/></svg>还没有收藏</div>
-      <div class="clip-empty-sub">按 ⌘D 收藏常用内容，收藏不会改变列表顺序与当前选中</div>
+      <div class="clip-empty-sub">按 ⌘D 收藏常用内容，收藏后按「置顶项位置」重排并保持当前选中</div>
       <div class="clip-empty-actions"><button type="button" class="clip-btn clip-btn--sm" onclick={() => { resetAllFilters(); qEl?.focus(); }}>查看全部（Esc）</button><button type="button" class="clip-btn clip-btn--sm" onclick={() => (shortcutsOpen = true)}>查看快捷键</button></div>
     </div>
     <div class="clip-foot" data-od-id={aid("foot")}>

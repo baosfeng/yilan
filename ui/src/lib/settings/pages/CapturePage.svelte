@@ -18,7 +18,7 @@
   import Row from "../Row.svelte";
   import StatePill from "../StatePill.svelte";
   import { eventById, eventPatch, resolveEvent } from "../events";
-  import { findHotkeyConflict, formatChord, formatHotkey, parseChord, sameHotkey, snipHotkeySummary, type SnipHotkeyLoad } from "../hotkey";
+  import { formatChord, hotkeyConflictMatrix, parseChord, sameHotkey, snipHotkeySummary, validateHotkeyChoice, type HotkeySlot, type SnipHotkeyLoad } from "../hotkey";
   import { defaultSettings } from "../defaults";
   import { pickDirectory, snipHotkeysStatus, snipHotkeysSync } from "../api";
   import { isMockMode } from "../../mock";
@@ -43,8 +43,11 @@
 
   /// 默认截图热键（「恢复默认」用；与 core SnipHotkeys::default 同口径）。
   const DEFAULT_SNIP_HOTKEYS = defaultSettings().snip.hotkey;
+  const DEFAULT_CLIPBOARD_HOTKEY = defaultSettings().clipboard.hotkey;
   /// 跨组冲突提示（INT-03）：与剪贴板呼出撞键时不保存、红字说明，改对后清除。
   let hotkeyConflict = $state("");
+  /// 全量冲突矩阵（M24 · D4）：保留键 / 组内重复 / 跨组重复，实时由当前设置推导。
+  const hotkeyMatrix = $derived(hotkeyConflictMatrix(settings.clipboard.hotkey, settings.snip.hotkey));
 
   const HOTKEYS = [
     { field: "region", label: "区域截图" },
@@ -102,11 +105,13 @@
   function hintOf(field: (typeof HOTKEYS)[number]["field"]): string {
     const status = statuses[field];
     if (status && status.state !== "ok") {
-      if (status.state === "occupied") return `快捷键被占用：${status.detail ?? "可能被其他 App 占用，未注册"}`;
-      if (status.state === "duplicate") return status.detail ?? "与其它截图快捷键重复，未注册";
-      if (status.state === "invalid") return status.detail ?? "键位无效，未注册";
-      if (status.state === "unsupported") return status.detail ?? "该按键不受支持，未注册";
-      return status.detail ?? "未注册";
+      // detail 由后端区分「被其他应用占用」与「与应用内热键冲突」（D4），这里不再套统一前缀。
+      const fallback = status.state === "occupied" ? "被其他应用占用，未注册"
+        : status.state === "duplicate" ? "与应用内热键冲突，未注册"
+        : status.state === "invalid" ? "键位无效，未注册"
+        : status.state === "unsupported" ? "该按键不受支持，未注册"
+        : "未注册";
+      return status.detail ?? fallback;
     }
     if (!status) return "";
     // 已注册后的实现状态只听后端：note 写清当前行为，implemented=false 才提示占位。
@@ -155,17 +160,45 @@
   }
 
   async function setHotkey(field: (typeof HOTKEYS)[number]["field"], hotkey: Hotkey) {
-    // 新键与剪贴板呼出相同：不 patch，保留旧键并显示卡片内提示。
-    const candidate = { ...settings.snip.hotkey, [field]: formatChord(hotkey) };
-    const hit = findHotkeyConflict(settings.clipboard.hotkey, candidate);
-    if (hit) {
-      hotkeyConflict = `未保存：${formatHotkey(hotkey)} 已是剪贴板呼出快捷键，请换一个组合键（或先在剪贴板设置里修改呼出键）。`;
+    // 系统保留键 / 与应用内其它热键重复（含剪贴板呼出）：不 patch，保留旧键并显示卡片内提示。
+    const issue = validateHotkeyChoice(hotkey, "snip", hotkeySlotsExcept(field));
+    if (issue) {
+      hotkeyConflict = `未保存：${issue}（或先在对应设置里修改冲突的热键）。`;
       return;
     }
     hotkeyConflict = "";
     const saved = await patch({ snip: { hotkey: { [field]: formatChord(hotkey) } } });
     if (saved === false) return;
     // 保存落盘后再重注册 + 回读真实状态（patch 成功前不猜状态）。
+    await resyncHotkeys();
+  }
+
+  /// 录制时查重 / 校验用的其它已配置热键槽位：剪贴板呼出 + 除当前字段外的截图 5 键。
+  function hotkeySlotsExcept(field: (typeof HOTKEYS)[number]["field"]): HotkeySlot[] {
+    const slots: HotkeySlot[] = [
+      { id: "clipboard", label: "剪贴板呼出", group: "clipboard", hotkey: settings.clipboard.hotkey },
+    ];
+    for (const entry of HOTKEYS) {
+      if (entry.field === field) continue;
+      const raw = (settings.snip.hotkey[entry.field] ?? "").trim();
+      slots.push({
+        id: entry.field,
+        label: entry.label,
+        group: "snip",
+        hotkey: parseChord(raw || DEFAULT_SNIP_HOTKEYS[entry.field]),
+      });
+    }
+    return slots;
+  }
+
+  /// 一键恢复默认修复（D4）：剪贴板呼出 + 截图 6 键全部恢复默认并重注册。
+  async function restoreDefaultHotkeys() {
+    hotkeyConflict = "";
+    const saved = await patch({
+      clipboard: { hotkey: DEFAULT_CLIPBOARD_HOTKEY },
+      snip: { hotkey: DEFAULT_SNIP_HOTKEYS },
+    });
+    if (saved === false) return;
     await resyncHotkeys();
   }
 
@@ -215,12 +248,13 @@
 </PageHeader>
 
 <div class="set-stack">
-  <Card title="快捷键" meta={hotkeyMeta} tone={brokenHotkeys.length > 0 ? "danger" : ""}>
+  <Card title="快捷键" meta={hotkeyMeta} tone={brokenHotkeys.length > 0 || hotkeyMatrix.length > 0 ? "danger" : ""}>
     {#each HOTKEYS as item, index (item.field)}
       <Row title={item.label} hint={hintOf(item.field)} anchor={index === 0 ? "snipHotkeys" : ""}>
         <HotkeyRecorder
           value={parseChord(settings.snip.hotkey[item.field])}
           target="snip"
+          others={hotkeySlotsExcept(item.field)}
           onchange={(hotkey: Hotkey) => void setHotkey(item.field, hotkey)}
         />
         <button
@@ -234,6 +268,19 @@
     {/each}
     {#if hotkeyConflict}
       <p class="hotkey-warn" role="alert" data-testid="snip-hotkey-conflict">{hotkeyConflict}</p>
+    {/if}
+    {#if hotkeyMatrix.length > 0}
+      <div class="hotkey-matrix" role="alert" data-testid="snip-hotkey-matrix">
+        <p class="hotkey-matrix-title">热键预检发现 {hotkeyMatrix.length} 项冲突：</p>
+        <ul>
+          {#each hotkeyMatrix as item (`${item.kind}-${item.id}`)}
+            <li data-kind={item.kind} data-id={item.id}>
+              <strong>{item.label}</strong>（{item.display}）：{item.reason}
+            </li>
+          {/each}
+        </ul>
+        <button type="button" class="plain" data-testid="snip-hotkey-restore-defaults" onclick={() => void restoreDefaultHotkeys()}>一键恢复默认</button>
+      </div>
     {/if}
     {#if hotkeySummary.state === "error"}
       <p class="set-note hotkey-warn hotkey-unknown" role="status" data-testid="snip-hotkey-unknown">
@@ -551,6 +598,28 @@
   }
 
   .hotkey-unknown { display: flex; align-items: center; gap: 8px; justify-content: space-between; }
+
+  .hotkey-matrix {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin: 0 12px 10px;
+    padding: 8px 10px;
+    border: 1px solid color-mix(in srgb, var(--danger) 35%, transparent);
+    border-radius: var(--r-control);
+    background: var(--danger-tint);
+    color: var(--ink-2);
+    font-size: 11.5px;
+    line-height: 1.5;
+  }
+
+  .hotkey-matrix-title { margin: 0; color: var(--danger); font-weight: 500; }
+
+  .hotkey-matrix ul { margin: 0; padding-left: 16px; display: flex; flex-direction: column; gap: 2px; }
+
+  .hotkey-matrix li strong { color: var(--ink); font-weight: 500; }
+
+  .hotkey-matrix .plain { align-self: flex-start; }
 
   .plain {
     appearance: none;

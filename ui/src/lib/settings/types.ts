@@ -32,6 +32,8 @@ export type ToolbarPosition = "top" | "bottom" | "left" | "right";
 
 export interface GeneralSettings {
   launchAtStartup: boolean;
+  /// M24 · D5：首次使用引导已完成 / 跳过的标记（默认 false）。
+  onboardingCompleted: boolean;
 }
 
 export interface AppearanceSettings {
@@ -112,6 +114,8 @@ export interface ClipboardSettings {
   lockEnabled: boolean;
   /// M16.4 · G9 阶段 A：空闲自动锁定秒数（默认 300，30–3600）。
   lockTimeoutSecs: number;
+  /// M24 · D7：粘贴后保持弹窗打开（默认 false）。
+  pasteKeepOpen: boolean;
 }
 
 /// 面板最后位置（M16.4 · G13）：`panel.lastPosition`。

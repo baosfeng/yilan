@@ -2,6 +2,10 @@
 html.snip-window, html.snip-window body { background: transparent; }
 
 .overlay-root { position: fixed; inset: 0; overflow: hidden; background: transparent; cursor: crosshair; }
+/* 原型 body 底座：tabular-nums + font-synthesis:none（覆盖层文本数字等宽，与原型宽度一致）。 */
+.rd-snip { font-variant-numeric: tabular-nums; font-synthesis: none; }
+/* dev mock（?overlay=demo&demo=…）：按原型 free 画布固定 1280×800，便于 parity 对表。 */
+.rd.rd-snip.snip-free.overlay-root.is-mock { position: relative; inset: auto; width: 1280px; height: 800px; }
 .snip-backdrop { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: fill; pointer-events: none; user-select: none; -webkit-user-drag: none; }
 canvas.stage { display: block; width: 100%; height: 100%; outline: none; /* 透明 WKWebView 里 canvas 不提升为独立图层时首帧可能不合成。 */ transform: translateZ(0); will-change: transform; }
 /* 独立浮层窗口（截图历史 / 贴图管理）：真实窗口里铺满透明窗口，去掉原型模拟桌面的背景与绝对偏移。 */

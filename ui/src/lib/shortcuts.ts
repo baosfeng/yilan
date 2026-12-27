@@ -11,7 +11,7 @@ import {
 } from "./settings/hotkey.ts";
 import type { Hotkey, Settings } from "./settings/types";
 
-export type ShortcutGroupId = "global" | "clipboard" | "snip" | "ocr" | "pin" | "history" | "settings";
+export type ShortcutGroupId = "global" | "panel" | "tray" | "clipboard" | "clipboardPage" | "snip" | "ocr" | "pin" | "history" | "settings";
 
 export interface ShortcutRow {
   keys: string[];
@@ -29,15 +29,16 @@ export interface ShortcutGroup {
 export type ShortcutSettings = Pick<Settings, "clipboard" | "snip">;
 
 /// 历史剪贴板弹窗（ClipboardPopup）真实处理且可达的键位；小节名沿用原型 popup-actions 速查。
-/// 独立剪贴板页面（ClipboardPage）的 Quick Mode / P 收藏 / ⌘⇧M / ⌘V 粘贴选中不在此列，也不在弹窗速查与全局速查宣传。
+/// 独立剪贴板页面（ClipboardPage）的键位单列一组（PAGE_ROWS），不混入弹窗组。
 const POPUP_ROWS: ShortcutRow[] = [
   { keys: ["↑↓", "←→"], label: "选择上一张 / 下一张；滚轮 / 触摸板移动选中", section: "选择与导航" },
   { keys: ["Home", "End"], label: "首张 / 末张（⌘↑ / ⌘↓ 等效）", section: "选择与导航" },
+  { keys: ["PageUp/PageDown"], label: "上移 / 下移 5 张", section: "选择与导航" },
   { keys: ["⌘←/→"], label: "切换集合", section: "选择与导航" },
   { keys: ["Tab"], label: "搜索框 ↔ 卡片区（浮层打开时 Tab 在浮层内循环）", section: "选择与导航" },
   { keys: ["⇧←/→"], label: "卡片区焦点时加入粘贴队列（多选）", section: "选择与导航" },
-  { keys: ["↵"], label: "粘贴到前台光标", section: "粘贴与快贴" },
-  { keys: ["⇧↵"], label: "粘贴为纯文本（⌥↵ 保留为别名）", section: "粘贴与快贴" },
+  { keys: ["↵"], label: "粘贴到前台光标（开启「粘贴后保持打开」时弹窗不收起，可连续粘贴）", section: "粘贴与快贴" },
+  { keys: ["⇧↵"], label: "粘贴为纯文本（⌥↵ 保留为别名；开启「粘贴后保持打开」时同样不收起）", section: "粘贴与快贴" },
   { keys: ["⌘↵"], label: "仅复制并关闭弹窗", section: "粘贴与快贴" },
   { keys: ["⌘1–9"], label: "快贴第 N 张（设置开启后生效；关闭时角标隐藏、按键给 toast）", section: "粘贴与快贴" },
   { keys: ["⌥⌘1–9"], label: "纯文本快贴第 N 张", section: "粘贴与快贴" },
@@ -45,7 +46,7 @@ const POPUP_ROWS: ShortcutRow[] = [
   { keys: ["?"], label: "打开速查（只在焦点不处于输入框时触发）", section: "搜索与输入" },
   { keys: ["输入框内"], label: "? ← → Home End ⇧←→ 是文本 / 字符输入，不被列表拦截；↑↓ 仍移动列表选中", section: "搜索与输入" },
   { keys: ["空格"], label: "打开 / 关闭预览", section: "预览与管理" },
-  { keys: ["⌘D"], label: "收藏 toggle · 不重排", section: "预览与管理" },
+  { keys: ["⌘D"], label: "收藏 toggle · 按置顶设置重排（保持当前选中）", section: "预览与管理" },
   { keys: ["⌘E", "⌘R"], label: "编辑文本 / 重命名", section: "预览与管理" },
   { keys: ["⌘S"], label: "把选中文本存为片段", section: "预览与管理" },
   { keys: ["Delete"], label: "移入最近删除（⌘Z 撤销）", section: "预览与管理" },
@@ -55,12 +56,37 @@ const POPUP_ROWS: ShortcutRow[] = [
   { keys: ["Esc"], label: "只关当前浮层并把焦点还给主区；逐层：浮层 → 预览 → 清搜索 → 清筛选 → 关闭", section: "浮层与逐层关闭" },
 ];
 
+/// 独立剪贴板页面（ClipboardPage，主面板剪贴板页）真实处理的键位；与页面 onKeydown 逐条对齐。
+const PAGE_ROWS: ShortcutRow[] = [
+  { keys: ["↑↓", "←→"], label: "选择上一条 / 下一条", section: "选择与导航" },
+  { keys: ["Home", "End"], label: "首张 / 末张", section: "选择与导航" },
+  { keys: ["PageUp/PageDown"], label: "上移 / 下移 5 条", section: "选择与导航" },
+  { keys: ["Tab", "⇧Tab"], label: "切换筛选（全部 / 文本 / 图片 / 文件 / 收藏；焦点在列表或空白处时）", section: "选择与导航" },
+  { keys: ["⇧←/→"], label: "移动到相邻项并加入粘贴栈（多选）", section: "选择与导航" },
+  { keys: ["↵"], label: "粘贴选中项到当前应用", section: "粘贴与快贴" },
+  { keys: ["⇧↵"], label: "粘贴为纯文本", section: "粘贴与快贴" },
+  { keys: ["⌘V"], label: "粘贴选中项（搜索框聚焦时不触发）", section: "粘贴与快贴" },
+  { keys: ["⌘1–9"], label: "快贴第 N 条（设置开启后生效；关闭时给 toast）", section: "粘贴与快贴" },
+  { keys: ["⌘F"], label: "聚焦搜索框", section: "搜索与输入" },
+  { keys: ["⌘⇧M"], label: "切换搜索模式（混合 / 精确 / 模糊 / 正则）", section: "搜索与输入" },
+  { keys: ["?"], label: "打开速查（输入框聚焦时不触发）", section: "搜索与输入" },
+  { keys: ["P"], label: "收藏 / 取消收藏 · 按置顶设置重排", section: "预览与管理" },
+  { keys: ["⌘A"], label: "进入多选并全选（多选态下在全选 / 清空间切换；搜索框内为文本全选）", section: "多选" },
+  { keys: ["Space"], label: "多选态下切换当前项选中", section: "多选" },
+  { keys: ["Delete", "Backspace"], label: "移入最近删除（多选态批量删除）", section: "多选" },
+  { keys: ["Quick Mode"], label: "按住热键修饰键、重复按主键逐项下移，松开粘贴并关面板；Esc 取消", section: "Quick Mode" },
+  { keys: ["Esc"], label: "逐层：速查 / 浮层 → 清搜索 → 清筛选 → 收起面板", section: "关闭" },
+];
+
 /// 截图覆盖层（Overlay / Toolbar / 快速动作条）。
 const SNIP_ROWS: ShortcutRow[] = [
   { keys: ["↵"], label: "完成：保存并复制（多选区拼合；滚动截图手动模式完成）" },
-  { keys: ["⌘S", "⌘C", "⌘⇧C"], label: "保存 / 复制图像 / 仅复制（不落盘）" },
+  { keys: ["⌘S", "⌘⇧S", "⌘C", "⌘⇧C"], label: "保存 / 另存为（打开保存位置对话框，不受快速保存路径限制）/ 复制图像 / 仅复制（不落盘）" },
+  { keys: ["⌘L", "⌘I", "⌘U"], label: "长截图 / 贴纸 / 上传（工具条按钮带键位徽标）" },
+  { keys: ["↑", "↓", "←", "→", "⇧方向"], label: "方向键微调选区或选中标注对象 1px / Shift+方向 10px（夹在屏幕 / 选区内；无选区无选中忽略）" },
+  { keys: ["滚动中", "Enter", "Esc"], label: "滚动截图进行中：Enter 手动完成 · Esc 取消" },
   { keys: ["F1"], label: "显示 / 隐藏键位提示层（默认显示；当前工具键位徽标 + 高频动作）" },
-  { keys: ["Esc"], label: "取消截图 / 分层返回（先取消选中、清空多选区）；倒计时阶段取消倒计时" },
+  { keys: ["Esc"], label: "取消截图 / 分层返回（先取消选中、清空多选区）；倒计时阶段取消倒计时；滚动进行中取消" },
   { keys: ["Tab", "⇧Tab"], label: "切换窗口层 ↔ 控件层 / 上一个窗口（循环窗口）" },
   { keys: ["⌘Z", "⌘Y", "⌘⇧Z"], label: "撤销 / 重做 / 重做别名（macOS 标准）" },
   { keys: ["⌘⌫"], label: "清空全部标注（或点按钮，需确认；⌘Z 可撤销）" },
@@ -85,9 +111,9 @@ const PIN_ROWS: ShortcutRow[] = [
   { keys: ["⌘C", "⌘S"], label: "复制图像 / 保存" },
   { keys: ["⌘W", "Esc", "⇧Esc"], label: "关闭到恢复池 / 关闭 / 销毁（不进恢复池）" },
   { keys: ["Space"], label: "进入贴图再标注（完成写回贴图）" },
-  { keys: ["+ / −", "⌃ + / ⌃ −"], label: "缩放 / 透明度 ±0.1（中键重置缩放与透明度）" },
+  { keys: ["+ / −", "⌃ + / ⌃ −"], label: "放大 / 缩小 · 透明度 ±0.1（中键重置缩放与透明度；右键菜单独立项含禁用态）" },
   { keys: ["1–6"], label: "旋转 90° 顺 / 逆时针 · 水平 / 垂直镜像 · 灰度 / 反色" },
-  { keys: ["⌃⇧V", "⌘⇧C"], label: "找回穿透贴图或恢复关闭的 1 张 / 复制来源文本" },
+  { keys: ["⌃⇧V", "⌘⇧C"], label: "恢复已关闭贴图 / 找回穿透贴图 / 复制来源文本" },
 ];
 
 /// 截图历史浮层（history-gallery）。
@@ -107,9 +133,44 @@ const SETTINGS_ROWS: ShortcutRow[] = [
   { keys: ["Esc"], label: "录制快捷键时取消本次录制" },
 ];
 
+/// 主面板（D1）：键位只在 App 层统一处理（resolvePanelShortcut），页内不再各写一套。
+const PANEL_ROWS: ShortcutRow[] = [
+  { keys: ["⌘1–4"], label: "切换第 1–4 个页签：网络 / 额度 / Token / 系统（输入框聚焦时同样生效；IME 组合输入期间不触发；速查浮层打开时不触发）" },
+  { keys: ["⌘R"], label: "刷新当前页数据（网络 / 额度 / Token / 系统各自刷新；有浮层打开时不触发）" },
+  { keys: ["Esc"], label: "逐层关闭 / 收起：浮层 → 详情返回 → 主屏收起面板" },
+  { keys: ["?"], label: "打开快捷键速查（⌘/ 等效）" },
+  { keys: ["⌘,"], label: "打开设置窗口（与底带 ⚙ 设置入口同一深链）" },
+];
+
+/// 托盘 / 应用菜单（D2/D3）：菜单项文案带当前键位；热键设置变更后重建。
+function trayRows(settings: ShortcutSettings | null): ShortcutRow[] {
+  if (!settings) {
+    return [{ keys: ["—"], label: "设置读取中或读取失败；热键以设置页为准" }];
+  }
+  const hotkeys = settings.snip.hotkey;
+  return [
+    { keys: [formatHotkey(parseChord(hotkeys.region ?? ""))], label: "区域截图（托盘菜单写明「区域」）" },
+    { keys: [formatHotkey(parseChord(hotkeys.window ?? ""))], label: "窗口截图" },
+    { keys: [formatHotkey(parseChord(hotkeys.fullScreen ?? ""))], label: "全屏截图" },
+    { keys: [formatHotkey(parseChord(hotkeys.scroll ?? ""))], label: "滚动截图" },
+    { keys: [formatHotkey(parseChord(hotkeys.ocr ?? ""))], label: "OCR 识别" },
+    { keys: [formatHotkey(parseChord(hotkeys.pin ?? ""))], label: "截图并贴图" },
+    { keys: [formatHotkey(settings.clipboard.hotkey)], label: "剪贴板弹窗（托盘「剪贴板…」）" },
+    { keys: ["⌘,"], label: "设置…（应用菜单与托盘同一入口；已开则聚焦）" },
+    { keys: ["⌘W"], label: "关闭窗口（文件 › 关闭窗口；设置窗关闭 / 主面板收起）" },
+    { keys: ["⌘/"], label: "快捷键速查…（视图 › 快捷键速查，打开主面板速查浮层）" },
+    { keys: ["托盘"], label: "另有：主面板与四页直达 · 贴图管理… · 截图历史… · 退出；应用菜单含标准编辑菜单与隐藏一览（⌘H）" },
+  ];
+}
+
 /// 弹窗内速查只展示这一组（「历史剪贴板弹窗」）；与全局速查同源。
 export function popupShortcutGroup(): ShortcutGroup {
   return { id: "clipboard", title: "历史剪贴板弹窗", rows: POPUP_ROWS };
+}
+
+/// 独立剪贴板页面速查组；页面内 `?` 速查与全局速查共用这一份。
+export function pageShortcutGroup(): ShortcutGroup {
+  return { id: "clipboardPage", title: "独立剪贴板页面", rows: PAGE_ROWS };
 }
 
 function globalRows(settings: ShortcutSettings | null): ShortcutRow[] {
@@ -130,7 +191,10 @@ function globalRows(settings: ShortcutSettings | null): ShortcutRow[] {
 export function buildShortcutGroups(settings: ShortcutSettings | null): ShortcutGroup[] {
   return [
     { id: "global", title: "全局热键", rows: globalRows(settings) },
+    { id: "panel", title: "主面板", rows: PANEL_ROWS },
+    { id: "tray", title: "托盘 / 应用菜单", rows: trayRows(settings) },
     popupShortcutGroup(),
+    pageShortcutGroup(),
     { id: "snip", title: "截图覆盖层", rows: SNIP_ROWS },
     { id: "ocr", title: "OCR 结果面板", rows: OCR_ROWS },
     { id: "pin", title: "贴图窗口", rows: PIN_ROWS },

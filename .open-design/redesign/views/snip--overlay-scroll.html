@@ -421,6 +421,25 @@ html[data-theme="dark"] .rd-idx-theme .rd-ic-moon { display: inline; }
 .rd-sample-feedback { min-height: 18px; font-size: 11.5px; line-height: 1.5; color: var(--accent-ink); }
 .rd-sample-spacer { flex: 1 1 auto; }
 .rd-sample-footbar { padding-top: 8px; border-top: 1px solid var(--hairline); font-size: 11px; line-height: 1.5; color: var(--ink-3); }
+/* ---------- M24：页签 ⌘1–4 数字角标 / 底带快捷键提示 + 设置入口 ⚙ / 原型演示 toast 与收起态 ---------- */
+.rd-tab .rd-tab-key { flex: none; margin-left: 1px; font-size: 11px; font-weight: 500; line-height: 1; letter-spacing: 0; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.rd-tab:not([aria-disabled="true"]):hover .rd-tab-key, .rd-tab[aria-selected="true"] .rd-tab-key { color: var(--ink-2); }
+.rd-band-hint { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 4px; font-size: 11px; line-height: 1; color: var(--ink-2); white-space: nowrap; }
+.rd-band-hint kbd { display: inline-flex; align-items: center; height: 15px; padding: 0 4px; border: 1px solid var(--hairline); border-radius: 4px; background: var(--control); color: var(--ink-2); font: inherit; font-size: 11px; font-weight: 600; line-height: 1; box-shadow: var(--control-highlight); white-space: nowrap; }
+.rd-gear { flex: none; width: 28px; height: 28px; margin: -4px 0 0; padding: 0; border: 0; background: transparent; color: var(--ink-2); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+.rd-gear-box { width: 18px; height: 18px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--hairline); border-radius: 5px; background: var(--control); }
+.rd-gear-box .ic { width: 11px; height: 11px; stroke-width: 1.4; }
+.rd-gear:hover .rd-gear-box, .rd-gear:focus-visible .rd-gear-box { color: var(--ink); border-color: var(--hairline-strong); }
+.rd-gear:focus-visible, .rd-q:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 62%, transparent); outline-offset: 1px; border-radius: 6px; }
+.rd-toast { position: absolute; left: 50%; bottom: 34px; transform: translateX(-50%); z-index: 60; max-width: calc(100% - 24px); padding: 6px 10px; border: 1px solid var(--hairline); border-radius: 8px; background: var(--raised); color: var(--ink); font-size: 11.5px; line-height: 1.4; box-shadow: var(--shadow-pop), var(--control-highlight); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+.rd-toast[hidden] { display: none; }
+.rd-collapsed { position: absolute; inset: 0; z-index: 55; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 24px; text-align: center; background: var(--window-veil); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); color: var(--ink); }
+.rd-collapsed[hidden] { display: none; }
+.rd-collapsed .ic { width: 26px; height: 26px; color: var(--ink-3); }
+.rd-collapsed h2 { margin: 4px 0 0; font-size: 14px; font-weight: 700; line-height: 1.3; }
+.rd-collapsed p { margin: 0; max-width: 300px; font-size: 11.5px; line-height: 1.55; color: var(--ink-2); }
+.rd-collapsed button { appearance: none; margin-top: 6px; height: 30px; padding: 0 14px; border: 1px solid var(--hairline-strong); border-radius: 8px; background: var(--control); color: var(--ink); font: inherit; font-size: 12px; font-weight: 500; line-height: 1; cursor: pointer; box-shadow: var(--control-highlight); }
+.rd-collapsed button:hover { background: var(--fill); }
 
 /* ---- domains/billing.css ---- */
 /* 一览 · 重设计原型 · 额度二级域（scoped .rd-billing；供 instances / credential-dialog / usage-chart 使用） */
@@ -1431,6 +1450,72 @@ html[data-theme="dark"] .rd-idx-theme .rd-ic-moon { display: inline; }
 .rd-global .g-closed-hint[hidden] { display: none; }
 .rd-global [hidden] { display: none !important; }
 .rd-global .g-reopen[hidden], .rd-global .g-layer[hidden] { display: none !important; }
+
+/* ---------- M24：首次使用引导（onboarding，domain=global，作用域 .rd-global） ---------- */
+.rd-global .onb-sheet { width: min(404px, 100%); }
+.rd-global .onb-head { flex: none; display: flex; align-items: flex-start; gap: 8px; padding: 11px 14px 6px; }
+.rd-global .onb-head-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.rd-global .onb-kicker { font-size: 11px; line-height: 14px; letter-spacing: .03em; color: var(--ink-3); }
+.rd-global .onb-head h2 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: -.01em; line-height: 1.3; color: var(--ink); }
+.rd-global .onb-skip { appearance: none; flex: none; height: 28px; padding: 0 8px; border: 0; border-radius: 7px; background: transparent; color: var(--ink-2); font: inherit; font-size: 11.5px; line-height: 1; cursor: pointer; }
+.rd-global .onb-skip:hover { background: var(--fill); color: var(--ink); }
+.rd-global .onb-steps { flex: none; display: flex; align-items: center; gap: 4px; padding: 0 12px 6px 10px; }
+.rd-global .onb-step { appearance: none; flex: none; display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 6px; border: 0; border-radius: 7px; background: transparent; color: var(--ink-3); font: inherit; font-size: 11px; line-height: 1; white-space: nowrap; cursor: pointer; }
+.rd-global .onb-step:hover { color: var(--ink-2); background: var(--fill); }
+.rd-global .onb-dot { width: 16px; height: 16px; border-radius: 50%; border: 1px solid var(--hairline-strong); background: var(--control); color: var(--ink-3); font-size: 11px; font-weight: 600; line-height: 1; display: inline-flex; align-items: center; justify-content: center; }
+.rd-global .onb-step.is-done { color: var(--ink-2); }
+.rd-global .onb-step.is-done .onb-dot { border-color: transparent; background: var(--accent-tint); color: var(--accent-ink); }
+.rd-global .onb-step.is-current { color: var(--ink); font-weight: 600; }
+.rd-global .onb-step.is-current .onb-dot { border-color: transparent; background: var(--accent-solid); color: var(--on-accent); }
+.rd-global .onb-step-line { flex: 1 1 auto; height: 1px; background: var(--hairline); }
+.rd-global .onb-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 2px 14px 8px; scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--ink-3) 40%, transparent) transparent; }
+.rd-global .onb-pane { display: flex; flex-direction: column; gap: 6px; }
+.rd-global .onb-lead { margin: 0; font-size: 12px; line-height: 1.5; color: var(--ink-2); }
+.rd-global .onb-sec-head { display: flex; align-items: baseline; gap: 8px; margin-top: 2px; }
+.rd-global .onb-sec-head h3 { margin: 0; font-size: 11.5px; font-weight: 600; color: var(--ink-2); }
+.rd-global .onb-count { margin-left: auto; font-size: 11px; color: var(--ink-3); white-space: nowrap; }
+.rd-global .onb-perms, .rd-global .onb-hotkeys, .rd-global .onb-keys { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.rd-global .onb-perm { display: flex; align-items: center; gap: 7px; padding: 6px 0; border-bottom: 1px solid var(--hairline); }
+.rd-global .onb-perm:last-child { border-bottom: 0; }
+.rd-global .onb-perm-ico { flex: none; width: 24px; height: 24px; border-radius: 7px; background: var(--fill); color: var(--ink-2); display: inline-flex; align-items: center; justify-content: center; }
+.rd-global .onb-perm-ico .ic { width: 14px; height: 14px; }
+.rd-global .onb-perm-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
+.rd-global .onb-perm-name { font-size: 12px; font-weight: 500; line-height: 16px; color: var(--ink); white-space: nowrap; }
+.rd-global .onb-perm-desc { font-size: 11px; line-height: 14px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rd-global .onb-chip { flex: none; display: inline-flex; align-items: center; justify-content: center; height: 20px; min-width: 28px; padding: 0 6px; border-radius: 5px; font-size: 11px; font-weight: 600; line-height: 1; white-space: nowrap; }
+.rd-global .onb-chip.ok { background: var(--success-tint); color: var(--success); }
+.rd-global .onb-chip.warn { background: var(--warning-tint); color: var(--warning); }
+.rd-global .onb-chip.muted { background: var(--fill); color: var(--ink-3); font-weight: 500; }
+.rd-global .onb-mini { appearance: none; flex: none; height: 28px; padding: 0 7px; border: 1px solid var(--hairline); border-radius: 6px; background: var(--control); color: var(--ink-2); font: inherit; font-size: 11px; line-height: 1; white-space: nowrap; cursor: pointer; box-shadow: var(--control-highlight); }
+.rd-global .onb-mini:hover { color: var(--ink); border-color: var(--hairline-strong); }
+.rd-global .onb-mini.is-attn { border-color: color-mix(in srgb, var(--accent) 45%, transparent); color: var(--accent-ink); font-weight: 600; }
+.rd-global .onb-note { margin: 2px 0 0; font-size: 11px; line-height: 1.5; color: var(--ink-3); }
+.rd-global .onb-hk { display: flex; align-items: center; gap: 6px; padding: 2px 0; border-bottom: 1px solid var(--hairline); min-height: 32px; }
+.rd-global .onb-hk:last-child { border-bottom: 0; }
+.rd-global .onb-hk.is-reset .onb-hk-keys kbd { border-color: var(--accent); color: var(--accent-ink); }
+.rd-global .onb-hk-name { flex: 1 1 auto; min-width: 0; font-size: 12px; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rd-global .onb-hk-keys { flex: none; }
+.rd-global .onb-hk-keys kbd, .rd-global .onb-key-card kbd { font-family: var(--font-mono); font-size: 11px; font-weight: 500; line-height: 1.35; padding: 1px 5px; border-radius: 5px; border: 1px solid var(--hairline); background: var(--control); box-shadow: var(--control-highlight); color: var(--ink); white-space: nowrap; }
+.rd-global .onb-warn { display: flex; align-items: flex-start; gap: 6px; margin-top: 2px; padding: 7px 8px; border: 1px solid color-mix(in srgb, var(--warning) 34%, transparent); border-radius: 8px; background: var(--warning-tint); color: var(--ink-2); font-size: 11px; line-height: 1.5; }
+.rd-global .onb-warn .ic { flex: none; width: 13px; height: 13px; margin-top: 1px; color: var(--warning); }
+.rd-global .onb-warn b { color: var(--ink); font-weight: 600; }
+.rd-global .onb-key-card { display: flex; align-items: center; gap: 8px; margin-bottom: 5px; padding: 7px 9px; border: 1px solid var(--hairline); border-radius: 8px; background: var(--control); }
+.rd-global .onb-keys .onb-key-card:last-child { margin-bottom: 0; }
+.rd-global .onb-key-card kbd { flex: none; min-width: 44px; text-align: center; font-size: 12px; padding: 3px 6px; }
+.rd-global .onb-key-card > span { display: flex; flex-direction: column; min-width: 0; }
+.rd-global .onb-key-card b { font-size: 12px; font-weight: 600; line-height: 16px; color: var(--ink); }
+.rd-global .onb-key-card small { font-size: 11px; line-height: 14px; color: var(--ink-3); }
+.rd-global .onb-pane > .onb-btn { align-self: flex-start; }
+.rd-global .onb-foot { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 7px 14px 9px; border-top: 1px solid var(--hairline); background: var(--raised); }
+.rd-global .onb-step-label { flex: 1 1 auto; min-width: 0; font-size: 11px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rd-global .onb-foot-actions { flex: none; display: inline-flex; align-items: center; gap: 6px; }
+.rd-global .onb-btn { appearance: none; display: inline-flex; align-items: center; justify-content: center; height: 30px; padding: 0 12px; border: 1px solid var(--hairline); border-radius: 8px; background: var(--control); color: var(--ink); font: inherit; font-size: 12px; font-weight: 500; line-height: 1; white-space: nowrap; cursor: pointer; box-shadow: var(--control-highlight); }
+.rd-global .onb-btn:hover { border-color: var(--hairline-strong); background: var(--fill); }
+.rd-global .onb-btn.primary { border-color: transparent; background: var(--accent-solid); color: var(--on-accent); font-weight: 600; box-shadow: none; }
+.rd-global .onb-btn.primary:hover { background: var(--accent-solid-hover); color: var(--on-accent); }
+.rd-global .onb-btn[hidden], .rd-global .onb-mini[hidden] { display: none !important; }
+.rd-global .onb-toast { position: absolute; left: 50%; bottom: 52px; transform: translateX(-50%); z-index: 5; max-width: calc(100% - 28px); padding: 5px 10px; border: 1px solid var(--hairline); border-radius: 8px; background: var(--raised); color: var(--ink); font-size: 11px; line-height: 1.4; box-shadow: var(--shadow-pop), var(--control-highlight); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rd-global .onb-toast[hidden] { display: none !important; }
 
 /* ---- domains/panel-billing.css ---- */
 /* 一览 · 重设计原型 · 额度主屏 / 单卡展开 / 合并卡展开（domain=panel，作用域 .rd-panel）
@@ -2566,7 +2651,7 @@ html[data-theme="dark"] .rd-snip { --desk-base: #141821; --pin-paper: #26272d; }
 .rd-snip .spec-badge.warn { background: rgba(255, 159, 10, 0.16); border-color: rgba(255, 159, 10, 0.34); color: #ffc266; }
 .rd-snip .spec-head .sp { flex: 1 1 auto; }
 .rd-snip .spec-head p { margin: 0; font-size: 11.5px; color: var(--hud-ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.rd-snip .spec-grid { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.rd-snip .spec-grid { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: minmax(0, 0.72fr) minmax(0, 1fr); gap: 10px; }
 .rd-snip .spec-card { min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: 5px; padding: 11px 14px; border-radius: 13px; background: rgba(255, 255, 255, 0.055); border: 1px solid rgba(255, 255, 255, 0.1); color: var(--hud-ink); font-size: 11.5px; line-height: 1.45; }
 .rd-snip .spec-h { display: flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; white-space: nowrap; }
 .rd-snip .spec-h .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--hud-accent); box-shadow: 0 0 0 3px rgba(10, 132, 255, 0.22); flex: none; }
@@ -2654,6 +2739,12 @@ html[data-theme="dark"] .rd-snip { --desk-base: #141821; --pin-paper: #26272d; }
 .rd-snip .hg-menu-item:focus-visible, .rd-snip .hg-more:focus-visible, .rd-snip .hg-menu .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .rd-snip .hg-row .hg-more.open { color: var(--accent-ink); }
 .rd-snip .tb-tool:focus-visible, .rd-snip .tb-action:focus-visible, .rd-snip .tb-text-btn:focus-visible, .rd-snip .tb-hint-toggle:focus-visible { outline: 2px solid #ffffff; outline-offset: 1px; }
+
+/* ---------- M24 易用性：工具条快捷动作键位徽标（对齐 Toolbar.svelte tb-key）/ 贴图菜单独立项禁用态 ---------- */
+.rd-snip .snip-toolbar .tb-key { display: inline-flex; align-items: center; justify-content: center; height: 13px; min-width: 13px; margin-right: 4px; padding: 0 3px; border: 1px solid var(--hud-line); border-radius: 3px; background: var(--hud-fill); color: inherit; font: 600 9.5px/1 var(--font-ui); white-space: nowrap; flex: none; }
+.rd-snip .pm-item:disabled { opacity: 0.38; cursor: default; }
+.rd-snip .pm-item:disabled:hover { background: transparent; }
+.rd-snip .pm-item:focus-visible { outline: 2px solid var(--hud-accent); outline-offset: -2px; }
 
 /* ---- domains/system.css ---- */
 /* =====================================================================
@@ -3259,9 +3350,9 @@ html[data-theme="dark"] .rd-snip { --desk-base: #141821; --pin-paper: #26272d; }
 <div class="snip-desk" aria-hidden="true" data-od-id="osc-desk"><div class="snip-menubar" aria-hidden="true"><span class="mb-app"><span class="mb-logo"></span>一览</span><span class="mb-items"><span>文件</span><span>编辑</span><span>显示</span><span>窗口</span><span>帮助</span></span><span class="mb-right"><svg class="mb-ic" viewBox="0 0 16 16"><path d="M2 6.4a9 9 0 0 1 12 0M4.4 9a5.6 5.6 0 0 1 7.2 0M6.8 11.4a2.4 2.4 0 0 1 2.4 0"/><circle cx="8" cy="13" r=".6" fill="currentColor" stroke="none"/></svg><svg class="mb-ic" viewBox="0 0 16 16"><rect x="1.5" y="4.5" width="11" height="7" rx="1.8"/><path d="M14.5 7v2"/><rect x="3.2" y="6.2" width="6" height="3.6" rx=".6" fill="currentColor" stroke="none"/></svg><span>12月23日 周三 21:36</span></span></div><div class="snip-dockbar" aria-hidden="true"><span class="dk dk-1">览</span><span class="dk dk-2"><svg viewBox="0 0 16 16"><path d="M3 4.5 6.5 8 3 11.5M8 11.5h5"/></svg></span><span class="dk dk-3"><svg viewBox="0 0 16 16"><path d="M4.5 2.5h5l2.5 2.5v8.5h-7.5zM9.5 2.5V5H12"/></svg></span><span class="dk dk-4"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/><path d="M2.8 8h10.4M8 2.6c3 3.2 3 7.6 0 10.8M8 2.6c-3 3.2-3 7.6 0 10.8"/></svg></span><span class="dk dk-5"><svg viewBox="0 0 16 16"><rect x="2.5" y="3.5" width="11" height="9" rx="1.6"/><path d="m3 11 3.2-3.2 2.4 2.2 2-2.4L13 10"/></svg></span><span class="dk-sep"></span><span class="dk dk-6"><svg viewBox="0 0 16 16"><path d="M3.5 5h9M6 5V3.5h4V5M4.5 5l.6 8h5.8l.6-8"/></svg></span></div><div class="snip-mockwin snip-windoc" data-win="doc" style="left:140px;top:66px;width:1000px;height:620px" aria-hidden="true"><div class="mk-bar"><span class="mk-dots"><i></i><i></i><i></i></span><span class="mk-title">发布说明 v0.4.2 — 文稿</span><span class="mk-bar-meta">已编辑</span></div><div class="mk-doc"><h2>一览 v0.4.2 发布说明</h2><div class="meta">今天 21:12 · 2 个文件夹 · 14 次编辑</div><p>这次更新把截图从主面板里独立出来：按下热键先冻结整屏，再在屏幕桌面上框选、标注、识别或贴图。主面板不再承担截图页，只保留截图历史与贴图管理入口。</p><ul><li>屏幕冻结覆盖层：拖拽框选、窗口与控件吸附、放大镜取色</li><li>标注工具条 18 种工具，支持撤销重做与对象复制</li><li>本地 Vision OCR：文本块、二维码、隐私候选一键马赛克</li><li>滚动长截图、多选拼合、OCR 后贴图结果</li></ul><p>验证记录：主面板五个页签中不再出现「截图」，截图入口只走热键、托盘菜单与截图历史浮层。</p><div class="code">yilan snip --mode region --annotate --output ~/Pictures/Yilan/</div><p>贴图分组显隐与点击穿透可用 ⌃⇧V 找回。</p></div></div></div>
 <div class="snip-sel" data-sel style="left:210px;top:96px;width:760px;height:430px" data-od-id="osc-sel"><i class="hd nw"></i><i class="hd n"></i><i class="hd ne"></i><i class="hd e"></i><i class="hd se"></i><i class="hd s"></i><i class="hd sw"></i><i class="hd w"></i><span class="size-tag" data-sizetag data-od-id="osc-size-tag">760 × 430 · 滚动区域</span></div>
 <div class="scroll-preview" data-preview hidden style="left:350px;top:96px;width:520px;height:440px" data-od-id="osc-preview"><div class="scroll-seg-item"><b>段 1</b><span>1280 × 640 px</span><i></i><i class="s"></i></div><div class="scroll-seg-item"><b>段 2</b><span>1280 × 640 px</span><i></i><i class="s"></i></div><div class="scroll-seg-item"><b>段 3</b><span>1280 × 640 px</span><i></i><i class="s"></i></div><div class="scroll-seg-item"><b>段 4</b><span>1280 × 640 px</span><i></i><i class="s"></i></div><div class="scroll-seg-item"><b>段 5</b><span>1280 × 640 px</span><i></i><i class="s"></i></div></div>
-<div class="snip-hint" data-od-id="osc-hint"><span>滚动长截图 · 选区内向下滚动</span><span class="sep"></span><span class="dim" data-phase-label data-od-id="osc-phase-label">进行中</span></div>
+<div class="snip-hint" data-od-id="osc-hint"><span>滚动长截图 · 选区内向下滚动</span><span class="sep"></span><span>Enter 手动完成 · Esc 取消</span><span class="sep"></span><span>方向键微调选区 1px · Shift+方向 10px</span><span class="sep"></span><span>⌘L 长截图 · ⌘I 贴纸 · ⌘U 上传 · ⌘⇧S 另存为</span><span class="sep"></span><span class="dim" data-phase-label data-od-id="osc-phase-label">进行中</span></div>
 <div class="ov-stage" data-stage style="cursor:ns-resize" data-od-id="osc-stage"></div>
-<div class="scroll-card" data-scroll-card role="status" data-od-id="osc-card"><div data-sc="running" data-od-id="osc-state-running"><div class="scroll-status running"><span class="scroll-dot"></span><span class="scroll-title">滚动截图进行中…</span><span class="scroll-meta" data-mode-label>自动</span><span class="scroll-meta">已拼 — px</span><span class="scroll-mode-seg" role="group" aria-label="滚动模式"><button type="button" class="on" data-mode="auto">自动</button><button type="button" data-mode="manual">手动</button><button type="button" data-mode="up">向上</button></span></div><div class="scroll-line" data-mode-line>正在逐段抓取并拼接 · Esc 停止并保留已抓段</div><div class="scroll-line dim" data-mode-dim>Esc 停止并保留已抓段</div><div class="scroll-actions"><button type="button" class="primary" data-sc-finish>停止并保留已抓段</button></div></div><div data-sc="done" hidden data-od-id="osc-state-done"><div class="scroll-status success"><span class="scroll-dot"></span><span class="scroll-title">滚动截图完成</span><span class="scroll-meta">自动</span><span class="scroll-meta">已拼 3200 px</span></div><div class="scroll-line strong">已拼接 5 段 · 1280×3200 像素</div><div class="scroll-line dim">高度 3200 px · 已落盘并复制</div><div class="scroll-line">已保存到 ~/Pictures/Yilan/Snip_2026-12-23_21-36-12.png</div><div class="scroll-path" title="~/Pictures/Yilan/Snip_2026-12-23_21-36-12.png">~/Pictures/Yilan/Snip_2026-12-23_21-36-12.png</div><div class="scroll-actions"><button type="button" data-sc-dismiss>关闭提示</button><button type="button" class="primary" data-sc-end>结束</button></div></div></div>
+<div class="scroll-card" data-scroll-card role="status" data-od-id="osc-card"><div data-sc="running" data-od-id="osc-state-running"><div class="scroll-status running"><span class="scroll-dot"></span><span class="scroll-title">滚动截图进行中…</span><span class="scroll-meta" data-mode-label>自动</span><span class="scroll-meta">已拼 — px</span><span class="scroll-mode-seg" role="group" aria-label="滚动模式"><button type="button" class="on" data-mode="auto">自动</button><button type="button" data-mode="manual">手动</button><button type="button" data-mode="up">向上</button></span></div><div class="scroll-line" data-mode-line>正在逐段抓取并拼接 · Enter 手动完成 · Esc 取消</div><div class="scroll-line dim" data-mode-dim>已抓段自动拼接为长图</div><div class="scroll-actions"><button type="button" data-sc-cancel>取消（Esc）</button><button type="button" class="primary" data-sc-finish>手动完成（Enter）</button></div></div><div data-sc="done" hidden data-od-id="osc-state-done"><div class="scroll-status success"><span class="scroll-dot"></span><span class="scroll-title">滚动截图完成</span><span class="scroll-meta">自动</span><span class="scroll-meta">已拼 3200 px</span></div><div class="scroll-line strong">已拼接 5 段 · 1280×3200 像素</div><div class="scroll-line dim">高度 3200 px · 已落盘并复制</div><div class="scroll-line">已保存到 ~/Pictures/Yilan/Snip_2026-12-23_21-36-12.png</div><div class="scroll-path" title="~/Pictures/Yilan/Snip_2026-12-23_21-36-12.png">~/Pictures/Yilan/Snip_2026-12-23_21-36-12.png</div><div class="scroll-actions"><button type="button" data-sc-dismiss>关闭提示</button><button type="button" class="primary" data-sc-end>结束</button></div></div></div>
 <div class="demo-seg " data-demo-only="true" data-rd-chrome="demo-only"><span class="demo-label">演示</span><button type="button" data-demo="running" aria-pressed="true">进行中</button><button type="button" data-demo="done" aria-pressed="false">已完成</button></div>
 <div class="snip-toast top" data-toast role="status" aria-live="polite" data-od-id="osc-toast"></div>
 </div>
@@ -3275,15 +3366,23 @@ function toast(msg){var t=q('[data-toast]');if(!t)return;t.textContent=msg;t.cla
 function on(el,ev,fn,opt){if(el)el.addEventListener(ev,fn,opt||false);}
 function pt(e){var r=root.getBoundingClientRect();return {x:Math.round(e.clientX-r.left),y:Math.round(e.clientY-r.top)};}
 var phase='running',mode='auto',sel=q('[data-sel]'),prev=q('[data-preview]'),card=q('[data-scroll-card]'),label=q('[data-phase-label]');
-var MODES={auto:{label:'自动',line:'正在逐段抓取并拼接 · Esc 停止并保留已抓段',dim:'Enter 完成 · 已抓段自动拼接为长图'},manual:{label:'手动',line:'请滚动页面，定时抓帧并拼接',dim:'Enter 完成 · Esc 停止（保留已拼段）'},up:{label:'向上',line:'向上滚动并逐段拼接 · Esc 停止并保留已抓段',dim:'Enter 完成 · 已抓段自动拼接为长图'}};
+var MODES={auto:{label:'自动',line:'正在逐段抓取并拼接 · Enter 手动完成 · Esc 取消',dim:'已抓段自动拼接为长图'},manual:{label:'手动',line:'请滚动页面，定时抓帧并拼接 · Enter 手动完成 · Esc 取消',dim:'停止滚动后按 Enter 完成'},up:{label:'向上',line:'向上滚动并逐段拼接 · Enter 手动完成 · Esc 取消',dim:'已抓段自动拼接为长图'}};
 function setMode(m){mode=m;var d=MODES[m];q('[data-mode-label]').textContent=d.label;q('[data-mode-line]').textContent=d.line;q('[data-mode-dim]').textContent=d.dim;qa('.scroll-mode-seg [data-mode]').forEach(function(b){b.classList.toggle('on',b.getAttribute('data-mode')===m);});}
 function setPhase(p){phase=p;card.hidden=false;root.classList.remove('is-ended');label.textContent=p==='running'?'进行中':'已完成';qa('[data-sc]').forEach(function(el){el.hidden=el.getAttribute('data-sc')!==p;});sel.hidden=p!=='running';prev.hidden=p!=='done';qa('.demo-seg [data-demo]').forEach(function(b){b.setAttribute('aria-pressed',b.getAttribute('data-demo')===p?'true':'false');});}
 qa('.scroll-mode-seg [data-mode]').forEach(function(b){on(b,'click',function(){setMode(b.getAttribute('data-mode'));toast('滚动模式：'+MODES[b.getAttribute('data-mode')].label);});});
 qa('.demo-seg [data-demo]').forEach(function(b){on(b,'click',function(){setPhase(b.getAttribute('data-demo'));if(b.getAttribute('data-demo')==='done')toast('已拼接 5 段 · 1280×3200 像素 · 已落盘并复制');else toast('滚动截图进行中… 已拼 — px');});});
-on(q('[data-sc-finish]'),'click',function(){setPhase('done');toast('已停止并保留 5 段 · 1280×3200 像素 · 已落盘并复制');});
+on(q('[data-sc-finish]'),'click',function(){setPhase('done');toast('Enter 手动完成 · 已拼接 5 段 · 1280×3200 像素 · 已落盘并复制');});
 on(q('[data-sc-dismiss]'),'click',function(){card.hidden=true;root.classList.add('is-scroll-dismissed');toast('提示已关闭 · 长图已保存并可继续粘贴（Enter 结束）');});
 on(q('[data-sc-end]'),'click',function(){card.hidden=true;prev.hidden=true;sel.hidden=true;root.classList.add('is-ended');toast('滚动截图已结束 · 1280×3200 已复制到剪贴板');});
-on(window,'keydown',function(e){if(e.key==='Escape'){if(phase==='running'){setPhase('done');toast('Esc 已停止滚动 · 保留已抓段并拼接为 5 段');}else{root.classList.add('is-ended');card.hidden=true;prev.hidden=true;sel.hidden=true;toast('滚动截图已结束');}}else if(e.key==='Enter'){if(phase==='running')setPhase('done');else{root.classList.add('is-ended');card.hidden=true;prev.hidden=true;sel.hidden=true;toast('已完成滚动截图');}}});
+function cancelScroll(){root.classList.add('is-ended');card.hidden=true;prev.hidden=true;sel.hidden=true;toast('已取消滚动截图 · 未保存（Esc）');}
+on(q('[data-sc-cancel]'),'click',cancelScroll);
+function nudgeScrollSel(e){if(sel.hidden)return false;var dx=(e.key==='ArrowRight'?1:e.key==='ArrowLeft'?-1:0),dy=(e.key==='ArrowDown'?1:e.key==='ArrowUp'?-1:0);if(!dx&&!dy)return false;var step=e.shiftKey?10:1,x=(parseFloat(sel.style.left)||0)+dx*step,y=(parseFloat(sel.style.top)||0)+dy*step,b=root.getBoundingClientRect();x=Math.max(0,Math.min(b.width-sel.offsetWidth,x));y=Math.max(0,Math.min(b.height-sel.offsetHeight,y));sel.style.left=x+'px';sel.style.top=y+'px';e.preventDefault();toast('选区微调 '+step+'px · ('+Math.round(x)+', '+Math.round(y)+')');return true;}
+on(window,'keydown',function(e){
+  if(e.metaKey||e.ctrlKey){var k=e.key.toLowerCase();if(k==='s'&&e.shiftKey){e.preventDefault();toast('打开保存对话框 · 另存为…（⌘⇧S）');return;}if(k==='i'){e.preventDefault();toast('选择贴纸文件（PNG / JPEG，≤ 2 MB · ⌘I）');return;}if(k==='u'){e.preventDefault();toast('正在上传截图…（⌘U）');return;}return;}
+  if(e.key==='Escape'){if(phase==='running'){cancelScroll();}else{root.classList.add('is-ended');card.hidden=true;prev.hidden=true;sel.hidden=true;toast('滚动截图已结束');}return;}
+  if(e.key==='Enter'){if(phase==='running'){setPhase('done');toast('Enter 手动完成 · 已拼接 5 段 · 1280×3200 像素');}else{root.classList.add('is-ended');card.hidden=true;prev.hidden=true;sel.hidden=true;toast('已完成滚动截图');}return;}
+  if(/^Arrow(Left|Right|Up|Down)$/.test(e.key)){if(phase==='running')nudgeScrollSel(e);}
+});
 setMode('auto');setPhase('running');
 })();
 </script>
@@ -3367,6 +3466,106 @@ setMode('auto');setPhase('running');
     if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable)) return;
     var link = document.querySelector("a.rd-q[href]");
     if (link) { e.preventDefault(); window.location.href = link.getAttribute("href"); }
+  });
+
+  // ---------- M24：主面板快捷键（⌘1–4 切页签 · ⌘R 刷新 · Esc 收起 · ⚙ 设置入口）原型演示 ----------
+  var toastTimer = 0;
+  function showToast(win, text) {
+    if (!win) return;
+    var el = win.querySelector(".rd-toast");
+    if (!el) {
+      el = document.createElement("div");
+      el.className = "rd-toast";
+      el.setAttribute("role", "status");
+      el.setAttribute("aria-live", "polite");
+      el.setAttribute("data-rd-chrome", "demo-only");
+      win.appendChild(el);
+    }
+    el.textContent = text;
+    el.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { el.hidden = true; }, 2000);
+  }
+
+  function overlayOpen(win) {
+    return !!win.querySelector(".g-layer:not([hidden]), .onb-layer:not([hidden])");
+  }
+
+  function collapsedHost(win) {
+    var el = win.querySelector(".rd-collapsed");
+    if (el) return el;
+    el = document.createElement("div");
+    el.className = "rd-collapsed";
+    el.hidden = true;
+    el.setAttribute("data-rd-chrome", "demo-only");
+    el.innerHTML = '<svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.8" y="2.6" width="12.4" height="8.4" rx="1.8"/><path d="M5.2 13.4h5.6M8 11v2.4"/></svg>'
+      + '<h2>面板已收起</h2>'
+      + '<p>Esc 逐层关闭：浮层 → 详情返回 → 主屏收起面板。实际应用由 App 层隐藏窗口；再次唤起用托盘或全局热键（原型演示）。</p>'
+      + '<button type="button" data-rd-restore>恢复面板</button>';
+    win.appendChild(el);
+    el.querySelector("[data-rd-restore]").addEventListener("click", function () { restore(win); });
+    return el;
+  }
+
+  function collapse(win) {
+    var el = collapsedHost(win);
+    el.hidden = false;
+    win.classList.add("rd-win-collapsed");
+    var btn = el.querySelector("[data-rd-restore]");
+    if (btn) btn.focus({ preventScroll: true });
+  }
+
+  function restore(win) {
+    var el = win.querySelector(".rd-collapsed");
+    if (el) el.hidden = true;
+    win.classList.remove("rd-win-collapsed");
+    var tab = win.querySelector('.rd-tab[aria-selected="true"]:not([aria-disabled="true"])');
+    if (tab) tab.focus({ preventScroll: true });
+  }
+
+  document.addEventListener("click", function (e) {
+    var btn = e.target && e.target.closest ? e.target.closest("[data-rd-settings]") : null;
+    if (!btn) return;
+    var win = btn.closest(".rd-win");
+    if (!win) return;
+    showToast(win, "打开设置（⌘, · 原型演示：设置窗由 M17 设置原型承载）");
+  });
+
+  document.addEventListener("keydown", function (e) {
+    if (e.defaultPrevented) return;
+    if (e.isComposing || e.keyCode === 229) return;
+    var win = document.querySelector(".rd-win");
+    if (!win) return;
+    var mod = e.metaKey || e.ctrlKey;
+    if (e.key === "Escape" && !mod && !e.altKey) {
+      if (overlayOpen(win)) return;
+      e.preventDefault();
+      if (win.classList.contains("rd-win-collapsed")) restore(win);
+      else collapse(win);
+      return;
+    }
+    if (mod && !e.shiftKey && !e.altKey && /^[1-4]$/.test(e.key)) {
+      if (overlayOpen(win)) return;
+      var tab = win.querySelectorAll(".rd-tab")[parseInt(e.key, 10) - 1];
+      if (!tab) return;
+      e.preventDefault();
+      var href = tab.getAttribute("href");
+      if (tab.tagName === "A" && href) window.location.href = href;
+      else showToast(win, "该页签当前不可用（原型演示）");
+      return;
+    }
+    if (mod && !e.shiftKey && !e.altKey && (e.key === "r" || e.key === "R")) {
+      if (overlayOpen(win)) return;
+      e.preventDefault();
+      var rf = win.querySelector("[data-refresh]");
+      if (rf) rf.click();
+      else showToast(win, "已刷新当前页（⌘R · 原型演示）");
+      return;
+    }
+    if (mod && !e.shiftKey && !e.altKey && e.key === ",") {
+      e.preventDefault();
+      showToast(win, "打开设置（⌘, · 原型演示：设置窗由 M17 设置原型承载）");
+    }
   });
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", syncChrome);

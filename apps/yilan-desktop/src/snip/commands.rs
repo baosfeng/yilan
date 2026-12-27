@@ -645,6 +645,8 @@ pub async fn snip_commit(
     preset: Option<String>,
     // M16.1：仅复制动作（显式）。缺省/false = 默认确认（保存 + 复制 + 历史 + 关窗），行为不变。
     copy_only: Option<bool>,
+    // M24 D8：⌘⇧S 另存为 —— 覆盖快速保存目录；缺省/null 走设置里的保存目录。
+    save_as_dir: Option<String>,
 ) -> Result<SnipCommitDto, String> {
     let state = state.inner().clone();
     let region = SnipRect::new(rect.x, rect.y, rect.w, rect.h);
@@ -662,10 +664,28 @@ pub async fn snip_commit(
             flattened,
             preset.as_deref(),
             copy_only.unwrap_or(false),
+            save_as_dir.as_deref(),
         )
     })
     .await
     .map_err(|error| format!("确认截图任务失败：{error}"))?
+}
+
+/// M24 D8：⌘⇧S 另存为的保存位置选择（NSOpenPanel，需主线程）；取消返回 `None`，不产生文件。
+#[tauri::command]
+pub fn snip_pick_save_directory(app: AppHandle) -> Result<Option<String>, String> {
+    let run = || yilan_platform::dialog::pick_directory("选择保存位置");
+    if yilan_platform::dialog::is_main_thread() {
+        return run();
+    }
+    let (sender, receiver) = std::sync::mpsc::channel();
+    app.run_on_main_thread(move || {
+        let _ = sender.send(run());
+    })
+    .map_err(|error| format!("无法打开保存位置选择器：{error}"))?;
+    receiver
+        .recv()
+        .map_err(|_| "保存位置选择器未返回结果".to_string())?
 }
 
 /// 取色后把色值写入剪贴板；覆盖层保持打开（用户可连续取色）。
@@ -715,11 +735,14 @@ fn commit_blocking(
     flattened: Option<Vec<u8>>,
     preset: Option<&str>,
     copy_only: bool,
+    save_as_dir: Option<&str>,
 ) -> Result<SnipCommitDto, String> {
     let (display, backdrop) = state
         .commit_target(session_id, display_id)
         .map_err(|error| error.code().to_string())?;
-    let snip = crate::settings::SettingsStore::new().current().snip;
+    let mut snip = crate::settings::SettingsStore::new().current().snip;
+    // M24 D8：另存为 —— 目录用所选目录（不受快速保存路径设置限制），且总是落盘 + 复制 + 写历史。
+    commit_flow::apply_save_as_dir(&mut snip, save_as_dir);
     let plan = commit_flow::plan_commit(copy_only, &snip);
     // M16.4：已落盘且开启 showQuickActions 时覆盖层保持打开，由前端显示快速动作条
     // （Esc / 关闭再走 snip_cancel）。未开启 = 旧行为逐字节不变。

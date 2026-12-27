@@ -7,8 +7,8 @@
   import "../../../../.open-design/redesign/src/domains/panel-billing.css";
   import type { AlertPrefs, BillingSnapshot, InstanceView } from "./types";
   import * as api from "./api";
-  import { isMockMode } from "../mock";
   import { route, navigate } from "../router.svelte";
+  import { onPanelRefresh, registerPanelBack } from "../panelKeys";
   import {
     credentialReturnDetail,
     credentialReturnParams,
@@ -268,31 +268,6 @@
     navigate("billing", { detail: null });
   }
 
-  async function closePanel(): Promise<void> {
-    if (isMockMode) {
-      (document.activeElement as HTMLElement | null)?.blur();
-      return;
-    }
-    const { getCurrentWindow } = await import("@tauri-apps/api/window");
-    await getCurrentWindow().hide();
-  }
-
-  /// Esc：凭据弹层回来源页；二级详情回来源（usage-chart 回 Ollama 详情）；主屏收起面板。
-  function onKeydown(event: KeyboardEvent): void {
-    if (event.key !== "Escape" || event.defaultPrevented) return;
-    if (view.kind === "credential") {
-      event.preventDefault();
-      closeCredential(false);
-      return;
-    }
-    if (view.kind !== "main") {
-      event.preventDefault();
-      goBack();
-      return;
-    }
-    event.preventDefault();
-    void closePanel();
-  }
 
   /// 路由切到新视图时回到内容区顶部（凭据弹层不重置底下的实例列表滚动）。
   $effect(() => {
@@ -315,15 +290,33 @@
       .subscribeBilling((next) => (snapshot = next))
       .then((unlisten) => (disposed ? unlisten() : (stop = unlisten)))
       .catch((reason) => console.warn("订阅额度更新失败：", reason));
+    /// Esc 逐层由 App 统一（D1）：凭据弹层回来源页；二级详情回来源（usage-chart 回 Ollama 详情）；主屏由 App 收起。
+    const offBack = registerPanelBack("billing", () => {
+      if (view.kind === "credential") {
+        closeCredential(false);
+        return true;
+      }
+      if (view.kind !== "main") {
+        goBack();
+        return true;
+      }
+      return false;
+    });
+    const offRefresh = onPanelRefresh(() => {
+      if (route.tab !== "billing") return;
+      if (view.kind === "main") void refreshMain();
+      else void refreshSnapshot();
+    });
     return () => {
       disposed = true;
       stop?.();
+      offBack();
+      offRefresh();
       if (toastTimer) clearTimeout(toastTimer);
     };
   });
 </script>
 
-<svelte:window onkeydown={onKeydown} />
 
 {#if view.kind === "credential"}
   <div class="rd rd-billing" data-view="billing/credential-dialog" data-od-id="cd-root">

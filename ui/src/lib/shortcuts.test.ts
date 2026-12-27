@@ -6,6 +6,7 @@ import {
   cycleFocusIndex,
   isImeComposing,
   matchesHotkeyEvent,
+  pageShortcutGroup,
   popupShortcutGroup,
   resolvePopupEnter,
   resolvePopupQuickPaste,
@@ -28,18 +29,25 @@ function groupKeys(groups: ReturnType<typeof buildShortcutGroups>, id: string): 
   return group.rows.flatMap((row) => row.keys);
 }
 
-test("速查固定七组，按适用界面分组且每组非空", () => {
+test("速查按适用界面分组且每组非空", () => {
   const groups = buildShortcutGroups(source());
-  assert.deepEqual(groups.map((group) => group.id), ["global", "clipboard", "snip", "ocr", "pin", "history", "settings"]);
-  assert.deepEqual(groups.map((group) => group.title), [
-    "全局热键",
-    "历史剪贴板弹窗",
-    "截图覆盖层",
-    "OCR 结果面板",
-    "贴图窗口",
-    "截图历史",
-    "设置窗口",
+  assert.deepEqual(groups.map((group) => group.id), [
+    "global",
+    "panel",
+    "tray",
+    "clipboard",
+    "clipboardPage",
+    "snip",
+    "ocr",
+    "pin",
+    "history",
+    "settings",
   ]);
+  const titles = Object.fromEntries(groups.map((group) => [group.id, group.title]));
+  assert.equal(titles.panel, "主面板");
+  assert.equal(titles.tray, "托盘 / 应用菜单");
+  assert.equal(titles.clipboard, "历史剪贴板弹窗");
+  assert.equal(titles.clipboardPage, "独立剪贴板页面");
   for (const group of groups) {
     assert.ok(group.rows.length > 0, `${group.id} 不能为空组`);
     for (const row of group.rows) {
@@ -74,17 +82,42 @@ test("全局组跟随自定义设置变化，不写死默认值", () => {
   assert.ok(!values.includes("⌃⇧P"));
 });
 
-test("设置未读取：仍有七组，全局组只给占位、不伪造默认热键", () => {
+test("设置未读取：全局组与托盘组只给占位、不伪造默认热键，主面板组不变", () => {
   const groups = buildShortcutGroups(null);
-  assert.equal(groups.length, 7);
+  assert.equal(groups.length, 10);
   const global = groups.find((group) => group.id === "global")!;
   assert.equal(global.rows.length, 1);
   assert.match(global.rows[0].label, /设置读取/);
-  const globalKeys = global.rows.flatMap((row) => row.keys);
-  assert.ok(!globalKeys.includes("⌥⌘V"));
-  assert.ok(!globalKeys.includes("⌃⇧S"));
-  assert.ok(!globalKeys.includes("⌃⇧V"));
+  const tray = groups.find((group) => group.id === "tray")!;
+  assert.equal(tray.rows.length, 1);
+  assert.match(tray.rows[0].label, /设置读取/);
+  const placeholderKeys = [...global.rows, ...tray.rows].flatMap((row) => row.keys);
+  assert.ok(!placeholderKeys.includes("⌥⌘V"));
+  assert.ok(!placeholderKeys.includes("⌃⇧S"));
+  assert.ok(!placeholderKeys.includes("⌃⇧V"));
+  assert.equal(groups.find((group) => group.id === "panel")!.rows.length, 5);
   for (const group of groups) assert.ok(group.rows.length > 0);
+});
+
+test("主面板组：⌘1–4 切页、⌘R 刷新、Esc 逐层、? 速查、⌘, 设置", () => {
+  const panel = buildShortcutGroups(source()).find((group) => group.id === "panel")!;
+  assert.deepEqual(panel.rows.map((row) => row.keys[0]), ["⌘1–4", "⌘R", "Esc", "?", "⌘,"]);
+  assert.match(panel.rows[0].label, /输入框聚焦/);
+  assert.match(panel.rows[0].label, /IME/);
+  assert.match(panel.rows[1].label, /刷新当前页/);
+  assert.match(panel.rows[2].label, /逐层/);
+  assert.match(panel.rows[4].label, /设置/);
+});
+
+test("托盘 / 应用菜单组：当前热键来自设置，菜单项带 ⌘, ⌘W ⌘/", () => {
+  const settings = source();
+  const tray = () => buildShortcutGroups(settings).find((group) => group.id === "tray")!;
+  assert.deepEqual(tray().rows.slice(0, 7).map((row) => row.keys[0]), ["⌃⇧S", "⌃⇧W", "⌃⇧F", "⌃⇧L", "⌃⇧O", "⌃⇧P", "⌥⌘V"]);
+  const keys = groupKeys(buildShortcutGroups(settings), "tray");
+  for (const k of ["⌘,", "⌘W", "⌘/", "托盘"]) assert.ok(keys.includes(k), `托盘组缺键位 ${k}`);
+  settings.snip.hotkey.region = "alt+meta+r";
+  assert.equal(tray().rows[0].keys[0], "⌥⌘R");
+  assert.match(tray().rows[0].label, /区域截图/);
 });
 
 test("弹窗组只列弹窗真实分支：⇧↵ 纯文本（⌥↵ 别名）、⌘1–9 与 ⌥⌘1–9，不含页面键与未实现键", () => {
@@ -93,7 +126,7 @@ test("弹窗组只列弹窗真实分支：⇧↵ 纯文本（⌥↵ 别名）、
   assert.deepEqual(popup, popupShortcutGroup());
   const keys = groupKeys(groups, "clipboard");
   for (const k of [
-    "↑↓", "←→", "Home", "End", "⌘←/→", "Tab", "⇧←/→",
+    "↑↓", "←→", "Home", "End", "PageUp/PageDown", "⌘←/→", "Tab", "⇧←/→",
     "↵", "⇧↵", "⌘↵", "⌘1–9", "⌥⌘1–9",
     "⌘F", "?", "空格", "⌘D", "⌘E", "⌘R", "⌘S", "Delete", "⌘T", "⌘Z", "Esc",
   ]) {
@@ -108,18 +141,47 @@ test("弹窗组只列弹窗真实分支：⇧↵ 纯文本（⌥↵ 别名）、
   }
   assert.ok(!popup.rows.some((row) => /Quick Mode/.test(row.label) || /Quick Mode/.test(row.keys.join(""))));
   assert.ok(popup.rows.some((row) => row.keys.includes("⌘1–9") && /设置/.test(row.label)));
+  // D11：收藏口径统一为「按置顶设置重排」，不再写「不重排」。
+  const fav = popup.rows.find((row) => row.keys.includes("⌘D"));
+  assert.ok(fav);
+  assert.doesNotMatch(fav!.label, /不重排/);
+  assert.match(fav!.label, /置顶/);
+  // D7：粘贴行注明「粘贴后保持打开」条件。
+  assert.match(popup.rows.find((row) => row.keys.includes("↵"))!.label, /保持打开/);
+});
+
+test("独立剪贴板页面组只列页面真实键位（P / ⌘⇧M / ⌘V / Tab / ⌘A / Space / Quick Mode / PageUp·PageDown）", () => {
+  const groups = buildShortcutGroups(source());
+  const page = groups.find((group) => group.id === "clipboardPage")!;
+  assert.deepEqual(page, pageShortcutGroup());
+  assert.equal(page.title, "独立剪贴板页面");
+  const keys = page.rows.flatMap((row) => row.keys);
+  for (const k of [
+    "↑↓", "←→", "Home", "End", "PageUp/PageDown", "Tab", "⇧←/→",
+    "↵", "⇧↵", "⌘V", "⌘1–9", "⌘F", "⌘⇧M", "?", "P", "⌘A", "Space", "Delete", "Esc",
+  ]) {
+    assert.ok(keys.includes(k), `页面速查缺键位 ${k}`);
+  }
+  assert.ok(page.rows.some((row) => /Quick Mode/.test(row.keys.join("") + row.label)));
+  assert.ok(page.rows.some((row) => row.keys.includes("P") && /置顶/.test(row.label) && !/不重排/.test(row.label)));
+  // 页面组与弹窗组互不混入。
+  const popup = groups.find((group) => group.id === "clipboard")!;
+  const popupKeys = popup.rows.flatMap((row) => row.keys);
+  for (const k of ["P", "⌘⇧M", "⌘V", "⌘A", "Space", "Quick Mode"]) {
+    assert.ok(!popupKeys.includes(k), `弹窗速查不应列 ${k}`);
+  }
 });
 
 test("其余界面组只列各界面真实键位", () => {
   const groups = buildShortcutGroups(source());
   const snip = groupKeys(groups, "snip");
-  for (const k of ["↵", "⌘S", "⌘C", "⌘⇧C", "F1", "Esc", "Tab", "⇧Tab", "⌘Z", "⌘Y", "⌘⇧Z", "⌘⌫", "⌘A", "⌘F", "⌘O", "1–9"]) {
+  for (const k of ["↵", "⌘S", "⌘⇧S", "⌘C", "⌘⇧C", "⌘L", "⌘I", "⌘U", "↑", "↓", "←", "→", "⇧方向", "滚动中", "Enter", "F1", "Esc", "Tab", "⇧Tab", "⌘Z", "⌘Y", "⌘⇧Z", "⌘⌫", "⌘A", "⌘F", "⌘O", "1–9"]) {
     assert.ok(snip.includes(k), `截图覆盖层缺键位 ${k}`);
   }
   const ocr = groupKeys(groups, "ocr");
   for (const k of ["⌘C", "⌘A", "↵", "Esc"]) assert.ok(ocr.includes(k), `OCR 面板缺键位 ${k}`);
   const pin = groupKeys(groups, "pin");
-  for (const k of ["⌘C", "⌘S", "⌘W", "Esc", "⇧Esc", "Space", "⌃⇧V", "⌘⇧C"]) assert.ok(pin.includes(k), `贴图窗口缺键位 ${k}`);
+  for (const k of ["⌘C", "⌘S", "⌘W", "Esc", "⇧Esc", "Space", "⌃⇧V", "⌘⇧C", "+ / −", "⌃ + / ⌃ −"]) assert.ok(pin.includes(k), `贴图窗口缺键位 ${k}`);
   const history = groupKeys(groups, "history");
   for (const k of ["↑↓", "↵", "⌘C", "⌘F", "Delete", "⌘Z", "Esc"]) assert.ok(history.includes(k), `截图历史缺键位 ${k}`);
   const settings = groupKeys(groups, "settings");

@@ -8,6 +8,29 @@
   let { settings, onclose }: { settings: ShortcutSettings | null; onclose: () => void } = $props();
 
   const groups = $derived(buildShortcutGroups(settings));
+
+  /// 速查表锚点（odops parity）：只有原型里存在的几行/分组带 data-od-id。
+  function rowsAnchor(id: string): string | undefined {
+    if (id === "global") return "sc-rows-global";
+    if (id === "panel") return "sc-rows-panel";
+    if (id === "tray") return "sc-rows-tray";
+    if (id === "clipboardPage") return "sc-rows-clipboardPage";
+    return undefined;
+  }
+  function rowAnchor(id: string, index: number): string | undefined {
+    if (id === "global") return index === 0 ? "sc-row-0" : index === 1 ? "sc-row-1" : undefined;
+    if (id === "panel") return index === 0 ? "sc-panel-row-0" : undefined;
+    if (id === "tray") return index === 0 ? "sc-tray-row-0" : undefined;
+    if (id === "clipboardPage") return `sc-clipboardPage-row-${index}`;
+    return undefined;
+  }
+  function groupHint(id: string): string {
+    if (id === "global" && settings) return "实时来自设置里的热键";
+    if (id === "panel") return "⌘1–4 顺序跟随页签栏；有浮层打开时不触发";
+    if (id === "tray") return "菜单项文案带当前键位；热键设置变更后重建";
+    if (id === "clipboardPage") return "仅独立页面；页面内 ? 速查与全局速查同源（18 条）";
+    return "";
+  }
   const FOCUSABLE =
     'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
@@ -48,14 +71,15 @@
     }
   }
 
-  /// 速查浮层是独立视图（原型 global--shortcuts-sheet 的底图无锚点）：打开期间暂时摘掉浮层之外的
-  /// data-od-id（仅对表属性，不影响视觉 / 交互 / 可访问性），卸载时恢复；避免底层页锚点计入当前视图。
+  /// 速查浮层是独立视图（原型 global--shortcuts-sheet 仍保留页签栏/底带壳锚点，只有内容区底图无锚点）：
+  /// 打开期间只摘掉 #panel-content 里底层页的 data-od-id（对表属性，不影响视觉 / 交互 / 可访问性），
+  /// 卸载时恢复；壳层（shell-tab-key-* / shell-band-hint / shell-settings）锚点保持。
   onMount(() => {
     const root = layerRoot;
     if (!root) return;
     const saved = new Map<Element, string>();
     const isolateAnchors = () => {
-      for (const el of document.querySelectorAll<HTMLElement>("[data-od-id]")) {
+      for (const el of document.querySelectorAll<HTMLElement>("#panel-content [data-od-id]")) {
         if (root.contains(el)) continue;
         const id = el.getAttribute("data-od-id");
         if (id === null) continue;
@@ -89,7 +113,14 @@
   });
 </script>
 
-<div class="rd rd-panel rd-global g-host" data-testid="shortcuts-layer" data-view="global/shortcuts-sheet" data-od-id="sc-root" bind:this={layerRoot}>
+<div
+  class="rd rd-panel rd-global g-host"
+  style="inset: auto; left: 50%; top: 50%; width: var(--rd-w, 432px); height: var(--rd-h, 560px); transform: translate(-50%, -50%);"
+  data-testid="shortcuts-layer"
+  data-view="global/shortcuts-sheet"
+  data-od-id="sc-root"
+  bind:this={layerRoot}
+>
   <!-- 原型 sc-under 是静态演示底图；生产 scrim 下是真实当前页面，这里保留同名非可视槽位用于锚点对表。 -->
   <div class="g-under" aria-hidden="true" data-od-id="sc-under"></div>
   <div class="g-layer" data-od-id="sc-layer">
@@ -113,10 +144,10 @@
         </header>
         {#each groups as group (group.id)}
           <section class="g-group" aria-labelledby={`shortcuts-group-${group.id}`} data-group={group.id} data-od-id={`sc-group-${group.id}`}>
-            <h3 id={`shortcuts-group-${group.id}`}>{group.title}{#if group.id === "global" && settings}<span>实时来自设置里的热键</span>{/if}</h3>
-            <ul class="g-rows" data-od-id={group.id === "global" ? "sc-rows-global" : undefined}>
+            <h3 id={`shortcuts-group-${group.id}`}>{group.title}{#if groupHint(group.id)}<span>{groupHint(group.id)}</span>{/if}</h3>
+            <ul class="g-rows" data-od-id={rowsAnchor(group.id)}>
               {#each group.rows as row, index (`${group.id}-${index}`)}
-                <li class="g-row" data-od-id={group.id === "global" && index === 0 ? "sc-row-0" : group.id === "global" && index === 1 ? "sc-row-1" : undefined}>
+                <li class="g-row" data-od-id={rowAnchor(group.id, index)}>
                   <span class="g-keys">{#each row.keys as key, keyIndex (`${index}-${keyIndex}`)}<kbd>{key}</kbd>{/each}</span>
                   <span class="g-label">{row.label}</span>
                 </li>

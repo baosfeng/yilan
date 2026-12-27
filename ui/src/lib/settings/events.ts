@@ -64,9 +64,10 @@ export const SOUND_OPTIONS = [
   { id: "custom", title: "自定义" },
 ];
 
+/// 选项顺序以「仅横幅（静音）」为首选；值语义保持不变，事件默认仍由 core 决定。
 export const PRESENTATIONS = [
+  { id: "banner", title: "仅横幅（静音）" },
   { id: "bannerSound", title: "横幅+声音" },
-  { id: "banner", title: "横幅" },
   { id: "sound", title: "仅声音" },
   { id: "none", title: "不弹" },
 ];

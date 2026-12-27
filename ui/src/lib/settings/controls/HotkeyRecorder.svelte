@@ -1,23 +1,25 @@
 <script lang="ts">
   /// 快捷键录制：点一下进入录制，按键即生效，Esc 取消，失焦回退。
-  /// 只产出 Hotkey；按目标后端能力即时校验（hotkey.ts 的 validateHotkey，有单测），不支持的键只提示不写入。
+  /// 只产出 Hotkey；按目标后端能力与系统保留键 / 应用内冲突即时校验（hotkey.ts，有单测），
+  /// 不支持的键只提示不写入。
   import type { Hotkey } from "../types";
-  import { formatHotkey, hotkeyPartsFromEvent, normalizeHotkey, validateHotkey, type HotkeyTarget } from "../hotkey";
+  import { formatHotkey, hotkeyPartsFromEvent, normalizeHotkey, reservedReason, reservedReasonFromEvent, validateHotkey, validateHotkeyChoice, type HotkeySlot, type HotkeyTarget } from "../hotkey";
 
   let {
     value,
     onchange,
     disabled = false,
     target = "snip",
-  }: { value: Hotkey; onchange: (value: Hotkey) => void; disabled?: boolean; target?: HotkeyTarget } = $props();
+    others = [],
+  }: { value: Hotkey; onchange: (value: Hotkey) => void; disabled?: boolean; target?: HotkeyTarget; others?: HotkeySlot[] } = $props();
 
   let recording = $state(false);
   let message = $state("");
 
   function recordingHint(): string {
     return target === "clipboard"
-      ? "按下新快捷键（字母 / 数字 + 修饰键）· Esc 取消"
-      : "按下新快捷键（字母 / 数字 + 修饰键，或 F1–F20）· Esc 取消";
+      ? "按下新快捷键（字母 / 数字 + 修饰键）· 系统保留键不可用 · Esc 取消"
+      : "按下新快捷键（字母 / 数字 + 修饰键，或 F1–F20）· 系统保留键不可用 · Esc 取消";
   }
 
   function start() {
@@ -41,13 +43,19 @@
       message = "继续按主键（至少配一个修饰键）";
       return;
     }
+    // 系统保留键直接拒绝并给出原因（⌘⇧3 的 event.key 可能是 #，按物理键码识别）。
+    const reserved = reservedReasonFromEvent(event);
+    if (reserved) {
+      message = `${reserved}，请换一个组合键`;
+      return;
+    }
     const raw = hotkeyPartsFromEvent(event);
     const next = normalizeHotkey(raw.modifiers, raw.key);
     if (!next) {
-      message = validateHotkey(raw, target) ?? "需要修饰键：⌘ ⌥ ⌃ ⇧ 之一";
+      message = reservedReason(raw) ?? validateHotkey(raw, target) ?? "需要修饰键：⌘ ⌥ ⌃ ⇧ 之一";
       return;
     }
-    const invalid = validateHotkey(next, target);
+    const invalid = validateHotkeyChoice(next, target, others);
     if (invalid) {
       message = invalid;
       return;

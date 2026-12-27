@@ -32,6 +32,15 @@ pub fn plan_commit(copy_only: bool, snip: &SnipSettings) -> CommitPlan {
     commit_plan(action, snip.auto_save_after_copy, copy_only)
 }
 
+/// M24 D8：⌘⇧S 另存为设置覆盖 —— 保存目录改用所选目录（不受快速保存路径设置限制），
+/// 且总是落盘 + 复制 + 写历史（忽略「仅复制」类动作设置）。空目录串视为未指定。
+pub fn apply_save_as_dir(snip: &mut SnipSettings, save_as_dir: Option<&str>) {
+    if let Some(dir) = save_as_dir.map(str::trim).filter(|dir| !dir.is_empty()) {
+        snip.quick_save_directory_path = dir.to_string();
+        snip.after_capture.action = AfterCaptureAction::SaveAndCopy.slug().to_string();
+    }
+}
+
 /// 合成后的统一收尾：按计划只写剪贴板，或落盘（saveOnly 不复制）+ 写历史。
 #[allow(clippy::too_many_arguments)]
 pub fn finalize_commit(
@@ -508,6 +517,67 @@ mod tests {
         let snip = settings_with(&dir, false, "bogus");
         let plan = plan_commit(false, &snip);
         assert!(plan.save_file && plan.copy && plan.record_history && plan.notify);
+    }
+
+    #[test]
+    fn save_as_dir_overrides_quick_save_dir_and_forces_save() {
+        let dir = temp_dir("save-as");
+        let picked = temp_dir("save-as-picked");
+        let history_dir = temp_dir("save-as-history");
+        // 用户设置是「仅复制且不自动保存」——另存为仍必须落盘。
+        let mut snip = settings_with(&dir, false, "copyOnly");
+        assert!(!plan_commit(false, &snip).save_file);
+        apply_save_as_dir(&mut snip, Some(picked.to_string_lossy().as_ref()));
+        let plan = plan_commit(false, &snip);
+        assert!(
+            plan.save_file && plan.copy && plan.record_history,
+            "另存为总是保存 + 复制 + 写历史"
+        );
+        assert_eq!(snip.quick_save_directory_path, picked.to_string_lossy());
+        let png = png();
+        let port = RecordingPort::default();
+        let history = HistoryStore::new(history_dir.clone());
+        let out = finalize_commit(
+            &png,
+            Some(&png),
+            1.0,
+            &snip,
+            None,
+            1_704_135_845_000,
+            &port,
+            Some(&history),
+            &[],
+            rect(),
+            1,
+            false,
+        )
+        .expect("另存为");
+        let exported = out.exported.expect("另存为必落盘");
+        assert!(exported.path.starts_with(&picked), "保存到所选目录");
+        assert!(!dir.exists(), "不写入设置里的快速保存目录");
+        assert_eq!(history.load().entries.len(), 1, "另存为写历史");
+        assert_eq!(
+            port.written.lock().expect("测试锁").len(),
+            1,
+            "另存为复制到剪贴板"
+        );
+        let _ = fs::remove_dir_all(&dir);
+        let _ = fs::remove_dir_all(&picked);
+        let _ = fs::remove_dir_all(&history_dir);
+    }
+
+    #[test]
+    fn save_as_dir_none_or_blank_keeps_settings() {
+        let dir = temp_dir("save-as-none");
+        let mut snip = settings_with(&dir, false, "saveOnly");
+        let before = snip.clone();
+        apply_save_as_dir(&mut snip, None);
+        apply_save_as_dir(&mut snip, Some("  "));
+        assert_eq!(
+            snip.quick_save_directory_path,
+            before.quick_save_directory_path
+        );
+        assert_eq!(snip.after_capture.action, before.after_capture.action);
     }
 
     #[test]

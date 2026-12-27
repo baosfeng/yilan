@@ -15,10 +15,10 @@ fn covers(pattern: &str, path: &str) -> bool {
 
 #[test]
 fn key_table_size_is_stable() {
-    // 契约 §2 的 122 键 - M16.2 删除 3 个旧菜单栏告警键 + 系统告警 45 键 + M11.5 4 键 + M16.2 体验包 4 键 + M16.3 保留期 1 键 + M16.4 提交后动作 3 键 + 长截图 2 键 + 链接预览/口令锁 3 键 + 传感器历史 1 键 + 进程网络 2 键 + 菜单栏每指标模板 1 键 + sparkline 指标 1 键 + 告警 4 指标 20 键 + 置顶项位置 / 面板最后位置 2 键 + M20 音效音色 2 键。
+    // 契约 §2 的 122 键 - M16.2 删除 3 个旧菜单栏告警键 + 系统告警 45 键 + M11.5 4 键 + M16.2 体验包 4 键 + M16.3 保留期 1 键 + M16.4 提交后动作 3 键 + 长截图 2 键 + 链接预览/口令锁 3 键 + 传感器历史 1 键 + 进程网络 2 键 + 菜单栏每指标模板 1 键 + sparkline 指标 1 键 + 告警 4 指标 20 键 + 置顶项位置 / 面板最后位置 2 键 + M20 音效音色 2 键 + M24 新键 2 键。
     assert_eq!(
         KEYS.len(),
-        210,
+        212,
         "契约 §2 + M13.5/M16.2 + M11.5 + 体验包展开后的具体键数"
     );
     assert_eq!(all_keys().len(), KEYS.len());
@@ -94,8 +94,8 @@ fn wildcard_keys_are_only_dynamic_maps() {
 
 #[test]
 fn every_contract_row_one_to_seventy_eight_is_present() {
-    // 第 77 行 M13.5 系统告警；第 78 行 M11.5 输出增强/命名/历史；第 79 行 M16.2 剪贴板；第 80 行 M16.3 历史保留期；第 81 行 M16.4 提交后动作；第 82 行 M16.4 长截图；第 83 行 M16.4 链接预览/口令锁；第 84 行 M16.4 传感器历史；第 85 行 M16.4 进程网络历史；第 86 行 M16.4 菜单栏 sparkline 指标；第 87 行 M16.4 置顶项位置 / 面板最后位置；第 88 行 M20 音效音色。
-    assert_eq!(CONTRACT_ROWS.len(), 88);
+    // 第 77 行 M13.5 系统告警；第 78 行 M11.5 输出增强/命名/历史；第 79 行 M16.2 剪贴板；第 80 行 M16.3 历史保留期；第 81 行 M16.4 提交后动作；第 82 行 M16.4 长截图；第 83 行 M16.4 链接预览/口令锁；第 84 行 M16.4 传感器历史；第 85 行 M16.4 进程网络历史；第 86 行 M16.4 菜单栏 sparkline 指标；第 87 行 M16.4 置顶项位置 / 面板最后位置；第 88 行 M20 音效音色；第 89 行 M24 onboarding 完成标记；第 90 行 M24 粘贴后保持打开。
+    assert_eq!(CONTRACT_ROWS.len(), 90);
     for (index, row) in CONTRACT_ROWS.iter().enumerate() {
         assert_eq!(row.row as usize, index + 1);
         assert!(!row.title.is_empty());
@@ -393,4 +393,41 @@ fn legacy_menu_bar_alert_keys_migrate_then_disappear() {
     let defaults = SettingsV2::from_value(&missing).normalized();
     assert!(defaults.notify.system_alert_rules.cpu.enabled);
     assert!(!defaults.notify.system_alert_rules.battery.enabled);
+}
+
+#[test]
+fn m24_keys_default_false_and_old_docs_fill_defaults() {
+    let paste = key_by_path("clipboard.pasteKeepOpen").expect("clipboard.pasteKeepOpen 应在键表");
+    assert_eq!(paste.kind, KeyKind::Bool);
+    assert_eq!(paste.default, KeyDefault::Bool(false));
+    assert_eq!(paste.section, Section::Clipboard);
+    assert_eq!(paste.row, 90);
+    let onboarding =
+        key_by_path("general.onboardingCompleted").expect("general.onboardingCompleted 应在键表");
+    assert_eq!(onboarding.kind, KeyKind::Bool);
+    assert_eq!(onboarding.default, KeyDefault::Bool(false));
+    assert_eq!(onboarding.section, Section::General);
+    assert_eq!(onboarding.row, 89);
+    let defaults = SettingsV2::default();
+    assert!(!defaults.clipboard.paste_keep_open);
+    assert!(!defaults.general.onboarding_completed);
+    // 旧存档缺键按 false，存量值保留。
+    let legacy = serde_json::json!({
+        "version": 3,
+        "clipboard": { "maxItems": 120 },
+        "general": { "launchAtStartup": true },
+    });
+    let parsed = SettingsV2::from_value(&legacy).normalized();
+    assert!(!parsed.clipboard.paste_keep_open);
+    assert!(!parsed.general.onboarding_completed);
+    assert_eq!(parsed.clipboard.max_items, 120);
+    assert!(parsed.general.launch_at_startup);
+    let stored = serde_json::json!({
+        "version": 3,
+        "clipboard": { "pasteKeepOpen": true },
+        "general": { "onboardingCompleted": true },
+    });
+    let parsed = SettingsV2::from_value(&stored).normalized();
+    assert!(parsed.clipboard.paste_keep_open);
+    assert!(parsed.general.onboarding_completed);
 }

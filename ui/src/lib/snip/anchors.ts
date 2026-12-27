@@ -34,11 +34,18 @@ const pinEdit = {
 const ocrCommon = {
   desk: "", paper: "", docSheet: "", sel: "", sizeTag: "", hint: "", stage: "", toast: "",
 };
+/** overlay-hints 原型只有 19 个锚点、没有 soh-stage；构建时去掉 stage 以对齐原型锚点集合。 */
+function hintsAnchors(): AnchorMap {
+  const map: AnchorMap = { ...annotate("soh"), hints: "soh-hints" };
+  delete map.stage;
+  return map;
+}
 export const DEMO_ANCHORS: Record<string, AnchorMap> = {
   select,
   window: windowAnchors,
   annotate: annotate("soa"),
   options: annotate("soo"),
+  hints: hintsAnchors(),
   text,
   "ocr-flow": {
     root: "sof-root", desk: "sof-desk", paper: "sof-paper", docSheet: "sof-doc-sheet", sel: "sof-sel",

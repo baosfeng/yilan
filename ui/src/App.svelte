@@ -3,8 +3,9 @@
   /// 放在最前，保证 CSS 产出顺序与原型构建一致（tokens/reset → shell → 各域）。
   import "../../.open-design/redesign/src/shell.css";
   import "./lib/shell.css";
-  import { onMount } from "svelte";
+  import { onMount, tick as svelteTick, untrack } from "svelte";
   import { listen } from "@tauri-apps/api/event";
+  import { invoke } from "@tauri-apps/api/core";
   import type { MetricsSnapshot } from "./lib/types";
   import { formatPercent } from "./lib/format";
   import SystemPage from "./lib/system/SystemPage.svelte";
@@ -18,17 +19,18 @@
   import SnipOverlay from "./lib/snip/Overlay.svelte";
   import { parseOverlayParams } from "./lib/snip/types";
   import SettingsWindow from "./lib/settings/SettingsWindow.svelte";
-  import { settingsGet } from "./lib/settings/api";
+  import { settingsGet, settingsPatch } from "./lib/settings/api";
   import { HIDDEN_PANEL_TAB_IDS, PANEL_TABS } from "./lib/settings/defaults";
   import { resolvePanelTabs } from "./lib/settings/panelOrder";
   import { clampScrollTop, smoothScrollFrame, wheelScrollDelta } from "./lib/scrollSmoothing";
   import { applyColorScheme, watchSystemScheme } from "./lib/settings/theme";
   import { panelStartDrag } from "./lib/panel";
   import { navigate, route } from "./lib/router.svelte.ts";
-  import type { Settings, SmoothingSettings } from "./lib/settings/types";
+  import type { DeepPartial, Settings, SmoothingSettings } from "./lib/settings/types";
   import PanelIcon from "./lib/PanelIcon.svelte";
   import ShortcutsSheet from "./lib/ShortcutsSheet.svelte";
-  import { APP_VERSION } from "./lib/version";
+  import OnboardingDialog from "./lib/onboarding/OnboardingDialog.svelte";
+  import { requestPanelRefresh, resolvePanelShortcut, runPanelBack } from "./lib/panelKeys";
 
   // 覆盖层窗口用同一个前端包：URL 带 ?overlay= 就只渲染截图覆盖层，不挂面板数据流。
   const overlayParams = parseOverlayParams(location.search);
@@ -45,7 +47,7 @@
   const TABS = PANEL_TABS;
 
   /// 页签栏只显示 PANEL_TABS（网络 / 额度 / Token / 系统）；剪贴板与截图不上栏，
-  /// 但托盘菜单与热键仍会以 ?tab=clipboard / ?tab=snip 打开，所以深链校验要把它们算作合法页。
+  /// 托盘「剪贴板…」开独立弹窗、热键唤起截图覆盖层；深链校验仍把这些隐藏页算作合法页。
   const TAB_IDS: string[] = [...TABS.map((item) => item.id), ...HIDDEN_PANEL_TAB_IDS];
   const DETAILS = ["cpu", "gpu", "memory", "disk", "pressure", "sensors"];
   /// 页签由路由驱动（docs/46 §2）：未知/缺失 tab 回退网络；隐藏页 clipboard / snip 深链仍是合法页。
@@ -63,9 +65,17 @@
   /// ?shortcuts=1 直达速查（docs/46 路由映射；global--shortcuts-sheet parity 依赖）。
   const shortcutsFromUrl = typeof location !== "undefined" && new URLSearchParams(location.search).get("shortcuts") === "1";
   let shortcutsOpen = $state(shortcutsFromUrl);
+  /// 首次使用引导（D5）：首次启动 general.onboardingCompleted !== true 时展示；设置页可再次唤起。
+  /// ?onboarding=1 直达引导（docs/46 路由映射；global--onboarding parity / dev mock 用），强制打开不看完成标记。
+  const onboardingFromUrl = typeof location !== "undefined" && new URLSearchParams(location.search).get("onboarding") === "1";
+  let onboardingOpen = $state(onboardingFromUrl);
+  let onboardingResolved = $state(onboardingFromUrl);
+  let onboardingDone = $state(false);
   /// 关闭速查并把 shortcuts 参数从 URL 去掉（保留 tab/detail 与其他参数）。
   function closeShortcuts(): void {
     shortcutsOpen = false;
+    /// ?shortcuts=1 深链先看速查；速查关闭后再让首启引导接上。
+    if (onboardingResolved && !onboardingDone) onboardingOpen = true;
     if (route.params.shortcuts !== undefined) {
       navigate(route.tab, { detail: route.detail, params: { ...route.params, shortcuts: undefined }, replace: true });
     }
@@ -78,6 +88,13 @@
   const DEFAULT_SMOOTHING: SmoothingSettings = { enabled: false, speedGain: 1, duration: 300, minStep: 0.5, reverse: false };
   const panelTabs = $derived(resolvePanelTabs(panelSettings?.settings.order.panelTabs, TABS));
   const activeTabIndex = $derived(panelTabs.findIndex((item) => item.id === tab));
+  /// 速查 / onboarding 是整窗浮层：打开期间页签栏不显示选中态（与原型 global--* 视图一致）。
+  const shellOverlayOpen = $derived(shortcutsOpen || onboardingOpen);
+  /// 页签切换保留页内状态（D1）：首访才挂载，之后隐藏不重建；切页时记住各页滚动位置。
+  let visitedTabs = $state<Set<string>>(new Set([TAB_IDS.includes(route.tab) ? route.tab : "network"]));
+  const renderTabIds = $derived([...panelTabs.map((item) => item.id), ...HIDDEN_PANEL_TAB_IDS]);
+  const scrollByTab = new Map<string, number>();
+  let lastTab = $state(untrack(() => tab));
   /// roving tabindex：active 不在可见页签（深链 clipboard/snip）时把 0 让给第一枚，保证键盘仍能进入页签栏。
   const rovingTabId = $derived(panelTabs[activeTabIndex >= 0 ? activeTabIndex : 0]?.id ?? "");
   const smoothing = $derived(panelSettings?.scroll.smoothing ?? DEFAULT_SMOOTHING);
@@ -85,6 +102,29 @@
   /// 主题：主面板与设置窗口共用 appearance.theme（system 跟随系统媒体查询，旧主题值按浅色）。
   $effect(() => {
     if (panelSettings) applyColorScheme(panelSettings.appearance.theme);
+  });
+  /// 首次读到设置后决定是否展示 onboarding；之后只由设置页「重新运行引导」或首次启动逻辑驱动。
+  $effect(() => {
+    if (onboardingResolved || !panelSettings) return;
+    onboardingResolved = true;
+    const general = panelSettings.general as { onboardingCompleted?: boolean };
+    onboardingDone = general.onboardingCompleted === true;
+    if (!onboardingDone && !shortcutsOpen) onboardingOpen = true;
+  });
+  $effect.pre(() => {
+    const current = tab;
+    if (current === lastTab) return;
+    if (contentEl) scrollByTab.set(lastTab, contentEl.scrollTop);
+    lastTab = current;
+  });
+  $effect(() => {
+    const current = tab;
+    if (!visitedTabs.has(current)) visitedTabs.add(current);
+    const saved = scrollByTab.get(current) ?? 0;
+    void svelteTick().then(() => {
+      if (current !== tab || !contentEl) return;
+      contentEl.scrollTop = saved;
+    });
   });
 
   function pushHistory(values: number[], value: number): number[] {
@@ -139,14 +179,103 @@
     return !!target.closest('[contenteditable]:not([contenteditable="false"])');
   }
 
-  /// ? 打开速查：仅面板模式、焦点不在输入类元素、浮层未开、无 ⌘/Ctrl/Alt 修饰（Shift 用来打 ?）。
+  /// 打开设置窗口（D1/D3）：⚙ 入口与 ⌘, 走同一条 settings_open 深链。
+  async function openSettings(): Promise<void> {
+    if (isMockMode) return;
+    try {
+      await invoke("settings_open");
+    } catch (error) {
+      console.error("[panel] 打开设置窗口失败", error);
+    }
+  }
+
+  /// 主屏收起面板（App 层唯一 hide 入口，各页不再自己调用）。
+  async function hidePanel(): Promise<void> {
+    if (isMockMode) {
+      (document.activeElement as HTMLElement | null)?.blur();
+      return;
+    }
+    try {
+      const { getCurrentWindow } = await import("@tauri-apps/api/window");
+      await getCurrentWindow().hide();
+    } catch (error) {
+      console.error("[panel] 收起面板失败", error);
+    }
+  }
+
+  /// 完成或跳过 onboarding：写 general.onboardingCompleted = true（由 impl-system 登记，缺键按 false）。
+  async function finishOnboarding(): Promise<void> {
+    onboardingOpen = false;
+    onboardingDone = true;
+    try {
+      const next = await settingsPatch({ general: { onboardingCompleted: true } } as DeepPartial<Settings>);
+      if (!disposed) panelSettings = next;
+    } catch (error) {
+      console.error("[panel] 写入引导完成状态失败", error);
+    }
+  }
+
+  async function patchPanel(value: DeepPartial<Settings>): Promise<boolean> {
+    try {
+      const next = await settingsPatch(value);
+      if (!disposed) panelSettings = next;
+      return true;
+    } catch (error) {
+      console.error("[panel] 保存设置失败", error);
+      return false;
+    }
+  }
+
+  /// 面板快捷键（D1/D3）：⌘1–4 切页、⌘R 刷新、⌘, 设置、? / ⌘/ 速查、Esc 逐层（浮层 → 详情返回 → 收起主屏）。
   function onPanelKeydown(event: KeyboardEvent): void {
     if (overlayParams || isSettingsWindow || isClipboardPopupWindow) return;
     if (event.defaultPrevented) return;
-    if (event.metaKey || event.ctrlKey || event.altKey) return;
-    if (event.key !== "?" || shortcutsOpen || isEditableTarget(event.target)) return;
+    const visibleTab = panelTabs.some((item) => item.id === tab);
+    const action = resolvePanelShortcut(event, {
+      overlayOpen: shortcutsOpen || onboardingOpen,
+      onVisibleTab: visibleTab,
+      editableTarget: isEditableTarget(event.target),
+    });
+    if (!action) return;
+    if (action.type === "settings") {
+      event.preventDefault();
+      void openSettings();
+      return;
+    }
+    if (action.type === "shortcuts") {
+      event.preventDefault();
+      onboardingOpen = false;
+      shortcutsOpen = true;
+      return;
+    }
+    if (action.type === "tab") {
+      const next = panelTabs[action.index];
+      if (!next) return;
+      event.preventDefault();
+      navigate(next.id);
+      return;
+    }
+    if (action.type === "refresh") {
+      event.preventDefault();
+      requestPanelRefresh();
+      return;
+    }
     event.preventDefault();
-    shortcutsOpen = true;
+    if (shortcutsOpen) {
+      closeShortcuts();
+      return;
+    }
+    if (onboardingOpen) {
+      void finishOnboarding();
+      return;
+    }
+    if (!visibleTab) return;
+    if (runPanelBack(tab)) return;
+    if (route.detail) {
+      navigate(tab, { detail: null });
+      return;
+    }
+    void hidePanel();
   }
 
   onMount(() => {
@@ -156,6 +285,14 @@
     });
     void loadPanelSettings("首次读取设置");
     let offSettings: (() => void) | undefined;
+    let offMenu: (() => void) | undefined;
+    let offOnboarding: (() => void) | undefined;
+    /// 开发 mock（无 Tauri）时设置页用同窗口 CustomEvent 唤起引导；真实环境走 Tauri 事件。
+    const onOpenOnboarding = () => {
+      shortcutsOpen = false;
+      onboardingOpen = true;
+    };
+    window.addEventListener("onboarding:open", onOpenOnboarding);
     if (!isMockMode) {
       listen("settings:changed", () => {
         void loadPanelSettings("设置变更后重读设置");
@@ -165,6 +302,25 @@
           else offSettings = un;
         })
         .catch(() => {});
+      listen<string>("menu:action", (event) => {
+        if (event.payload !== "shortcuts") return;
+        onboardingOpen = false;
+        shortcutsOpen = true;
+      })
+        .then((un) => {
+          if (disposed) un();
+          else offMenu = un;
+        })
+        .catch(() => {});
+      listen("onboarding:open", () => {
+        shortcutsOpen = false;
+        onboardingOpen = true;
+      })
+        .then((un) => {
+          if (disposed) un();
+          else offOnboarding = un;
+        })
+        .catch(() => {});
     }
     if (isMockMode) {
       const stopMock = startMockMetrics(applyTick);
@@ -172,6 +328,7 @@
         disposed = true;
         stopMock?.();
         stopTheme();
+        window.removeEventListener("onboarding:open", onOpenOnboarding);
       };
     }
     let stop: (() => void) | undefined;
@@ -183,6 +340,9 @@
       disposed = true;
       stop?.();
       offSettings?.();
+      offMenu?.();
+      offOnboarding?.();
+      window.removeEventListener("onboarding:open", onOpenOnboarding);
       stopTheme();
     };
   });
@@ -331,18 +491,27 @@
 {:else}
 <div class="rd-win" role="application" aria-label={`主面板 · ${panelTabs.find((item) => item.id === tab)?.label ?? tab}`}>
   <header class="rd-tabs" role="toolbar" tabindex="-1" aria-label="面板页签（空白处可拖动面板）" onmousedown={startPanelDrag}>
-    <div class="rd-seg" role="tablist" aria-label="面板页签（网络 / 额度 / Token / 系统）" tabindex="-1" onkeydown={onTabKeydown}>
-      {#each panelTabs as item (item.id)}
+    <div
+      class="rd-seg"
+      role="tablist"
+      aria-label={`面板页签（${panelTabs.map((item) => item.label).join(" / ")}）`}
+      tabindex="-1"
+      onkeydown={onTabKeydown}
+    >
+      {#each panelTabs as item, index (item.id)}
         <button
           id={`tab-${item.id}`}
           type="button"
           class="rd-tab"
           role="tab"
-          aria-selected={tab === item.id}
+          aria-selected={!shellOverlayOpen && tab === item.id}
+          aria-current={!shellOverlayOpen && tab === item.id ? "page" : undefined}
+          aria-label={`${item.label}（⌘${index + 1}）`}
+          title={`${item.label}（⌘${index + 1}）`}
           aria-controls="panel-content"
           tabindex={rovingTabId === item.id ? 0 : -1}
           onclick={() => navigate(item.id)}
-        ><PanelIcon id={item.id} size={14} /><span>{item.label}</span></button>
+        ><PanelIcon id={item.id} size={14} /><span>{item.label}</span><span class="rd-tab-key" aria-hidden="true" data-od-id={`shell-tab-key-${item.id}`}>⌘{index + 1}</span></button>
       {/each}
     </div>
   </header>
@@ -357,32 +526,38 @@
     aria-labelledby={activeTabIndex >= 0 ? `tab-${tab}` : undefined}
     bind:this={contentEl}
   >
-    {#key tab}
-      {#if tab === "system"}
-        <SystemPage
-          {snap}
-          {cpuHistory}
-          panel={panelSettings?.systemMonitor.panel}
-          sampleInterval={panelSettings?.systemMonitor.sampleInterval}
-          initialDetail={systemDetail}
-        />
-      {:else if tab === "network"}
-        <NetworkPage
-          snap={snap}
-          rxHistory={rxHistory}
-          txHistory={txHistory}
-          processNetEnabled={panelSettings?.systemMonitor.processNet.enabled ?? true}
-        />
-      {:else if tab === "clipboard"}
-        <ClipboardPage />
-      {:else if tab === "snip"}
-        <SnipPage />
-      {:else if tab === "billing"}
-        <BillingPage />
-      {:else if tab === "token"}
-        <TokenPage />
-      {/if}
-    {/key}
+    {#if !onboardingOpen}
+      {#each renderTabIds as id (id)}
+        {#if visitedTabs.has(id)}
+        <div class="panel-tab-pane" data-panel-tab={id} hidden={tab !== id}>
+          {#if id === "system"}
+            <SystemPage
+              {snap}
+              {cpuHistory}
+              panel={panelSettings?.systemMonitor.panel}
+              sampleInterval={panelSettings?.systemMonitor.sampleInterval}
+              initialDetail={systemDetail}
+            />
+          {:else if id === "network"}
+            <NetworkPage
+              snap={snap}
+              rxHistory={rxHistory}
+              txHistory={txHistory}
+              processNetEnabled={panelSettings?.systemMonitor.processNet.enabled ?? true}
+            />
+          {:else if id === "clipboard"}
+            <ClipboardPage />
+          {:else if id === "snip"}
+            <SnipPage />
+          {:else if id === "billing"}
+            <BillingPage />
+          {:else if id === "token"}
+            <TokenPage />
+          {/if}
+        </div>
+        {/if}
+      {/each}
+    {/if}
   </main>
 
   <footer class="rd-band" aria-label="面板状态带">
@@ -405,7 +580,16 @@
         onclick={() => void retrySettings()}
       >{settingsRetrying ? "重试中…" : "设置读取失败 · 重试"}</button>
     {/if}
-    <span class="rd-muted">v{APP_VERSION} · 采样中</span>
+    <span class="rd-band-hint" data-od-id="shell-band-hint"><kbd>⌘R</kbd> 刷新 · <kbd>Esc</kbd> 收起</span>
+    <button
+      type="button"
+      class="rd-gear"
+      aria-label="设置（⌘,）"
+      title="设置（⌘,）"
+      data-testid="settings-open"
+      data-od-id="shell-settings"
+      onclick={() => void openSettings()}
+    ><span class="rd-gear-box"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.8v1.6M8 12.6v1.6M1.8 8h1.6M12.6 8h1.6M3.6 3.6l1.1 1.1M11.3 11.3l1.1 1.1M12.4 3.6l-1.1 1.1M4.7 11.3l-1.1 1.1"/></svg></span></button>
     <button
       type="button"
       class="rd-q"
@@ -414,11 +598,28 @@
       aria-expanded={shortcutsOpen}
       title="快捷键速查（?）"
       data-testid="shortcuts-open"
-      onclick={() => (shortcutsOpen = true)}
+      onclick={() => { onboardingOpen = false; shortcutsOpen = true; }}
     ><span class="rd-q-box">?</span></button>
   </footer>
   {#if shortcutsOpen}
     <ShortcutsSheet settings={panelSettings} onclose={closeShortcuts} />
   {/if}
+  {#if onboardingOpen}
+    <OnboardingDialog
+      settings={panelSettings}
+      onskip={() => void finishOnboarding()}
+      ondone={() => void finishOnboarding()}
+      onpatch={patchPanel}
+    />
+  {/if}
 </div>
 {/if}
+
+<style>
+  /* 页签切换保留页内状态：首访才挂载，之后 hidden 隐藏；保持原型 .rd-content > .rd 的满高布局。 */
+  .panel-tab-pane { min-height: 100%; }
+  .panel-tab-pane[hidden] { display: none !important; }
+  .panel-tab-pane > :global(.rd) { min-height: 100%; }
+  .rd-content.flush .panel-tab-pane { height: 100%; }
+  .rd-content.flush .panel-tab-pane > :global(.rd) { height: 100%; }
+</style>
