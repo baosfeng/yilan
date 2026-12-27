@@ -772,4 +772,8 @@ pub const KEYS: &[KeyDef] = &[
     ),
     t("snip.afterCapture.openWith", "", SNIP, 81),
     b("snip.afterCapture.showQuickActions", true, SNIP, 81),
+    // 89 首次使用引导完成标记（M24 · D5）
+    b("general.onboardingCompleted", false, GEN, 89),
+    // 90 粘贴后保持打开（M24 · D7）
+    b("clipboard.pasteKeepOpen", false, CLIP, 90),
 ];

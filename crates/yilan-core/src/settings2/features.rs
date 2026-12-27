@@ -83,6 +83,8 @@ pub struct ClipboardSettings {
     pub lock_enabled: bool,
     /// M16.4 · G9 阶段 A：空闲自动锁定秒数（默认 300，clamp 30..=3600）。
     pub lock_timeout_secs: i64,
+    /// M24 · D7：粘贴后保持弹窗打开（默认 false，保持原粘贴后收起行为）。
+    pub paste_keep_open: bool,
 }
 
 impl Default for ClipboardSettings {
@@ -109,6 +111,7 @@ impl Default for ClipboardSettings {
             link_preview_enabled: true,
             lock_enabled: false,
             lock_timeout_secs: crate::clipboard::lock::LOCK_TIMEOUT_DEFAULT_SECS,
+            paste_keep_open: false,
         }
     }
 }

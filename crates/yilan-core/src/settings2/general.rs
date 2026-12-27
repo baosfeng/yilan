@@ -13,6 +13,8 @@ use super::{clamp_f64, clamp_i64, dedupe_trim, metric_ids, one_of, Normalize};
 #[serde(rename_all = "camelCase", default)]
 pub struct GeneralSettings {
     pub launch_at_startup: bool,
+    /// M24 · D5：首次使用 onboarding 已完成 / 跳过的标记（默认 false）。
+    pub onboarding_completed: bool,
 }
 
 impl Normalize for GeneralSettings {
