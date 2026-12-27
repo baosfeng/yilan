@@ -32,6 +32,8 @@ pnpm smoke          # macOS 真机冒烟（签名/菜单栏；--snip 校验覆�
 - 提交按可独立验收的粒度；一个里程碑一个提交，消息写清范围与验收命令。
 - release 只在打包 / CI 跑；本地默认 debug（编译 2–4s）。
 - 可自动化的流程一律落 `scripts/` 并在 `package.json` 暴露入口；文档只写怎么调用，不靠上下文记忆手工步骤。
+- 界面 / 快捷键改动必须在真机（真实 Tauri 窗口）走通主流程后才算完成，mock/单测不算证据；本地启动与验证直接 `pnpm package:install`，不等远程 CI（发版才用 CI）。
+- 防复发规则见 [真机防复发清单](docs/52-真机防复发清单.md)：`$state(new Set/Map)` 必须整体替换、窗口显示统一走 `window_focus`、提示层 `pointer-events:none`、主工具条不常驻键位徽标（`pnpm audit:pitfalls` 门禁）。
 - 原型先行且必须走 `open-design` skill（设置窗除外）：任何新功能 / 界面开发或改版前，先加载 `open-design` skill，按其中流程用 `odops` 产出或修订原型并验收；原型定稿后先 `odops spec` 抽规格再实现，交付前 `odops parity` 对表。没有定稿原型不开工。总索引 `.open-design/redesign/index.html`，规则与视图清单见 [原型驱动开发](docs/45-原型驱动开发.md)。
 
 ## 文档

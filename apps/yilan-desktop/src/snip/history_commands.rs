@@ -261,6 +261,7 @@ fn present_window(
         .show()
         .map_err(|error| format!("历史标注窗显示失败：{error}"))?;
     let _ = window.set_focus();
+    crate::window_focus::focus_webview(&window);
     Ok(())
 }
 

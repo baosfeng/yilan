@@ -82,8 +82,7 @@ pub fn create(app: &App) -> tauri::Result<()> {
     if std::env::var("YILAN_PANEL_AUTOSHOW").is_ok() {
         // 固定到左上角，便于截图自检时稳定裁剪。
         let _ = win.set_position(LogicalPosition::new(80.0, 80.0));
-        let _ = win.show();
-        let _ = win.set_focus();
+        crate::window_focus::show_and_focus(&win);
     }
 
     Ok(())
@@ -132,8 +131,7 @@ pub fn show(app: &AppHandle, rect: Option<tauri::Rect>, tab: Option<&str>) {
     if window.show().is_ok() {
         let _ = window.set_focus();
         // 主面板同样把 WKWebView 设为第一响应者：⌘1–4 / ⌘R / Esc / ? 立即可用。
-        let webview: &tauri::Webview = window.as_ref();
-        let _ = webview.set_focus();
+        crate::window_focus::focus_webview(&window);
         notify_visibility(app, true);
         crate::clipboard::capture::capture_on_panel_open(app);
     }
