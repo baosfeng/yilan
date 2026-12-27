@@ -2651,7 +2651,7 @@ html[data-theme="dark"] .rd-snip { --desk-base: #141821; --pin-paper: #26272d; }
 .rd-snip .spec-badge.warn { background: rgba(255, 159, 10, 0.16); border-color: rgba(255, 159, 10, 0.34); color: #ffc266; }
 .rd-snip .spec-head .sp { flex: 1 1 auto; }
 .rd-snip .spec-head p { margin: 0; font-size: 11.5px; color: var(--hud-ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.rd-snip .spec-grid { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.rd-snip .spec-grid { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: minmax(0, 0.72fr) minmax(0, 1fr); gap: 10px; }
 .rd-snip .spec-card { min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: 5px; padding: 11px 14px; border-radius: 13px; background: rgba(255, 255, 255, 0.055); border: 1px solid rgba(255, 255, 255, 0.1); color: var(--hud-ink); font-size: 11.5px; line-height: 1.45; }
 .rd-snip .spec-h { display: flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; white-space: nowrap; }
 .rd-snip .spec-h .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--hud-accent); box-shadow: 0 0 0 3px rgba(10, 132, 255, 0.22); flex: none; }
@@ -2739,6 +2739,12 @@ html[data-theme="dark"] .rd-snip { --desk-base: #141821; --pin-paper: #26272d; }
 .rd-snip .hg-menu-item:focus-visible, .rd-snip .hg-more:focus-visible, .rd-snip .hg-menu .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .rd-snip .hg-row .hg-more.open { color: var(--accent-ink); }
 .rd-snip .tb-tool:focus-visible, .rd-snip .tb-action:focus-visible, .rd-snip .tb-text-btn:focus-visible, .rd-snip .tb-hint-toggle:focus-visible { outline: 2px solid #ffffff; outline-offset: 1px; }
+
+/* ---------- M24 易用性：工具条快捷动作键位徽标（对齐 Toolbar.svelte tb-key）/ 贴图菜单独立项禁用态 ---------- */
+.rd-snip .snip-toolbar .tb-key { display: inline-flex; align-items: center; justify-content: center; height: 13px; min-width: 13px; margin-right: 4px; padding: 0 3px; border: 1px solid var(--hud-line); border-radius: 3px; background: var(--hud-fill); color: inherit; font: 600 9.5px/1 var(--font-ui); white-space: nowrap; flex: none; }
+.rd-snip .pm-item:disabled { opacity: 0.38; cursor: default; }
+.rd-snip .pm-item:disabled:hover { background: transparent; }
+.rd-snip .pm-item:focus-visible { outline: 2px solid var(--hud-accent); outline-offset: -2px; }
 
 /* ---- domains/system.css ---- */
 /* =====================================================================
