@@ -45,6 +45,7 @@ if [ "$SCOPE" = "ui" ] || [ "$SCOPE" = "all" ]; then
   run_step "ui check" pnpm --dir ui check
   run_step "ui test" pnpm --dir ui test
   run_step "接线对账" python3 scripts/audit-wiring.py
+  run_step "防复发审计" python3 scripts/audit-pitfalls.py
 fi
 if [ "$FAILED" -ne 0 ]; then echo "门禁失败"; exit 1; fi
 echo "门禁通过"

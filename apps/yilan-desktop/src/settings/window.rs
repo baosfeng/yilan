@@ -31,8 +31,7 @@ pub fn open(app: &AppHandle) -> Result<(), String> {
         let _ = win.show();
         let _ = win.unminimize();
         let _ = win.set_focus();
-        let webview: &tauri::Webview = win.as_ref();
-        let _ = webview.set_focus();
+        crate::window_focus::focus_webview(&win);
         return Ok(());
     }
     let initial_tab = std::env::var("YILAN_OPEN_SETTINGS_TAB").ok();
@@ -65,8 +64,7 @@ pub fn open(app: &AppHandle) -> Result<(), String> {
     crate::window_effects::apply_settings_material(&win);
     let _ = win.show();
     let _ = win.set_focus();
-    let webview: &tauri::Webview = win.as_ref();
-    let _ = webview.set_focus();
+    crate::window_focus::focus_webview(&win);
     Ok(())
 }
 

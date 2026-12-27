@@ -28,6 +28,7 @@ pub fn open(app: &AppHandle, kind: &str) -> Result<(), String> {
             .show()
             .map_err(|error| format!("{title}窗口显示失败：{error}"))?;
         let _ = window.set_focus();
+        crate::window_focus::focus_webview(&window);
         return Ok(());
     }
     let overlay = if label == PIN_LABEL {
@@ -54,6 +55,7 @@ pub fn open(app: &AppHandle, kind: &str) -> Result<(), String> {
         .show()
         .map_err(|error| format!("{title}窗口显示失败：{error}"))?;
     let _ = window.set_focus();
+    crate::window_focus::focus_webview(&window);
     Ok(())
 }
 

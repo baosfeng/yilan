@@ -14,6 +14,7 @@ mod state;
 mod system_info;
 mod token;
 mod tray;
+mod window_focus;
 mod update;
 mod window_effects;
 
@@ -35,8 +36,7 @@ pub fn run() {
         .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
             use tauri::Manager;
             if let Some(win) = app.get_webview_window(crate::settings::window::SETTINGS_LABEL) {
-                let _ = win.show();
-                let _ = win.set_focus();
+                crate::window_focus::show_and_focus(&win);
             } else {
                 crate::panel::show(app, None, None);
             }

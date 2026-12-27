@@ -403,8 +403,7 @@ fn focus_popup_window(window: &WebviewWindow) {
             }
         }
     }
-    let webview: &tauri::Webview = window.as_ref();
-    let _ = webview.set_focus();
+    crate::window_focus::focus_webview(window);
 }
 
 /// 粘贴后保持打开：把键盘焦点还给仍可见的弹窗 webview（不调用 window.set_focus，不激活本应用）。

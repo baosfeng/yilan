@@ -278,6 +278,7 @@ pub fn present_pin_edit(
         .show()
         .map_err(|error| format!("贴图标注窗显示失败：{error}"))?;
     let _ = window.set_focus();
+    crate::window_focus::focus_webview(&window);
     Ok(())
 }
 

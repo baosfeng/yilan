@@ -27,7 +27,8 @@
     "version:check": "bash scripts/sync-version.sh --check",
     "release:notes": "bash scripts/release-notes.sh",
     "version:sync": "bash scripts/sync-version.sh",
-    "release:check": "bash scripts/release-check.sh"
+    "release:check": "bash scripts/release-check.sh",
+    "audit:pitfalls": "python3 scripts/audit-pitfalls.py"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.13.1"
