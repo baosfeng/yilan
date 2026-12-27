@@ -119,7 +119,8 @@
   });
   $effect(() => {
     const current = tab;
-    if (!visitedTabs.has(current)) visitedTabs.add(current);
+    // Svelte 5 的 $state 不代理原生 Set：整体替换才会触发重新渲染（首访页签才会挂载）。
+    if (!visitedTabs.has(current)) visitedTabs = new Set([...visitedTabs, current]);
     const saved = scrollByTab.get(current) ?? 0;
     void svelteTick().then(() => {
       if (current !== tab || !contentEl) return;
