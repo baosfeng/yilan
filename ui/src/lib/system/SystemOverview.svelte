@@ -9,8 +9,10 @@
     formatTemp,
     sparklinePath,
   } from "../format";
+  import { onMount } from "svelte";
   import type { MetricsSnapshot } from "../types";
-  import { href, navigate } from "../router.svelte";
+  import { href, navigate, route } from "../router.svelte";
+  import { onPanelRefresh } from "../panelKeys";
   import { HISTORY_RANGES, type HistoryRange } from "./api";
   import BatteryHistoryCard from "./BatteryHistoryCard.svelte";
   import { batteryEtaText, batteryPowerText } from "./battery";
@@ -127,6 +129,12 @@
     );
     return running.length > 0 ? running.map((fan) => String(Math.round(fan.rpm ?? 0))).join(" / ") : "—";
   });
+
+  /// ⌘R 刷新（D1）：重拉电池历史卡（实时读数仍随 metrics 采样更新）。
+  let refreshKey = $state(0);
+  onMount(() => onPanelRefresh(() => {
+    if (route.tab === "system") refreshKey += 1;
+  }));
 
   /// 页头导出：带上当前范围与格式进「历史导出」二级页（目录选择器在导出前弹）。
   let exportRange = $state<HistoryRange>("24h");
@@ -256,7 +264,7 @@
         {/if}
       </div>
 
-      <BatteryHistoryCard />
+      {#key refreshKey}<BatteryHistoryCard />{/key}
 
       <section class="ph-card ph-sys-status" aria-label="状态带" data-testid="status-band" data-od-id="sy-status">
         {#if showThermal}

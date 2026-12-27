@@ -32,16 +32,7 @@
     else navigate("system", { detail: backDetail });
   }
 
-  function onKeydown(event: KeyboardEvent) {
-    if (event.key !== "Escape" || event.defaultPrevented) return;
-    const target = event.target;
-    if (target instanceof HTMLElement && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName))) return;
-    event.preventDefault();
-    goBack();
-  }
 </script>
-
-<svelte:window onkeydown={onKeydown} />
 
 <div class="rd rd-system" data-view={dataView || undefined} data-testid="detail-page" data-od-id={anchorPrefix ? `${anchorPrefix}-root` : undefined}>
   <header class="sys-head" data-od-id={anchorPrefix ? `${anchorPrefix}-head` : undefined}>

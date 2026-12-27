@@ -11,7 +11,7 @@ import {
 } from "./settings/hotkey.ts";
 import type { Hotkey, Settings } from "./settings/types";
 
-export type ShortcutGroupId = "global" | "clipboard" | "snip" | "ocr" | "pin" | "history" | "settings";
+export type ShortcutGroupId = "global" | "panel" | "tray" | "clipboard" | "snip" | "ocr" | "pin" | "history" | "settings";
 
 export interface ShortcutRow {
   keys: string[];
@@ -107,6 +107,36 @@ const SETTINGS_ROWS: ShortcutRow[] = [
   { keys: ["Esc"], label: "录制快捷键时取消本次录制" },
 ];
 
+/// 主面板（D1）：键位只在 App 层统一处理（resolvePanelShortcut），页内不再各写一套。
+const PANEL_ROWS: ShortcutRow[] = [
+  { keys: ["⌘1–4"], label: "切换第 1–4 个页签：网络 / 额度 / Token / 系统（输入框聚焦时同样生效；IME 组合输入期间不触发；速查浮层打开时不触发）" },
+  { keys: ["⌘R"], label: "刷新当前页数据（网络 / 额度 / Token / 系统各自刷新；有浮层打开时不触发）" },
+  { keys: ["Esc"], label: "逐层关闭 / 收起：浮层 → 详情返回 → 主屏收起面板" },
+  { keys: ["?"], label: "打开快捷键速查（⌘/ 等效）" },
+  { keys: ["⌘,"], label: "打开设置窗口（与底带 ⚙ 设置入口同一深链）" },
+];
+
+/// 托盘 / 应用菜单（D2/D3）：菜单项文案带当前键位；热键设置变更后重建。
+function trayRows(settings: ShortcutSettings | null): ShortcutRow[] {
+  if (!settings) {
+    return [{ keys: ["—"], label: "设置读取中或读取失败；热键以设置页为准" }];
+  }
+  const hotkeys = settings.snip.hotkey;
+  return [
+    { keys: [formatHotkey(parseChord(hotkeys.region ?? ""))], label: "区域截图（托盘菜单写明「区域」）" },
+    { keys: [formatHotkey(parseChord(hotkeys.window ?? ""))], label: "窗口截图" },
+    { keys: [formatHotkey(parseChord(hotkeys.fullScreen ?? ""))], label: "全屏截图" },
+    { keys: [formatHotkey(parseChord(hotkeys.scroll ?? ""))], label: "滚动截图" },
+    { keys: [formatHotkey(parseChord(hotkeys.ocr ?? ""))], label: "OCR 识别" },
+    { keys: [formatHotkey(parseChord(hotkeys.pin ?? ""))], label: "截图并贴图" },
+    { keys: [formatHotkey(settings.clipboard.hotkey)], label: "剪贴板弹窗（托盘「剪贴板…」）" },
+    { keys: ["⌘,"], label: "设置…（应用菜单与托盘同一入口；已开则聚焦）" },
+    { keys: ["⌘W"], label: "关闭窗口（文件 › 关闭窗口；设置窗关闭 / 主面板收起）" },
+    { keys: ["⌘/"], label: "快捷键速查…（视图 › 快捷键速查，打开主面板速查浮层）" },
+    { keys: ["托盘"], label: "另有：主面板与四页直达 · 贴图管理… · 截图历史… · 退出；应用菜单含标准编辑菜单与隐藏一览（⌘H）" },
+  ];
+}
+
 /// 弹窗内速查只展示这一组（「历史剪贴板弹窗」）；与全局速查同源。
 export function popupShortcutGroup(): ShortcutGroup {
   return { id: "clipboard", title: "历史剪贴板弹窗", rows: POPUP_ROWS };
@@ -130,6 +160,8 @@ function globalRows(settings: ShortcutSettings | null): ShortcutRow[] {
 export function buildShortcutGroups(settings: ShortcutSettings | null): ShortcutGroup[] {
   return [
     { id: "global", title: "全局热键", rows: globalRows(settings) },
+    { id: "panel", title: "主面板", rows: PANEL_ROWS },
+    { id: "tray", title: "托盘 / 应用菜单", rows: trayRows(settings) },
     popupShortcutGroup(),
     { id: "snip", title: "截图覆盖层", rows: SNIP_ROWS },
     { id: "ocr", title: "OCR 结果面板", rows: OCR_ROWS },

@@ -144,7 +144,13 @@
   <Card title="系统通知权限">
     <Row title="允许一览发送通知" hint="未授权时不发系统通知；声音与触觉仍按事件行设置生效" anchor="notifyPermission">
       <span class="set-rowvalue">{permission?.state === "granted" ? "已允许" : permission ? "未允许" : "—"}</span>
-      <button type="button" class="plain" onclick={() => void openPermission()}>打开系统设置</button>
+      <button
+        type="button"
+        class="plain"
+        class:is-attn={permission !== null && !authorized}
+        data-testid="notify-permission-open"
+        onclick={() => void openPermission()}
+      >打开系统设置</button>
     </Row>
     {#if permissionError}<p class="permission-error" role="status">{permissionError}</p>{/if}
   </Card>
@@ -330,7 +336,7 @@
   </Card>
 
   <p class="set-note">
-    「提醒方式」只对会投系统通知的事件提供完整四档；应用内事件可选「提示音」或「静默」，静默时不发声。
+    「提醒方式」以「仅横幅（静音）」为首选，只对会投系统通知的事件提供完整四档；应用内事件可选「提示音」或「静默」，静默时不发声。每行标注 core 默认值。
     事件声音选「内建」使用上方选中的系统音，选「自定义」使用选中的自定义文件（未指定时取库内第一个，库空回落内建）。
   </p>
 </div>
@@ -396,6 +402,7 @@
   }
 
   .plain:hover { color: var(--ink); border-color: var(--hairline-strong); }
+  .plain.is-attn { border-color: color-mix(in srgb, var(--accent) 45%, transparent); color: var(--accent-ink); font-weight: 600; }
   .danger { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 32%, transparent); }
   .danger:hover { background: var(--danger-tint); }
   .sound-error {

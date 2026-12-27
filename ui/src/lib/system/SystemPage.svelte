@@ -1,6 +1,8 @@
 <script lang="ts">
+  import { onMount } from "svelte";
   import type { MetricsSnapshot } from "../types";
   import { route, navigate } from "../router.svelte";
+  import { registerPanelBack } from "../panelKeys";
   import SystemOverview from "./SystemOverview.svelte";
   import CpuDetail from "./CpuDetail.svelte";
   import GpuDetail from "./GpuDetail.svelte";
@@ -46,6 +48,15 @@
   function back() {
     navigate("system", { detail: null });
   }
+
+  /// Esc 统一由 App 处理（D1）：系统详情逐层返回；process-detail → process-tree → pressure → 总览。
+  onMount(() => registerPanelBack("system", () => {
+    if (view === null) return false;
+    if (view === "process-detail") navigate("system", { detail: "process-tree" });
+    else if (view === "process-tree") navigate("system", { detail: "pressure" });
+    else back();
+    return true;
+  }));
 
   /// 磁盘与内存的历史只在详情页用，跟随采样累积（最多 48 点）。
   let diskRead = $state<number[]>([]);

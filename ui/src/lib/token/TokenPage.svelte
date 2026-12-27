@@ -6,6 +6,7 @@
   import "../../../../.open-design/redesign/src/domains/panel-token.css";
   import "../../../../.open-design/redesign/src/domains/token.css";
   import { route } from "../router.svelte";
+  import { onPanelRefresh, registerPanelBack } from "../panelKeys";
   import type {
     TokenBucketDetail,
     TokenCacheDetail,
@@ -272,15 +273,6 @@
     return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
   }
 
-  /// 主屏再按 Esc 收起面板（DEV 浏览器退化为失焦）；与旧生产口径一致。
-  async function closePanel(): Promise<void> {
-    if (isMockMode) {
-      (document.activeElement as HTMLElement | null)?.blur();
-      return;
-    }
-    const { getCurrentWindow } = await import("@tauri-apps/api/window");
-    await getCurrentWindow().hide();
-  }
 
   function currentIndex(): number {
     if (view === "trend") return dayIndex;
@@ -299,17 +291,10 @@
     }
   }
 
+  /// 明细页 ←/→ 切桶；Esc 逐层由 App 统一（D1）：backNav 回上一层，主屏由 App 收起。
   function onKeydown(event: KeyboardEvent): void {
     if (event.defaultPrevented || isEditableTarget(event.target)) return;
-    if (event.key === "Escape") {
-      if (view === "overview") {
-        void closePanel();
-        return;
-      }
-      event.preventDefault();
-      navigateToken(backNav({ view, range, source, from }, currentIndex()));
-      return;
-    }
+    if (route.tab !== "token") return;
     if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
       if (view !== "bucket" && view !== "hourly" && view !== "trend") return;
       event.preventDefault();
@@ -320,8 +305,18 @@
   onMount(() => {
     void initSettings();
     void loadStatus();
+    const offBack = registerPanelBack("token", () => {
+      if (view === "overview") return false;
+      navigateToken(backNav({ view, range, source, from }, currentIndex()));
+      return true;
+    });
+    const offRefresh = onPanelRefresh(() => {
+      if (route.tab === "token") void refresh();
+    });
     if (isMockMode) {
       return () => {
+        offBack();
+        offRefresh();
         if (flashTimer) clearTimeout(flashTimer);
       };
     }
@@ -341,6 +336,8 @@
     return () => {
       disposed = true;
       stop?.();
+      offBack();
+      offRefresh();
       if (flashTimer) clearTimeout(flashTimer);
     };
   });

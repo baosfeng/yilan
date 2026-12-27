@@ -1,7 +1,9 @@
 <script lang="ts">
+  import { onMount } from "svelte";
   import type { MetricsSnapshot, WifiLink } from "./types";
   import { formatMbps } from "./format";
-  import { route } from "./router.svelte";
+  import { navigate, route } from "./router.svelte";
+  import { onPanelRefresh, registerPanelBack } from "./panelKeys";
   import NetworkHero from "./network/NetworkHero.svelte";
   import ProcessNetCard from "./network/ProcessNetCard.svelte";
   import ProcessNetDetail from "./network/ProcessNetDetail.svelte";
@@ -23,6 +25,19 @@
   const wifi = $derived(net?.wifi ?? null);
   const top = $derived(net?.top_processes.slice(0, 10) ?? []);
   const inDetail = $derived(route.tab === "network" && route.detail === "network-process");
+  /// ⌘R 刷新（D1）：App 广播后网络页重新拉近 5 分钟进程历史（卡片与详情都跟着变）。
+  let refreshKey = $state(0);
+
+  onMount(() => registerPanelBack("network", () => {
+    if (route.tab === "network" && route.detail === "network-process") {
+      navigate("network", { detail: null });
+      return true;
+    }
+    return false;
+  }));
+  onMount(() => onPanelRefresh(() => {
+    if (route.tab === "network") refreshKey += 1;
+  }));
 
   /// RSSI -92..-37 dBm 线性映射到 0..1，用于信号条。
   function rssiRatio(rssi: number): number {
@@ -50,12 +65,12 @@
 </script>
 
 {#if inDetail}
-  <ProcessNetDetail {snap} enabled={processNetEnabled} />
+  <ProcessNetDetail {snap} enabled={processNetEnabled} {refreshKey} />
 {:else}
   <div class="rd rd-panel" data-view="panel/network" data-od-id="nw-root">
     <div class="ph-page ph-net" data-od-id="nw-page">
       <NetworkHero {snap} />
-      <ProcessNetCard {top} enabled={processNetEnabled} />
+      <ProcessNetCard {top} enabled={processNetEnabled} active={route.tab === "network"} {refreshKey} />
       <section class="ph-card ph-n-wifi" aria-label="Wi‑Fi 链路" title={wifiTitle} data-od-id="nw-wifi">
         <span class="ph-n-wico">
           <svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">

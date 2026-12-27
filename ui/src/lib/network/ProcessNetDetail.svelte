@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import { formatBytesShort, formatRate } from "../format";
   import { networkProcessHistory, type NetworkProcessHistory } from "../system/api";
   import type { MetricsSnapshot } from "../types";
@@ -9,7 +10,7 @@
   import { appRows, compactBytes, processRows, rowParams, rowTitle, type NetMode, type NetRow } from "./rows";
 
   /// 网络进程详情（原型 panel/02-network-process.html）：?tab=network&detail=network-process&app=<名或下标>[&mode=process&pid=…]。
-  let { snap, enabled = true }: { snap: MetricsSnapshot | null; enabled?: boolean } = $props();
+  let { snap, enabled = true, refreshKey = 0 }: { snap: MetricsSnapshot | null; enabled?: boolean; refreshKey?: number } = $props();
 
   const DETAIL_MINUTES = 5;
   const REFRESH_MS = 5_000;
@@ -24,25 +25,41 @@
   let detailSeq = 0;
   let lastDetailKey = "";
 
+  async function loadHistory(): Promise<void> {
+    try {
+      const next = await networkProcessHistory(60);
+      history = next;
+      failed = false;
+    } catch {
+      failed = true;
+    }
+  }
+
   $effect(() => {
     let alive = true;
-    const load = () => {
-      networkProcessHistory(60)
-        .then((next) => {
-          if (!alive) return;
-          history = next;
-          failed = false;
-        })
-        .catch(() => {
-          if (alive) failed = true;
-        });
+    const tickLoad = () => {
+      if (alive) void loadHistory();
     };
-    load();
-    const timer = setInterval(load, REFRESH_MS);
+    tickLoad();
+    const timer = setInterval(tickLoad, REFRESH_MS);
     return () => {
       alive = false;
       clearInterval(timer);
     };
+  });
+
+  /// ⌘R 刷新（D1）：历史榜与当前选中进程的近 5 分钟明细一起重拉。
+  $effect(() => {
+    const key = refreshKey;
+    if (key <= 0) return;
+    untrack(() => {
+      void loadHistory();
+      const row = selected;
+      if (row) {
+        lastDetailKey = row.key;
+        void loadDetail(row);
+      }
+    });
   });
 
   const rows = $derived<NetRow[]>(
@@ -136,17 +153,7 @@
   function back() {
     navigate("network", { detail: null });
   }
-
-  function onKeydown(event: KeyboardEvent) {
-    if (event.key !== "Escape" || event.defaultPrevented) return;
-    const target = event.target;
-    if (target instanceof HTMLElement && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName))) return;
-    event.preventDefault();
-    back();
-  }
 </script>
-
-<svelte:window onkeydown={onKeydown} />
 
 <div class="rd rd-panel" data-view="panel/network-process" data-od-id="np-root">
   <div class="ph-page ph-net">

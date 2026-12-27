@@ -8,6 +8,26 @@
   let { settings, onclose }: { settings: ShortcutSettings | null; onclose: () => void } = $props();
 
   const groups = $derived(buildShortcutGroups(settings));
+
+  /// 速查表锚点（odops parity）：只有原型里存在的几行/分组带 data-od-id。
+  function rowsAnchor(id: string): string | undefined {
+    if (id === "global") return "sc-rows-global";
+    if (id === "panel") return "sc-rows-panel";
+    if (id === "tray") return "sc-rows-tray";
+    return undefined;
+  }
+  function rowAnchor(id: string, index: number): string | undefined {
+    if (id === "global") return index === 0 ? "sc-row-0" : index === 1 ? "sc-row-1" : undefined;
+    if (id === "panel") return index === 0 ? "sc-panel-row-0" : undefined;
+    if (id === "tray") return index === 0 ? "sc-tray-row-0" : undefined;
+    return undefined;
+  }
+  function groupHint(id: string): string {
+    if (id === "global" && settings) return "实时来自设置里的热键";
+    if (id === "panel") return "⌘1–4 顺序跟随页签栏；有浮层打开时不触发";
+    if (id === "tray") return "菜单项文案带当前键位；热键设置变更后重建";
+    return "";
+  }
   const FOCUSABLE =
     'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
@@ -113,10 +133,10 @@
         </header>
         {#each groups as group (group.id)}
           <section class="g-group" aria-labelledby={`shortcuts-group-${group.id}`} data-group={group.id} data-od-id={`sc-group-${group.id}`}>
-            <h3 id={`shortcuts-group-${group.id}`}>{group.title}{#if group.id === "global" && settings}<span>实时来自设置里的热键</span>{/if}</h3>
-            <ul class="g-rows" data-od-id={group.id === "global" ? "sc-rows-global" : undefined}>
+            <h3 id={`shortcuts-group-${group.id}`}>{group.title}{#if groupHint(group.id)}<span>{groupHint(group.id)}</span>{/if}</h3>
+            <ul class="g-rows" data-od-id={rowsAnchor(group.id)}>
               {#each group.rows as row, index (`${group.id}-${index}`)}
-                <li class="g-row" data-od-id={group.id === "global" && index === 0 ? "sc-row-0" : group.id === "global" && index === 1 ? "sc-row-1" : undefined}>
+                <li class="g-row" data-od-id={rowAnchor(group.id, index)}>
                   <span class="g-keys">{#each row.keys as key, keyIndex (`${index}-${keyIndex}`)}<kbd>{key}</kbd>{/each}</span>
                   <span class="g-label">{row.label}</span>
                 </li>
