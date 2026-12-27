@@ -72,6 +72,13 @@
   const DEFAULT_SNIP_HOTKEYS = defaultSettings().snip.hotkey;
   /// 全量冲突矩阵（M24 · D4）：保留键 / 组内重复 / 跨组重复，实时由当前设置推导。
   const hotkeyMatrix = $derived(hotkeyConflictMatrix(settings.clipboard.hotkey, settings.snip.hotkey));
+  /// M24 D7：`clipboard.pasteKeepOpen` 由 impl-system 登记到 core / Settings 类型与 defaults；缺键按 false。
+  function pasteKeepOpen(current: Settings): boolean {
+    return (current.clipboard as unknown as { pasteKeepOpen?: boolean }).pasteKeepOpen === true;
+  }
+  function setPasteKeepOpen(value: boolean): void {
+    patch({ clipboard: { pasteKeepOpen: value } } as unknown as DeepPartial<Settings>);
+  }
   /// 后端 ClipStatus 的 hotkey_available / hotkey_state / hotkey_reason 回显（改键后重新回读）。
   let hotkeyStatus = $state<ClipStorage | null>(null);
   let hotkeyLoad = $state<"loading" | "ready" | "error">("loading");
@@ -270,7 +277,7 @@
         <button type="button" class="plain" data-testid="clip-hotkey-restore-defaults" onclick={() => void restoreDefaultHotkeys()}>一键恢复默认</button>
       </div>
     {/if}
-    <Row title="面板位置" hint="鼠标所在屏 / 主屏 / 前台窗口所在屏 / 上次拖动位置" anchor="clipPanelPosition">
+    <Row title="面板位置" hint="主面板与剪贴板弹窗：鼠标所在屏 / 主屏 / 前台窗口所在屏 / 上次拖动位置" anchor="clipPanelPosition">
       <Select
         label="面板位置"
         width={122}
@@ -282,7 +289,7 @@
     <Row title="面板最后位置" hint={`拖动面板顶部页签栏后记录：${settings.panel.lastPosition}（面板中心相对所在屏 x,y）`} anchor="clipLastPosition">
       <button type="button" class="plain" onclick={() => patch({ panel: { lastPosition: "0.5,0.5" } })}>重置位置</button>
     </Row>
-    <Row title="置顶项位置" hint="收藏（置顶）项排在列表最前还是最后；搜索时仍按相关度" anchor="clipPinTo">
+    <Row title="置顶项位置" hint="收藏（置顶）项在面板与弹窗列表中排在列表最前还是最后；搜索时仍按相关度" anchor="clipPinTo">
       <Segmented
         label="置顶项位置"
         options={PIN_TO_OPTIONS}
@@ -324,6 +331,16 @@
         checked={settings.clipboard.quickPasteEnabled}
         label="快速粘贴"
         onchange={(value) => patch({ clipboard: { quickPasteEnabled: value } })}
+      />
+    </Row>
+    <Row
+      title="粘贴后保持打开"
+      hint="开启后弹窗内 Enter / ⇧Enter 粘贴不收起，保持当前选中与搜索，可连续粘贴；粘贴栈逻辑不变"
+    >
+      <Switch
+        checked={pasteKeepOpen(settings)}
+        label="粘贴后保持打开"
+        onchange={(value) => setPasteKeepOpen(value)}
       />
     </Row>
     <Row title="Quick Mode" hint="面板聚焦时按住热键修饰键、重复按主键逐项下移，松开修饰键粘贴当前项并关面板；Esc 取消">

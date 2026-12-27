@@ -8,8 +8,10 @@ import {
   highlightRanges,
   matchesName,
   metaText,
+  pagedIndex,
   placeholderTokens,
   renderWithValues,
+  shouldKeepOpenAfterPaste,
   typeOf,
 } from "./popup.ts";
 import type { ClipItem } from "./types.ts";
@@ -112,6 +114,42 @@ test("sorting keeps favorites on top while honoring first/copies order", () => {
   assert.deepEqual(applySort(rows, "recent").map((row) => row.id), ["b", "a", "c"]);
   assert.deepEqual(applySort(rows, "first").map((row) => row.id), ["b", "c", "a"]);
   assert.deepEqual(applySort(rows, "copies").map((row) => row.id), ["b", "c", "a"]);
+});
+
+test("D11: 收藏重排按 pinTo 置顶/置底且保持组内顺序；搜索态保持相关度顺序", () => {
+  const unpinnedFirst = [
+    item({ id: "a", created_at: 30, copy_count: 1 }),
+    item({ id: "b", created_at: 10, copy_count: 5, is_pinned: true }),
+    item({ id: "c", created_at: 20, copy_count: 9 }),
+  ];
+  // pinTo=top：收藏置顶；pinTo=bottom：收藏置底。
+  assert.deepEqual(applySort(unpinnedFirst, "recent", "top").map((row) => row.id), ["b", "a", "c"]);
+  assert.deepEqual(applySort(unpinnedFirst, "recent", "bottom").map((row) => row.id), ["a", "c", "b"]);
+  assert.deepEqual(applySort(unpinnedFirst, "copies", "bottom").map((row) => row.id), ["c", "a", "b"]);
+  // 收藏切换（toggleFav 更新 is_pinned 后）立即按 pinTo 重排，选中项仍是同一条。
+  const toggled = unpinnedFirst.map((row) => (row.id === "c" ? { ...row, is_pinned: true } : row));
+  assert.deepEqual(applySort(toggled, "recent", "top").map((row) => row.id), ["b", "c", "a"]);
+  assert.deepEqual(applySort(toggled, "recent", "bottom").map((row) => row.id), ["a", "b", "c"]);
+  // 搜索态不按收藏分组，保持后端相关度顺序。
+  assert.deepEqual(applySort(unpinnedFirst, "recent", "top", true).map((row) => row.id), ["a", "b", "c"]);
+});
+
+test("D7: 粘贴后保持打开 = 设置开启或粘贴栈显式 keepOpen；缺键按 false", () => {
+  assert.equal(shouldKeepOpenAfterPaste(undefined), false);
+  assert.equal(shouldKeepOpenAfterPaste(false), false);
+  assert.equal(shouldKeepOpenAfterPaste(undefined, true), true);
+  assert.equal(shouldKeepOpenAfterPaste(true), true);
+  assert.equal(shouldKeepOpenAfterPaste(true, true), true);
+});
+
+test("D9: PageUp/PageDown 每次 ±5 条并夹在首尾", () => {
+  assert.equal(pagedIndex(0, 20, 1), 5);
+  assert.equal(pagedIndex(18, 20, 1), 19);
+  assert.equal(pagedIndex(3, 20, -1), 0);
+  assert.equal(pagedIndex(10, 20, -1), 5);
+  assert.equal(pagedIndex(-1, 20, 1), 0);
+  assert.equal(pagedIndex(-1, 20, -1), 19);
+  assert.equal(pagedIndex(0, 0, 1), -1);
 });
 
 test("meta text handles chars, images and missing sizes without fake zeros", () => {
