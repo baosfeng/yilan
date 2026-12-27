@@ -19,10 +19,10 @@ const rel = (p) => path.relative(ROOT, p);
 
 // ---------- 静态配置 ----------
 const TABS = [
-  ['network', '网络'],
-  ['billing', '额度'],
-  ['token', 'Token'],
-  ['system', '系统'],
+  ['network', '网络', '⌘1'],
+  ['billing', '额度', '⌘2'],
+  ['token', 'Token', '⌘3'],
+  ['system', '系统', '⌘4'],
 ];
 const TAB_KEYS = ['network', 'billing', 'token', 'system', 'clipboard', 'snip', 'none'];
 const TAB_ICONS = {
@@ -151,14 +151,15 @@ const hasView = (group, id) => items.some((v) => v.group === group && v.id === i
 const hasShortcuts = hasView('global', 'shortcuts-sheet');
 
 function renderTabs(active) {
-  return TABS.map(([id, label]) => {
+  return TABS.map(([id, label, key]) => {
     const on = id === active;
-    const inner = tabSvg(id) + '<span>' + label + '</span>';
+    const inner = tabSvg(id) + '<span>' + label + '</span><span class="rd-tab-key" aria-hidden="true" data-od-id="shell-tab-key-' + id + '">' + key + '</span>';
+    const hint = ' aria-label="' + label + '（' + key + '）" title="' + label + '（' + key + '）"';
     const link = hasView('panel', id);
     if (link) {
-      return '<a class="rd-tab" role="tab" href="panel--' + id + '.html" data-rd-keep-theme aria-selected="' + on + '"' + (on ? ' aria-current="page"' : '') + '>' + inner + '</a>';
+      return '<a class="rd-tab" role="tab" href="panel--' + id + '.html" data-rd-keep-theme aria-selected="' + on + '"' + (on ? ' aria-current="page"' : '') + hint + '>' + inner + '</a>';
     }
-    return '<span class="rd-tab" role="tab" aria-disabled="true" aria-selected="' + on + '">' + inner + '</span>';
+    return '<span class="rd-tab" role="tab" aria-disabled="true" aria-selected="' + on + '"' + hint + '>' + inner + '</span>';
   }).join('');
 }
 
@@ -178,12 +179,14 @@ function renderBand() {
   const q = hasShortcuts
     ? '<a class="rd-q" href="global--shortcuts-sheet.html" data-rd-keep-theme aria-label="快捷键速查" title="快捷键速查（?）" aria-haspopup="dialog"><span class="rd-q-box">?</span></a>'
     : '<span class="rd-q" aria-disabled="true" aria-label="快捷键速查（未提供）" title="快捷键速查（未提供）"><span class="rd-q-box">?</span></span>';
+  const gear = '<button type="button" class="rd-gear" data-rd-settings aria-label="设置（⌘,）" title="设置（⌘,）" data-od-id="shell-settings"><span class="rd-gear-box"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.8v1.6M8 12.6v1.6M1.8 8h1.6M12.6 8h1.6M3.6 3.6l1.1 1.1M11.3 11.3l1.1 1.1M12.4 3.6l-1.1 1.1M4.7 11.3l-1.1 1.1"/></svg></span></button>';
   return [
     '<footer class="rd-band" aria-label="面板状态带">',
     '  <span class="rd-stat"><span>CPU <b>38%</b></span><span class="rd-meter" aria-hidden="true"><i style="width:38%"></i></span></span>',
     '  <span class="rd-stat"><span>内存 <b>82%</b></span><span class="rd-meter" aria-hidden="true"><i style="width:82%"></i></span></span>',
     '  <span class="rd-spring"></span>',
-    '  <span class="rd-muted">v0.4.2 · 采样中</span>',
+    '  <span class="rd-band-hint" data-od-id="shell-band-hint"><kbd>⌘R</kbd> 刷新 · <kbd>Esc</kbd> 收起</span>',
+    '  ' + gear,
     '  ' + q,
     '</footer>',
   ].join('\n');
@@ -204,7 +207,7 @@ function renderBody(v) {
     '<div class="rd-stage" data-kind="panel" data-view="' + esc(v.group + '/' + v.id) + '" data-canvas="' + v.canvas + '">',
     '  <div class="rd-win" role="application" aria-label="' + esc(v.title) + '" style="--rd-w:' + v.canvasW + 'px;--rd-h:' + v.canvasH + 'px">',
     '    <header class="rd-tabs" role="toolbar" aria-label="面板页签">',
-    '      <div class="rd-seg" role="tablist" aria-label="面板页签（网络 / 额度 / Token / 系统）">' + renderTabs(v.tab) + '</div>',
+    '      <div class="rd-seg" role="tablist" aria-label="面板页签">' + renderTabs(v.tab) + '</div>',
     '    </header>',
     '    <main class="rd-content' + (v.flush ? ' flush' : '') + '" id="rd-content" role="tabpanel">',
     v.body,

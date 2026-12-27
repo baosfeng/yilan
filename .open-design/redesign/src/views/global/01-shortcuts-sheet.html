@@ -46,6 +46,32 @@
           <li class="g-row"><span class="g-keys"><kbd>⌃⇧V</kbd></span><span class="g-label">贴图窗口：找回穿透贴图 / 恢复最近关闭的 1 张</span></li>
           </ul>
         </section>
+        <section class="g-group" data-group="main-panel" data-od-id="sc-group-panel">
+          <h3>主面板 <span>⌘1–4 顺序跟随页签栏；有浮层打开时不触发</span></h3>
+          <ul class="g-rows" data-od-id="sc-rows-panel">
+          <li class="g-row" data-od-id="sc-panel-row-0"><span class="g-keys"><kbd>⌘1–4</kbd></span><span class="g-label">切换第 1–4 个页签：网络 / 额度 / Token / 系统（输入框聚焦时同样生效；IME 组合输入期间不触发；速查浮层打开时不触发）</span></li>
+          <li class="g-row"><span class="g-keys"><kbd>⌘R</kbd></span><span class="g-label">刷新当前页数据（网络 / 额度 / Token / 系统各自刷新；有浮层打开时不触发）</span></li>
+          <li class="g-row"><span class="g-keys"><kbd>Esc</kbd></span><span class="g-label">逐层关闭 / 收起：浮层 → 详情返回 → 主屏收起面板</span></li>
+          <li class="g-row"><span class="g-keys"><kbd>?</kbd></span><span class="g-label">打开快捷键速查（⌘/ 等效）</span></li>
+          <li class="g-row"><span class="g-keys"><kbd>⌘,</kbd></span><span class="g-label">打开设置窗口（与底带 ⚙ 设置入口同一深链）</span></li>
+          </ul>
+        </section>
+        <section class="g-group" data-group="tray-menu" data-od-id="sc-group-tray">
+          <h3>托盘 / 应用菜单 <span>菜单项文案带当前键位；热键设置变更后重建</span></h3>
+          <ul class="g-rows" data-od-id="sc-rows-tray">
+          <li class="g-row" data-od-id="sc-tray-row-0"><span class="g-keys"><kbd>⌃⇧S</kbd></span><span class="g-label">区域截图（托盘菜单写明「区域」）</span></li>
+          <li class="g-row"><span class="g-keys"><kbd>⌃⇧W</kbd></span><span class="g-label">窗口截图</span></li>
+          <li class="g-row"><span class="g-keys"><kbd>⌃⇧F</kbd></span><span class="g-label">全屏截图</span></li>
+          <li class="g-row"><span class="g-keys"><kbd>⌃⇧L</kbd></span><span class="g-label">滚动截图</span></li>
+          <li class="g-row"><span class="g-keys"><kbd>⌃⇧O</kbd></span><span class="g-label">OCR 识别</span></li>
+          <li class="g-row"><span class="g-keys"><kbd>⌃⇧P</kbd></span><span class="g-label">截图并贴图</span></li>
+          <li class="g-row"><span class="g-keys"><kbd>⌥⌘V</kbd></span><span class="g-label">剪贴板弹窗（托盘「剪贴板…」）</span></li>
+          <li class="g-row"><span class="g-keys"><kbd>⌘,</kbd></span><span class="g-label">设置…（应用菜单与托盘同一入口；已开则聚焦）</span></li>
+          <li class="g-row"><span class="g-keys"><kbd>⌘W</kbd></span><span class="g-label">关闭窗口（文件 › 关闭窗口；设置窗关闭 / 主面板收起）</span></li>
+          <li class="g-row"><span class="g-keys"><kbd>⌘/</kbd></span><span class="g-label">快捷键速查…（视图 › 快捷键速查，打开主面板速查浮层）</span></li>
+          <li class="g-row"><span class="g-keys"><kbd>托盘</kbd></span><span class="g-label">另有：主面板与四页直达 · 贴图管理… · 截图历史… · 退出；应用菜单含标准编辑菜单与隐藏一览（⌘H）</span></li>
+          </ul>
+        </section>
         <section class="g-group" data-group="clipboard-popup" data-od-id="sc-group-clipboard">
           <h3>历史剪贴板弹窗 <span>日常入口；以下均为弹窗口径</span></h3>
           <ul class="g-rows">
@@ -129,7 +155,7 @@
           </ul>
         </section>
       </div>
-      <footer class="g-foot" data-od-id="sc-foot"><span><kbd>Tab</kbd> 移动焦点</span><span><kbd>Esc</kbd> 关闭</span></footer>
+      <footer class="g-foot" data-od-id="sc-foot"><span><kbd>Tab</kbd> 移动焦点</span><span><kbd>Esc</kbd> 关闭</span><span><kbd>⌘/</kbd> 速查</span></footer>
     </div>
   </div>
   <p class="g-closed-hint" data-hint hidden>速查已关闭 · 面板恢复交互</p>
@@ -154,6 +180,11 @@
     reopen.addEventListener("click", open);
     document.addEventListener("keydown", function (e) {
       if (e.key === "Escape" && !layer.hidden) { e.preventDefault(); close(); return; }
+      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key === "/") {
+        e.preventDefault();
+        if (layer.hidden) open(); else close();
+        return;
+      }
       var t = e.target;
       if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable)) return;
       if ((e.key === "?" || e.key === "Escape") && layer.hidden) { e.preventDefault(); open(); return; }
