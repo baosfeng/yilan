@@ -39,6 +39,7 @@ export const DEMO_ANCHORS: Record<string, AnchorMap> = {
   window: windowAnchors,
   annotate: annotate("soa"),
   options: annotate("soo"),
+  hints: { ...annotate("soh"), hints: "soh-hints" },
   text,
   "ocr-flow": {
     root: "sof-root", desk: "sof-desk", paper: "sof-paper", docSheet: "sof-doc-sheet", sel: "sof-sel",

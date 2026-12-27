@@ -175,13 +175,13 @@ test("独立剪贴板页面组只列页面真实键位（P / ⌘⇧M / ⌘V / Ta
 test("其余界面组只列各界面真实键位", () => {
   const groups = buildShortcutGroups(source());
   const snip = groupKeys(groups, "snip");
-  for (const k of ["↵", "⌘S", "⌘C", "⌘⇧C", "F1", "Esc", "Tab", "⇧Tab", "⌘Z", "⌘Y", "⌘⇧Z", "⌘⌫", "⌘A", "⌘F", "⌘O", "1–9"]) {
+  for (const k of ["↵", "⌘S", "⌘⇧S", "⌘C", "⌘⇧C", "⌘L", "⌘I", "⌘U", "↑", "↓", "←", "→", "⇧方向", "滚动中", "Enter", "F1", "Esc", "Tab", "⇧Tab", "⌘Z", "⌘Y", "⌘⇧Z", "⌘⌫", "⌘A", "⌘F", "⌘O", "1–9"]) {
     assert.ok(snip.includes(k), `截图覆盖层缺键位 ${k}`);
   }
   const ocr = groupKeys(groups, "ocr");
   for (const k of ["⌘C", "⌘A", "↵", "Esc"]) assert.ok(ocr.includes(k), `OCR 面板缺键位 ${k}`);
   const pin = groupKeys(groups, "pin");
-  for (const k of ["⌘C", "⌘S", "⌘W", "Esc", "⇧Esc", "Space", "⌃⇧V", "⌘⇧C"]) assert.ok(pin.includes(k), `贴图窗口缺键位 ${k}`);
+  for (const k of ["⌘C", "⌘S", "⌘W", "Esc", "⇧Esc", "Space", "⌃⇧V", "⌘⇧C", "+ / −", "⌃ + / ⌃ −"]) assert.ok(pin.includes(k), `贴图窗口缺键位 ${k}`);
   const history = groupKeys(groups, "history");
   for (const k of ["↑↓", "↵", "⌘C", "⌘F", "Delete", "⌘Z", "Esc"]) assert.ok(history.includes(k), `截图历史缺键位 ${k}`);
   const settings = groupKeys(groups, "settings");

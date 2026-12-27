@@ -168,6 +168,8 @@ export function demoScene(view: string): DemoScene | null {
       return { cursor: { x: 560, y: 300 }, hoverWindow: MOCK_WINDOW, hoverRect: { x: MOCK_WINDOW.x, y: MOCK_WINDOW.y, w: MOCK_WINDOW.w, h: MOCK_WINDOW.h } };
     case "annotate":
       return { selection: area, tool: "rectangle", annotations: sceneAnnotations(area, "annotate"), color: "#FF3B30", fontSize: 24 };
+    case "hints":
+      return { selection: area, tool: "rectangle", annotations: sceneAnnotations(area, "annotate"), color: "#FF3B30", fontSize: 24 };
     case "options":
       return { selection: area, tool: "arrow", annotations: sceneAnnotations(area, "options"), color: "#FF9500", fontSize: 24 };
     case "text": {
@@ -208,17 +210,17 @@ export function demoScene(view: string): DemoScene | null {
       return {
         selection: { x: 210, y: 96, w: 760, h: 430 },
         scroll: {
-          phase: "done",
-          status: "success",
+          phase: "running",
+          status: "",
           mode: "auto",
-          segments: 5,
-          heightPt: 3200,
-          pixelW: 1280,
-          pixelH: 3200,
-          stitchedHeight: 3200,
-          path: DEMO_PATH,
+          segments: 0,
+          heightPt: 0,
+          pixelW: 0,
+          pixelH: 0,
+          stitchedHeight: null,
+          path: "",
           reason: "",
-          message: "已保存到 " + DEMO_PATH,
+          message: "正在逐段抓取并拼接…",
         },
       };
     case "multi":
@@ -256,6 +258,7 @@ const handlers: Record<string, (args: Args) => unknown> = {
   snip_commit: (args) => ({ path: DEMO_PATH, pixelW: 620, pixelH: 380, scale: 1, bytes: 148000, annotations: Array.isArray(args.annotations) ? (args.annotations as unknown[]).length : 0, saved: true, quickActions: true }),
   snip_overlay_copy_text: () => null,
   snip_cancel: () => true,
+  snip_pick_save_directory: () => DEMO_PATH.slice(0, DEMO_PATH.lastIndexOf("/")),
   snip_scroll_capture: async () => {
     await sleep(1200);
     return { segments: 5, pixelW: 1280, pixelH: 3200, heightPt: 3200, path: DEMO_PATH, bytes: 512000, reason: "", message: "已保存到 " + DEMO_PATH, status: "success", stitchedHeight: 3200, mode: "auto", maxHeight: 0, log: [] };
