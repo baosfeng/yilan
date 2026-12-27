@@ -3447,6 +3447,29 @@ html[data-theme="dark"] .rd-snip { --desk-base: #141821; --pin-paper: #26272d; }
           <li class="g-row"><span class="g-keys"><kbd>Esc</kbd></span><span class="g-label">只关当前浮层并把焦点还给主区；逐层：浮层 → 预览 → 清搜索 → 清筛选 → 关闭</span></li>
           </ul>
         </section>
+        <section class="g-group" data-group="clipboardPage" data-od-id="sc-group-clipboardPage">
+          <h3>独立剪贴板页面 <span>仅独立页面；页面内 ? 速查与全局速查同源（18 条）</span></h3>
+          <ul class="g-rows" data-od-id="sc-rows-clipboardPage">
+          <li class="g-row" data-od-id="sc-clipboardPage-row-0"><span class="g-keys"><kbd>↑↓</kbd><kbd>←→</kbd></span><span class="g-label">选择上一条 / 下一条</span></li>
+          <li class="g-row" data-od-id="sc-clipboardPage-row-1"><span class="g-keys"><kbd>Home</kbd><kbd>End</kbd></span><span class="g-label">首张 / 末张</span></li>
+          <li class="g-row" data-od-id="sc-clipboardPage-row-2"><span class="g-keys"><kbd>PageUp/PageDown</kbd></span><span class="g-label">上移 / 下移 5 条</span></li>
+          <li class="g-row" data-od-id="sc-clipboardPage-row-3"><span class="g-keys"><kbd>Tab</kbd><kbd>⇧Tab</kbd></span><span class="g-label">切换筛选（全部 / 文本 / 图片 / 文件 / 收藏；焦点在列表或空白处时）</span></li>
+          <li class="g-row" data-od-id="sc-clipboardPage-row-4"><span class="g-keys"><kbd>⇧←/→</kbd></span><span class="g-label">移动到相邻项并加入粘贴栈（多选）</span></li>
+          <li class="g-row" data-od-id="sc-clipboardPage-row-5"><span class="g-keys"><kbd>↵</kbd></span><span class="g-label">粘贴选中项到当前应用</span></li>
+          <li class="g-row" data-od-id="sc-clipboardPage-row-6"><span class="g-keys"><kbd>⇧↵</kbd></span><span class="g-label">粘贴为纯文本</span></li>
+          <li class="g-row" data-od-id="sc-clipboardPage-row-7"><span class="g-keys"><kbd>⌘V</kbd></span><span class="g-label">粘贴选中项（搜索框聚焦时不触发）</span></li>
+          <li class="g-row" data-od-id="sc-clipboardPage-row-8"><span class="g-keys"><kbd>⌘1–9</kbd></span><span class="g-label">快贴第 N 条（设置开启后生效；关闭时给 toast）</span></li>
+          <li class="g-row" data-od-id="sc-clipboardPage-row-9"><span class="g-keys"><kbd>⌘F</kbd></span><span class="g-label">聚焦搜索框</span></li>
+          <li class="g-row" data-od-id="sc-clipboardPage-row-10"><span class="g-keys"><kbd>⌘⇧M</kbd></span><span class="g-label">切换搜索模式（混合 / 精确 / 模糊 / 正则）</span></li>
+          <li class="g-row" data-od-id="sc-clipboardPage-row-11"><span class="g-keys"><kbd>?</kbd></span><span class="g-label">打开速查（输入框聚焦时不触发）</span></li>
+          <li class="g-row" data-od-id="sc-clipboardPage-row-12"><span class="g-keys"><kbd>P</kbd></span><span class="g-label">收藏 / 取消收藏 · 按置顶设置重排</span></li>
+          <li class="g-row" data-od-id="sc-clipboardPage-row-13"><span class="g-keys"><kbd>⌘A</kbd></span><span class="g-label">进入多选并全选（多选态下在全选 / 清空间切换；搜索框内为文本全选）</span></li>
+          <li class="g-row" data-od-id="sc-clipboardPage-row-14"><span class="g-keys"><kbd>Space</kbd></span><span class="g-label">多选态下切换当前项选中</span></li>
+          <li class="g-row" data-od-id="sc-clipboardPage-row-15"><span class="g-keys"><kbd>Delete</kbd><kbd>Backspace</kbd></span><span class="g-label">移入最近删除（多选态批量删除）</span></li>
+          <li class="g-row" data-od-id="sc-clipboardPage-row-16"><span class="g-keys"><kbd>Quick Mode</kbd></span><span class="g-label">按住热键修饰键、重复按主键逐项下移，松开粘贴并关面板；Esc 取消</span></li>
+          <li class="g-row" data-od-id="sc-clipboardPage-row-17"><span class="g-keys"><kbd>Esc</kbd></span><span class="g-label">逐层：速查 / 浮层 → 清搜索 → 清筛选 → 收起面板</span></li>
+          </ul>
+        </section>
         <section class="g-group" data-group="snip-overlay" data-od-id="sc-group-snip">
           <h3>截图覆盖层 <span>框选 / 标注 / 延时 / 快速动作</span></h3>
           <ul class="g-rows">
@@ -3502,7 +3525,7 @@ html[data-theme="dark"] .rd-snip { --desk-base: #141821; --pin-paper: #26272d; }
           <li class="g-row"><span class="g-keys"><kbd>Esc</kbd></span><span class="g-label">先清空搜索，再关闭设置窗口</span></li>
           <li class="g-row"><span class="g-keys"><kbd>⌘W</kbd></span><span class="g-label">关闭设置窗口</span></li>
           <li class="g-row"><span class="g-keys"><kbd>Esc</kbd></span><span class="g-label">录制快捷键时取消本次录制</span></li>
-          <li class="g-row"><span class="g-keys"><kbd>说明</kbd></span><span class="g-label">Quick Mode、P 收藏、⌘⇧M、⌘V 粘贴选中仅属独立剪贴板页面，弹窗与弹窗速查不列</span></li>
+          <li class="g-row"><span class="g-keys"><kbd>说明</kbd></span><span class="g-label">Quick Mode、P 收藏、⌘⇧M、⌘V 粘贴选中仅属「独立剪贴板页面」组，弹窗与弹窗速查不列</span></li>
           </ul>
         </section>
       </div>
