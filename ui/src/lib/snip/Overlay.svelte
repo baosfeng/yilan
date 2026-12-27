@@ -2266,7 +2266,7 @@
     <div class="snip-toast top" class:show={pickToast !== "" && pickToast !== "color"} role="status" aria-live="polite" data-od-id={A?.toast}>{pickToast !== "color" ? pickToast ?? "" : ""}</div>
   </div>
 {:else}
-  <div class="rd rd-snip snip-free overlay-root" data-od-id={A?.root}>
+  <div class="rd rd-snip snip-free overlay-root" class:is-mock={demoView !== null} data-od-id={A?.root}>
     {#if backdropUrl && scroll?.phase !== "running"}
       <div class="snip-desk" data-od-id={A?.desk} aria-hidden="true">
         <img

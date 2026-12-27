@@ -73,6 +73,7 @@ const SNIP_ROUTES = {
   "overlay-multi": SNIP_DEMO + "multi",
   "overlay-delay": SNIP_DEMO + "delay&countdown=3000",
   "overlay-quick": SNIP_DEMO + "quick",
+  "overlay-hints": SNIP_DEMO + "hints",
   "overlay-pin-edit": SNIP_DEMO + "pin-edit&pinEdit=1",
   "pin-window": SNIP_DEMO + "pin-window",
   "pin-menu": SNIP_DEMO + "pin-menu",
