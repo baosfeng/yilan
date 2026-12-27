@@ -18,6 +18,12 @@
   } = $props();
 
   const silent = $derived(!meta.systemNotification && config.presentation === "none");
+  /// 事件行显式标注 core 默认值（D6）：默认开启/关闭 + 默认带声/静音。
+  const defaultLabel = $derived(
+    `${meta.defaults.enabled ? "默认开启" : "默认关闭"} · ${
+      meta.defaults.presentation === "bannerSound" || meta.defaults.presentation === "sound" ? "默认带声" : "默认静音"
+    }`,
+  );
   const presentationOptions = $derived(meta.systemNotification ? PRESENTATIONS : APP_PRESENTATIONS);
   const presentationValue = $derived(
     meta.systemNotification ? config.presentation : silent ? "none" : "bannerSound",
@@ -31,7 +37,7 @@
 <div class="event" class:muted={!config.enabled}>
   <div class="name">
     <span class="title">{meta.label}</span>
-    <span class="source">{meta.source}</span>
+    <span class="source">{meta.source} · <span class="defaults" data-testid={`event-default-${meta.id}`}>{defaultLabel}</span></span>
   </div>
 
   <div class="ctrls">
@@ -78,5 +84,6 @@
   .name { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
   .title { font-size: 12.5px; font-weight: 500; line-height: 1.3; color: var(--ink); }
   .source { font-size: 11px; line-height: 1.3; color: var(--ink-3); }
+  .defaults { white-space: nowrap; }
   .ctrls { flex: 0 0 auto; display: flex; align-items: center; gap: 6px; }
 </style>

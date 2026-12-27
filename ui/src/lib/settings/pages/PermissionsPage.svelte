@@ -2,10 +2,13 @@
   /// 系统权限页（M18）：顶部总览 + 一键授权，逐项触发 macOS 原生申请。
   /// 「授权」只负责让系统弹出提示并把「一览」登记进对应列表；确认仍由用户在系统弹窗 / 系统设置里完成。
   import { onMount } from "svelte";
+  import { emitTo } from "@tauri-apps/api/event";
   import Card from "../Card.svelte";
   import PageHeader from "../PageHeader.svelte";
+  import Row from "../Row.svelte";
   import StatePill from "../StatePill.svelte";
   import { permissionsOpenSettings, systemPermissionRequest } from "../api";
+  import { isMockMode } from "../../mock";
   import type { PermissionKind, PermissionRequestResult, PermissionState } from "../types";
 
   type AuthKind = "screen_recording" | "accessibility" | "notifications";
@@ -298,6 +301,24 @@
     }
   }
 
+  /// 重新运行引导（D5）：通知主面板打开 onboarding 向导（已打开则保持）。
+  async function rerunOnboarding(): Promise<void> {
+    message = "";
+    messageTone = "info";
+    try {
+      if (isMockMode) {
+        window.dispatchEvent(new Event("onboarding:open"));
+      } else {
+        await emitTo("panel", "onboarding:open", null);
+      }
+      message = "已重新运行引导：请切到主面板查看向导。";
+      messageTone = "ok";
+    } catch (reason) {
+      message = `无法打开引导：${String(reason)}`;
+      messageTone = "error";
+    }
+  }
+
   onMount(() => {
     const onFocus = () => {
       void quietRefresh();
@@ -488,6 +509,12 @@
         </div>
       </div>
     {/each}
+  </Card>
+
+  <Card title="首次使用引导">
+    <Row title="重新运行引导" hint="再次打开「权限自检 → 热键自检 → 完成」向导">
+      <button type="button" class="ghost" data-testid="onboarding-rerun" onclick={() => void rerunOnboarding()}>重新运行引导</button>
+    </Row>
   </Card>
 
   <p class="set-note perm-note">

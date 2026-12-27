@@ -8,34 +8,68 @@
   import { appRows, compactBytes, processRows, rowMatches, rowParams, rowTitle, type NetMode, type NetRow } from "./rows";
 
   /// 网络页「进程流量」卡：按应用 / 按进程、搜索、点击进入进程详情（?tab=network&detail=network-process）。
-  let { top, enabled = true }: { top: ProcessTraffic[]; enabled?: boolean } = $props();
+  let {
+    top,
+    enabled = true,
+    active = true,
+    refreshKey = 0,
+  }: { top: ProcessTraffic[]; enabled?: boolean; active?: boolean; refreshKey?: number } = $props();
 
   const REFRESH_MS = 5_000;
   let mode = $state<NetMode>("app");
   let query = $state("");
   let history = $state<NetworkProcessHistory | null>(null);
   let failed = $state(false);
+  let searchEl: HTMLInputElement | undefined = $state();
+
+  /// 拉取近 60 秒进程历史；失败只置标记，由失败态的「重试」或定时轮询恢复。
+  async function load(): Promise<void> {
+    try {
+      const next = await networkProcessHistory(60);
+      history = next;
+      failed = false;
+    } catch {
+      failed = true;
+    }
+  }
 
   $effect(() => {
     let alive = true;
-    const load = () => {
-      networkProcessHistory(60)
-        .then((next) => {
-          if (!alive) return;
-          history = next;
-          failed = false;
-        })
-        .catch(() => {
-          if (alive) failed = true;
-        });
+    const tickLoad = () => {
+      if (!alive) return;
+      void load();
     };
-    load();
-    const timer = setInterval(load, REFRESH_MS);
+    tickLoad();
+    const timer = setInterval(tickLoad, REFRESH_MS);
     return () => {
       alive = false;
       clearInterval(timer);
     };
   });
+
+  /// ⌘R 刷新（D1）：App 广播后立即重拉一次。
+  $effect(() => {
+    if (refreshKey > 0) void load();
+  });
+
+  function isEditable(target: EventTarget | null): boolean {
+    if (!(target instanceof HTMLElement)) return false;
+    if (target.isContentEditable) return true;
+    return ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName);
+  }
+
+  /// 进程流量搜索框：⌘F 或 / 聚焦（输入框已聚焦时 / 当普通字符输入）。
+  function onKeydown(event: KeyboardEvent): void {
+    if (!active || event.defaultPrevented) return;
+    if (event.isComposing || event.keyCode === 229) return;
+    const mod = event.metaKey || event.ctrlKey;
+    const find = mod && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "f";
+    const slash = !mod && !event.altKey && event.key === "/" && !isEditable(event.target);
+    if (!find && !slash) return;
+    event.preventDefault();
+    searchEl?.focus();
+    searchEl?.select();
+  }
 
   const rows = $derived.by((): NetRow[] => {
     const all = mode === "app" ? appRows(history, top) : processRows(history);
@@ -55,6 +89,8 @@
   }
 </script>
 
+<svelte:window onkeydown={onKeydown} />
+
 <section class="ph-card ph-n-proc" aria-label="进程流量" data-od-id="nw-proc">
   <div class="ph-n-card-head">
     <span class="ph-block-title">进程流量</span>
@@ -72,6 +108,7 @@
         placeholder="搜索中文名 / 英文名 / PID"
         aria-label="搜索进程流量"
         bind:value={query}
+        bind:this={searchEl}
         autocomplete="off"
         spellcheck="false"
       />
@@ -95,6 +132,11 @@
       {/each}
     </div>
   {:else}
-    <p class="ph-n-empty">{emptyText}</p>
+    <p class="ph-n-empty">
+      {emptyText}
+      {#if failed && enabled}
+        <button type="button" class="ph-btn" data-testid="network-proc-retry" onclick={() => void load()}>重试</button>
+      {/if}
+    </p>
   {/if}
 </section>

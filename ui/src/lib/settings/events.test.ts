@@ -49,7 +49,8 @@ test("应用内事件只给提示音 / 静默；系统通知事件保留四档",
     { id: "bannerSound", title: "提示音" },
     { id: "none", title: "静默" },
   ]);
-  assert.deepEqual(PRESENTATIONS.map((item) => item.id), ["bannerSound", "banner", "sound", "none"]);
+  assert.deepEqual(PRESENTATIONS.map((item) => item.id), ["banner", "bannerSound", "sound", "none"]);
+  assert.equal(PRESENTATIONS[0].title, "仅横幅（静音）", "默认首选为仅横幅（静音）");
 });
 
 test("INT-11：标注色与字体族默认值对齐 Rust", () => {
