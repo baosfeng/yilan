@@ -63,11 +63,15 @@
   {#if menu}
     <div class="pin-ctx" role="menu" aria-label="贴图右键菜单" data-od-id="pmenu-ctx" style="left:648px;top:118px">
       <div class="pm-head" data-od-id="pmenu-ctx-head">图片贴图 #1 · 420 × 280 pt · 分组 设计参考</div>
+      <button type="button" class="pm-item" data-od-id="pmenu-item-copyimage"><span class="k">复制图像</span><span class="kbd">⌘C</span></button>
+      <button type="button" class="pm-item" data-od-id="pmenu-item-save"><span class="k">保存…</span><span class="kbd">⌘S</span></button>
       <button type="button" class="pm-item" data-od-id="pmenu-item-copy"><span class="k">复制来源文本</span><span class="kbd">⌘⇧C</span></button>
       <a class="pm-item" href="?overlay=demo&display=0&scale=1&demo=pin-edit&pinEdit=1" data-od-id="pmenu-item-reannotate" style="text-decoration:none;color:inherit"><span class="k">贴图再标注</span><span class="kbd">空格</span></a>
       <button type="button" class="pm-item" data-od-id="pmenu-item-through"><span class="k">点击穿透</span><span class="kbd">右键切换</span></button>
       <div class="pm-sep"></div>
       <div class="pm-group" data-od-id="pmenu-group-1">缩放与透明度</div>
+      <button type="button" class="pm-item" data-od-id="pmenu-item-zoomin"><span class="k">放大</span><span class="kbd">+</span></button>
+      <button type="button" class="pm-item" data-od-id="pmenu-item-zoomout"><span class="k">缩小</span><span class="kbd">−</span></button>
       <button type="button" class="pm-item" data-od-id="pmenu-item-opless"><span class="k">透明度 −0.1</span><span class="kbd">⌃ + −</span></button>
       <button type="button" class="pm-item" data-od-id="pmenu-item-opmore"><span class="k">透明度 +0.1</span><span class="kbd">⌃ + +</span></button>
       <button type="button" class="pm-item" data-od-id="pmenu-item-reset"><span class="k">重置缩放与透明度</span><span class="kbd">中键</span></button>
@@ -89,10 +93,12 @@
       <div class="pm-group">分组 · 设计参考</div>
       <button type="button" class="pm-item" data-od-id="pmenu-item-grouphide"><span class="k">隐藏分组</span><span class="kbd">同组一起</span></button>
       <button type="button" class="pm-item" data-od-id="pmenu-item-closegroup"><span class="k">关闭分组内全部贴图</span></button>
-      <button type="button" class="pm-item danger" data-od-id="pmenu-item-closepin"><span class="k">关闭贴图</span><span class="kbd">双击</span></button>
-      <div class="pm-note">⌃⇧V 找回穿透（穿透时透明降至 50%）· 中键 重置缩放与透明度</div>
+      <button type="button" class="pm-item danger" data-od-id="pmenu-item-closepin"><span class="k">关闭贴图（恢复池）</span><span class="kbd">⌘W / Esc</span></button>
+      <button type="button" class="pm-item danger"><span class="k">销毁贴图（不进恢复池）</span><span class="kbd">⇧Esc</span></button>
+      <div class="pm-sep"></div>
+      <button type="button" class="pm-item" data-od-id="pmenu-item-restore" disabled title="当前没有已关闭的贴图"><span class="k">恢复已关闭贴图</span><span class="kbd">⌃⇧V</span></button>
     </div>
-    <div class="pin-help" data-od-id="pmenu-help" style="bottom:14px"><span>1 顺时针 · 2 逆时针 · 3/4 镜像 · 5 灰度 · 6 反色 · ⌃⇧V 找回穿透</span></div>
+    <div class="pin-help" data-od-id="pmenu-help" style="bottom:14px"><span>⌘C 复制图像 · ⌘S 保存 · ⌘W/Esc 关闭 · ⇧Esc 销毁 · 空格 再标注 · ± 缩放 · ⌃± 透明度 · 1–6 变换 · ⌃⇧V 找回穿透</span></div>
   {:else}
     <div class="pin-help"><span>滚轮 缩放 · ⌃+滚轮 透明度 · 空格 再标注 · 右键 菜单</span><button type="button" class="ph-x" aria-label="收起快捷键提示">×</button></div>
   {/if}

@@ -24,7 +24,7 @@ use tauri::AppHandle;
 
 use yilan_core::snip::pin::{clamp_alpha, clamp_pin_scale, PinRegistry, PinState};
 use yilan_core::snip::pin_content::PinContent;
-use yilan_core::snip::pin_image::RgbaBuffer;
+use yilan_core::snip::pin_image::{RgbaBuffer, PIN_KEY_ZOOM_STEP};
 use yilan_core::snip::pin_keys::{self, PinCommand};
 use yilan_core::snip::pin_store::{PinManifest, PinRecord, PIN_MANIFEST_VERSION};
 use yilan_core::snip::{KeyInput, Modifiers, Point, Rect};
@@ -957,6 +957,14 @@ pub(crate) fn menu_spec(id: u64) -> Option<super::pin_menu::PinMenuSpec> {
             .source_text
             .as_deref()
             .is_some_and(|text| !text.trim().is_empty());
+        // M24 D10：禁用态跟随当前缩放（到上下限）+ 是否有可恢复贴图。
+        let has_recoverable = entry
+            .view
+            .ivars()
+            .registry
+            .lock()
+            .map(|pins| !pins.recently_closed().is_empty())
+            .unwrap_or(false);
         Some(super::pin_menu::build_menu(
             kind_label,
             id,
@@ -965,6 +973,8 @@ pub(crate) fn menu_spec(id: u64) -> Option<super::pin_menu::PinMenuSpec> {
             entry.group.as_deref(),
             entry.click_through,
             has_source,
+            entry.scale,
+            has_recoverable,
         ))
     })
 }
@@ -996,8 +1006,11 @@ pub(crate) fn run_menu_action(id: u64, action: super::pin_menu::PinMenuAction) {
             });
             set_click_through(id, !current);
         }
+        PinMenuAction::ZoomIn => apply(id, PinCommand::Zoom(PIN_KEY_ZOOM_STEP)),
+        PinMenuAction::ZoomOut => apply(id, PinCommand::Zoom(1.0 / PIN_KEY_ZOOM_STEP)),
         PinMenuAction::Alpha(steps) => adjust_alpha_for(id, steps),
         PinMenuAction::Reset => apply(id, PinCommand::Reset),
+        PinMenuAction::RestorePin => restore_last_closed(id),
         PinMenuAction::Transform(kind) => apply(id, PinCommand::Transform(kind)),
         PinMenuAction::HideGroup => {
             if let Some(group) = group_of(id) {
@@ -1011,6 +1024,28 @@ pub(crate) fn run_menu_action(id: u64, action: super::pin_menu::PinMenuAction) {
         }
         PinMenuAction::Close => close(id),
         PinMenuAction::Destroy => destroy(id),
+    }
+}
+
+/// M24 D10：右键菜单「恢复已关闭贴图」——与 ⌃⇧V 热键同实现（恢复池取最近一张）。
+fn restore_last_closed(id: u64) {
+    // 先 clone registry 并结束 PINS 借用：restore → create 会再次借用 PINS。
+    let registry = PINS.with(|pins| {
+        pins.borrow()
+            .iter()
+            .find(|entry| entry.id == id)
+            .map(|entry| entry.view.ivars().registry.clone())
+    });
+    let Some(registry) = registry else {
+        return;
+    };
+    let Some(mtm) = MainThreadMarker::new() else {
+        return;
+    };
+    match restore(mtm, registry) {
+        Ok(Some(restored)) => eprintln!("yilan: 右键菜单恢复贴图 #{restored}"),
+        Ok(None) => {}
+        Err(error) => eprintln!("yilan: 右键菜单恢复贴图失败：{error}"),
     }
 }
 
