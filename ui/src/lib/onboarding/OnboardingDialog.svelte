@@ -362,7 +362,13 @@
   });
 </script>
 
-<div class="rd rd-panel rd-global g-host" data-testid="onboarding-layer" data-view="global/onboarding" data-od-id="onb-root">
+<div
+  class="rd rd-panel rd-global g-host"
+  style="inset: auto; left: 50%; top: 50%; width: var(--rd-w, 432px); height: var(--rd-h, 560px); transform: translate(-50%, -50%);"
+  data-testid="onboarding-layer"
+  data-view="global/onboarding"
+  data-od-id="onb-root"
+>
   <div class="g-under" aria-hidden="true" data-od-id="onb-under"></div>
   <div class="g-layer onb-layer" data-od-id="onb-layer">
     <div class="g-scrim" role="presentation" data-testid="onboarding-scrim" data-od-id="onb-scrim" onclick={onskip}></div>
@@ -504,4 +510,6 @@
       <div class="onb-toast" role="status" aria-live="polite" hidden={toastText === ""} data-testid="onboarding-toast" data-od-id="onb-toast">{toastText}</div>
     </div>
   </div>
+  <!-- 隐藏锚点（原型同款）：引导关闭后的「重新运行引导」入口生产由设置页承载；保留 DOM 以对齐原型锚点。 -->
+  <button type="button" class="g-reopen" data-onb-reopen hidden data-testid="onboarding-reopen" data-od-id="onb-reopen" onclick={rerun}>重新运行引导</button>
 </div>

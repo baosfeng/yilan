@@ -137,7 +137,7 @@ const SYSTEM_SOUNDS: SoundEntry[] = [
 const permissions: PermissionState[] = [
   { kind: "screen_recording", state: "granted", actionable: true, deepLink: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture", detail: null },
   { kind: "accessibility", state: "denied", actionable: true, deepLink: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility", detail: null },
-  { kind: "notifications", state: "denied", actionable: true, deepLink: "x-apple.systempreferences:com.apple.Notifications-Settings.extension", detail: null },
+  { kind: "notifications", state: "granted", actionable: true, deepLink: "x-apple.systempreferences:com.apple.Notifications-Settings.extension", detail: null },
   { kind: "clipboard", state: "not_applicable", actionable: false, deepLink: null, detail: null },
   { kind: "autostart", state: "denied", actionable: true, deepLink: "x-apple.systempreferences:com.apple.LoginItems-Settings.extension", detail: null },
 ];
