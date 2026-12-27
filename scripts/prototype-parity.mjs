@@ -47,6 +47,7 @@ const ROUTES = {
   "token--detail-trend": { query: "?tab=token&detail=trend" },
   "token--distro": { query: "?tab=token&detail=distro" },
   "global--shortcuts-sheet": { query: "?shortcuts=1" },
+  "global--onboarding": { query: "?tab=network&onboarding=1" },
 };
 // clipboard 域：独立弹出条窗口 ?window=clipboard-popup；clipview 只在 DEV mock 下生效（生产不带该参数）。
 // 特殊视图：search 需给初始查询词（否则建议条/高亮锚点不出现）；lock/empty 走 mock 的全局状态开关。
@@ -73,6 +74,7 @@ const SNIP_ROUTES = {
   "overlay-multi": SNIP_DEMO + "multi",
   "overlay-delay": SNIP_DEMO + "delay&countdown=3000",
   "overlay-quick": SNIP_DEMO + "quick",
+  "overlay-hints": SNIP_DEMO + "hints",
   "overlay-pin-edit": SNIP_DEMO + "pin-edit&pinEdit=1",
   "pin-window": SNIP_DEMO + "pin-window",
   "pin-menu": SNIP_DEMO + "pin-menu",

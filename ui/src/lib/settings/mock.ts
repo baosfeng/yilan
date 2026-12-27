@@ -27,6 +27,8 @@ const STORAGE_KEY = "yilan.settings.mock";
 
 function load(): Settings {
   const base = defaultSettings();
+  /// 原型 parity / 日常 dev：已读过的用户不自动弹首启引导；`?onboarding=1` 直达向导态。
+  if (mockParam("onboarding") !== "1") base.general.onboardingCompleted = true;
   /// mock 里预置 M5 已登记的 9 家实例（真实环境由额度页/迁移写入）。
   base.billing.instances = BILLING_KINDS.map((kind) => ({ id: `${kind.id}-default`, provider: kind.id }));
   for (const [index, kind] of BILLING_KINDS.entries()) base.billing.enabled[`${kind.id}-default`] = index < 3;
