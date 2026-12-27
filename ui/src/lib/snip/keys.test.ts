@@ -37,3 +37,19 @@ test("M16.4：⌘D 复制 / ⌘] 上移 / ⌘[ 下移，裸 p / e 切气泡 / �
   assert.deepEqual(resolveKey({ key: "p", meta: false, shift: false }), { type: "tool", tool: "bubble" });
   assert.deepEqual(resolveKey({ key: "e", meta: false, shift: false }), { type: "tool", tool: "eraser" });
 });
+
+test("M24 D8：⌘L 长截图 / ⌘I 贴纸 / ⌘U 上传 / ⌘⇧S 另存为；方向键微调解析", () => {
+  assert.deepEqual(resolveKey({ key: "l", meta: true, shift: false }), { type: "scroll" });
+  assert.deepEqual(resolveKey({ key: "L", meta: true, shift: false }), { type: "scroll" });
+  assert.deepEqual(resolveKey({ key: "i", meta: true, shift: false }), { type: "sticker" });
+  assert.deepEqual(resolveKey({ key: "u", meta: true, shift: false }), { type: "upload" });
+  assert.deepEqual(resolveKey({ key: "s", meta: true, shift: true }), { type: "saveAs" });
+  assert.deepEqual(resolveKey({ key: "S", meta: true, shift: false }), { type: "save" });
+  // 裸字母仍是工具键，不被 ⌘ 组合吃掉。
+  assert.deepEqual(resolveKey({ key: "l", meta: false, shift: false }), { type: "tool", tool: "line" });
+  assert.deepEqual(resolveKey({ key: "i", meta: false, shift: false }), null);
+  assert.deepEqual(resolveKey({ key: "u", meta: false, shift: false }), null);
+  assert.deepEqual(resolveKey({ key: "s", meta: false, shift: false }), { type: "tool", tool: "spotlight" });
+  assert.deepEqual(resolveKey({ key: "ArrowUp", meta: false, shift: false }), { type: "nudge", dx: 0, dy: -1, step: 1 });
+  assert.deepEqual(resolveKey({ key: "ArrowRight", meta: false, shift: true }), { type: "nudge", dx: 1, dy: 0, step: 10 });
+});

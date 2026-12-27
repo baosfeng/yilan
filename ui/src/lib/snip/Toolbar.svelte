@@ -207,13 +207,13 @@
     <span class="tb-sep"></span>
     <div class="tb-group">
       {#if onSticker}
-        <button type="button" class="tb-action wide" title="添加贴纸（PNG / JPEG，≤ 2 MB）" onclick={onSticker}>贴纸</button>
+        <button type="button" class="tb-action wide" title="添加贴纸（⌘I · PNG / JPEG，≤ 2 MB）" onclick={onSticker}><kbd class="tb-key">⌘I</kbd>贴纸</button>
       {/if}
       {#if !pinEdit}
-        <button type="button" class="tb-action wide" title="滚动截图（长截图）" onclick={onScroll}>长截图</button>
+        <button type="button" class="tb-action wide" title="滚动截图（长截图 · ⌘L）" onclick={onScroll}><kbd class="tb-key">⌘L</kbd>长截图</button>
         <button type="button" class="tb-action wide" title="识别选区文字（⌘O / 或整屏识别）" onclick={onOcr}>识别</button>
-        <button type="button" class="tb-action wide" title="上传截图（upload.json 脚本）" disabled={uploading} onclick={onUpload}>
-          {uploading ? "上传中" : "上传"}
+        <button type="button" class="tb-action wide" title="上传截图（⌘U · upload.json 脚本）" disabled={uploading} onclick={onUpload}>
+          {#if uploading}上传中{:else}<kbd class="tb-key">⌘U</kbd>上传{/if}
         </button>
       {/if}
       <button type="button" class="tb-action" title="撤销（⌘Z）" disabled={!canUndo} onclick={onUndo} data-od-id={anchors?.actUndo}>↶</button>

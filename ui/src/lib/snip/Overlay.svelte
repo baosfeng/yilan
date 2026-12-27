@@ -25,6 +25,7 @@
     ocrRegion,
     openSnipFile,
     openSnipWith,
+    pickSaveDirectory,
     pinFromSelection,
     revealSnipPath,
     scrollCapture,
@@ -51,6 +52,7 @@
   import { runAutotest as runAutotestDrive } from "./autotest";
   import { record, redo as redoHistory, takeSnapshot, undo as undoHistory, type Snapshot } from "./history";
   import { resolveKey } from "./keys";
+  import { nudgeAnnotation, nudgeSelection } from "./nudge";
   import { clampRect, dragRect, hitHandle, nextNumber, resizeRect, translateRect } from "./geometry";
   import { formatSize } from "./geometry";
   import { formatHex } from "./magnifier";
@@ -196,7 +198,7 @@
     return status === "success" ? "长截图完成" : status === "partial" ? "长截图部分完成" : "长截图失败";
   }
   function scrollModeLabel(mode: ScrollCard["mode"]): string {
-    return mode === "manual" ? "手动滚动" : mode === "up" ? "向上滚动" : "自动滚动";
+    return mode === "manual" ? "手动" : mode === "up" ? "向上" : "自动";
   }
   let tool = $state<ToolKind | null>(null);
   let color = $state(DEFAULT_SNIP_UI_PREFS.annotation.color);
@@ -322,14 +324,19 @@
     if (multiRegions.length > 0) return "多选拼合 · Shift+点击多区域";
     if (ocr.open) return `OCR 结果 · 选区 ${selection ? formatSize(selection, scale) : "—"}`;
     if (textEdit) return "文字输入态 · 输入后 Enter 提交 · Esc 取消";
-    if (selection && tool) return "标注态 · 点选工具后在选区里绘制";
+    if (selection && tool) {
+      // dev mock 对表：原型 overlay-hints / overlay-options 的主提示文案随视图演示（生产 demoView=null）。
+      if (demoView === "hints") return "标注态 · F1 键位提示层（默认显示）";
+      if (demoView === "options") return "标注态 · 工具选项随激活工具切换";
+      return "标注态 · 点选工具后在选区里绘制";
+    }
     if (selection) return "选区已锁定 · 选工具开始标注 · Enter 完成";
     return "拖拽框选 · 单击选窗口 · Tab 切层 · Shift+点击多选";
   });
   const hintDim = $derived.by(() => {
     if (scroll) {
       return scroll.phase === "running"
-        ? `${scrollModeLabel(scroll.mode)} · 进行中`
+        ? "进行中"
         : `${scrollModeLabel(scroll.mode)} · ${scrollStatusLabel(scroll.status)}`;
     }
     if (multiRegions.length > 0) return `已选 ${multiRegions.length} 个区域`;
@@ -337,6 +344,23 @@
     if (textEdit) return `文字 · ${fontSize}px`;
     if (selection && tool) return `标注 · ${toolLabel(tool)}`;
     return `${layerStatus} · ${entryMode === "scroll" ? "滚动截图" : entryMode === "ocr" ? "OCR 识别" : "区域截图"}`;
+  });
+  /** M24 D8：原型 .snip-hint 的补充键位片段（随态变化；滚动中显示 Enter/Esc）。 */
+  const hintExtras = $derived.by(() => {
+    const saveKeys = "⌘L 长截图 · ⌘I 贴纸 · ⌘U 上传 · ⌘⇧S 另存为";
+    if (scroll) {
+      return scroll.phase === "running"
+        ? ["Enter 手动完成 · Esc 取消", "方向键微调选区 1px · Shift+方向 10px", saveKeys]
+        : ["方向键微调选区 1px · Shift+方向 10px", saveKeys];
+    }
+    if (pinEdit || historyEdit || multiRegions.length > 0 || ocr.open || textEdit || isCountdown) return [];
+    if (loadError || (!backdrop && !isCountdown)) return [];
+    if (selection && tool) {
+      if (demoView === "hints") return ["方向键微调标注 1px · Shift+方向 10px"];
+      return ["方向键微调标注 1px · Shift+方向 10px", saveKeys, "F1 键位提示"];
+    }
+    if (!selection && hoverWindow) return [];
+    return ["方向键微调选区 1px · Shift+方向 10px", saveKeys, "F1 键位提示"];
   });
   /** 选区外暗幕由画布绘制；快速动作 / 多选（SVG 孔洞）/ 取色提示态不画。 */
   const dimScene = $derived(!quickActions && multiRegions.length === 0);
@@ -1216,6 +1240,22 @@
     scheduleDraw();
   }
 
+  /** M24 D8：方向键微调 —— 选中标注对象优先；否则有选区时移动选区；无选区无选中忽略。 */
+  function nudge(dx: number, dy: number) {
+    if (busy) return;
+    if (selectedAnnotation && selection) {
+      const next = nudgeAnnotation(selectedAnnotation, dx, dy, selection);
+      if (!next) return;
+      pushHistory();
+      annotations = annotations.map((item) => (item.id === next.id ? next : item));
+      scheduleDraw();
+      return;
+    }
+    if (!selection || pinEdit || historyEdit) return;
+    selection = nudgeSelection(selection, dx, dy, viewport);
+    scheduleDraw();
+  }
+
   /** 选择工具下双击 text / bubble：打开文字输入框预填现有文字，提交后更新该对象。 */
   function onDoubleClick(event: MouseEvent) {
     if (tool !== "select" || !selection) return;
@@ -1757,7 +1797,7 @@
       } else if (event.key === "Enter") {
         event.preventDefault();
         if (scroll.phase === "done") void cancel();
-        else if (scroll.mode === "manual") void finishScroll();
+        else void finishScroll();
       }
       return;
     }
@@ -1886,6 +1926,21 @@
         break;
       case "layerToggle":
         toggleTargetLayer();
+        break;
+      case "saveAs":
+        void saveAs();
+        break;
+      case "scroll":
+        void startScrollCapture();
+        break;
+      case "sticker":
+        stickerInputEl?.click();
+        break;
+      case "upload":
+        void uploadCurrent();
+        break;
+      case "nudge":
+        nudge(action.dx * action.step, action.dy * action.step);
         break;
       case "tool":
         tool = action.tool;
@@ -2078,7 +2133,23 @@
     }
   }
 
-  async function commit(rectOverride?: Rect, copyOnly = false) {
+  /** M24 D8：⌘⇧S 另存为 —— 先选目录（取消不产生文件），再按保存口径写到所选目录。 */
+  async function saveAs() {
+    if (busy || scroll || ocr.open || pinEdit || historyEdit || quickActions) return;
+    if (!selection) return;
+    let directory: string | null;
+    try {
+      directory = await pickSaveDirectory();
+    } catch (error) {
+      console.error("打开保存位置选择器失败", error);
+      notify(`打开保存位置选择器失败：${String(error)}`, 7000);
+      return;
+    }
+    if (!directory) return;
+    await commit(undefined, false, directory);
+  }
+
+  async function commit(rectOverride?: Rect, copyOnly = false, saveAsDir?: string) {
     const selected = rectOverride ?? selection;
     if (!selected || busy) return;
     busy = true;
@@ -2119,6 +2190,7 @@
         cropPngBase64: payload,
         preset: outputPreset || null,
         copyOnly,
+        saveAsDir: saveAsDir ?? null,
       });
       // M16.4：showQuickActions=true 且已落盘 → 覆盖层保持打开，显示快速动作条。
       const target = quickActionTarget(result, afterCapture);
@@ -2315,9 +2387,13 @@
       <div class="pin-edit-chip" data-od-id={A?.pinEditChip}>贴图再标注 · 完成写回贴图</div>
     {:else if historyEdit}
       <div class="pin-edit-chip is-history">历史重新标注 · 保存为新条目</div>
-    {:else if scroll?.phase !== "running"}
+    {:else if !quickActions}
       <div class="snip-hint" data-od-id={A?.hint}>
         <span data-od-id={A?.hintMain}>{hintMain}</span>
+        {#each hintExtras as extra (extra)}
+          <span class="sep"></span>
+          <span>{extra}</span>
+        {/each}
         <span class="sep"></span>
         <span class="dim" data-od-id={A?.hintDim}>{hintDim}</span>
       </div>
@@ -2347,6 +2423,13 @@
           <span class="grp"><kbd>⌘⌫</kbd>清空全部标注（按钮需确认）</span>
           <span class="grp"><kbd>Tab</kbd>切层</span>
           <span class="grp"><kbd>⇧Tab</kbd>上一个窗口</span>
+          <span class="grp"><kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd>微调选区 / 选中标注 1px</span>
+          <span class="grp"><kbd>⇧方向</kbd>10px</span>
+          <span class="grp"><kbd>⌘L</kbd>长截图</span>
+          <span class="grp"><kbd>⌘I</kbd>贴纸</span>
+          <span class="grp"><kbd>⌘U</kbd>上传</span>
+          <span class="grp"><kbd>⌘⇧S</kbd>另存为</span>
+          <span class="grp"><kbd>滚动中</kbd><kbd>Enter</kbd>手动完成 · <kbd>Esc</kbd>取消</span>
           <span class="grp"><kbd>Esc</kbd>取消 / 分层返回</span>
         </div>
       </div>
@@ -2534,7 +2617,7 @@
 
     {#if scroll}
       <div class="scroll-card" data-od-id={A?.scrollCard} style={`${scrollCardStyle};bottom:auto;transform:none;`} role="status">
-        <div hidden={scroll.phase === "running"} data-od-id={A?.scrollStateRunning}>
+        <div hidden={scroll.phase !== "running"} data-od-id={A?.scrollStateRunning}>
           <div class="scroll-status running">
             <span class="scroll-dot"></span>
             <span class="scroll-title">滚动截图进行中…</span>
@@ -2553,16 +2636,16 @@
           </div>
           {#if scroll.mode === "manual"}
             <div class="scroll-line">请滚动页面，定时抓帧并拼接</div>
-            <div class="scroll-line dim">Enter 完成 · Esc 停止（保留已拼段）</div>
           {:else}
-            <div class="scroll-line">正在逐段抓取并拼接 · Esc 停止并保留已抓段</div>
-            <div class="scroll-line dim">Esc 停止并保留已抓段</div>
+            <div class="scroll-line">正在逐段抓取并拼接 · Enter 手动完成 · Esc 取消</div>
           {/if}
+          <div class="scroll-line dim">已抓段自动拼接为长图</div>
           <div class="scroll-actions">
-            <button type="button" class="primary" onclick={() => void stopScroll()}>停止并保留已抓段</button>
+            <button type="button" onclick={() => void stopScroll()}>取消（Esc）</button>
+            <button type="button" class="primary" onclick={() => void finishScroll()}>手动完成（Enter）</button>
           </div>
         </div>
-        <div hidden={scroll.phase !== "running"} data-od-id={A?.scrollStateDone}>
+        <div hidden={scroll.phase === "running"} data-od-id={A?.scrollStateDone}>
           <div class={`scroll-status ${scroll.status === "success" ? "success" : "running"}`}>
             <span class="scroll-dot"></span>
             <span class="scroll-title">{scrollStatusLabel(scroll.status)}</span>

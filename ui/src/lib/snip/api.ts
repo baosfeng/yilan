@@ -91,8 +91,15 @@ export function commitSnip(payload: {
   preset?: string | null;
   /** M16.1：仅复制（不落盘的口径由 snip.autoSaveAfterCopy 决定）；缺省 false = 默认确认。 */
   copyOnly?: boolean | null;
+  /** M24 D8：⌘⇧S 另存为 —— 覆盖快速保存目录，保存到所选目录。 */
+  saveAsDir?: string | null;
 }): Promise<CommitResult> {
   return invoke<CommitResult>("snip_commit", payload);
+}
+
+/** M24 D8：另存为时选择保存位置（系统目录选择器；取消返回 null，不产生文件）。 */
+export function pickSaveDirectory(): Promise<string | null> {
+  return invoke<string | null>("snip_pick_save_directory");
 }
 
 // ---- M11.5 历史 & 输出预设 ----

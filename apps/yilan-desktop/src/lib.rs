@@ -155,6 +155,7 @@ pub fn run() {
             snip::commands::snip_displays,
             snip::commands::snip_overlay_backdrop,
             snip::commands::snip_commit,
+            snip::commands::snip_pick_save_directory,
             snip::commands::snip_overlay_copy_text,
             snip::commands::snip_compose_preview,
             snip::quick_actions::snip_open_file,

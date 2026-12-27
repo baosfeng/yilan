@@ -23,7 +23,19 @@ export type KeyAction =
   | { type: "ocr" }
   | { type: "windowCycle" }
   | { type: "layerToggle" }
+  | { type: "saveAs" }
+  | { type: "scroll" }
+  | { type: "sticker" }
+  | { type: "upload" }
+  | { type: "nudge"; dx: number; dy: number; step: number }
   | { type: "tool"; tool: ToolKind };
+
+const NUDGE_DIRECTIONS: Record<string, [number, number]> = {
+  arrowup: [0, -1],
+  arrowdown: [0, 1],
+  arrowleft: [-1, 0],
+  arrowright: [1, 0],
+};
 
 /**
  * M23 B6/B7 口径：⌘Z 撤销 / ⌘Y 与 **⌘⇧Z** 同为重做 / **⌘⌫** 清空全部标注 / Esc 取消 / 回车确认 /
@@ -47,17 +59,24 @@ export function resolveKey(input: {
     if (key === "o") return { type: "ocr" };
     // M16.1：显式「仅复制」动作；M23：⌘C 复制图像、⌘S 保存（提示层真实可达）。
     if (key === "c") return input.shift ? { type: "copyOnly" } : { type: "copyImage" };
-    if (key === "s") return { type: "save" };
+    // M24 D8：⌘S 保存 / ⌘⇧S 另存为（打开保存位置对话框，不受快速保存路径限制）。
+    if (key === "s") return input.shift ? { type: "saveAs" } : { type: "save" };
     // M23 B7：清空全部标注从 ⌘⇧Z 改为 ⌘⌫（⌘⇧Z 让给重做别名）。
     if (key === "backspace" || key === "delete") return { type: "clear" };
     // M16.4：选中对象复制 / 层级上移 / 下移（无选中对象时 Overlay 忽略）。
     if (key === "d") return { type: "duplicate" };
     if (key === "]") return { type: "raiseZ" };
     if (key === "[") return { type: "lowerZ" };
-    // ⌘S / ⌘⇧S 在 core 契约里是另存 / 快速保存，不占用给滚动截图（入口在工具条）。
+    // M24 D8：工具条快捷动作键位（与裸字母工具键不冲突）。
+    if (key === "l") return { type: "scroll" };
+    if (key === "i") return { type: "sticker" };
+    if (key === "u") return { type: "upload" };
     return null;
   }
   if (input.key === "F1") return { type: "toggleHints" };
+  // M24 D8：方向键微调（1px / Shift 10px）；选区或选中标注对象由 Overlay 判定。
+  const arrow = NUDGE_DIRECTIONS[key];
+  if (arrow) return { type: "nudge", dx: arrow[0], dy: arrow[1], step: input.shift ? 10 : 1 };
   if (input.key === "Escape") return { type: "cancel" };
   if (input.key === "Enter") return { type: "commit" };
   // M16.4：Tab 在控件层 / 窗口层间切；Shift+Tab 保留旧窗口循环（Snipaste 风格）。
