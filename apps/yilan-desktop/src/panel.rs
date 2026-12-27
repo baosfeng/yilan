@@ -131,6 +131,9 @@ pub fn show(app: &AppHandle, rect: Option<tauri::Rect>, tab: Option<&str>) {
 
     if window.show().is_ok() {
         let _ = window.set_focus();
+        // 主面板同样把 WKWebView 设为第一响应者：⌘1–4 / ⌘R / Esc / ? 立即可用。
+        let webview: &tauri::Webview = window.as_ref();
+        let _ = webview.set_focus();
         notify_visibility(app, true);
         crate::clipboard::capture::capture_on_panel_open(app);
     }

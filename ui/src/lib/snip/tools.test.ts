@@ -6,7 +6,7 @@ import test from "node:test";
 import { parseKeyHintsVisible, toolKeyLabel } from "./tools.ts";
 
 test("键位提示层缺省显示（只有显式关闭值才隐藏）", () => {
-  assert.equal(parseKeyHintsVisible(null), true);
+  assert.equal(parseKeyHintsVisible(null), false);
   assert.equal(parseKeyHintsVisible("1"), true);
   assert.equal(parseKeyHintsVisible("true"), true);
   assert.equal(parseKeyHintsVisible("0"), false);

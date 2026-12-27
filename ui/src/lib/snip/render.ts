@@ -40,6 +40,15 @@ export function renderScene(ctx: CanvasRenderingContext2D, options: SceneOptions
   if (options.dim !== false) {
     ctx.fillStyle = "rgba(6, 8, 12, 0.5)";
     if (!selection) {
+      const hover = options.hover;
+      if (hover && hover.w > 0 && hover.h > 0) {
+        // 悬停窗口 / 控件：把命中的区域挖亮，其余暗化，自动选窗口一目了然。
+        ctx.fillRect(0, 0, width, Math.max(0, hover.y));
+        ctx.fillRect(0, hover.y + hover.h, width, Math.max(0, height - hover.y - hover.h));
+        ctx.fillRect(0, hover.y, Math.max(0, hover.x), hover.h);
+        ctx.fillRect(hover.x + hover.w, hover.y, Math.max(0, width - hover.x - hover.w), hover.h);
+        return;
+      }
       ctx.fillRect(0, 0, width, height);
       return;
     }

@@ -217,8 +217,8 @@
   let watermarkText = $state(DEFAULT_WATERMARK);
   let anchor = $state<WatermarkAnchor>("bottomRight");
   let hintTier = $state(0);
-  /** M23 B6：键位提示层（默认显示，F1 切换并本地持久化）。 */
-  let showKeyHints = $state(true);
+  /** 键位提示层：按需显示（默认隐藏，F1 切换并本地持久化）。 */
+  let showKeyHints = $state(false);
   /** 覆盖层消费的截图设置（字族 / 马赛克块 / 滚轮调值 / OCR 后贴图 / 工具栏动作）。 */
   let snipPrefs = $state<SnipUiPrefs>(DEFAULT_SNIP_UI_PREFS);
   let textEdit = $state<{ x: number; y: number; value: string; rect?: Rect; targetId?: number } | null>(null);
@@ -379,11 +379,6 @@
   const toolbarStyle = $derived.by(() => {
     const selected = selection;
     const placement = snipPrefs.toolbar.position;
-    if (placement === "bottom") {
-      if (!selected && !snipPrefs.toolbar.pinned) return "display:none";
-      // 原型 .tb-anchor：底部居中（left 50% / bottom 14px / translateX(-50%)）。
-      return "";
-    }
     // 14 个工具 + 选项行后工具条更宽更高：按行数估高，避免贴边被裁或钻到 Dock 下。
     const optionRows =
       tool === "watermark"
@@ -399,6 +394,20 @@
       if (placement === "right") return `right:12px;top:${Math.max(8, viewport.h / 2 - height / 2)}px;`;
       return `left:${viewport.w / 2}px;top:32px;transform:translate(-50%, 0);`;
     }
+    if (placement === "bottom") {
+      // 原型 / 联调 mock 保持底部居中对照；生产默认改为「鼠标停下后出现在鼠标处」。
+      if (isMockMode) return !selected && !snipPrefs.toolbar.pinned ? "display:none" : "";
+      const anchor = toolbarAnchor;
+      if (!anchor) return "display:none";
+      const half = 420;
+      const minLeft = Math.min(half, viewport.w / 2);
+      const maxLeft = Math.max(viewport.w - half, viewport.w / 2);
+      const left = Math.min(Math.max(anchor.x, minLeft), maxLeft);
+      const below = anchor.y + 18;
+      const canBelow = below + height <= viewport.h - 8;
+      const top = canBelow ? below : Math.max(8, anchor.y - 14 - height);
+      return `left:${left}px;top:${top}px;transform:translate(-50%, 0);`;
+    }
     if (placement === "left" || placement === "right") {
       const top = Math.min(Math.max(selected.y + selected.h / 2 - height / 2, 8), Math.max(8, viewport.h - height - 8));
       return placement === "left" ? `left:12px;top:${top}px;` : `right:12px;top:${top}px;`;
@@ -408,13 +417,31 @@
     const below = selected.y + selected.h + 10;
     const canBelow = below + height <= viewport.h - 8;
     const canAbove = selected.y - 10 - height >= 8;
-    // position=top 优先选区上方，bottom 优先下方；放不下再换边，两边都放不下放屏内顶部居中。
+    // position=top 优先选区上方；放不下再换边，两边都放不下放屏内顶部居中。
     if (!canAbove && !canBelow) {
       return `left:${viewport.w / 2}px;top:32px;transform:translate(-50%, 0);`;
     }
     const above = canAbove;
     const top = above ? selected.y - 10 : below;
     return `left:${left}px;top:${top}px;transform:translate(-50%, ${above ? "-100%" : "0"});`;
+  });
+
+  /** 默认工具条（bottom）：等鼠标停下 180ms 后出现在鼠标处并停留，直到下一次拖选。 */
+  let toolbarAnchor = $state<Point | null>(null);
+  let toolbarIdleTimer: number | undefined;
+  $effect(() => {
+    const selected = selection;
+    const point = cursor;
+    if (!selected) {
+      toolbarAnchor = null;
+      return;
+    }
+    if (isMockMode || toolbarAnchor !== null || !point) return;
+    if (toolbarIdleTimer !== undefined) window.clearTimeout(toolbarIdleTimer);
+    toolbarIdleTimer = window.setTimeout(() => {
+      toolbarIdleTimer = undefined;
+      toolbarAnchor = cursor;
+    }, 180);
   });
 
   async function loadSnipPrefs() {
@@ -457,7 +484,7 @@
   onMount(() => {
     if (sheetKind) return;
     hintTier = readHintTier();
-    showKeyHints = readKeyHintsVisible();
+    showKeyHints = isMockMode ? true : readKeyHintsVisible();
     updateViewport();
     if (isCountdown) {
       void loadSnipPrefs();
@@ -756,6 +783,7 @@
   function onPointerDown(event: PointerEvent) {
     if (event.button !== 0 || busy || isCountdown || (ocr.open && !ocr.reselect) || quickActions) return;
     const point = pointOf(event);
+    toolbarAnchor = null;
     // M16.4：Shift+click 多选（控件层用缓存控件，必要时异步补一次探测）。
     if (event.shiftKey && !pinEdit && !historyEdit) {
       event.preventDefault();
@@ -2405,7 +2433,7 @@
           <span class="ov-hints-title">键位提示</span>
           <span class="ov-hints-sub">当前工具：<b>{toolKeyLabel(tool)}</b> · 随当前工具高亮</span>
           <span class="sp"></span>
-          <kbd>F1</kbd><span>显示 / 隐藏（默认显示）</span>
+          <kbd>F1</kbd><span>显示 / 隐藏（按 F1 显示）</span>
         </div>
         <div class="ov-hints-row" aria-label="工具键位（当前工具高亮）">
           {#each TOOLS as item (item.kind)}
