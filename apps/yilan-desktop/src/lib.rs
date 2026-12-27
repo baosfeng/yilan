@@ -209,7 +209,8 @@ pub fn run() {
             system_info::system_process_tree,
             system_info::system_process_detail,
             system_info::system_disk_smart,
-            app_commands::app_quit
+            app_commands::app_quit,
+            app_commands::frontend_log
         ])
         .setup(|app| {
             #[cfg(target_os = "macos")]
@@ -240,6 +241,19 @@ pub fn run() {
             }
             let clipboard_state = clipboard::init(app.handle(), settings.clone());
             tray::sync_clipboard_hotkey(app.handle());
+            // 开发/自检：YILAN_OPEN_CLIPBOARD=1 启动后打开剪贴板弹窗（与真实热键同一入口）。
+            if std::env::var("YILAN_OPEN_CLIPBOARD").is_ok() {
+                let handle = app.handle().clone();
+                let state = clipboard_state.clone();
+                std::thread::spawn(move || {
+                    std::thread::sleep(std::time::Duration::from_millis(1500));
+                    let h = handle.clone();
+                    let _ = handle.run_on_main_thread(move || {
+                        eprintln!("yilan: YILAN_OPEN_CLIPBOARD 触发弹窗");
+                        crate::clipboard::popup::show(&h, &state);
+                    });
+                });
+            }
             snip::init(app.handle(), clipboard_state.port.clone(), settings.clone());
             token::init(app.handle(), clipboard_state.store.clone());
             billing::BillingState::init(app.handle(), clipboard_state.store.clone());
@@ -260,6 +274,12 @@ pub fn run() {
 
 /// 应用级命令：独立子模块承载，避免 `#[tauri::command]` 宏在 crate 根重导出同名宏。
 mod app_commands {
+    /// 前端诊断日志：JS 未捕获异常 / console.error 经此写进进程 stderr，真机问题不再静默。
+    #[tauri::command]
+    pub fn frontend_log(message: String) {
+        eprintln!("yilan: [frontend] {message}");
+    }
+
     /// 退出应用（设置窗口「退出应用」入口）：走 Tauri 事件循环退出，托盘与采样随进程结束。
     #[tauri::command]
     pub fn app_quit(app: tauri::AppHandle) {

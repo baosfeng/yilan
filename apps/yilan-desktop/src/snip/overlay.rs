@@ -64,7 +64,12 @@ fn reveal(
             if focus {
                 window
                     .set_focus()
-                    .map_err(|error| format!("窗口聚焦失败（{thread_label}）：{error}"))
+                    .map_err(|error| format!("窗口聚焦失败（{thread_label}）：{error}"))?;
+                // 窗口成为 key 还不够：必须把 WKWebView 设为第一响应者，否则键盘事件进不了前端（Esc / 快捷键失效）。
+                let webview: &tauri::Webview = window.as_ref();
+                webview
+                    .set_focus()
+                    .map_err(|error| format!("覆盖层 webview 聚焦失败（{thread_label}）：{error}"))
             } else {
                 Ok(())
             }

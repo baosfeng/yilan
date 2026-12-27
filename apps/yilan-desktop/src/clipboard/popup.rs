@@ -274,6 +274,7 @@ fn layout(app: &AppHandle, window: &WebviewWindow, height: f64) {
     let monitors = app.available_monitors().unwrap_or_default();
     let rects: Vec<PanelMonitor> = monitors.iter().map(monitor_rect).collect();
     if rects.is_empty() {
+        eprintln!("yilan: 剪贴板弹窗摆位失败：没有可用屏幕");
         return;
     }
     let cursor_index = app
@@ -388,6 +389,24 @@ fn consume_blur_suppression() -> bool {
     blur_suppressed(until, now_ms())
 }
 
+/// 剪贴板弹出条取键：NonactivatingPanel 可以在不激活应用的前提下成为 key window；
+/// 不做 makeKeyWindow 时窗口可见但 Esc / 快捷键不会进 webview。
+fn focus_popup_window(window: &WebviewWindow) {
+    #[cfg(target_os = "macos")]
+    {
+        use objc2_app_kit::NSWindow;
+        if let Ok(pointer) = window.ns_window() {
+            // SAFETY: 窗口存活；调用方在原生主线程。
+            unsafe {
+                let native = &*pointer.cast::<NSWindow>();
+                native.makeKeyWindow();
+            }
+        }
+    }
+    let webview: &tauri::Webview = window.as_ref();
+    let _ = webview.set_focus();
+}
+
 /// 粘贴后保持打开：把键盘焦点还给仍可见的弹窗 webview（不调用 window.set_focus，不激活本应用）。
 pub(crate) fn refocus_after_paste(app: &AppHandle) {
     let Some(window) = app.get_webview_window(POPUP_LABEL) else {
@@ -396,8 +415,7 @@ pub(crate) fn refocus_after_paste(app: &AppHandle) {
     if !window.is_visible().unwrap_or(false) {
         return;
     }
-    let webview: &tauri::Webview = window.as_ref();
-    let _ = webview.set_focus();
+    let _ = on_main(app, move || focus_popup_window(&window));
 }
 
 /// 唤起（记录目标 App → 摆位 → 非激活上屏 → 通知前端刷新）。
@@ -415,10 +433,18 @@ pub fn show(app: &AppHandle, state: &Arc<ClipboardState>) {
     let style_window = window.clone();
     let _ = on_main(app, move || apply_panel_style(&style_window));
     if window.show().is_ok() {
-        // 只让 webview 成为首响应者：不调用 window.set_focus()，避免激活应用抢前台焦点。
-        let webview: &tauri::Webview = window.as_ref();
-        let _ = webview.set_focus();
+        // NonactivatingPanel：makeKeyWindow 让键盘事件进来，webview 做第一响应者；不激活应用、不抢前台焦点。
+        let focus_window = window.clone();
+        let _ = on_main(app, move || focus_popup_window(&focus_window));
+        eprintln!(
+            "yilan: 剪贴板弹窗已显示 visible={} size={:?} pos={:?}",
+            window.is_visible().unwrap_or(false),
+            window.outer_size().ok(),
+            window.outer_position().ok()
+        );
         let _ = app.emit(SHOWN_EVENT, ());
+    } else {
+        eprintln!("yilan: 剪贴板弹窗 show 失败");
     }
 }
 

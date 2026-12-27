@@ -105,18 +105,18 @@ export function toolLabel(kind: ToolKind | null): string {
   return TOOLS.find((tool) => tool.kind === kind)?.label ?? "移动";
 }
 
-/** M23 B6：覆盖层键位提示层显示状态（本地持久，不加设置键；默认显示）。 */
-const KEY_HINTS_KEY = "yilan.snip.keyHints";
+/** 覆盖层键位提示层显示状态（本地持久，不加设置键；按需显示：默认隐藏，F1 打开/关闭）。 */
+const KEY_HINTS_KEY = "yilan.snip.keyHints.v2";
 
 export function parseKeyHintsVisible(raw: string | null): boolean {
-  return raw !== "0" && raw !== "false";
+  return raw === "1" || raw === "true";
 }
 
 export function readKeyHintsVisible(): boolean {
   try {
     return parseKeyHintsVisible(localStorage.getItem(KEY_HINTS_KEY));
   } catch {
-    return true;
+    return false;
   }
 }
 
