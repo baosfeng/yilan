@@ -4,8 +4,10 @@
 //! 底边距 16 避开 Dock；内容由前端 `?window=clipboard-popup` 渲染同一份原型 CSS。
 //! 窗口复用一次创建；热键 / 托盘唤起前记录目标 App，粘贴回到唤起前的应用。
 
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::sync_channel;
 use std::sync::Arc;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use tauri::window::Color;
 use tauri::{
@@ -14,7 +16,12 @@ use tauri::{
 };
 
 use super::ClipboardState;
-use yilan_core::settings2::features::{monitor_index_at, PanelMonitor};
+use crate::settings::SettingsStore;
+use yilan_core::settings2::features::{
+    monitor_index_at, panel_origin_from_ratio, parse_panel_position, pick_last_position_monitor,
+    pick_panel_monitor, PanelMonitor,
+};
+use yilan_core::settings2::SettingsV2;
 
 pub const POPUP_LABEL: &str = "clipboard-popup";
 /// 条本身高 232 + 底部留白 16（与原型 CSS `.clip-bar { bottom: 16px }` 对齐，避免顶边被窗口裁掉）。
@@ -70,6 +77,64 @@ pub fn popup_frame(
         y: (bottom - height_px).round(),
         width,
         height,
+    }
+}
+
+/// 弹窗摆屏选屏（纯函数）：按 `clipboard.panelPosition` 选屏。
+/// 返回（屏幕索引, 是否按 `panel.lastPosition` 中心比例摆位）；未知档按 cursorScreen 语义。
+pub(crate) fn popup_monitor_index(
+    position: &str,
+    cursor: Option<usize>,
+    main: Option<usize>,
+    active: Option<usize>,
+    last: Option<usize>,
+    fallback: Option<usize>,
+    count: usize,
+) -> Option<(usize, bool)> {
+    if position == "lastPosition" {
+        let index = pick_last_position_monitor(last, cursor, main, fallback, count)?;
+        return Some((index, true));
+    }
+    let index = pick_panel_monitor(position, cursor, main, active, fallback, count)?;
+    Some((index, false))
+}
+
+/// 弹窗矩形（纯函数）：默认贴目标屏底部居中；`last_position` 有值时按保存的中心比例摆位并夹进屏内。
+pub(crate) fn popup_frame_for(
+    screen: PanelMonitor,
+    scale: f64,
+    dock_inset: f64,
+    height: f64,
+    last_position: Option<(f64, f64)>,
+) -> PopupFrame {
+    let base = popup_frame(
+        screen.x,
+        screen.y,
+        screen.width,
+        screen.height,
+        scale,
+        dock_inset,
+        height,
+    );
+    let Some((nx, ny)) = last_position else {
+        return base;
+    };
+    let safe_scale = if scale.is_finite() && scale > 0.0 {
+        scale
+    } else {
+        1.0
+    };
+    let (x, y) = panel_origin_from_ratio(
+        nx,
+        ny,
+        base.width * safe_scale,
+        base.height * safe_scale,
+        screen,
+    );
+    PopupFrame {
+        x: x.round(),
+        y: y.round(),
+        ..base
     }
 }
 
@@ -201,51 +266,65 @@ fn active_window_center_points() -> Option<(f64, f64)> {
     None
 }
 
-/// 当前工作屏：前台窗口所在屏 → 鼠标所在屏 → 窗口当前屏 → 主屏 → 第一块屏。
-fn working_monitor(app: &AppHandle, window: &WebviewWindow) -> Option<tauri::Monitor> {
-    let monitors = app.available_monitors().unwrap_or_default();
-    if monitors.is_empty() {
-        return None;
-    }
-    if let Some((x, y)) = active_window_center_points() {
-        if let Some(index) = monitor_index_from_points(&monitors, x, y) {
-            return monitors.into_iter().nth(index);
-        }
-    }
-    if let Ok(point) = app.cursor_position() {
-        let rects: Vec<PanelMonitor> = monitors.iter().map(monitor_rect).collect();
-        if let Some(index) = monitor_index_at(&rects, point.x, point.y) {
-            return monitors.into_iter().nth(index);
-        }
-    }
-    if let Ok(Some(current)) = window.current_monitor() {
-        return Some(current);
-    }
-    app.primary_monitor()
-        .ok()
-        .flatten()
-        .or_else(|| monitors.into_iter().next())
-}
-
+/// 摆位：按 `clipboard.panelPosition` 选屏（与主面板同一套 core 纯函数），再按档位定矩形。
+/// cursorScreen / mainScreen / activeWindow 贴底居中；lastPosition 用 `panel.lastPosition`
+/// 的中心比例 + 弹窗上次所在屏。不新增位置键。
 fn layout(app: &AppHandle, window: &WebviewWindow, height: f64) {
-    let Some(monitor) = working_monitor(app, window) else {
+    let settings = current_settings(app);
+    let monitors = app.available_monitors().unwrap_or_default();
+    let rects: Vec<PanelMonitor> = monitors.iter().map(monitor_rect).collect();
+    if rects.is_empty() {
+        return;
+    }
+    let cursor_index = app
+        .cursor_position()
+        .ok()
+        .and_then(|point| monitor_index_at(&rects, point.x, point.y));
+    let main_index = app.primary_monitor().ok().flatten().and_then(|primary| {
+        let position = primary.position();
+        let size = primary.size();
+        monitors.iter().position(|monitor| {
+            monitor.position().x == position.x
+                && monitor.position().y == position.y
+                && monitor.size().width == size.width
+                && monitor.size().height == size.height
+        })
+    });
+    let active_index =
+        active_window_center_points().and_then(|(x, y)| monitor_index_from_points(&monitors, x, y));
+    let last_index = window.outer_position().ok().and_then(|position| {
+        let size = window.outer_size().ok()?;
+        monitor_index_at(
+            &rects,
+            position.x as f64 + size.width as f64 / 2.0,
+            position.y as f64 + size.height as f64 / 2.0,
+        )
+    });
+    let Some((index, last_position_mode)) = popup_monitor_index(
+        &settings.clipboard.panel_position,
+        cursor_index,
+        main_index,
+        active_index,
+        last_index,
+        cursor_index,
+        monitors.len(),
+    ) else {
         return;
     };
+    let monitor = &monitors[index];
     let scale = monitor.scale_factor();
-    let position = monitor.position();
-    let size = monitor.size();
-    let dock = dock_bottom_inset(app, &monitor);
-    let frame = popup_frame(
-        position.x as f64,
-        position.y as f64,
-        size.width as f64,
-        size.height as f64,
-        scale,
-        dock,
-        height,
-    );
+    let dock = dock_bottom_inset(app, monitor);
+    let ratio = last_position_mode
+        .then(|| parse_panel_position(&settings.panel.last_position).unwrap_or((0.5, 0.5)));
+    let frame = popup_frame_for(rects[index], scale, dock, height, ratio);
     let _ = window.set_size(LogicalSize::new(frame.width, frame.height));
     let _ = window.set_position(PhysicalPosition::new(frame.x as i32, frame.y as i32));
+}
+
+fn current_settings(app: &AppHandle) -> SettingsV2 {
+    app.try_state::<Arc<SettingsStore>>()
+        .map(|store| store.current())
+        .unwrap_or_default()
 }
 
 fn ensure_window(app: &AppHandle) -> Result<WebviewWindow, String> {
@@ -275,10 +354,50 @@ fn ensure_window(app: &AppHandle) -> Result<WebviewWindow, String> {
     let handle = app.clone();
     window.on_window_event(move |event| {
         if let tauri::WindowEvent::Focused(false) = event {
+            // 粘贴后保持打开（D7）：激活目标 App 引起的这一次失焦不通知前端收起；下一次失焦照常广播。
+            if consume_blur_suppression() {
+                return;
+            }
             let _ = handle.emit(BLURRED_EVENT, ());
         }
     });
     Ok(window)
+}
+
+/// 粘贴后保持打开：激活目标 App 前调用，短窗口内的一次失焦不广播 `BLURRED_EVENT`。
+/// 存过期时刻而不是布尔：失焦事件没来时自动失效，不会吞掉下一次正常失焦收起。
+static SUPPRESS_BLUR_UNTIL_MS: AtomicU64 = AtomicU64::new(0);
+
+fn now_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|duration| duration.as_millis() as u64)
+        .unwrap_or(0)
+}
+
+fn blur_suppressed(until_ms: u64, now_ms: u64) -> bool {
+    until_ms != 0 && now_ms <= until_ms
+}
+
+pub(crate) fn suppress_next_blur() {
+    SUPPRESS_BLUR_UNTIL_MS.store(now_ms() + 1_500, Ordering::SeqCst);
+}
+
+fn consume_blur_suppression() -> bool {
+    let until = SUPPRESS_BLUR_UNTIL_MS.swap(0, Ordering::SeqCst);
+    blur_suppressed(until, now_ms())
+}
+
+/// 粘贴后保持打开：把键盘焦点还给仍可见的弹窗 webview（不调用 window.set_focus，不激活本应用）。
+pub(crate) fn refocus_after_paste(app: &AppHandle) {
+    let Some(window) = app.get_webview_window(POPUP_LABEL) else {
+        return;
+    };
+    if !window.is_visible().unwrap_or(false) {
+        return;
+    }
+    let webview: &tauri::Webview = window.as_ref();
+    let _ = webview.set_focus();
 }
 
 /// 唤起（记录目标 App → 摆位 → 非激活上屏 → 通知前端刷新）。
@@ -404,5 +523,81 @@ mod tests {
         assert!((frame.width - 880.64).abs() < 0.01);
         assert_eq!(frame.x, 143.0);
         assert_eq!(frame.y, 1536.0 - 248.0 * 2.0);
+    }
+
+    #[test]
+    fn popup_monitor_follows_panel_position_setting() {
+        // cursor 0 / main 1 / active 0 / last 1
+        assert_eq!(
+            popup_monitor_index("cursorScreen", Some(0), Some(1), Some(0), Some(1), None, 2),
+            Some((0, false))
+        );
+        assert_eq!(
+            popup_monitor_index("mainScreen", Some(0), Some(1), Some(0), Some(1), None, 2),
+            Some((1, false))
+        );
+        assert_eq!(
+            popup_monitor_index("activeWindow", Some(1), Some(1), Some(0), Some(1), None, 2),
+            Some((0, false))
+        );
+        assert_eq!(
+            popup_monitor_index("lastPosition", Some(0), Some(1), Some(0), Some(1), None, 2),
+            Some((1, true))
+        );
+        // 回落：前台窗口缺失 → 鼠标屏；越界索引 → 回落；未知档按 cursorScreen 语义
+        assert_eq!(
+            popup_monitor_index("activeWindow", Some(0), Some(1), None, None, None, 2),
+            Some((0, false))
+        );
+        assert_eq!(
+            popup_monitor_index("mainScreen", None, Some(9), None, None, Some(1), 2),
+            Some((1, false))
+        );
+        assert_eq!(
+            popup_monitor_index("elsewhere", Some(1), Some(0), None, None, None, 2),
+            Some((1, false))
+        );
+        assert_eq!(
+            popup_monitor_index("cursorScreen", None, None, None, None, None, 0),
+            None
+        );
+    }
+
+    #[test]
+    fn last_position_places_popup_at_saved_screen_ratio() {
+        let screen = PanelMonitor {
+            x: 0.0,
+            y: 0.0,
+            width: 1280.0,
+            height: 800.0,
+        };
+        let frame = popup_frame_for(screen, 1.0, 0.0, DEFAULT_HEIGHT, Some((0.5, 0.5)));
+        assert_eq!(frame.width, 1100.0);
+        assert_eq!(frame.height, 248.0);
+        // 中心比例 0.5,0.5 → 居中；与默认贴底不同
+        assert_eq!(frame.x, 90.0);
+        assert_eq!(frame.y, 276.0);
+        let base = popup_frame_for(screen, 1.0, 0.0, DEFAULT_HEIGHT, None);
+        assert_eq!((base.x, base.y), (90.0, 552.0));
+        // 副屏（负坐标）比例按所在屏计算
+        let left = PanelMonitor {
+            x: -1920.0,
+            y: 0.0,
+            width: 1920.0,
+            height: 1080.0,
+        };
+        let frame = popup_frame_for(left, 1.0, 0.0, DEFAULT_HEIGHT, Some((0.5, 0.5)));
+        assert_eq!(frame.x, -1510.0);
+        assert_eq!(frame.y, 416.0);
+        // 比例越界：整块夹进目标屏
+        let frame = popup_frame_for(screen, 1.0, 0.0, DEFAULT_HEIGHT, Some((1.0, 1.0)));
+        assert_eq!((frame.x, frame.y), (180.0, 552.0));
+    }
+
+    #[test]
+    fn blur_suppression_expires_after_window() {
+        assert!(blur_suppressed(1_500, 1_000));
+        assert!(!blur_suppressed(999, 1_000));
+        assert!(!blur_suppressed(0, 1_000));
     }
 }

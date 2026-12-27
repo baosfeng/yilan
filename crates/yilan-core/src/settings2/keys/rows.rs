@@ -451,4 +451,16 @@ pub const CONTRACT_ROWS: &[ContractRow] = &[
         "音效音色（内建系统音 / 自定义指定）",
         &["notify.builtinSound", "notify.customSoundId"],
     ),
+    row(
+        89,
+        Section::General,
+        "首次使用引导完成标记（M24）",
+        &["general.onboardingCompleted"],
+    ),
+    row(
+        90,
+        Section::Clipboard,
+        "粘贴后保持打开（M24）",
+        &["clipboard.pasteKeepOpen"],
+    ),
 ];

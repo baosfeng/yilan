@@ -45,7 +45,7 @@
   const TABS = PANEL_TABS;
 
   /// 页签栏只显示 PANEL_TABS（网络 / 额度 / Token / 系统）；剪贴板与截图不上栏，
-  /// 但托盘菜单与热键仍会以 ?tab=clipboard / ?tab=snip 打开，所以深链校验要把它们算作合法页。
+  /// 托盘「剪贴板…」开独立弹窗、热键唤起截图覆盖层；深链校验仍把这些隐藏页算作合法页。
   const TAB_IDS: string[] = [...TABS.map((item) => item.id), ...HIDDEN_PANEL_TAB_IDS];
   const DETAILS = ["cpu", "gpu", "memory", "disk", "pressure", "sensors"];
   /// 页签由路由驱动（docs/46 §2）：未知/缺失 tab 回退网络；隐藏页 clipboard / snip 深链仍是合法页。

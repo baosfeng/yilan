@@ -46,6 +46,25 @@ pub fn paste_text(
     finish(app, state, mode, target, false)
 }
 
+/// 粘贴收尾时弹窗的处置（copy / 无辅助功能已在 `finish` 前段直接返回，不经过这里）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum PopupPolicy {
+    /// 默认：粘贴后收起弹窗。
+    Hide,
+    /// M24 · D7：`clipboard.pasteKeepOpen` 开启，保持弹窗打开；有目标 App 时还要抑制这一次失焦收起。
+    KeepOpen { needs_blur_suppression: bool },
+}
+
+fn popup_policy(paste_keep_open: bool, has_target: bool) -> PopupPolicy {
+    if paste_keep_open {
+        PopupPolicy::KeepOpen {
+            needs_blur_suppression: has_target,
+        }
+    } else {
+        PopupPolicy::Hide
+    }
+}
+
 /// 写入成功后的公共收尾：复制 / 无辅助功能降级 / 收起面板 + 激活目标 App + 合成粘贴。
 fn finish(
     app: &AppHandle,
@@ -65,12 +84,31 @@ fn finish(
         );
     }
     crate::panel::hide(app);
-    crate::clipboard::popup::hide(app);
+    let paste_keep_open = state.settings.current().clipboard.paste_keep_open;
+    let policy = popup_policy(paste_keep_open, target.is_some());
+    match policy {
+        PopupPolicy::Hide => crate::clipboard::popup::hide(app),
+        PopupPolicy::KeepOpen {
+            needs_blur_suppression: true,
+        } => crate::clipboard::popup::suppress_next_blur(),
+        PopupPolicy::KeepOpen {
+            needs_blur_suppression: false,
+        } => {}
+    }
     if let Some(bundle) = target.as_deref() {
         state.port.activate(bundle);
         thread::sleep(Duration::from_millis(150));
     }
-    if state.port.synthesize_paste() {
+    let pasted = state.port.synthesize_paste();
+    if matches!(
+        policy,
+        PopupPolicy::KeepOpen {
+            needs_blur_suppression: true
+        }
+    ) {
+        crate::clipboard::popup::refocus_after_paste(app);
+    }
+    if pasted {
         ClipPasteResult::new(PasteOutcome::Pasted, paste_message(plain_text), target)
     } else {
         ClipPasteResult::new(PasteOutcome::CopiedOnly, "内容已复制，请手动粘贴", target)
@@ -295,5 +333,23 @@ mod tests {
         assert!(write_row_with(&port, None, None, &row, false).is_err());
         assert!(write_row_with(&port, None, None, &row, true).is_err());
         assert!(port.take().is_empty());
+    }
+
+    #[test]
+    fn paste_keep_open_skips_popup_hide_and_suppresses_blur() {
+        assert_eq!(popup_policy(false, true), PopupPolicy::Hide);
+        assert_eq!(popup_policy(false, false), PopupPolicy::Hide);
+        assert_eq!(
+            popup_policy(true, true),
+            PopupPolicy::KeepOpen {
+                needs_blur_suppression: true
+            }
+        );
+        assert_eq!(
+            popup_policy(true, false),
+            PopupPolicy::KeepOpen {
+                needs_blur_suppression: false
+            }
+        );
     }
 }

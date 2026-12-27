@@ -25,7 +25,6 @@ use crate::settings::SettingsStore;
 /// 重注册完成后的广播：载荷是六个动作的最新状态（设置页据此刷新提示行）。
 pub const HOTKEYS_EVENT: &str = "yilan://snip-hotkeys";
 /// 触发了尚未落地的动作：面板 toast 与系统通知共用这条载荷。
-#[cfg(target_os = "macos")]
 pub const HINT_EVENT: &str = "yilan://snip-hotkey-hint";
 
 /// 一个热键的注册结果（设置页一行提示的唯一数据源）。
@@ -357,6 +356,11 @@ fn perform(app: &AppHandle, state: &Arc<SnipState>, action: SnipAction) {
     }
 }
 
+/// 托盘 / 应用菜单共用入口：按动作走同一套启动路径（只转发，不改注册与冲突逻辑）。
+pub(crate) fn perform_action(app: &AppHandle, state: &Arc<SnipState>, action: SnipAction) {
+    perform(app, state, action);
+}
+
 /// 热键与命令共用入口：未授权时开系统设置深链。
 pub fn start(state: &Arc<SnipState>) {
     start_mode(state, SnipMode::Region);
@@ -498,8 +502,8 @@ fn restore_pin(state: &Arc<SnipState>) {
 }
 
 /// 可见反馈：日志（一定留痕）+ 事件（面板 toast 可订阅）+ 系统通知（授权时弹）。
-#[cfg(target_os = "macos")]
-fn hint(app: &AppHandle, title: &str, body: &str) {
+/// 托盘热键异常提示复用同一条反馈通道（系统通知仅 macOS 有实现）。
+pub(crate) fn hint(app: &AppHandle, title: &str, body: &str) {
     eprintln!("yilan: 截图热键提示 · {title}：{body}");
     if let Err(error) = app.emit(
         HINT_EVENT,
@@ -507,24 +511,27 @@ fn hint(app: &AppHandle, title: &str, body: &str) {
     ) {
         eprintln!("yilan: 广播截图热键提示失败 {error}");
     }
-    // 未签名的 debug 二进制会被 macOS 拒收通知（usernoted -67034）；把权限与结果都写进日志，
-    // 打包签名后的 app 才看得到横幅。事件 `yilan://snip-hotkey-hint` 始终广播。
-    let permission = match app.notification().permission_state() {
-        Ok(PermissionState::Granted) => "granted",
-        Ok(PermissionState::Denied) => "denied",
-        Ok(PermissionState::Prompt) => "prompt",
-        _ => "unknown",
-    };
-    match app
-        .notification()
-        .builder()
-        .title(format!("一览 · {title}"))
-        .body(body)
-        .show()
+    #[cfg(target_os = "macos")]
     {
-        Ok(()) => eprintln!("yilan: 截图热键提示已投系统通知（通知权限 {permission}）"),
-        Err(error) => {
-            eprintln!("yilan: 截图热键提示通知投递失败（通知权限 {permission}，{error}）")
+        // 未签名的 debug 二进制会被 macOS 拒收通知（usernoted -67034）；把权限与结果都写进日志，
+        // 打包签名后的 app 才看得到横幅。事件 `yilan://snip-hotkey-hint` 始终广播。
+        let permission = match app.notification().permission_state() {
+            Ok(PermissionState::Granted) => "granted",
+            Ok(PermissionState::Denied) => "denied",
+            Ok(PermissionState::Prompt) => "prompt",
+            _ => "unknown",
+        };
+        match app
+            .notification()
+            .builder()
+            .title(format!("一览 · {title}"))
+            .body(body)
+            .show()
+        {
+            Ok(()) => eprintln!("yilan: 截图热键提示已投系统通知（通知权限 {permission}）"),
+            Err(error) => {
+                eprintln!("yilan: 截图热键提示通知投递失败（通知权限 {permission}，{error}）")
+            }
         }
     }
 }

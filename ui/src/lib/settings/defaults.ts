@@ -35,8 +35,8 @@ export const SPARKLINE_OPTIONS = [
 ];
 
 /// core 的 DEFAULT_PANEL_TABS（页签栏四项）：网络 / 额度 / Token / 系统。
-/// 剪贴板与截图不再上页签栏，但托盘菜单与热键仍可经 ?tab=clipboard / ?tab=snip 打开，
-/// 所以它们仍属于面板的“可渲染页”，只是不进顺序设置（见 HIDDEN_PANEL_TAB_IDS）。
+/// 剪贴板与截图不上页签栏：托盘「剪贴板…」打开独立弹窗，热键唤起覆盖层，不再经 ?tab= 深链。
+/// 深链校验仍兼容隐藏页（见 HIDDEN_PANEL_TAB_IDS），只是它们不进顺序设置。
 /// 三处同步：core general.rs / core keys/table.rs / 这里。
 export const PANEL_TABS = [
   { id: "network", label: "网络" },
@@ -117,7 +117,7 @@ function defaultNotify(): NotifySettings {
 export function defaultSettings(): Settings {
   return {
     version: 2,
-    general: { launchAtStartup: false },
+    general: { launchAtStartup: false, onboardingCompleted: false },
     appearance: { theme: "apple", glassOverride: true, renderTier: "standard" },
     menuBar: {
       template: "default",
@@ -155,6 +155,7 @@ export function defaultSettings(): Settings {
       linkPreviewEnabled: true,
       lockEnabled: false,
       lockTimeoutSecs: 300,
+      pasteKeepOpen: false,
     },
     panel: { lastPosition: "0.5,0.5" },
     snip: {
