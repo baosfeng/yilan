@@ -3,6 +3,8 @@ use tauri::{Listener, Manager};
 mod billing;
 pub mod cli;
 mod clipboard;
+#[cfg(target_os = "macos")]
+mod menu;
 mod notify;
 mod panel;
 mod settings;
@@ -27,7 +29,7 @@ pub fn main_entry() {
 }
 
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default()
         // 单实例必须最先注册：第二次启动直接唤起已有实例后退出，不再起托盘与采样。
         .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
             use tauri::Manager;
@@ -39,7 +41,11 @@ pub fn run() {
             }
         }))
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
-        .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_notification::init());
+    // macOS 应用菜单（D3）：一览 / 文件 / 编辑 / 视图 / 窗口 / 帮助。
+    #[cfg(target_os = "macos")]
+    let builder = builder.menu(menu::build).on_menu_event(menu::on_event);
+    builder
         .invoke_handler(tauri::generate_handler![
             panel::panel_start_drag,
             settings::commands::settings_open,
@@ -230,6 +236,7 @@ pub fn run() {
                 });
             }
             let clipboard_state = clipboard::init(app.handle(), settings.clone());
+            tray::sync_clipboard_hotkey(app.handle());
             snip::init(app.handle(), clipboard_state.port.clone(), settings.clone());
             token::init(app.handle(), clipboard_state.store.clone());
             billing::BillingState::init(app.handle(), clipboard_state.store.clone());
