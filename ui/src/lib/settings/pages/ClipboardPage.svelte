@@ -12,7 +12,7 @@
   import StatePill from "../StatePill.svelte";
   import { onMount } from "svelte";
   import { formatBytesShort } from "../../format";
-  import { findHotkeyConflict, formatHotkey, hotkeyStateEcho, sameHotkey } from "../hotkey";
+  import { hotkeyConflictMatrix, hotkeyStateEcho, parseChord, sameHotkey, SNIP_HOTKEY_FIELDS, SNIP_HOTKEY_LABELS, validateHotkeyChoice, type HotkeySlot } from "../hotkey";
   import { defaultSettings } from "../defaults";
   import { clipboardStorage } from "../api";
   import * as clipApi from "../../clipboard/api";
@@ -69,6 +69,9 @@
   /// 跨组冲突提示（INT-03）：呼出热键与截图六键撞键时不保存，指出撞到的截图动作。
   let hotkeyConflict = $state("");
   const DEFAULT_CLIPBOARD_HOTKEY = defaultSettings().clipboard.hotkey;
+  const DEFAULT_SNIP_HOTKEYS = defaultSettings().snip.hotkey;
+  /// 全量冲突矩阵（M24 · D4）：保留键 / 组内重复 / 跨组重复，实时由当前设置推导。
+  const hotkeyMatrix = $derived(hotkeyConflictMatrix(settings.clipboard.hotkey, settings.snip.hotkey));
   /// 后端 ClipStatus 的 hotkey_available / hotkey_state / hotkey_reason 回显（改键后重新回读）。
   let hotkeyStatus = $state<ClipStorage | null>(null);
   let hotkeyLoad = $state<"loading" | "ready" | "error">("loading");
@@ -94,15 +97,40 @@
   }
 
   async function setClipboardHotkey(hotkey: Hotkey): Promise<void> {
-    const hit = findHotkeyConflict(hotkey, settings.snip.hotkey);
-    if (hit) {
-      hotkeyConflict = `未保存：${formatHotkey(hotkey)} 已被截图「${hit.label}」使用，请换一个组合键（或先在截图设置里修改「${hit.label}」）。`;
+    // 系统保留键 / 与截图六键重复：不保存，红字说明，改对后清除。
+    const issue = validateHotkeyChoice(hotkey, "clipboard", clipboardOtherSlots());
+    if (issue) {
+      hotkeyConflict = `未保存：${issue}（或先在截图设置里修改冲突的热键）。`;
       return;
     }
     hotkeyConflict = "";
     const saved = await patch({ clipboard: { hotkey } });
     if (saved === false) return;
     // 保存成功后回读真实注册状态（后端在 settings:changed 重注册并广播 clipboard:status）。
+    await refreshHotkeyStatus();
+  }
+
+  /// 录制时查重 / 校验用的截图六键槽位。
+  function clipboardOtherSlots(): HotkeySlot[] {
+    return SNIP_HOTKEY_FIELDS.map((field) => {
+      const raw = (settings.snip.hotkey[field] ?? "").trim();
+      return {
+        id: field,
+        label: SNIP_HOTKEY_LABELS[field],
+        group: "snip" as const,
+        hotkey: parseChord(raw || DEFAULT_SNIP_HOTKEYS[field]),
+      };
+    });
+  }
+
+  /// 一键恢复默认修复（D4）：剪贴板呼出 + 截图 6 键全部恢复默认并重注册。
+  async function restoreDefaultHotkeys(): Promise<void> {
+    hotkeyConflict = "";
+    const saved = await patch({
+      clipboard: { hotkey: DEFAULT_CLIPBOARD_HOTKEY },
+      snip: { hotkey: DEFAULT_SNIP_HOTKEYS },
+    });
+    if (saved === false) return;
     await refreshHotkeyStatus();
   }
 
@@ -205,7 +233,7 @@
 <div class="set-stack">
   <Card title="面板">
     <Row title="呼出面板快捷键" hint="全局热键：字母 / 数字 + 至少一个修饰键（不支持 F 键）" anchor="clipHotkey">
-      <HotkeyRecorder value={settings.clipboard.hotkey} target="clipboard" onchange={(hotkey: Hotkey) => void setClipboardHotkey(hotkey)} />
+      <HotkeyRecorder value={settings.clipboard.hotkey} target="clipboard" others={clipboardOtherSlots()} onchange={(hotkey: Hotkey) => void setClipboardHotkey(hotkey)} />
       <button
         type="button"
         class="plain"
@@ -228,6 +256,19 @@
       <p class={hotkeyEcho.tone === "ok" ? "hotkey-status" : "hotkey-status bad"} role={hotkeyEcho.tone === "ok" ? "status" : "alert"} data-testid="clip-hotkey-status" data-state={hotkeyEcho.code}>
         快捷键{hotkeyEcho.label}{#if hotkeyEcho.detail}：{hotkeyEcho.detail}{/if}
       </p>
+    {/if}
+    {#if hotkeyMatrix.length > 0}
+      <div class="hotkey-matrix" role="alert" data-testid="clip-hotkey-matrix">
+        <p class="hotkey-matrix-title">热键预检发现 {hotkeyMatrix.length} 项冲突：</p>
+        <ul>
+          {#each hotkeyMatrix as item (`${item.kind}-${item.id}`)}
+            <li data-kind={item.kind} data-id={item.id}>
+              <strong>{item.label}</strong>（{item.display}）：{item.reason}
+            </li>
+          {/each}
+        </ul>
+        <button type="button" class="plain" data-testid="clip-hotkey-restore-defaults" onclick={() => void restoreDefaultHotkeys()}>一键恢复默认</button>
+      </div>
     {/if}
     <Row title="面板位置" hint="鼠标所在屏 / 主屏 / 前台窗口所在屏 / 上次拖动位置" anchor="clipPanelPosition">
       <Select
@@ -554,6 +595,28 @@
   .pass-error { margin: 0 12px 8px; font-size: 11.5px; line-height: 1.5; color: var(--danger); }
   .hotkey-status { display: flex; align-items: center; gap: 8px; margin: 0 12px 8px; font-size: 11.5px; line-height: 1.5; color: var(--ink-3); }
   .hotkey-status.bad { color: var(--danger); }
+
+  .hotkey-matrix {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin: 0 12px 10px;
+    padding: 8px 10px;
+    border: 1px solid color-mix(in srgb, var(--danger) 35%, transparent);
+    border-radius: var(--r-control);
+    background: var(--danger-tint);
+    color: var(--ink-2);
+    font-size: 11.5px;
+    line-height: 1.5;
+  }
+
+  .hotkey-matrix-title { margin: 0; color: var(--danger); font-weight: 500; }
+
+  .hotkey-matrix ul { margin: 0; padding-left: 16px; display: flex; flex-direction: column; gap: 2px; }
+
+  .hotkey-matrix li strong { color: var(--ink); font-weight: 500; }
+
+  .hotkey-matrix .plain { align-self: flex-start; }
   .row.set-pad { scroll-margin: 80px; }
 
   .pass-notice { margin: 0 12px 8px; font-size: 11.5px; color: var(--accent-ink); }
