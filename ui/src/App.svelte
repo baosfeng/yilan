@@ -66,8 +66,10 @@
   const shortcutsFromUrl = typeof location !== "undefined" && new URLSearchParams(location.search).get("shortcuts") === "1";
   let shortcutsOpen = $state(shortcutsFromUrl);
   /// 首次使用引导（D5）：首次启动 general.onboardingCompleted !== true 时展示；设置页可再次唤起。
-  let onboardingOpen = $state(false);
-  let onboardingResolved = $state(false);
+  /// ?onboarding=1 直达引导（docs/46 路由映射；global--onboarding parity / dev mock 用），强制打开不看完成标记。
+  const onboardingFromUrl = typeof location !== "undefined" && new URLSearchParams(location.search).get("onboarding") === "1";
+  let onboardingOpen = $state(onboardingFromUrl);
+  let onboardingResolved = $state(onboardingFromUrl);
   let onboardingDone = $state(false);
   /// 关闭速查并把 shortcuts 参数从 URL 去掉（保留 tab/detail 与其他参数）。
   function closeShortcuts(): void {
@@ -86,6 +88,8 @@
   const DEFAULT_SMOOTHING: SmoothingSettings = { enabled: false, speedGain: 1, duration: 300, minStep: 0.5, reverse: false };
   const panelTabs = $derived(resolvePanelTabs(panelSettings?.settings.order.panelTabs, TABS));
   const activeTabIndex = $derived(panelTabs.findIndex((item) => item.id === tab));
+  /// 速查 / onboarding 是整窗浮层：打开期间页签栏不显示选中态（与原型 global--* 视图一致）。
+  const shellOverlayOpen = $derived(shortcutsOpen || onboardingOpen);
   /// 页签切换保留页内状态（D1）：首访才挂载，之后隐藏不重建；切页时记住各页滚动位置。
   let visitedTabs = $state<Set<string>>(new Set([TAB_IDS.includes(route.tab) ? route.tab : "network"]));
   const renderTabIds = $derived([...panelTabs.map((item) => item.id), ...HIDDEN_PANEL_TAB_IDS]);
@@ -500,8 +504,8 @@
           type="button"
           class="rd-tab"
           role="tab"
-          aria-selected={tab === item.id}
-          aria-current={tab === item.id ? "page" : undefined}
+          aria-selected={!shellOverlayOpen && tab === item.id}
+          aria-current={!shellOverlayOpen && tab === item.id ? "page" : undefined}
           aria-label={`${item.label}（⌘${index + 1}）`}
           title={`${item.label}（⌘${index + 1}）`}
           aria-controls="panel-content"
@@ -522,8 +526,9 @@
     aria-labelledby={activeTabIndex >= 0 ? `tab-${tab}` : undefined}
     bind:this={contentEl}
   >
-    {#each renderTabIds as id (id)}
-      {#if visitedTabs.has(id)}
+    {#if !onboardingOpen}
+      {#each renderTabIds as id (id)}
+        {#if visitedTabs.has(id)}
         <div class="panel-tab-pane" data-panel-tab={id} hidden={tab !== id}>
           {#if id === "system"}
             <SystemPage
@@ -550,8 +555,9 @@
             <TokenPage />
           {/if}
         </div>
-      {/if}
-    {/each}
+        {/if}
+      {/each}
+    {/if}
   </main>
 
   <footer class="rd-band" aria-label="面板状态带">
