@@ -241,3 +241,208 @@ export function findHotkeyConflict(clipboard: Hotkey, snip: SnipHotkeys): Hotkey
   }
   return null;
 }
+
+/// 截图六键的默认 accelerator（与 core `SnipHotkeys::default` 同口径；空配置回落用）。
+export const SNIP_HOTKEY_DEFAULTS: Record<SnipHotkeyField, string> = {
+  region: "ctrl+shift+s",
+  window: "ctrl+shift+w",
+  fullScreen: "ctrl+shift+f",
+  scroll: "ctrl+shift+l",
+  ocr: "ctrl+shift+o",
+  pin: "ctrl+shift+p",
+};
+
+/// 系统保留键原因表（M24 · D4）：与 core `crates/yilan-core/src/snip/hotkey_conflict.rs` 的
+/// `RESERVED_KEYS` 同口径；core 单测 `ui_mirror_table_matches_core` 会对账，改表要两边同步。
+export const RESERVED_HOTKEYS: Record<string, string> = {
+  "meta+space": "macOS 系统保留：Spotlight 搜索（⌘Space）",
+  "alt+meta+space": "macOS 系统保留：Finder 搜索（⌥⌘Space）",
+  "shift+meta+3": "macOS 系统保留：截取整个屏幕（⌘⇧3）",
+  "shift+meta+4": "macOS 系统保留：截取所选区域（⌘⇧4）",
+  "shift+meta+5": "macOS 系统保留：打开「截屏」工具（⌘⇧5）",
+  "ctrl+meta+q": "macOS 系统保留：锁定屏幕（⌃⌘Q）",
+  "meta+tab": "macOS 系统保留：切换应用（⌘Tab）",
+  "meta+h": "macOS 应用菜单键：隐藏一览（⌘H）",
+  "meta+m": "macOS 应用菜单键：最小化窗口（⌘M）",
+  "meta+q": "macOS 应用菜单键：退出一览（⌘Q）",
+  "meta+w": "macOS 应用菜单键：关闭窗口（⌘W）",
+  "meta+,": "macOS 应用菜单键：打开设置（⌘,）",
+  "meta+z": "macOS 编辑菜单键：撤销（⌘Z）",
+  "meta+x": "macOS 编辑菜单键：剪切（⌘X）",
+  "meta+c": "macOS 编辑菜单键：拷贝（⌘C）",
+  "meta+v": "macOS 编辑菜单键：粘贴（⌘V）",
+  "meta+a": "macOS 编辑菜单键：全选（⌘A）",
+  "meta+s": "macOS 文件菜单键：保存（⌘S）",
+  "meta+f": "macOS 菜单键：查找（⌘F）",
+  "meta+o": "macOS 文件菜单键：打开（⌘O）",
+  "meta+p": "macOS 文件菜单键：打印（⌘P）",
+  "meta+t": "macOS 文件菜单键：新建标签页（⌘T）",
+  "meta+n": "macOS 文件菜单键：新建窗口（⌘N）",
+  "meta+r": "macOS 菜单键：刷新（⌘R）",
+};
+
+/// 键名归一：空格 / Tab / 逗号的别名统一成保留键表里的写法（大小写不敏感）。
+function canonicalKey(key: string): string {
+  const lower = key.toLowerCase();
+  if (lower === " " || lower === "space" || lower === "spacebar") return "space";
+  if (lower === "comma") return ",";
+  return lower;
+}
+
+/// 命中系统保留键时返回中文原因；否则 null。
+export function reservedReason(hotkey: Hotkey): string | null {
+  if (!hotkey.key) return null;
+  const mods = canonicalModifiers(hotkey.modifiers).join("+");
+  const key = canonicalKey(hotkey.key);
+  const chord = mods ? `${mods}+${key}` : key;
+  return RESERVED_HOTKEYS[chord] ?? null;
+}
+
+/// 从键盘事件判定保留键：Shift 会让 event.key 变成符号（⌘⇧3 是 #），按物理键码还原主键。
+export function reservedReasonFromEvent(event: KeyboardEvent): string | null {
+  const raw = hotkeyPartsFromEvent(event);
+  const direct = reservedReason(raw);
+  if (direct) return direct;
+  const code = event.code ?? "";
+  const digit = /^Digit([0-9])$/.exec(code);
+  if (digit) return reservedReason({ modifiers: raw.modifiers, key: digit[1] });
+  const letter = /^Key([A-Z])$/.exec(code);
+  if (letter) return reservedReason({ modifiers: raw.modifiers, key: letter[1].toLowerCase() });
+  if (code === "Space") return reservedReason({ modifiers: raw.modifiers, key: "space" });
+  if (code === "Tab") return reservedReason({ modifiers: raw.modifiers, key: "tab" });
+  if (code === "Comma") return reservedReason({ modifiers: raw.modifiers, key: "," });
+  return null;
+}
+
+export type HotkeyGroup = "snip" | "clipboard";
+
+const GROUP_LABELS: Record<HotkeyGroup, string> = { snip: "截图", clipboard: "剪贴板" };
+
+/// 一个已配置热键槽位（录制器查重 / 冲突矩阵共用）。
+export interface HotkeySlot {
+  id: string;
+  label: string;
+  group: HotkeyGroup;
+  hotkey: Hotkey;
+}
+
+export type HotkeyConflictKind = "duplicate" | "cross" | "reserved";
+
+export interface HotkeyPeer {
+  id: string;
+  label: string;
+  group: HotkeyGroup;
+  display: string;
+}
+
+/// 全量冲突矩阵条目（镜像 core `HotkeyConflict`，camelCase 字段一一对应）。
+export interface HotkeyMatrixConflict {
+  kind: HotkeyConflictKind;
+  id: string;
+  label: string;
+  group: HotkeyGroup;
+  chord: string;
+  display: string;
+  reason: string;
+  others: HotkeyPeer[];
+}
+
+interface MatrixEntry extends HotkeySlot {
+  spec: Hotkey;
+  chord: string;
+  display: string;
+}
+
+/// 参与冲突比较的归一键位；空键返回 null（不参与比较）。
+function matrixSpec(hotkey: Hotkey): Hotkey | null {
+  const key = canonicalKey(hotkey.key.trim());
+  if (!key) return null;
+  return { modifiers: canonicalModifiers(hotkey.modifiers), key };
+}
+
+/// 由当前设置构造 7 个可配置热键（剪贴板呼出 + 截图 6 键；空截图键回落默认）。
+export function configuredHotkeySlots(clipboard: Hotkey, snip: SnipHotkeys): HotkeySlot[] {
+  const slots: HotkeySlot[] = [
+    { id: "clipboard", label: "剪贴板呼出", group: "clipboard", hotkey: clipboard },
+  ];
+  for (const field of SNIP_HOTKEY_FIELDS) {
+    const raw = (snip?.[field] ?? "").trim();
+    slots.push({
+      id: field,
+      label: SNIP_HOTKEY_LABELS[field],
+      group: "snip",
+      hotkey: parseChord(raw || SNIP_HOTKEY_DEFAULTS[field]),
+    });
+  }
+  return slots;
+}
+
+function peerOf(entry: MatrixEntry): HotkeyPeer {
+  return { id: entry.id, label: entry.label, group: entry.group, display: entry.display };
+}
+
+/// 全量冲突矩阵（M24 · D4）：保留键 / 组内重复 / 跨组重复，每条点名涉及热键、键位与原因。
+/// 与 core `conflict_matrix` 同口径（顺序：每个热键依次 reserved → duplicate → cross）。
+export function hotkeyConflictMatrix(clipboard: Hotkey, snip: SnipHotkeys): HotkeyMatrixConflict[] {
+  const entries: MatrixEntry[] = [];
+  for (const slot of configuredHotkeySlots(clipboard, snip)) {
+    const spec = matrixSpec(slot.hotkey);
+    if (!spec) continue;
+    entries.push({ ...slot, spec, chord: formatChord(spec), display: formatHotkey(spec) });
+  }
+  const conflicts: HotkeyMatrixConflict[] = [];
+  for (let index = 0; index < entries.length; index += 1) {
+    const entry = entries[index];
+    const base = {
+      id: entry.id, label: entry.label, group: entry.group, chord: entry.chord, display: entry.display,
+    };
+    const reserved = RESERVED_HOTKEYS[entry.chord];
+    if (reserved) {
+      conflicts.push({ kind: "reserved", ...base, reason: reserved, others: [] });
+    }
+    const same = entries.filter((other, otherIndex) =>
+      otherIndex !== index && sameHotkey(other.spec, entry.spec) && other.group === entry.group);
+    const cross = entries.filter((other, otherIndex) =>
+      otherIndex !== index && sameHotkey(other.spec, entry.spec) && other.group !== entry.group);
+    if (same.length > 0) {
+      const names = same.map((other) => `「${other.label}」（${other.display}）`).join("、");
+      conflicts.push({
+        kind: "duplicate", ...base,
+        reason: `与应用内热键冲突：与同组${names}重复`,
+        others: same.map(peerOf),
+      });
+    }
+    if (cross.length > 0) {
+      const names = cross
+        .map((other) => `${GROUP_LABELS[other.group]}「${other.label}」（${other.display}）`)
+        .join("、");
+      conflicts.push({
+        kind: "cross", ...base,
+        reason: `与应用内热键冲突：与${names}重复`,
+        others: cross.map(peerOf),
+      });
+    }
+  }
+  return conflicts;
+}
+
+/// 录制器即时校验（M24 · D4）：系统保留键直接拒绝 → 后端能力 → 与其它已配置热键重复。
+/// `others` 是除当前正在编辑的热键之外的槽位；通过与 core 同源的 TS 镜像做同步判定。
+export function validateHotkeyChoice(
+  hotkey: Hotkey,
+  target: HotkeyTarget,
+  others: readonly HotkeySlot[] = [],
+): string | null {
+  const reserved = reservedReason(hotkey);
+  if (reserved) return `${reserved}，请换一个组合键`;
+  const invalid = validateHotkey(hotkey, target);
+  if (invalid) return invalid;
+  const spec = matrixSpec(hotkey);
+  if (!spec) return null;
+  const peer = others.find((slot) => {
+    const other = matrixSpec(slot.hotkey);
+    return other !== null && sameHotkey(other, spec);
+  });
+  if (!peer) return null;
+  return `与应用内热键冲突：${GROUP_LABELS[peer.group]}「${peer.label}」已使用 ${formatHotkey(peer.hotkey)}`;
+}

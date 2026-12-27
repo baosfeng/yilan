@@ -15,7 +15,8 @@ use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut,
 use tauri_plugin_notification::{NotificationExt, PermissionState};
 use yilan_core::settings2::features::SnipHotkeys;
 use yilan_core::snip::geometry::Rect;
-use yilan_core::snip::hotkey::{Chord, Modifier, Plan, SnipAction};
+use yilan_core::snip::hotkey::{Chord, Issue, Modifier, Plan, SnipAction};
+use yilan_core::snip::hotkey_conflict::{configured_hotkeys, conflict_matrix};
 use yilan_platform::snip::{capture_region, list_displays, SnipRect};
 
 use super::{export, Phase, RectDto, SnipEvent, SnipMode, SnipState, UPDATED_EVENT};
@@ -269,6 +270,12 @@ pub fn apply(
         }
     }
     let plan = Plan::resolve(hotkeys);
+    // 应用内冲突矩阵（D4）：注册失败时区分「被其他应用占用」与「与应用内热键冲突」。
+    let clipboard_hotkey = app
+        .try_state::<Arc<SettingsStore>>()
+        .map(|store| store.current().clipboard.hotkey)
+        .unwrap_or_default();
+    let matrix = conflict_matrix(&configured_hotkeys(hotkeys, &clipboard_hotkey));
     let mut registered: Vec<Shortcut> = Vec::new();
     let mut statuses: Vec<HotkeyStatus> = Vec::with_capacity(plan.entries.len());
     for entry in &plan.entries {
@@ -289,7 +296,13 @@ pub fn apply(
         };
         if let Some(issue) = &entry.issue {
             status.state = issue.code().to_string();
-            status.detail = Some(issue.message());
+            status.detail = Some(match issue {
+                Issue::Duplicate { .. } => {
+                    crate::hotkey_check::in_app_duplicate_detail(&matrix, action.as_str())
+                        .unwrap_or_else(|| issue.message())
+                }
+                Issue::Invalid { .. } => issue.message(),
+            });
         } else if let Some(chord) = entry.chord.as_ref() {
             match to_shortcut(chord) {
                 None => {
@@ -307,9 +320,21 @@ pub fn apply(
                         }) {
                         Ok(()) => registered.push(shortcut),
                         Err(error) => {
-                            status.state = "occupied".to_string();
-                            status.detail =
-                                Some(format!("注册失败（可能被其他 App 占用）：{error}"));
+                            match crate::hotkey_check::in_app_duplicate_detail(
+                                &matrix,
+                                action.as_str(),
+                            ) {
+                                Some(detail) => {
+                                    status.state = "duplicate".to_string();
+                                    status.detail = Some(detail);
+                                }
+                                None => {
+                                    status.state = "occupied".to_string();
+                                    status.detail = Some(crate::hotkey_check::occupied_detail(
+                                        &error.to_string(),
+                                    ));
+                                }
+                            }
                         }
                     }
                 }

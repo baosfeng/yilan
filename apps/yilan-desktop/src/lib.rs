@@ -3,6 +3,7 @@ use tauri::{Listener, Manager};
 mod billing;
 pub mod cli;
 mod clipboard;
+mod hotkey_check;
 mod notify;
 mod panel;
 mod settings;
@@ -175,6 +176,7 @@ pub fn run() {
             snip::pin_commands::snip_pin_key,
             snip::hotkey::snip_hotkeys_status,
             snip::hotkey::snip_hotkeys_sync,
+            hotkey_check::hotkey_precheck,
             snip::commands::snip_scroll_capture,
             snip::commands::snip_scroll_stop,
             snip::commands::snip_scroll_finish,

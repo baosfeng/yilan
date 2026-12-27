@@ -1,14 +1,19 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  configuredHotkeySlots,
   findHotkeyConflict,
   formatChord,
   formatHotkey,
+  hotkeyConflictMatrix,
   hotkeyStateEcho,
   normalizeHotkey,
   parseChord,
+  reservedReason,
+  reservedReasonFromEvent,
   sameHotkey,
   snipHotkeySummary,
+  validateHotkeyChoice,
   validateHotkey,
 } from "./hotkey.ts";
 import type { SnipHotkeyStatus } from "./types.ts";
@@ -137,4 +142,76 @@ test("截图热键三态汇总：未加载/失败/回包不全不显示已注册
   const broken = snipHotkeySummary("ready", { ...all, region: { ...okStatus("region"), state: "occupied", detail: "被占用" } }, fields);
   assert.equal(broken.meta, "6 个 · 1 个未生效");
   assert.equal(broken.broken[0].action, "region");
+});
+
+test("系统保留键预检：常见 macOS 保留键给出中文原因，普通组合键放行", () => {
+  assert.match(reservedReason({ modifiers: ["meta"], key: "space" }) ?? "", /Spotlight/);
+  assert.match(reservedReason({ modifiers: ["meta"], key: " " }) ?? "", /Spotlight/);
+  assert.match(reservedReason({ modifiers: ["alt", "meta"], key: "space" }) ?? "", /Finder/);
+  assert.match(reservedReason({ modifiers: ["shift", "meta"], key: "3" }) ?? "", /截取整个屏幕/);
+  assert.match(reservedReason({ modifiers: ["cmd", "shift"], key: "4" }) ?? "", /截取所选区域/);
+  assert.match(reservedReason({ modifiers: ["shift", "meta"], key: "5" }) ?? "", /截屏/);
+  assert.match(reservedReason({ modifiers: ["ctrl", "meta"], key: "q" }) ?? "", /锁定屏幕/);
+  assert.match(reservedReason({ modifiers: ["meta"], key: "Tab" }) ?? "", /切换应用/);
+  assert.match(reservedReason({ modifiers: ["meta"], key: "h" }) ?? "", /隐藏/);
+  assert.match(reservedReason({ modifiers: ["meta"], key: "m" }) ?? "", /最小化/);
+  assert.match(reservedReason({ modifiers: ["meta"], key: "q" }) ?? "", /退出/);
+  assert.match(reservedReason({ modifiers: ["meta"], key: "w" }) ?? "", /关闭窗口/);
+  assert.match(reservedReason({ modifiers: ["meta"], key: "," }) ?? "", /打开设置/);
+  for (const key of ["c", "v", "x", "z", "a", "s", "f", "o", "p", "t", "n", "r"]) {
+    assert.ok(reservedReason({ modifiers: ["meta"], key }), `⌘${key} 应是保留键`);
+  }
+  assert.equal(reservedReason({ modifiers: ["ctrl", "shift"], key: "s" }), null);
+  assert.equal(reservedReason({ modifiers: ["alt", "meta"], key: "v" }), null);
+});
+
+test("保留键事件识别：Shift+数字按物理键码还原（⌘⇧3 的 event.key 可能是 #）", () => {
+  const shift3 = { key: "#", code: "Digit3", metaKey: true, shiftKey: true, altKey: false, ctrlKey: false } as KeyboardEvent;
+  assert.match(reservedReasonFromEvent(shift3) ?? "", /截取整个屏幕/);
+  const cmdH = { key: "h", code: "KeyH", metaKey: true, shiftKey: false, altKey: false, ctrlKey: false } as KeyboardEvent;
+  assert.match(reservedReasonFromEvent(cmdH) ?? "", /隐藏一览/);
+  const plain = { key: "s", code: "KeyS", metaKey: false, ctrlKey: true, shiftKey: true, altKey: false } as KeyboardEvent;
+  assert.equal(reservedReasonFromEvent(plain), null);
+});
+
+test("全量冲突矩阵：默认无冲突；组内 / 跨组重复与保留键都点名涉及热键", () => {
+  const defaults = defaultSettings();
+  assert.deepEqual(hotkeyConflictMatrix(defaults.clipboard.hotkey, defaults.snip.hotkey), []);
+
+  const dupSnip = { ...defaults.snip.hotkey, window: "ctrl+shift+s" };
+  const duplicates = hotkeyConflictMatrix(defaults.clipboard.hotkey, dupSnip);
+  assert.equal(duplicates.filter((item) => item.kind === "duplicate").length, 2);
+  const windowConflict = duplicates.find((item) => item.id === "window" && item.kind === "duplicate");
+  assert.ok(windowConflict?.reason.includes("区域截图"));
+  assert.equal(windowConflict?.display, "⌃⇧S");
+  assert.equal(windowConflict?.others[0].id, "region");
+
+  const cross = hotkeyConflictMatrix({ modifiers: ["ctrl", "shift"], key: "s" }, defaults.snip.hotkey);
+  const clipboardConflict = cross.find((item) => item.id === "clipboard" && item.kind === "cross");
+  assert.ok(clipboardConflict?.reason.includes("截图「区域截图」"));
+  assert.ok(cross.some((item) => item.id === "region" && item.kind === "cross"));
+
+  const reserved = hotkeyConflictMatrix(defaults.clipboard.hotkey, { ...defaults.snip.hotkey, pin: "meta+shift+3" });
+  const pinConflict = reserved.find((item) => item.id === "pin" && item.kind === "reserved");
+  assert.ok(pinConflict?.reason.includes("截取整个屏幕"));
+  assert.equal(pinConflict?.display, "⇧⌘3");
+});
+
+test("全量冲突矩阵：空截图键按默认键参与比较，非法键跳过", () => {
+  const defaults = defaultSettings();
+  const blank = hotkeyConflictMatrix(defaults.clipboard.hotkey, { ...defaults.snip.hotkey, window: "", ocr: "ctrl+shift+w" });
+  assert.ok(blank.some((item) => item.id === "window" && item.kind === "duplicate" && item.reason.includes("识别文字")));
+  const invalid = hotkeyConflictMatrix(defaults.clipboard.hotkey, { ...defaults.snip.hotkey, region: "ctrl+shift+", window: "not a chord" });
+  assert.deepEqual(invalid, []);
+});
+
+test("录制即时校验：保留键直接拒绝；与其它已配置热键重复即时提示；能力校验保留", () => {
+  const defaults = defaultSettings();
+  const others = configuredHotkeySlots(defaults.clipboard.hotkey, defaults.snip.hotkey);
+  assert.match(validateHotkeyChoice({ modifiers: ["meta"], key: "h" }, "snip", others) ?? "", /隐藏一览/);
+  assert.match(validateHotkeyChoice({ modifiers: ["meta"], key: " " }, "snip", others) ?? "", /Spotlight/);
+  const duplicate = validateHotkeyChoice({ modifiers: ["ctrl", "shift"], key: "s" }, "snip", others.filter((slot) => slot.id !== "window"));
+  assert.match(duplicate ?? "", /区域截图/);
+  assert.equal(validateHotkeyChoice({ modifiers: ["ctrl", "alt"], key: "k" }, "snip", others), null);
+  assert.match(validateHotkeyChoice({ modifiers: [], key: "v" }, "snip", others) ?? "", /修饰键/);
 });

@@ -11,6 +11,7 @@ pub mod format;
 pub mod geometry;
 pub mod history;
 pub mod hotkey;
+pub mod hotkey_conflict;
 pub mod key_command;
 pub mod magnifier;
 pub mod naming;
@@ -44,6 +45,10 @@ pub use geometry::{
 };
 pub use history::{AnnotationSidecar, HistoryFile, RectJson, SnipHistoryEntry};
 pub use hotkey::{Chord, Issue, Modifier, Plan, SnipAction};
+pub use hotkey_conflict::{
+    configured_hotkeys, conflict_matrix, conflicts_for, in_app_conflict_reason, reserved_reason,
+    ConflictKind, HotkeyConflict, HotkeyGroup, HotkeyPeer, NamedHotkey, RESERVED_KEYS,
+};
 pub use key_command::{resolve, resolve_char, Key, KeyCommand, KeyInput, Modifiers};
 pub use magnifier::{
     format_hex, format_rgb, pixel_index, plan as magnifier_plan, sample_at_point, sample_rgba,

@@ -8,6 +8,7 @@ use std::sync::Arc;
 use tauri::{AppHandle, Listener};
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 use yilan_core::clipboard::Hotkey;
+use yilan_core::snip::hotkey_conflict::{configured_hotkeys, conflict_matrix};
 use yilan_platform::clipboard::hotkey::{HotkeyModifier, HotkeySpec};
 
 use super::ClipboardState;
@@ -100,13 +101,27 @@ pub fn apply(app: &AppHandle, state: &Arc<ClipboardState>) -> HotkeyStatus {
                             reason: None,
                         }
                     }
-                    Err(error) => HotkeyStatus {
-                        state: "occupied".to_string(),
-                        reason: Some(format!(
-                            "快捷键 {} 注册失败，可能被其他应用占用：{error}",
-                            spec.label()
-                        )),
-                    },
+                    Err(error) => {
+                        // D4：区分「与应用内热键冲突」（duplicate）与「被其他应用占用」（occupied）。
+                        let current = state.settings.current();
+                        let matrix = conflict_matrix(&configured_hotkeys(
+                            &current.snip.hotkey,
+                            &current.clipboard.hotkey,
+                        ));
+                        match crate::hotkey_check::in_app_duplicate_detail(&matrix, "clipboard") {
+                            Some(detail) => HotkeyStatus {
+                                state: "duplicate".to_string(),
+                                reason: Some(detail),
+                            },
+                            None => HotkeyStatus {
+                                state: "occupied".to_string(),
+                                reason: Some(format!(
+                                    "被其他应用占用：快捷键 {} 注册失败（{error}）",
+                                    spec.label()
+                                )),
+                            },
+                        }
+                    }
                 }
             }
         },
