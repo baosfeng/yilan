@@ -6,6 +6,7 @@ import {
   cycleFocusIndex,
   isImeComposing,
   matchesHotkeyEvent,
+  pageShortcutGroup,
   popupShortcutGroup,
   resolvePopupEnter,
   resolvePopupQuickPaste,
@@ -28,12 +29,13 @@ function groupKeys(groups: ReturnType<typeof buildShortcutGroups>, id: string): 
   return group.rows.flatMap((row) => row.keys);
 }
 
-test("速查固定七组，按适用界面分组且每组非空", () => {
+test("速查固定八组，按适用界面分组且每组非空", () => {
   const groups = buildShortcutGroups(source());
-  assert.deepEqual(groups.map((group) => group.id), ["global", "clipboard", "snip", "ocr", "pin", "history", "settings"]);
+  assert.deepEqual(groups.map((group) => group.id), ["global", "clipboard", "clipboardPage", "snip", "ocr", "pin", "history", "settings"]);
   assert.deepEqual(groups.map((group) => group.title), [
     "全局热键",
     "历史剪贴板弹窗",
+    "独立剪贴板页面",
     "截图覆盖层",
     "OCR 结果面板",
     "贴图窗口",
@@ -74,9 +76,9 @@ test("全局组跟随自定义设置变化，不写死默认值", () => {
   assert.ok(!values.includes("⌃⇧P"));
 });
 
-test("设置未读取：仍有七组，全局组只给占位、不伪造默认热键", () => {
+test("设置未读取：仍有八组，全局组只给占位、不伪造默认热键", () => {
   const groups = buildShortcutGroups(null);
-  assert.equal(groups.length, 7);
+  assert.equal(groups.length, 8);
   const global = groups.find((group) => group.id === "global")!;
   assert.equal(global.rows.length, 1);
   assert.match(global.rows[0].label, /设置读取/);
@@ -93,7 +95,7 @@ test("弹窗组只列弹窗真实分支：⇧↵ 纯文本（⌥↵ 别名）、
   assert.deepEqual(popup, popupShortcutGroup());
   const keys = groupKeys(groups, "clipboard");
   for (const k of [
-    "↑↓", "←→", "Home", "End", "⌘←/→", "Tab", "⇧←/→",
+    "↑↓", "←→", "Home", "End", "PageUp/PageDown", "⌘←/→", "Tab", "⇧←/→",
     "↵", "⇧↵", "⌘↵", "⌘1–9", "⌥⌘1–9",
     "⌘F", "?", "空格", "⌘D", "⌘E", "⌘R", "⌘S", "Delete", "⌘T", "⌘Z", "Esc",
   ]) {
@@ -108,6 +110,35 @@ test("弹窗组只列弹窗真实分支：⇧↵ 纯文本（⌥↵ 别名）、
   }
   assert.ok(!popup.rows.some((row) => /Quick Mode/.test(row.label) || /Quick Mode/.test(row.keys.join(""))));
   assert.ok(popup.rows.some((row) => row.keys.includes("⌘1–9") && /设置/.test(row.label)));
+  // D11：收藏口径统一为「按置顶设置重排」，不再写「不重排」。
+  const fav = popup.rows.find((row) => row.keys.includes("⌘D"));
+  assert.ok(fav);
+  assert.doesNotMatch(fav!.label, /不重排/);
+  assert.match(fav!.label, /置顶/);
+  // D7：粘贴行注明「粘贴后保持打开」条件。
+  assert.match(popup.rows.find((row) => row.keys.includes("↵"))!.label, /保持打开/);
+});
+
+test("独立剪贴板页面组只列页面真实键位（P / ⌘⇧M / ⌘V / Tab / ⌘A / Space / Quick Mode / PageUp·PageDown）", () => {
+  const groups = buildShortcutGroups(source());
+  const page = groups.find((group) => group.id === "clipboardPage")!;
+  assert.deepEqual(page, pageShortcutGroup());
+  assert.equal(page.title, "独立剪贴板页面");
+  const keys = page.rows.flatMap((row) => row.keys);
+  for (const k of [
+    "↑↓", "←→", "Home", "End", "PageUp/PageDown", "Tab", "⇧←/→",
+    "↵", "⇧↵", "⌘V", "⌘1–9", "⌘F", "⌘⇧M", "?", "P", "⌘A", "Space", "Delete", "Esc",
+  ]) {
+    assert.ok(keys.includes(k), `页面速查缺键位 ${k}`);
+  }
+  assert.ok(page.rows.some((row) => /Quick Mode/.test(row.keys.join("") + row.label)));
+  assert.ok(page.rows.some((row) => row.keys.includes("P") && /置顶/.test(row.label) && !/不重排/.test(row.label)));
+  // 页面组与弹窗组互不混入。
+  const popup = groups.find((group) => group.id === "clipboard")!;
+  const popupKeys = popup.rows.flatMap((row) => row.keys);
+  for (const k of ["P", "⌘⇧M", "⌘V", "⌘A", "Space", "Quick Mode"]) {
+    assert.ok(!popupKeys.includes(k), `弹窗速查不应列 ${k}`);
+  }
 });
 
 test("其余界面组只列各界面真实键位", () => {

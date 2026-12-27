@@ -1,6 +1,6 @@
 /// 剪贴板底部弹出条的纯逻辑（M21）：展示口径、滚轮步进、搜索高亮与片段占位符。
 /// 不碰 DOM / Svelte，可直接被 node --test 覆盖。
-import type { ClipItem, ClipSortMode, ClipTextKind, SearchMode } from "./types";
+import type { ClipItem, ClipPinTo, ClipSortMode, ClipTextKind, SearchMode } from "./types";
 import { renderTemplate } from "./template.ts";
 
 export type CardKind = "text" | "code" | "link" | "image" | "file" | "secret";
@@ -201,18 +201,43 @@ export function matchesName(name: string | null | undefined, query: string): boo
   return terms.every((term) => hay.includes(term));
 }
 
-export function applySort(items: ClipItem[], sort: PopupSort, pinToTop = true): ClipItem[] {
+/// 弹窗列表排序（M24 D11）：收藏组按 pinTo 置顶或置底；搜索态（relevance）保持后端相关度顺序，与页面一致。
+export function applySort(
+  items: ClipItem[],
+  sort: PopupSort,
+  pinTo: ClipPinTo = "top",
+  relevance = false,
+): ClipItem[] {
   const next = [...items];
+  if (relevance) return next;
   if (sort === "copies") {
     next.sort((a, b) => b.copy_count - a.copy_count || b.created_at - a.created_at);
   } else if (sort === "first") {
     next.sort((a, b) => a.created_at - b.created_at);
   }
-  if (pinToTop) {
-    // 收藏组始终置顶（稳定排序保持组内相对顺序），组内按所选排序。
-    next.sort((a, b) => Number(b.is_pinned) - Number(a.is_pinned));
-  }
+  const direction = pinTo === "bottom" ? 1 : -1;
+  // 稳定排序：只把收藏组整体放到最前 / 最后，组内保持所选排序或传入顺序。
+  next.sort((a, b) => (a.is_pinned === b.is_pinned ? 0 : (a.is_pinned ? 1 : -1) * direction));
   return next;
+}
+
+/// 粘贴后是否保持打开（M24 D7）：设置 clipboard.pasteKeepOpen 开启，或粘贴栈显式 keepOpen（栈行为不变）。
+export function shouldKeepOpenAfterPaste(setting: boolean | null | undefined, explicitKeepOpen = false): boolean {
+  return explicitKeepOpen || setting === true;
+}
+
+/// PageUp / PageDown 步长（M24 D9）：±5 条并夹在首尾；无选中时向下落到首项、向上落到末项。
+export const PAGE_STEP = 5;
+export function pagedIndex(current: number, length: number, direction: 1 | -1): number {
+  if (length <= 0) return -1;
+  if (current < 0) return direction > 0 ? 0 : length - 1;
+  return Math.max(0, Math.min(length - 1, current + direction * PAGE_STEP));
+}
+
+/// 收藏 / 取消收藏 toast 统一口径（M24 D11）：两界面共用，说明按「置顶项位置」重排的落点。
+export function favToast(pinned: boolean, pinTo: ClipPinTo | undefined): string {
+  if (!pinned) return "已取消收藏";
+  return pinTo === "bottom" ? "已收藏 · 已置底" : "已收藏 · 已置顶";
 }
 
 export function sortToSetting(sort: PopupSort): ClipSortMode {

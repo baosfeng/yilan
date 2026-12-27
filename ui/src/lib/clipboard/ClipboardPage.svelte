@@ -24,6 +24,8 @@
   import { hotkeyHint } from "./hotkey";
   import { QuickModeState, quickConfigFromHotkey } from "./quick";
   import { clipPinTargets } from "./pin";
+  import { favToast, pagedIndex } from "./popup";
+  import { pageShortcutGroup, type ShortcutRow } from "../shortcuts";
   import {
     beginReveal,
     clearRevealState,
@@ -95,6 +97,8 @@
   let selecting = $state(false);
   let selection = $state<Set<string>>(new Set());
   let snippetsOpen = $state(false);
+  /// M24 D9：页面内 `?` 速查浮层，只展示「独立剪贴板页面」组。
+  let shortcutsOpen = $state(false);
   let organizeItem = $state<ClipItem | null>(null);
   let trashOpen = $state(false);
   let confirmDelete = $state<{ ids: string[]; count: number } | null>(null);
@@ -147,6 +151,14 @@
     if (filtering) return "没有匹配条目";
     return "暂无剪贴板记录";
   });
+
+  const pageShortcutSections = pageShortcutGroup().rows.reduce<{ title: string; rows: ShortcutRow[] }[]>((out, row) => {
+    const title = row.section ?? "";
+    const last = out[out.length - 1];
+    if (last && last.title === title) last.rows.push(row);
+    else out.push({ title, rows: [row] });
+    return out;
+  }, []);
 
   let loadSeq = 0;
   let searchTimer: ReturnType<typeof setTimeout> | undefined;
@@ -809,20 +821,27 @@
   }
 
   /// ⌘1–9：把当前列表第 N 条直接贴到唤起前的目标 App（复用粘贴命令与降级路径）。
-  /// 开关关闭时没有任何响应：不选中、不提示、不粘贴。
+  /// 开关关闭时给 toast，不选中、不粘贴（M24 D9）。
   async function quickPaste(index: number): Promise<void> {
+    if (!(await quickPasteEnabled())) {
+      showToast("快贴已在设置中关闭");
+      return;
+    }
     const item = items[index - 1];
-    if (!item) return;
-    if (!(await quickPasteEnabled())) return;
+    if (!item) {
+      showToast(`没有第 ${index} 张卡片`);
+      return;
+    }
     selectedId = item.id;
     await pasteItem(item);
   }
 
   async function togglePin(item: ClipItem): Promise<void> {
     try {
-      await api.clipboardSetPinned(item.id, !item.is_pinned);
+      const updated = await api.clipboardSetPinned(item.id, !item.is_pinned);
       await Promise.all([reload(), refreshMeta()]);
-      showToast(item.is_pinned ? "已取消收藏" : "已收藏，可在「收藏」筛选里找到");
+      // D11：列表重载后按 pinTo 重排；toast 与弹窗口径一致。
+      showToast(favToast(updated?.is_pinned ?? !item.is_pinned, settings?.pin_to));
     } catch {
       showToast("收藏失败");
     }
@@ -862,6 +881,18 @@
     }
   }
 
+  /// ⇧←/→（M24 D9）：移动到相邻项并把它加入粘贴栈；到首尾不再入栈。
+  function stepAndPush(direction: 1 | -1): void {
+    if (items.length === 0) return;
+    const base = selectedIndex < 0 ? (direction > 0 ? -1 : items.length) : selectedIndex;
+    const next = Math.max(0, Math.min(items.length - 1, base + direction));
+    if (next === selectedIndex) return;
+    const target = items[next];
+    if (!target) return;
+    selectedId = target.id;
+    void pushItem(target);
+  }
+
   async function clearStack(): Promise<void> {
     try {
       stack = await api.clipboardStackClear();
@@ -877,11 +908,32 @@
     return !!el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable);
   }
 
+  /// App 层已有全局 `?` 速查（窗口监听）；剪贴板页在 capture 阶段先接管 `?`，
+  /// 只显示「独立剪贴板页面」组，避免同时打开全局速查。其它页仍走 App 的全局速查。
+  function onKeydownCapture(event: KeyboardEvent): void {
+    if (event.key !== "?" || event.metaKey || event.ctrlKey || event.altKey) return;
+    if (locked || shortcutsOpen || isTyping(event.target)) return;
+    if (confirmDelete || organizeItem || snippetsOpen || trashOpen || importPreview) return;
+    if (document.querySelector('[data-testid="shortcuts-layer"]')) return;
+    event.preventDefault();
+    event.stopPropagation();
+    shortcutsOpen = true;
+  }
+
   function onKeydown(event: KeyboardEvent): void {
     if (locked) return;
     touchActivity();
     const mod = event.metaKey || event.ctrlKey;
     const typing = isTyping(event.target);
+
+    // 速查浮层打开时吞掉页面键位，只保留 Esc 关闭。
+    if (shortcutsOpen) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        shortcutsOpen = false;
+      }
+      return;
+    }
 
     // Quick Mode（M16.2 · G2）：active 时 Esc 只取消 Quick Mode，不关面板。
     if (event.key === "Escape" && quickState.active) {
@@ -924,9 +976,15 @@
       else void api.closePanel();
       return;
     }
-    if (mod && event.key.toLowerCase() === "a" && selecting) {
+    if (mod && event.key.toLowerCase() === "a") {
+      if (typing) return;
       event.preventDefault();
-      selection = selectAll(items.map((item) => item.id));
+      if (!selecting) {
+        selecting = true;
+        selection = selectAll(items.map((item) => item.id));
+      } else {
+        toggleSelectAll();
+      }
       return;
     }
     if (mod && event.shiftKey && event.key.toLowerCase() === "m") {
@@ -952,6 +1010,12 @@
     }
     if (typing) return;
 
+    if (event.key === "?" && !mod && !event.altKey) {
+      event.preventDefault();
+      shortcutsOpen = true;
+      return;
+    }
+
     // ⇧↵ = 粘贴为纯文本：与回车粘贴并排，不占用额外键位。
     if (event.key === "Enter" && event.shiftKey) {
       event.preventDefault();
@@ -961,14 +1025,22 @@
 
     switch (event.key) {
       case "ArrowDown":
-      case "ArrowRight":
         event.preventDefault();
         moveSelection(1);
         break;
       case "ArrowUp":
-      case "ArrowLeft":
         event.preventDefault();
         moveSelection(-1);
+        break;
+      case "ArrowRight":
+        event.preventDefault();
+        if (event.shiftKey) stepAndPush(1);
+        else moveSelection(1);
+        break;
+      case "ArrowLeft":
+        event.preventDefault();
+        if (event.shiftKey) stepAndPush(-1);
+        else moveSelection(-1);
         break;
       case "Home":
         event.preventDefault();
@@ -978,6 +1050,13 @@
         event.preventDefault();
         selectEdge("last");
         break;
+      case "PageDown":
+      case "PageUp": {
+        event.preventDefault();
+        const next = pagedIndex(selectedIndex, items.length, event.key === "PageDown" ? 1 : -1);
+        if (next >= 0) selectedId = items[next].id;
+        break;
+      }
       case "Enter":
         event.preventDefault();
         if (selected) void pasteItem(selected);
@@ -1049,6 +1128,7 @@
 
 <svelte:window
   onkeydown={onKeydown}
+  onkeydowncapture={onKeydownCapture}
   onkeyup={onKeyup}
   onpointerdown={() => touchActivity()}
   onfocus={() => { quickState.reset(); quickActive = false; }}
@@ -1156,6 +1236,17 @@
           <path d="m9.4 9.4 3 3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />
         </svg>
       </button>
+      <button
+        type="button"
+        class="icon-btn"
+        class:active={shortcutsOpen}
+        aria-label="快捷键速查"
+        aria-haspopup="dialog"
+        aria-expanded={shortcutsOpen}
+        title="快捷键速查（?）"
+        data-testid="clipboard-page-shortcuts"
+        onclick={() => (shortcutsOpen = true)}
+      ><span class="help-glyph" aria-hidden="true">?</span></button>
     </div>
   </header>
 
@@ -1348,6 +1439,15 @@
     />
   {/if}
 
+  <div class="page-foot" role="note" aria-label="剪贴板页面键位提示" data-testid="clipboard-page-foot">
+    <span><kbd>↑↓</kbd> 选择</span>
+    <span><kbd>↵</kbd> 粘贴</span>
+    <span><kbd>⇧←/→</kbd> 入栈</span>
+    <span><kbd>P</kbd> 收藏</span>
+    <span><kbd>Tab</kbd> 筛选</span>
+    <span><kbd>?</kbd> 速查</span>
+  </div>
+
   {#if importPreview}
     <ImportConfirm
       preview={importPreview}
@@ -1388,6 +1488,32 @@
       onclose={() => (trashOpen = false)}
       onchanged={() => { void reload(); void refreshMeta(); }}
     />
+  {/if}
+
+  {#if shortcutsOpen}
+    <div class="shortcuts-mask" role="presentation" onclick={() => (shortcutsOpen = false)}></div>
+    <div class="shortcuts-pop" role="dialog" aria-modal="true" aria-label="快捷键速查（独立剪贴板页面）" data-testid="clipboard-page-shortcuts-pop">
+      <div class="shortcuts-head">
+        <div>
+          <h2>快捷键速查</h2>
+          <p>仅「独立剪贴板页面」· 其它界面见主面板右下角 <kbd>?</kbd> 速查</p>
+        </div>
+        <button type="button" aria-label="关闭快捷键速查" onclick={() => (shortcutsOpen = false)}>×</button>
+      </div>
+      <div class="shortcuts-body">
+        {#each pageShortcutSections as section (section.title)}
+          <div class="shortcuts-group">
+            <h3>{section.title}</h3>
+            {#each section.rows as row (`${row.keys.join("+")}-${row.label}`)}
+              <div class="shortcuts-row">
+                <span class="keys">{#each row.keys as key, index (`${row.label}-${index}`)}<kbd>{key}</kbd>{/each}</span>
+                <span class="desc">{row.label}</span>
+              </div>
+            {/each}
+          </div>
+        {/each}
+      </div>
+    </div>
   {/if}
 
   {#if toast}<div class="toast" class:leaving={toastLeaving} role="status" aria-live="polite" onanimationend={() => { if (toastLeaving) finishToastExit(); }}>{toast}</div>{/if}
@@ -1452,6 +1578,8 @@
   }
 
   .icon-btn svg { width: 14px; height: 14px; display: block; }
+
+  .help-glyph { font-size: 12.5px; font-weight: 700; line-height: 1; }
 
   .icon-btn:hover { background: var(--fill); color: var(--ink); }
 
@@ -1653,6 +1781,97 @@
   }
 
   .sortnote { margin-left: 2px; font-size: 11.5px; color: var(--ink-3); }
+
+  /* M24 D9：页面底部键位提示条（⇧←/→ 入栈 / ? 速查入口）。 */
+  .page-foot {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0 12px 4px;
+    font-size: 11px;
+    line-height: 1.3;
+    color: var(--ink-3);
+    white-space: nowrap;
+    overflow: hidden;
+  }
+  .page-foot span { display: inline-flex; align-items: center; gap: 3px; flex: 0 0 auto; }
+  .page-foot kbd, .shortcuts-row kbd {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    line-height: 1.4;
+    padding: 1px 4px;
+    border-radius: 4px;
+    border: 1px solid var(--hairline);
+    background: var(--control);
+    box-shadow: var(--control-highlight);
+    color: var(--ink);
+    white-space: nowrap;
+  }
+
+  .shortcuts-mask {
+    position: absolute;
+    inset: 0;
+    z-index: 24;
+    background: color-mix(in srgb, var(--window-veil) 66%, transparent);
+  }
+
+  .shortcuts-pop {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    z-index: 25;
+    width: min(376px, calc(100% - 28px));
+    max-height: min(480px, calc(100% - 28px));
+    display: flex;
+    flex-direction: column;
+    border: 1px solid var(--hairline);
+    border-radius: var(--r-card);
+    background: var(--raised);
+    box-shadow: var(--shadow-pop);
+    overflow: hidden;
+  }
+
+  .shortcuts-head {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 10px 12px 8px;
+    border-bottom: 1px solid var(--hairline);
+  }
+  .shortcuts-head h2 { margin: 0; font-size: 13px; font-weight: 700; }
+  .shortcuts-head p { margin: 3px 0 0; font-size: 11px; line-height: 1.45; color: var(--ink-3); }
+  .shortcuts-head button {
+    flex: none;
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--ink-3);
+    font-size: 15px;
+    line-height: 1;
+    cursor: pointer;
+  }
+  .shortcuts-head button:hover { background: var(--fill); color: var(--ink); }
+
+  .shortcuts-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 8px 12px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .shortcuts-group h3 { margin: 0 0 3px; font-size: 11px; font-weight: 600; color: var(--ink-3); }
+  .shortcuts-row { display: flex; align-items: baseline; gap: 8px; padding: 2px 0; font-size: 11.5px; line-height: 1.45; }
+  .shortcuts-row .keys { flex: 0 0 104px; display: inline-flex; flex-wrap: wrap; gap: 3px; }
+  .shortcuts-row .desc { flex: 1 1 auto; color: var(--ink-2); }
 
   /* 列表：一张融合卡片承载所有条目，行间用 hairline 分隔，不再逐条套框。 */
   .list {
